@@ -13,9 +13,9 @@ _sql_injection_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1210",
             "attributes": {
-                "justification": "SQL injection against the public-facing application's data-access layer exploits a public-facing application weakness; with an over-privileged app role or an unpatched engine (CVE-2025-1094 libpq/psql) it chains to RCE \u2014 corpus-confirmed candidate T1190."
+                "justification": "An adversary can exploit SQL injection to get unauthorized access to the database, and an over-privileged role or an unpatched libpq or psql can turn this into code execution."
             }
         }
     ],
@@ -138,7 +138,7 @@ exposures contains _over_privileged_application_role_no_least_privilege_def if {
 
 _public_network_exposure_of_the_db_port_def := {
     "name": "Public network exposure of the DB port",
-    "description": "listen_addresses='*' / MySQL bind_address=0.0.0.0, or managed RDS PubliclyAccessible=true with a permissive pg_hba host all, exposes 5432/3306 directly to the internet \u2014 enabling brute force, direct exploitation, and bulk exfiltration. The store belongs on a private/VPC subnet only.",
+    "description": "listen_addresses='*' / MySQL bind_address=0.0.0.0, or managed RDS PubliclyAccessible=true with a permissive pg_hba host all, exposes 5432/3306 directly to the internet or to untrusted hosts in a private network \u2014 enabling brute force, direct exploitation, and bulk exfiltration. The store belongs on a private/VPC subnet only.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -147,9 +147,25 @@ _public_network_exposure_of_the_db_port_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1133",
             "attributes": {
-                "justification": "A DB port (5432/3306) reachable from the internet via PubliclyAccessible=true, listen_addresses='*'/bind 0.0.0.0, pg_hba 0.0.0.0/0, or a public subnet with no firewall is a public-facing service an attacker can directly reach to brute-force, exploit a known engine CVE, and bulk-exfiltrate."
+                "justification": "An adversary on the internet can connect straight to the exposed database port and use it as a way into your environment."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1110",
+            "attributes": {
+                "justification": "An adversary can guess passwords for database logins over and over, because the database port is reachable from the internet."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1213.006",
+            "attributes": {
+                "justification": "Where untrusted hosts can reach the database's port, whoever gets in there can take the content out in bulk (Data from Information Repositories: Databases, T1213.006)."
             }
         }
     ],
@@ -296,7 +312,7 @@ exposures contains _backup_tampering_recovery_destruction_def if {
 
 _audit_logging_gaps_unpatched_engine_residency_drift_def := {
     "name": "Audit-logging gaps, unpatched engine & residency drift",
-    "description": "No pgAudit/MySQL audit plugin and log_connections off, or logs kept only on-host (deletable by the DB account, not shipped to an immutable >=1y store), leaves bulk reads unrecorded and defeats PCI Req 10 / NIST AU-9; compounded by running an EoL or unpatched engine behind a CISA-KEV flaw (CVE-2025-1094) and placing regulated PII or cross-region replicas/snapshots outside the approved residency boundary.",
+    "description": "No pgAudit/MySQL audit plugin and log_connections off, or logs kept only on-host (deletable by the DB account, not shipped to an immutable >=1y store), leaves bulk reads unrecorded and defeats PCI Req 10 / NIST AU-9; compounded by running an EoL or unpatched engine with a published flaw that lets an attacker run code, for example CVE-2025-1094, or one that is known to be exploited, and placing regulated PII or cross-region replicas/snapshots outside the approved residency boundary.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -313,9 +329,9 @@ _audit_logging_gaps_unpatched_engine_residency_drift_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1210",
             "attributes": {
-                "justification": "An EoL or unpatched engine behind a known-exploited CVE (e.g. CVE-2025-1094 PostgreSQL libpq/psql SQLi-to-RCE chain) leaves a weaponized path to exploit the public-facing data store."
+                "justification": "Where the engine still has a published flaw that allows code execution, or one that is known to be exploited, an adversary who reaches the database can use it to get in (Exploitation of Remote Services, T1210)."
             }
         }
     ],

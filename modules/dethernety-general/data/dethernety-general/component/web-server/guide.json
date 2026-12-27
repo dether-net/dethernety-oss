@@ -2,16 +2,16 @@
   {
     "option_name": "software_version_patched",
     "option_description": "True when the server software (nginx/Apache/etc.) is running a current stable patched release within the patch SLA, not a version affected by an open RCE/DoS advisory.",
-    "security_impact": "Trigger of \"Unpatched server-software CVE (RCE / DoS)\" — fires when software_version_patched is false, meaning the running version is behind a known advisory (e.g. CVE-2024-24990 HTTP/3 use-after-free, CVE-2025-23419 TLS session-reuse, CVE-2023-44487 HTTP/2 Rapid Reset) directly exploitable on an internet-facing server (T1190).",
+    "security_impact": "The exposure \"Unpatched server-software CVE (RCE / DoS)\" fires when this is false: the running version is behind a known advisory (e.g. CVE-2024-24990 HTTP/3 use-after-free, CVE-2023-44487 HTTP/2 Rapid Reset). Such a flaw is directly exploitable on an internet-facing server (T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the running server version string and compare against the vendor advisory page for known-fixed releases.",
-        "command": "nginx -v 2>&1; apachectl -v 2>/dev/null; httpd -v 2>/dev/null",
+        "instruction": "Read the server version and, if it was installed as a package, the package release. Compare them with the security advisories of the vendor that built it.",
+        "command": "nginx -v 2>&1; apachectl -v 2>/dev/null; httpd -v 2>/dev/null; dpkg -l 'nginx*' 'apache2*' 2>/dev/null | grep '^ii'; rpm -q nginx httpd 2>/dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "version string compared against the vendor advisory page for known-fixed releases",
-        "source": "nginx security advisories — version-CVE mapping"
+        "expected_output": "A package from the Linux distribution keeps the old version number and gets its fixes in the package release: compare that release with the distribution's own security advisories. Compare any other build with the advisory page of nginx or Apache. An open RCE or DoS advisory for this release: false. None: the patch SLA in the next step decides. But a release that no longer gets security fixes isn't current: false. No version in the output: nothing was read. The version that runs counts. If the web server wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means false is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or the next step, already means false.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -32,21 +32,21 @@
   {
     "option_name": "days_since_last_security_patch",
     "option_description": "Number of days since the server software was last patched/updated. A long-unpatched internet-facing server accumulates exposure to newly-disclosed advisories.",
-    "security_impact": "Secondary OR-trigger of \"Unpatched server-software CVE (RCE / DoS)\" — fires above the patch-SLA threshold (30 days), reinforcing patch-currency for T1190 exposure.",
+    "security_impact": "This is for information and raises no exposure. \"Server Software Patched Within SLA\" asks whether the version is current.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Compare the package/build install timestamp against today and report elapsed days.",
-        "command": "dpkg -l nginx 2>/dev/null; rpm -qi nginx 2>/dev/null | grep -i 'install date'; stat -c '%y' $(command -v nginx)",
+        "command": "stat -c '%y %n' /var/lib/dpkg/info/nginx*.list /var/lib/dpkg/info/apache2*.list 2>/dev/null; rpm -q --qf '%{NAME} %{INSTALLTIME:date}\\n' nginx httpd 2>/dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Install/build date; elapsed days computed against today (should be within the 30-day patch SLA)",
+        "expected_output": "The date of the last install or upgrade of each package. Take the package that contains the server program, for example nginx, nginx-core, apache2-bin or httpd, and count the days until today. No date: the server was not installed as a package, so take the date from its own build or image record.",
         "source": "general-knowledge"
       },
       {
         "type": "log_analysis",
         "instruction": "Cross-check the package manager log for the most recent upgrade of the web-server package.",
-        "command": "grep -i nginx /var/log/dpkg.log /var/log/apt/history.log 2>/dev/null | tail; grep -i nginx /var/log/yum.log /var/log/dnf.rpm.log 2>/dev/null | tail",
+        "command": "grep -iE 'nginx|apache2' /var/log/dpkg.log /var/log/apt/history.log 2>/dev/null | tail; grep -iE 'nginx|httpd' /var/log/yum.log /var/log/dnf.rpm.log 2>/dev/null | tail",
         "file_path": null,
         "navigation": null,
         "expected_output": "Most recent upgrade/install entry for the web-server package; date used to compute elapsed days",
@@ -64,24 +64,24 @@
   {
     "option_name": "experimental_http3_quic_enabled",
     "option_description": "True when the experimental HTTP/3 (QUIC) listener is enabled (nginx ngx_http_v3). The secure value is false (QUIC off unless required) because enabling it widens the attack surface.",
-    "security_impact": "Insecure-widening OR-trigger of \"Unpatched server-software CVE (RCE / DoS)\" — fires on is_true, since the experimental QUIC listener was the vector for CVE-2024-24990 (use-after-free worker crash) and expands the exploitable surface (T1190).",
+    "security_impact": "The exposure \"Server hardening gaps & info disclosure\" fires when this is true. The experimental QUIC listener was the vector for CVE-2024-24990 (use-after-free worker crash) and adds to what can be attacked. Whether the running version has such a flaw is asked by \"Server Software Patched Within SLA\".",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check whether an HTTP/3 QUIC listener is configured in the running nginx config.",
-        "command": "nginx -T 2>/dev/null | grep -E 'listen .* quic|http3 on'",
+        "command": "nginx -T | sed 's/#.*//' | grep -oE 'listen[[:space:]]+[^;]*quic[^;]*|http3[[:space:]]+(on|off)'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "No match (HTTP/3 off = secure) vs a 'listen ... quic' or 'http3 on' line (enabled = insecure-widening)",
+        "expected_output": "No 'listen ... quic' line: HTTP/3 is off (secure), whatever an http3 line says. A 'listen ... quic' line: enabled (insecure-widening), unless http3 off stands in the same server. An nginx error means that nothing was read. This reads nginx only. Apache httpd has no HTTP/3 of its own: if the server is Apache, answer false (secure), and note it. For another server, read its own HTTP/3 or QUIC setting.",
         "source": "nginx ngx_http_ssl_module — TLS termination directives"
       },
       {
         "type": "network_test",
-        "instruction": "Probe the host for an advertised HTTP/3 endpoint over UDP/443.",
-        "command": "nmap -sU -p 443 target; curl -sI --http3 https://target/ 2>/dev/null | head -1",
+        "instruction": "Ask the owner of the server for the dated record, newer than the last change of its settings, of their own test with this command, which requests the site over HTTP/3 only (UDP port 443). Don't send the request yourself.",
+        "command": "curl -sS -o /dev/null -w '%{http_version}\\n' --http3-only https://target/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No HTTP/3 service responding (secure) vs an HTTP/3 alt-svc / successful --http3 response (enabled)",
+        "expected_output": "In the record, 3: HTTP/3 is on (enabled), unless a proxy or CDN in front gives this answer: then the server's settings in step 1 decide. An error or any other output answers nothing: this curl may lack HTTP/3, or something blocks UDP 443. Then step 1 decides too, and also without a record, or with only an older one. Nobody can show the settings: leave the question open, unless a fresh record shows 3 and nothing stands in front of the server.",
         "source": "general-knowledge"
       }
     ],
@@ -94,33 +94,33 @@
   {
     "option_name": "server_version_tokens_disabled",
     "option_description": "True when version/banner disclosure is suppressed — nginx server_tokens off, Apache ServerTokens Prod + ServerSignature Off — so the Server header and error pages do not leak the exact product version. nginx/Apache default to disclosing it.",
-    "security_impact": "An is_false-firing OR-trigger of BOTH \"Unpatched server-software CVE (RCE / DoS)\" and \"Server hardening gaps & info disclosure\" — when false, exact version tokens fingerprint the stack, easing targeted CVE selection (T1592.002) and accelerating T1190 exploitation.",
+    "security_impact": "The exposure \"Server hardening gaps & info disclosure\" fires when this is false. Exact version tokens then tell an attacker which known flaws to try (T1592.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check the server_tokens directive in the running nginx config.",
-        "command": "nginx -T 2>/dev/null | grep -i server_tokens",
+        "command": "nginx -T | grep -i server_tokens",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "server_tokens off; (secure) vs on/absent — default is on (insecure)",
+        "expected_output": "server_tokens off; (secure) vs on/absent — default is on (insecure). A commented-out line does not count. An nginx error means that nothing was read.",
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       },
       {
         "type": "command",
-        "instruction": "Inspect the Server response header on the wire.",
-        "command": "curl -sI https://target/ | grep -i '^server:'",
+        "instruction": "Ask the owner of the server for the dated record, newer than the last change of its settings, of their own test with this command, which shows the Server response header on the wire. Don't send the request yourself. The settings in the other steps come first wherever they can decide, but the server's own version in a fresh record counts, whatever they show.",
+        "command": "curl -sS -o /dev/null -D - https://target/ | grep -iE '^(HTTP/|server:)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "server: nginx (no version) or removed entirely (secure) vs server: nginx/1.30.0 (insecure)",
+        "expected_output": "In the record, the last HTTP/ line is the status. server: nginx (no version), or a status without a server line (secure), vs server: nginx/1.30.0 (insecure). A proxy or CDN in front can send its own line or remove the server's: then the server's settings decide. No output or a curl error answers nothing. No record, or only an older one: the settings decide too. Nobody can show them, and something stands in front of the server: leave the question open. With nothing in front, a version in a fresh record means insecure. No version means secure only if the owner's record also covers an error page without one; otherwise leave the question open.",
         "source": "OWASP Secure Headers Project"
       },
       {
         "type": "config_file",
         "instruction": "For Apache, check the ServerTokens / ServerSignature directives.",
-        "command": "apachectl -t -D DUMP_RUN_CFG 2>/dev/null; grep -RiE 'ServerTokens|ServerSignature' /etc/apache2 /etc/httpd",
+        "command": "grep -RiE 'ServerTokens|ServerSignature' /etc/apache2/apache2.conf /etc/apache2/conf-enabled /etc/apache2/mods-enabled /etc/apache2/sites-enabled /etc/httpd/conf /etc/httpd/conf.d /etc/httpd/conf.modules.d",
         "file_path": "httpd.conf / apache2.conf",
         "navigation": null,
-        "expected_output": "ServerTokens Prod and ServerSignature Off (secure); default Full/On (insecure)",
+        "expected_output": "ServerTokens Prod and ServerSignature Off (secure); no ServerTokens line means its default, Full (insecure). No ServerSignature line means its default, Off. A commented-out line does not count. Errors for the paths of the other Linux family are expected; errors for all of them mean that nothing was read.",
         "source": "Apache httpd 2.4 mod_core directives (ServerTokens/TraceEnable/Options)"
       }
     ],
@@ -133,24 +133,24 @@
   {
     "option_name": "worker_process_runs_unprivileged",
     "option_description": "Whether the web server worker processes run as a dedicated unprivileged user (e.g. nginx/www-data) rather than root. Set via the nginx 'user' directive; the master binds privileged ports then drops privilege.",
-    "security_impact": "OR-trigger of \"Web-shell foothold via writable webroot / excessive privilege\" — fires when worker_process_runs_unprivileged is false, since root-running workers mean a worker compromise yields root and any dropped web shell executes with full privilege (T1505.003).",
+    "security_impact": "The exposure \"Web-shell foothold via writable webroot / excessive privilege\" fires when this is false, since root-running workers mean a worker compromise yields root and any dropped web shell executes with full privilege (T1505.003).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the configured worker user from the running nginx config.",
-        "command": "nginx -T 2>/dev/null | grep -iE '^\\s*user '",
+        "command": "nginx -T | grep -iE '^\\s*user '",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "user nginx; (non-root)",
+        "expected_output": "user nginx; (non-root) vs user root; (insecure). No line answers nothing here: see which user the running workers have. An nginx error means that nothing was read.",
         "source": "nginx ngx_core_module — worker process privilege (user directive)"
       },
       {
         "type": "command",
         "instruction": "Confirm the running worker processes are not owned by root.",
-        "command": "ps -eo user,comm | grep -E 'nginx|httpd|apache' | grep -v root",
+        "command": "ps -eo user,comm | grep -E 'nginx|httpd|apache'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "worker rows owned by www-data/nginx, not root (secure)",
+        "expected_output": "Each server has one root row, its main process. The other rows are the workers: www-data, nginx or apache (secure), root (insecure). No row: the server does not run here, which answers nothing.",
         "source": "nginx ngx_core_module — worker process privilege (user directive)"
       }
     ],
@@ -163,7 +163,7 @@
   {
     "option_name": "webroot_writable_by_server_user",
     "option_description": "Whether the webroot/code directories are writable by the serving (worker) user. The INSECURE value is true; least privilege (AC-6) requires the serving user to have read-only access to the served document root.",
-    "security_impact": "OR-trigger of \"Web-shell foothold via writable webroot / excessive privilege\" — fires when webroot_writable_by_server_user is true, since write+serve on the same path lets an attacker drop and then execute a server-side script (T1505.003).",
+    "security_impact": "The exposure \"Web-shell foothold via writable webroot / excessive privilege\" fires when this is true, since write+serve on the same path lets an attacker drop and then execute a server-side script (T1505.003).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -171,16 +171,16 @@
         "command": "ls -la /var/www/html && find /var/www -perm -0002 -type f",
         "file_path": null,
         "navigation": null,
-        "expected_output": "no world/group-writable files; serving user lacks write (secure)",
+        "expected_output": "This step alone does not show that the serving user lacks write. The find command lists only files that everyone may write (insecure). A file that the serving user owns, or that its group may write, is writable too: ls shows the owner and the group. Folders count too: who can write to a folder can put a new file in it, and this find does not list folders. An error means that nothing was read.",
         "source": "NIST SP 800-53 Rev 5 AC-6 Least Privilege"
       },
       {
         "type": "command",
-        "instruction": "Confirm the worker user specifically cannot write the document root.",
-        "command": "find /var/www -writable -user www-data -type f 2>/dev/null",
+        "instruction": "Search for what the worker user can write, as that user: www-data on Debian and Ubuntu, often nginx or apache on Red Hat. Put your own document root in place of /var/www, and the real folder if it is a link.",
+        "command": "cd / && sudo -u www-data find /var/www -writable",
         "file_path": null,
         "navigation": null,
-        "expected_output": "no rows (serving user cannot write the served document root = secure)",
+        "expected_output": "No rows and no error: the serving user cannot write there (secure). A row: it can write to that file or folder (insecure, if the server serves it). \"Permission denied\" means that a folder was not searched, so the list is incomplete. Any other error means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -193,24 +193,24 @@
   {
     "option_name": "http_method_allow_list_enforced",
     "option_description": "True when dangerous/unused HTTP write methods are disabled and only needed verbs are exposed (GET/HEAD/POST as needed; TraceEnable Off; no PUT/DELETE/WebDAV PROPFIND/MKCOL unless required).",
-    "security_impact": "OR-trigger of BOTH \"Web-shell foothold via writable webroot / excessive privilege\" and \"Server hardening gaps & info disclosure\" — fires when http_method_allow_list_enforced is false, since an enabled PUT/WebDAV turns a write primitive into a web-shell upload path (T1505.003) and TRACE enables cross-site tracing / method fingerprinting (T1592.002).",
+    "security_impact": "The exposures \"Web-shell foothold via writable webroot / excessive privilege\" and \"Server hardening gaps & info disclosure\" fire when this is false. An enabled PUT/WebDAV method turns a write primitive into a web-shell upload path (T1505.003), and TRACE enables cross-site tracing / method fingerprinting (T1592.002).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the Allow header advertised by an OPTIONS request.",
-        "command": "curl -s -X OPTIONS -i https://target/ | grep -i '^allow:'",
+        "instruction": "Read the server's own method rules: the first command is for nginx, the second for Apache (Debian and Red Hat paths). They leave out comments, and print the start of each rule, not the whole line. Do not take the Allow header of an OPTIONS reply as the answer: it is only what the server says about itself.",
+        "command": "nginx -T | sed 's/#.*//' | grep -oE '(limit_except|dav_methods)[^;{]*|[$]request_method\"?[[:space:]]*[!=~][^;){]*|map[[:space:]]+[$]request_method[^;{]*'\ngrep -RnoiE '^[[:space:]]*(<Limit(Except)?[[:space:]][^>]*|TraceEnable[[:space:]]+[a-z]+|Dav[[:space:]]+[a-z]+|AllowMethods[[:space:]][^#]*|RewriteCond[[:space:]]+%[{]REQUEST_METHOD[}][[:space:]]+[^[:space:]]+)' /etc/apache2/apache2.conf /etc/apache2/conf-enabled /etc/apache2/mods-enabled /etc/apache2/sites-enabled /etc/httpd/conf /etc/httpd/conf.d",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Allow: GET, HEAD, POST only (secure) vs includes PUT/DELETE/TRACE/PROPFIND (insecure)",
+        "expected_output": "Rules that allow only the needed methods, no dav_methods with PUT or DELETE, no Dav line other than 'Dav Off', and 'TraceEnable Off' on Apache (secure). Write methods or WebDAV that nobody needs are insecure. Open the file to see what a rule does with the methods it names: <Limit> restricts only those methods, not the others. Apache with no TraceEnable line answers TRACE (insecure). No other rule: ask which methods the application behind the server accepts; nginx that only serves files accepts GET and HEAD only. An nginx error means nothing was read. For Apache, errors for the paths of the other Linux family are expected; errors for all of them mean nothing was read.",
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       },
       {
         "type": "command",
-        "instruction": "Probe whether TRACE is enabled (cross-site tracing).",
-        "command": "curl -s -X TRACE -i https://target/",
+        "instruction": "Ask the owner of the server for the dated record, newer than the last change of its settings, of their own test with this command, which shows whether TRACE is enabled (cross-site tracing). Don't send the request yourself.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' -X TRACE https://target/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "405 Method Not Allowed / 501 (secure) vs 200 echoing the request (insecure — TRACE enabled)",
+        "expected_output": "In the record, 200: TRACE is accepted (insecure), whatever the rules show, unless the owner shows that a proxy or CDN in front gave this answer: then the server's own rules decide. 405 or 501: it is refused, by this server or by something in front of it, so the server's own rules decide. Another status or 000 answers nothing. No record, or only an older one: the rules in the step before decide. Nobody can show them: leave the question open, unless a fresh record already means insecure.",
         "source": "Apache httpd 2.4 mod_core directives (ServerTokens/TraceEnable/Options)"
       }
     ],
@@ -223,25 +223,34 @@
   {
     "option_name": "directory_autoindex_disabled",
     "option_description": "True when automatic directory listing is disabled — nginx has no 'autoindex on;' (off is default), Apache uses 'Options -Indexes'. When enabled, a directory without an index file returns an 'Index of /' page exposing the full file tree.",
-    "security_impact": "OR-trigger of \"Server hardening gaps & info disclosure\" — fires when directory_autoindex_disabled is false (autoindex on / Options Indexes), leaking the file layout (backups, configs, source) for targeted retrieval (T1083).",
+    "security_impact": "The exposure \"Server hardening gaps & info disclosure\" fires when this is false (autoindex on / Options Indexes). This leaks the file layout (backups, configs, source) for targeted retrieval.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check for any autoindex on; directives in the running nginx config.",
-        "command": "nginx -T 2>/dev/null | grep -i autoindex",
+        "command": "nginx -T | sed 's/#.*//' | grep -oE 'autoindex[[:space:]]+(on|off)'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "no autoindex on; lines (off is default = secure); any 'autoindex on;' is insecure",
+        "expected_output": "no autoindex on; lines (off is default = secure); any 'autoindex on;' is insecure. An nginx error means that nothing was read.",
         "source": "nginx ngx_http_autoindex_module — directory listing"
       },
       {
+        "type": "config_file",
+        "instruction": "For Apache, check the Options directives. A .htaccess file under the document root can set Options too: look there as well.",
+        "command": "grep -RniE '^[[:space:]]*Options' /etc/apache2/apache2.conf /etc/apache2/conf-enabled /etc/apache2/mods-enabled /etc/apache2/sites-enabled /etc/httpd/conf /etc/httpd/conf.d",
+        "file_path": "httpd.conf / apache2.conf",
+        "navigation": null,
+        "expected_output": "Indexes, +Indexes or All on a served folder turns listings on (insecure). Only lines without them, or with -Indexes (secure). A line with them counts only if mod_autoindex is loaded (apachectl -M shows autoindex_module). If it isn't, Apache makes no listings: secure. Errors for the paths of the other Linux family are expected; errors for all of them mean that nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
         "type": "command",
-        "instruction": "Request a directory with no index file and look for a generated listing.",
-        "command": "curl -s https://target/somedir/ | grep -i 'Index of'",
+        "instruction": "Ask the owner of the server for the dated record, newer than the last change of its settings, of their own test with this command: it requests a folder that exists and has no index file, and looks for a generated listing. Don't send the request yourself. The settings in the steps before come first wherever they can decide, but a listing in a fresh record counts, whatever they show.",
+        "command": "curl -sS -w '\\nHTTP %{http_code}\\n' https://target/somedir/ | grep -iE 'Index of /|^HTTP '",
         "file_path": null,
         "navigation": null,
-        "expected_output": "no 'Index of /' page returned (secure) vs an HTML directory listing (insecure)",
-        "source": "Apache httpd 2.4 mod_core directives (ServerTokens/TraceEnable/Options)"
+        "expected_output": "In the record, 'Index of /' is a listing (insecure). 403 or 404 without it: no listing for this folder; the server's settings decide for the others. Another status without a listing, HTTP 000 or a curl error answers nothing. No record, or only an older one: the settings decide. Nobody can show them: leave the question open, unless a fresh record already means insecure.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -253,16 +262,16 @@
   {
     "option_name": "sample_apps_and_default_content_removed",
     "option_description": "True when shipped default/sample/welcome files and demo pages are removed from the webroot. Vendor-default content fingerprints the product and version and may itself carry known vulnerabilities.",
-    "security_impact": "OR-trigger of \"Server hardening gaps & info disclosure\" — fires when sample_apps_and_default_content_removed is false, since default index/sample/test content aids stack enumeration (T1592.002).",
+    "security_impact": "The exposure \"Server hardening gaps & info disclosure\" fires when this is false, since default index/sample/test content aids stack enumeration (T1592.002).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Probe for common vendor default pages on the served host.",
-        "command": "for p in / /index.nginx-debian.html /icons/ /manual/ /test.php /info.php; do echo -n \"$p \"; curl -s -o /dev/null -w '%{http_code}\\n' https://target$p; done",
+        "instruction": "Ask the owner of the server for the dated record, newer than the last change of the published files and of the server's settings, of their own test with these commands: they read the title of the start page, and ask for common vendor default pages on the served host. Don't send the requests yourself. The review in the next step comes first wherever it can decide, but a shipped page in a fresh record counts, whatever it shows.",
+        "command": "curl -sS https://target/ | grep -ioE '<title>[^<]*'\nfor p in /index.nginx-debian.html /icons/ /manual/ /test.php /info.php; do echo -n \"$p \"; curl -sS -o /dev/null -w '%{http_code}\\n' https://target$p; done",
         "file_path": null,
         "navigation": null,
-        "expected_output": "404 for vendor default/sample paths (removed = secure) vs 200 returning the shipped default/sample content (insecure)",
-        "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
+        "expected_output": "In the record, a title such as 'Welcome to nginx!', 'Apache2 Ubuntu Default Page' or 'Test Page' is the shipped page (insecure). For the other paths, 404: removed (supports secure). 200: the owner opens the address and says what it shows; the shipped content is insecure, but some sites answer 200 with their own page to every address. No title, another status, 000 or a curl error answers nothing: the next step decides. So it does without a record, or with only an older one.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -270,7 +279,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No vendor default/sample/demo files present in the served document root",
+        "expected_output": "No vendor default/sample/demo files present in the served document root: secure. One of them is there and served: insecure. Nobody can show the document root: leave the question open, unless a fresh record in the step before already means insecure",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -282,25 +291,25 @@
   },
   {
     "option_name": "status_endpoints_access_restricted",
-    "option_description": "True when built-in status/admin endpoints (nginx stub_status, Apache mod_status server-status, /admin) are IP-restricted (allow 127.0.0.1; deny all;) or disabled, rather than reachable from the internet.",
-    "security_impact": "OR-trigger of \"Server hardening gaps & info disclosure\" — fires when status_endpoints_access_restricted is false, since publicly-reachable /server-status / /nginx_status leak internal metrics, connections, request paths and config for reconnaissance (T1595.002).",
+    "option_description": "True when built-in status/admin endpoints (nginx stub_status, Apache mod_status server-status, /admin) are IP-restricted (allow 127.0.0.1; deny all;), show nothing without a sign-in that has no default password, or are disabled, rather than open to the internet.",
+    "security_impact": "The exposure \"Server hardening gaps & info disclosure\" fires when this is false, since publicly-reachable /server-status / /nginx_status leak internal metrics, connections, request paths and config for reconnaissance (T1595.002).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Request the status endpoints from an external network and read the HTTP code.",
-        "command": "curl -s -o /dev/null -w '%{http_code}\\n' https://target/server-status; curl -s -o /dev/null -w '%{http_code}\\n' https://target/nginx_status",
+        "instruction": "Ask the owner of the server for the dated record, newer than the last change of its settings, of their own requests with this command: from an external network, for the status and admin endpoints, with the HTTP code of each answer. Don't send the requests yourself. The settings in the next step come first wherever they can decide, but a page that showed something without a sign-in in a fresh record counts, whatever they say.",
+        "command": "for p in /server-status /nginx_status /admin; do echo -n \"$p \"; curl -sS -o /dev/null -w '%{http_code}\\n' https://target$p; done",
         "file_path": null,
         "navigation": null,
-        "expected_output": "403/404 from public source (secure) vs 200 with status output (insecure)",
-        "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
+        "expected_output": "In the record, 403 or 404 for each path from a public source: these three aren't open, which supports true. 401, or a sign-in page that shows nothing else: this supports true too, if the owner shows that no default password works there. With a default password: insecure. The next step decides, because the page can have another name: the owner requests the names that it shows in the same way. 200: the owner opens the address and says what it shows; a status page or an admin page without a sign-in is insecure, but some sites answer 200 with their normal page to every address. A redirect: the owner requests the address it leads to. Another status, 000 or a curl error answers nothing. No record, or only an older one: the next step decides.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "Confirm the status locations are gated by an access rule in the running config.",
-        "command": "nginx -T 2>/dev/null | grep -iA3 -E 'stub_status|server-status|location .*/admin'",
+        "command": "nginx -T | sed 's/#.*//' | grep -oiE 'stub_status|location[[:space:]]+[^{]*|(allow|deny)[[:space:]]+[^;]*|(auth_basic|auth_request)([[:space:]]+off)?'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "status/admin locations carry allow 127.0.0.1; deny all; (or auth) — not openly reachable",
+        "expected_output": "status/admin locations carry allow 127.0.0.1; deny all; (or a sign-in for which the owner shows that no default password works) — not openly reachable. The rules after a location line usually belong to that location: the owner of the file looks to be sure. Don't open the file: a password or a token can stand in it too. auth_basic off means no sign-in. A status or admin location for which neither such an address rule nor such a sign-in holds: insecure. No stub_status line and no admin location: nginx serves no such page itself. An nginx error means that nothing was read. This reads nginx only: for Apache, let the owner show the rules in the Location block of server-status. Nobody can show these rules, or whether a default password works where only a sign-in protects the page, and no fresh record means insecure: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -313,24 +322,24 @@
   {
     "option_name": "dotfiles_and_vcs_metadata_blocked",
     "option_description": "Attested true when the server denies direct access to VCS metadata and dotfiles under webroot (e.g. nginx 'location ~ /\\.(git|svn|env) { deny all; }') OR those files are kept out of the served document root.",
-    "security_impact": "OR-trigger of \"Sensitive-file / path exposure\" — fires when dotfiles_and_vcs_metadata_blocked is false (e.g. GET /.git/config or /.env returns 200 with contents), leaking source and secrets (T1083).",
+    "security_impact": "The exposure \"Sensitive-file / path exposure\" fires when this is false (e.g. GET /.git/config or /.env returns 200 with contents). This leaks source and secrets.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Probe common dotfile / VCS-metadata paths and read the HTTP codes.",
-        "command": "for p in /.git/config /.env /.svn/entries; do echo -n \"$p \"; curl -s -o /dev/null -w '%{http_code}\\n' https://target$p; done",
+        "instruction": "Ask the owner of the web server for the dated record, newer than the last change of the server's settings and the published files, of their own test with this command: it asks for common dotfile / VCS-metadata paths, and one name that does not exist, and prints the HTTP codes and the content types, not the body. Don't send the requests yourself. The next step comes first wherever it can decide, but a real file in a fresh record counts, whatever it shows.",
+        "command": "for p in /.git/config /.env /.svn/entries /no-such-file-7361; do echo -n \"$p \"; curl -sS -o /dev/null -w '%{http_code} %{content_type}\\n' https://target$p; done",
         "file_path": null,
         "navigation": null,
-        "expected_output": "403/404 for every probe (secure) vs 200 returning file contents (insecure)",
-        "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
+        "expected_output": "In the record, 403/404 for the first three supports secure. 200 for one of them while /no-such-file-7361 gets 404 (insecure). 200 for /no-such-file-7361 too: the site answers 200 to every address. Then a path with the same content type as /no-such-file-7361, usually text/html, gets the normal page (supports secure), and one with another type is a real file (insecure). Another status, 000 or a curl error answers nothing. No record, or only an older one: the next step decides.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "Confirm a deny rule for dotfiles/VCS metadata exists in the running config.",
-        "command": "nginx -T 2>/dev/null | grep -iE 'location ~ .*\\\\\\.(git|svn|env)|deny all'",
+        "command": "nginx -T | sed 's/#.*//' | grep -oiE 'location[[:space:]]+[^{]*(git|svn|env|/[^a-z]*[.])[^{]*|deny[[:space:]]+all|return[[:space:]]+40[34]'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "A location block denying ^/\\.(git|svn|env) (secure), or files confirmed absent from webroot",
+        "expected_output": "A location block denying ^/\\.(git|svn|env) (secure), or files confirmed absent from webroot. No such rule, and such files stand in the webroot: insecure. On another web server, the owner shows the same rule. Nobody can show such a rule, and nobody can show whether such files stand there: a fresh record of the step before decides, also a good one (secure). Without such a record, leave the question open. An nginx error means that nothing was read. Open the file to see that the deny or the return stands inside that location.",
         "source": "general-knowledge"
       }
     ],
@@ -343,24 +352,33 @@
   {
     "option_name": "backup_and_swap_files_excluded_from_webroot",
     "option_description": "Attested true when editor swap/backup and database/dump files (*.bak, *.old, *.swp, *.sql, config.php~) are denied by server rules OR absent from the served document root.",
-    "security_impact": "OR-trigger of \"Sensitive-file / path exposure\" — fires when backup_and_swap_files_excluded_from_webroot is false (e.g. GET /backup.sql or /config.php.bak returns 200), leaking source/credentials (T1083).",
+    "security_impact": "The exposure \"Sensitive-file / path exposure\" fires when this is false (e.g. GET /backup.sql or /config.php.bak returns 200). This leaks source/credentials.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Probe common backup/swap filenames and read the HTTP codes.",
-        "command": "for p in /backup.sql /config.php.bak /index.php~ /database.old; do echo -n \"$p \"; curl -s -o /dev/null -w '%{http_code}\\n' https://target$p; done",
+        "instruction": "Ask the owner of the web server for the dated record, newer than the last change of the server's settings and the published files, of their own test with this command: it asks for common backup/swap filenames, and one name that does not exist, and prints the HTTP codes and the content types, not the body. Don't send the requests yourself. The next steps come first wherever they can decide, but a real file in a fresh record counts, whatever they show.",
+        "command": "for p in /backup.sql /config.php.bak /index.php~ /database.old /no-such-file-7361; do echo -n \"$p \"; curl -sS -o /dev/null -w '%{http_code} %{content_type}\\n' https://target$p; done",
         "file_path": null,
         "navigation": null,
-        "expected_output": "403/404 for every probe (secure) vs 200 returning file contents (insecure)",
-        "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
+        "expected_output": "In the record, 200 for one of the first four while /no-such-file-7361 gets 404 (insecure). 200 for /no-such-file-7361 too: the site answers 200 to every address. Then a path with the same content type as /no-such-file-7361, usually text/html, gets the normal page, and one with another type is a real file (insecure). 403/404 or the normal page for these four names shows nothing about other names: the next steps decide. Another status, 000 or a curl error answers nothing. No record, or only an older one: the next steps decide.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "On the server, search the document root for such files. Put your own document root in place of /var/www, and the real folder if it is a link.",
+        "command": "find /var/www -type f \\( -iname '*.bak*' -o -iname '*.old' -o -iname '*.orig' -o -iname '*.save' -o -iname '*.sw[op]' -o -iname '*.sql*' -o -iname '*.dump' -o -iname '*.zip' -o -iname '*.tar*' -o -iname '*.tgz' -o -name '*~' \\)",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No rows and no error: no such files (secure). A row: secure only if a server rule denies the request for that file, otherwise insecure. An archive that is offered for download on purpose doesn't count. An error means that the list is incomplete.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "Confirm a deny rule for backup/swap extensions exists in the running config.",
-        "command": "nginx -T 2>/dev/null | grep -iE 'location ~\\* .*\\\\\\.(bak|old|swp|sql)'",
+        "command": "nginx -T | sed 's/#.*//' | grep -oiE 'location[[:space:]]+~[^{]*(bak|old|swp|sql|~[$])[^{]*'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "A location block denying \\.(bak|old|swp|sql)$ (secure), or such files confirmed absent from webroot",
+        "expected_output": "A location block that denies such endings, for example \\.(bak|old|swp|sql)$, and covers every file that the step before found (secure), or such files confirmed absent from webroot. A rule that denies the endings that the question names counts also when nobody can show the files. Nobody can show the files, and there is no such rule, or a file was found and nobody can show the rule: leave the question open, unless a fresh record already means insecure. An nginx error means that nothing was read. Open the file to see that the location denies the request.",
         "source": "general-knowledge"
       }
     ],
@@ -373,15 +391,15 @@
   {
     "option_name": "path_traversal_protection_enabled",
     "option_description": "Attested true when the server normalizes and rejects path-traversal sequences (../, %2e%2e, encoded null/dot-segment tricks) so files outside the intended served subtree cannot be reached via crafted URLs.",
-    "security_impact": "Secondary OR-trigger of \"Sensitive-file / path exposure\" — fires when path_traversal_protection_enabled is false, since traversal can reach the same VCS metadata / env / backup files even when direct dotfile deny rules exist (T1083).",
+    "security_impact": "The exposure \"Sensitive-file / path exposure\" fires when this is false. Path traversal can reach VCS metadata / env / backup files even when direct dotfile deny rules exist.",
     "how_to_obtain": [
       {
-        "type": "command",
-        "instruction": "Send crafted traversal URLs and confirm they are normalized/rejected rather than serving files outside the subtree.",
-        "command": "for p in /../../etc/passwd /%2e%2e%2f%2e%2e%2fetc%2fpasswd /..%2f..%2fetc%2fpasswd; do echo -n \"$p \"; curl -s -o /dev/null -w '%{http_code}\\n' https://target$p; done",
+        "type": "network_test",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the rules in the next step, of their own test on a test system with the same settings: they put a harmless marker file next to the served folder, and asked for it with ../ in the path, plain and URL-encoded, under each path of the site that serves files. They made sure that the file is there, that the server's account can read it, and that the path leads to it: otherwise a 403 or 404 proves nothing. Don't send such requests yourself. Browsers and curl shorten ../ before they send it, so the test needs curl with --path-as-is, or an intercepting proxy, and a look at the access log to see that the path arrived unchanged. The rules come first wherever they can decide, but a marker file that came back in a fresh record counts, whatever they show.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "400/403/404 for every probe (normalized/rejected = secure) vs 200 returning a file outside the served subtree (insecure)",
+        "expected_output": "In the record, the marker file's text came back: files outside the served folder can be read (insecure), so false, whatever the rules show. 400, 403 or 404 for each form, or another answer without the marker file's text, such as the start page, supports true, and decides if nobody can show the rules. No record, or only an older one: the next step decides.",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       },
       {
@@ -390,7 +408,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No misconfigured alias allowing dot-segment escape; server normalizes encoded dot-segments before mapping to filesystem",
+        "expected_output": "No misconfigured alias allowing dot-segment escape; server normalizes encoded dot-segments before mapping to filesystem: true, unless a fresh record in the step before means false. Such an alias, or no normalization: false. Nobody can show the rules: the record decides; without a fresh one, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -403,24 +421,24 @@
   {
     "option_name": "x_content_type_options_nosniff_set",
     "option_description": "True when the server sends X-Content-Type-Options: nosniff on responses (including error responses via the 'always' flag), preventing browser MIME-type sniffing.",
-    "security_impact": "OR-trigger of \"Missing security response headers\" — fires when x_content_type_options_nosniff_set is false, allowing MIME-sniffing-based content interpretation attacks.",
+    "security_impact": "The exposure \"Missing security response headers\" fires when this is false. This allows MIME-sniffing-based content interpretation attacks.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check the X-Content-Type-Options header on the wire.",
-        "command": "curl -sI https://target/ | grep -i x-content-type-options",
+        "instruction": "Ask the owner of the web server for the dated record, newer than the last change of the server's settings, the application and any proxy in front, of their own test with these commands, which show the X-Content-Type-Options header on the wire: the first asks for a normal page, the second for an error page. Don't send the requests yourself. The setting in the next step comes first wherever it can decide, but a reply without the header in a fresh record counts, whatever it shows.",
+        "command": "curl -sS -o /dev/null -D - https://target/ | grep -iE '^(HTTP/|x-content-type-options:)'\ncurl -sS -o /dev/null -D - https://target/no-such-page-7361 | grep -iE '^(HTTP/|x-content-type-options:)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "x-content-type-options: nosniff present (secure) vs absent (insecure)",
+        "expected_output": "In the record, the last HTTP/ line of each reply is its status. x-content-type-options: nosniff on the page with 200 and on the error page (secure) vs missing on one of them (insecure). If the first command gets a redirect or an error status, the owner repeats it with an address that answers 200. If the second gets no error status, they repeat it with an address that does. No output or a curl error answers nothing. No record, or only an older one: the next step decides.",
         "source": "OWASP Secure Headers Project"
       },
       {
         "type": "config_file",
         "instruction": "Confirm the add_header directive is present with the 'always' flag so it applies to error responses.",
-        "command": "nginx -T 2>/dev/null | grep -i 'add_header'",
+        "command": "nginx -T | grep -i 'add_header'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "add_header X-Content-Type-Options nosniff always; (applies to error responses too)",
+        "expected_output": "add_header X-Content-Type-Options nosniff always; (applies to error responses too). A commented-out line does not count. An nginx error means that nothing was read. If a location or server block has an add_header line of its own, whatever header it sets, don't assume that it takes over the lines of the block around it: open the file and see whether the header stands there again. If it doesn't, a fresh record of a page from that block decides, and without one, leave the question open. The header can also be set by the application or a proxy in front: the owner shows it there. The owner shows that nothing sets it, or that the line has no always and nothing else sets it on error pages: insecure. Nobody can show whether it is set: a fresh record for both pages decides; without one, leave the question open.",
         "source": "nginx ngx_http_headers_module — add_header for security headers"
       }
     ],
@@ -433,24 +451,24 @@
   {
     "option_name": "frame_ancestors_restricted",
     "option_description": "True when framing is restricted to defeat clickjacking — either X-Frame-Options: deny/sameorigin or a CSP frame-ancestors directive scoping who may embed the content.",
-    "security_impact": "OR-trigger of \"Missing security response headers\" — fires when frame_ancestors_restricted is false (no anti-framing control), permitting clickjacking.",
+    "security_impact": "The exposure \"Missing security response headers\" fires when this is false (no anti-framing control). This permits clickjacking.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check for an anti-framing header on the wire.",
-        "command": "curl -sI https://target/ | grep -iE 'x-frame-options|content-security-policy'",
+        "instruction": "Ask the owner of the web server for the dated record, newer than the last change of the server's settings, the application and any proxy in front, of their own test with this command, which shows whether there is an anti-framing header on the wire. Don't send the request yourself. The setting in the next step comes first wherever it can decide, but a page without such a header in a fresh record counts, whatever it shows.",
+        "command": "curl -sS -o /dev/null -D - https://target/ | grep -iE '^(HTTP/|x-frame-options:|content-security-policy:)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "X-Frame-Options deny/sameorigin or a CSP frame-ancestors directive present (secure) vs neither (insecure)",
+        "expected_output": "In the record, the last HTTP/ line is the status. X-Frame-Options deny/sameorigin, or a CSP whose frame-ancestors is 'none', 'self' or a short list of trusted sites (secure) vs a status with neither, or frame-ancestors * (insecure). If both headers are there, browsers follow frame-ancestors. A content-security-policy-report-only line enforces nothing. A redirect or an error status is not the page: the owner repeats with an address that answers 200. No output or a curl error answers nothing. No record, or only an older one: the next step decides.",
         "source": "OWASP Secure Headers Project"
       },
       {
         "type": "config_file",
         "instruction": "Confirm the framing-control add_header is present in the running config.",
-        "command": "nginx -T 2>/dev/null | grep -iE 'add_header (X-Frame-Options|Content-Security-Policy)'",
+        "command": "nginx -T | grep -iE 'add_header (X-Frame-Options|Content-Security-Policy)'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "add_header X-Frame-Options DENY always; or a CSP with frame-ancestors set",
+        "expected_output": "add_header X-Frame-Options DENY always; or a CSP whose frame-ancestors is 'none', 'self' or a short list of trusted sites. frame-ancestors * doesn't restrict framing, also beside X-Frame-Options. A commented-out line does not count. A Content-Security-Policy-Report-Only line enforces nothing. An nginx error means that nothing was read. If a location or server block has an add_header line of its own, whatever header it sets, don't assume that it takes over the lines of the block around it. The command shows only the lines with these two headers: open the file and see whether the header stands there again. If it doesn't, a fresh record of a page from that block decides, and without one, leave the question open. The header can also be set by the application or a proxy in front: the owner shows it there. The owner shows that nothing sets it: insecure. Nobody can show whether it is set: a fresh record decides; without one, leave the question open.",
         "source": "nginx ngx_http_headers_module — add_header for security headers"
       }
     ],
@@ -463,24 +481,24 @@
   {
     "option_name": "referrer_policy_set",
     "option_description": "True when the server emits a Referrer-Policy header (e.g. no-referrer or strict-origin-when-cross-origin) limiting referrer leakage to third parties.",
-    "security_impact": "OR-trigger of \"Missing security response headers\" — fires when referrer_policy_set is false, so the default leaky referrer behavior exposes URLs/paths to third parties.",
+    "security_impact": "The exposure \"Missing security response headers\" fires when this is false, so the default leaky referrer behavior exposes URLs/paths to third parties.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check the Referrer-Policy header on the wire.",
-        "command": "curl -sI https://target/ | grep -i referrer-policy",
+        "instruction": "Ask the owner of the web server for the dated record, newer than the last change of the server's settings, the application and any proxy in front, of their own test with this command, which shows the Referrer-Policy header on the wire. Don't send the request yourself. The setting in the next step comes first wherever it can decide, but a page without the header in a fresh record counts, whatever it shows.",
+        "command": "curl -sS -o /dev/null -D - https://target/ | grep -iE '^(HTTP/|referrer-policy:)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "referrer-policy with a restrictive value (no-referrer / strict-origin-when-cross-origin) present (secure) vs absent (insecure)",
+        "expected_output": "In the record, the last HTTP/ line is the status. referrer-policy with a restrictive value (no-referrer / strict-origin-when-cross-origin) (secure) vs a status without it, or with a value that isn't restrictive (insecure). A redirect or an error status is not the page: the owner repeats with an address that answers 200. No output or a curl error answers nothing. No record, or only an older one: the next step decides.",
         "source": "OWASP Secure Headers Project"
       },
       {
         "type": "config_file",
         "instruction": "Confirm the Referrer-Policy add_header is present in the running config.",
-        "command": "nginx -T 2>/dev/null | grep -i 'add_header Referrer-Policy'",
+        "command": "nginx -T | grep -i 'add_header Referrer-Policy'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;",
+        "expected_output": "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always; A commented-out line does not count. An nginx error means that nothing was read. If a location or server block has an add_header line of its own, whatever header it sets, don't assume that it takes over the lines of the block around it. The command shows only the lines with this header: open the file and see whether the header stands there again. If it doesn't, a fresh record of a page from that block decides, and without one, leave the question open. The header can also be set by the application or a proxy in front: the owner shows it there. The owner shows that nothing sets it, or that the value isn't restrictive: insecure. Nobody can show whether it is set: a fresh record decides; without one, leave the question open.",
         "source": "nginx ngx_http_headers_module — add_header for security headers"
       }
     ],
@@ -492,25 +510,25 @@
   },
   {
     "option_name": "request_body_size_capped",
-    "option_description": "Interpreted from nginx client_max_body_size / Apache LimitRequestBody. True when an explicit bounded request-body size limit is configured; false when bodies are unbounded (client_max_body_size 0) or sized so large that memory/disk can be exhausted.",
-    "security_impact": "OR-trigger of \"Request-handling denial of service\" — fires when request_body_size_capped is false (unbounded), enabling memory/disk exhaustion via oversized uploads or slow-POST (T1499.004).",
+    "option_description": "Interpreted from nginx client_max_body_size / Apache LimitRequestBody. True when request bodies are limited to a size that this server can take, by a setting or by the default of the installed version (nginx: 1m); false when bodies are unbounded (client_max_body_size 0) or sized so large that memory/disk can be exhausted.",
+    "security_impact": "The exposure \"Request-handling denial of service\" fires when this is false (unbounded). This enables memory/disk exhaustion via oversized uploads or slow-POST (T1499.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the configured request-body limit from the running nginx config.",
-        "command": "nginx -T 2>/dev/null | grep -i client_max_body_size",
+        "command": "nginx -T | grep -i client_max_body_size",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "a bounded value (e.g. 10m). default is 1m; '0' means unlimited (insecure)",
+        "expected_output": "Every value is above 0 and a size that this server can take, for example 10m (secure). No line in nginx means its default of 1m, which is fine (secure). '0' means unlimited (insecure), also if it stands in only one place. So is a value so large that such requests can use up the server's memory or disk. A commented-out line does not count. Nobody can say whether the server can take the size: leave the question open, unless another value already means insecure. An nginx error means that nothing was read.",
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       },
       {
         "type": "command",
         "instruction": "For Apache, check the LimitRequestBody directive.",
-        "command": "grep -RiE 'LimitRequestBody' /etc/apache2 /etc/httpd 2>/dev/null",
+        "command": "grep -RiE 'LimitRequestBody' /etc/apache2/apache2.conf /etc/apache2/conf-enabled /etc/apache2/mods-enabled /etc/apache2/sites-enabled /etc/httpd/conf /etc/httpd/conf.d /etc/httpd/conf.modules.d",
         "file_path": "httpd.conf / apache2.conf",
         "navigation": null,
-        "expected_output": "An explicit bounded LimitRequestBody value (secure) vs 0/absent (unbounded = insecure)",
+        "expected_output": "Every LimitRequestBody value is one that this server can take (secure, if no part of the server is left without a limit). 0 (unbounded), or a value so large that such requests can use up the server's memory or disk: insecure, also if it stands in only one place. No line at all, or a site that no line covers: there, no limit before Apache 2.4.54 (insecure), 1 GiB since then: judge whether this server can take that. Nobody can say: leave the question open, unless something else already means insecure. On RHEL 8 and 9 the release of the httpd package decides, not Apache's version: 1 GiB from 2.4.37-51 (RHEL 8) and 2.4.53-7 (RHEL 9). Another distribution can have put the new default into an older version too: for its package, the owner shows in the distribution's own notes whether this is so. Nobody can: leave the question open, unless something else already means insecure. A commented-out line does not count. Errors for the paths of the other Linux family are expected; errors for all of them mean that nothing was read.",
         "source": "Apache httpd 2.4 mod_core directives (ServerTokens/TraceEnable/Options)"
       }
     ],
@@ -523,24 +541,24 @@
   {
     "option_name": "slowloris_timeouts_configured",
     "option_description": "Interpreted from nginx client_body_timeout / client_header_timeout / keepalive_timeout (or Apache RequestReadTimeout). True when timeouts are tightened for internet exposure so a slow client cannot hold worker/connection slots open.",
-    "security_impact": "OR-trigger of \"Request-handling denial of service\" — fires when slowloris_timeouts_configured is false (slack defaults 60s/60s/75s), the primary enabler of Slowloris / slow-POST connection-exhaustion DoS (T1499.004).",
+    "security_impact": "The exposure \"Request-handling denial of service\" fires when this is false (slack defaults 60s/60s/75s), the primary enabler of Slowloris / slow-POST connection-exhaustion DoS (T1499.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the client/keepalive timeouts from the running nginx config.",
-        "command": "nginx -T 2>/dev/null | grep -iE 'client_body_timeout|client_header_timeout|keepalive_timeout'",
+        "command": "nginx -T | grep -iE 'client_body_timeout|client_header_timeout|keepalive_timeout'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "tightened values; defaults are 60s/60s/75s (acceptable but high for internet-facing)",
+        "expected_output": "All three clearly below their defaults, for example 10s for the body, 10s for the header and 15s for keepalive (secure). A timeout without a line has its default: 60s for the body, 60s for the header, 75s for keepalive. One left at its default or close to it is insecure. A commented-out line does not count. An nginx error means that nothing was read.",
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       },
       {
         "type": "config_file",
         "instruction": "For Apache, check the mod_reqtimeout RequestReadTimeout directive.",
-        "command": "grep -RiE 'RequestReadTimeout' /etc/apache2 /etc/httpd 2>/dev/null",
+        "command": "grep -RiE 'RequestReadTimeout' /etc/apache2/apache2.conf /etc/apache2/conf-enabled /etc/apache2/mods-enabled /etc/apache2/sites-enabled /etc/httpd/conf /etc/httpd/conf.d /etc/httpd/conf.modules.d",
         "file_path": "httpd.conf / apache2.conf",
         "navigation": null,
-        "expected_output": "RequestReadTimeout with tightened header/body bounds (secure) vs absent (slowloris-exposed)",
+        "expected_output": "RequestReadTimeout with tightened header/body bounds (secure). No line: if mod_reqtimeout is loaded (apachectl -M), its defaults apply: 20 to 40 seconds for the headers, and 20 for the body, longer only while data keeps arriving. They limit a slow client (secure); if it is not loaded, slow requests are not limited (insecure). A commented-out line does not count. Errors for the paths of the other Linux family are expected; errors for all of them mean that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -552,25 +570,25 @@
   },
   {
     "option_name": "request_rate_limiting_enabled",
-    "option_description": "Interpreted from nginx limit_req_zone+limit_req / limit_conn (or Apache mod_ratelimit / mod_qos). True when per-IP request-rate and/or concurrent-connection limits are applied to internet-facing endpoints.",
-    "security_impact": "OR-trigger of \"Request-handling denial of service\" — fires when request_rate_limiting_enabled is false, leaving public endpoints open to volumetric L7 floods and HTTP/2 Rapid Reset stream-reset abuse (CVE-2023-44487; T1499.004).",
+    "option_description": "Interpreted from nginx limit_req_zone+limit_req / limit_conn (or Apache mod_qos / mod_evasive; mod_ratelimit doesn't count, because it limits the bandwidth of each response, not the requests). True when per-IP request-rate and/or concurrent-connection limits are applied to internet-facing endpoints.",
+    "security_impact": "The exposure \"Request-handling denial of service\" fires when this is false. This leaves public endpoints open to volumetric L7 floods and HTTP/2 Rapid Reset stream-reset abuse (CVE-2023-44487; T1499.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check for rate/connection-limiting directives in the running nginx config.",
-        "command": "nginx -T 2>/dev/null | grep -iE 'limit_req|limit_conn'",
+        "command": "nginx -T | grep -iE 'limit_req|limit_conn'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "limit_req_zone and limit_req directives present on login/API paths",
+        "expected_output": "limit_req or limit_conn applied to the public endpoints, with a zone whose key is the client address ($binary_remote_addr or $remote_addr, also through a map) (secure). If a proxy or CDN is in front, these two hold the visitor's address only with set_real_ip_from and real_ip_header. Without them, all visitors share the proxy's address, and the limit doesn't count (insecure). A header with the visitor's address that only the trusted proxy sets counts as the key too. Open the file to see where the limit applies. Only a zone line without limit_req or limit_conn, a key without the client address, or no line (insecure). A commented-out line does not count. An nginx error means that nothing was read.",
         "source": "nginx ngx_http_limit_req_module — request rate limiting"
       },
       {
         "type": "config_file",
-        "instruction": "For Apache, check for mod_qos / mod_ratelimit configuration.",
-        "command": "grep -RiE 'QS_|mod_qos|SetOutputFilter RATE_LIMIT' /etc/apache2 /etc/httpd 2>/dev/null",
+        "instruction": "For Apache, check for a mod_qos or mod_evasive configuration.",
+        "command": "grep -RnoiE '^[[:space:]]*(QS_[a-z_]+[[:space:]]+[^[:space:]#]+|DOS(Page|Site)(Count|Interval)[[:space:]]+[0-9]+|LoadModule[[:space:]]+(qos|evasive20)_module)' /etc/apache2 /etc/httpd",
         "file_path": "httpd.conf / apache2.conf",
         "navigation": null,
-        "expected_output": "mod_qos per-IP connection limits or mod_ratelimit applied to public endpoints (secure) vs none (insecure)",
+        "expected_output": "mod_qos's per-IP connection limits or mod_evasive's DOS limits applied to public endpoints (secure) vs none (insecure). If a proxy or CDN is in front, a limit counts only if it uses the visitor's address. The owner shows that it does, for example with mod_remoteip or with the module's own setting for the client address; otherwise all visitors share the proxy's address, and the limit doesn't count (insecure). mod_ratelimit isn't searched for, because it doesn't limit the number of requests. A file under mods-available or sites-available counts only when it is enabled. Commented-out lines are left out. An error for the folder of the other Linux family is expected; errors for both mean that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -583,24 +601,24 @@
   {
     "option_name": "request_framing_normalized_front_back",
     "option_description": "Whether the server enforces a single unambiguous request-framing interpretation consistent with its upstream — rejecting requests presenting both Content-Length and Transfer-Encoding, or relying on a deterministic CL/TE precedence shared with the front-end.",
-    "security_impact": "OR-trigger of \"HTTP request smuggling / desync\" — fires when request_framing_normalized_front_back is false, since CL/TE disagreement between this server and an upstream proxy enables request smuggling/desync (cache poisoning, auth bypass, request hijacking; T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync\" fires when this is false, since CL/TE disagreement between this server and an upstream proxy enables request smuggling/desync (cache poisoning, auth bypass, request hijacking; T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Run a smuggling test tool against the endpoint to detect framing desync.",
-        "command": "Use a smuggling test tool (e.g. Burp HTTP Request Smuggler / smuggler.py) against the endpoint",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the server or its upstream, of their own test for request smuggling on a test system with the same settings: the front end and the back end together, with a dedicated tool (for example PortSwigger's HTTP Request Smuggler) and its CL.TE, TE.CL and TE.TE probes. Don't run it yourself: the probes can disturb other users' requests on a shared connection.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "no CL.TE / TE.CL / TE.TE desync detected (secure)",
+        "expected_output": "A CL.TE / TE.CL / TE.TE desync in the record: false, whatever the next step shows. None detected supports true, together with the next step. No record, or only an older one: leave the question open, unless the next step means false.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the server and its upstream share a deterministic CL/TE precedence and that CL+TE requests are rejected rather than forwarded.",
+        "instruction": "Let the owner show that the server and its upstream share a deterministic CL/TE precedence, or that the server rejects CL+TE requests rather than forwarding them.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Single consistent framing interpretation; conflicting CL+TE requests rejected",
+        "expected_output": "For every upstream, and for a proxy in front of the server if there is one, single consistent framing interpretation, or conflicting CL+TE requests rejected by the server, and no desync in the record of the step before: true. The server and one of its upstreams, or a proxy in front of it, disagree on the precedence, and the server doesn't reject such requests: false. The owner can't show it, or there is no fresh record: leave the question open, unless something already means false.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn"
       }
     ],
@@ -613,24 +631,24 @@
   {
     "option_name": "ambiguous_length_headers_rejected",
     "option_description": "Whether the server rejects (rather than normalizes or forwards) requests with conflicting or duplicate length-determining headers (duplicate Content-Length, CL+TE together, or malformed chunked framing).",
-    "security_impact": "OR-trigger of \"HTTP request smuggling / desync\" — fires when ambiguous_length_headers_rejected is false, letting an attacker craft a request that this server and the upstream parse differently to smuggle a hidden request past front-end controls (T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync\" fires when this is false. This lets an attacker craft a request that this server and the upstream parse differently to smuggle a hidden request past front-end controls (T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send requests with duplicate Content-Length, CL+TE together, and malformed chunked framing and observe the response.",
-        "command": "Use a smuggling test tool (e.g. Burp HTTP Request Smuggler / smuggler.py) against the endpoint",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the server, of their own test on a test system with the same settings: single requests with two Content-Length headers, with Content-Length and Transfer-Encoding together, and with a broken chunk size, and for each the status, or that the server closed the connection without an answer, and, from the log of the upstream, whether it arrived there. Don't send them yourself: they can disturb other users' requests. The record also shows that the same request with one correct length header was accepted first: without that, a refusal proves nothing.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "server rejects ambiguous requests with 4xx (secure) vs normalizes/forwards them (insecure)",
+        "expected_output": "In the record, the server itself rejected all the ambiguous requests, with 4xx or by closing the connection without an answer, and none of them arrived at the upstream: true (secure). If the settings in the next step say something else, that step says whether the record counts. It normalized or forwarded one of them, or answered one with something else than 4xx: false (insecure). No record, only an older one, one without one of these requests or without the accepted correct one, or one that doesn't say whether a request arrived at the upstream, if there is one: leave the question open, whatever the next step shows, unless one request already means false.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the server's framing-rejection posture (duplicate CL, CL+TE, malformed chunked) rejects rather than normalizes.",
+        "instruction": "Ask the owner what the server's settings say about duplicate CL, CL+TE and malformed chunked framing: whether it rejects them rather than normalizing or forwarding them.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ambiguous length-header requests are rejected, not silently normalized",
+        "expected_output": "Ambiguous length-header requests are rejected, not silently normalized: this supports a good record in the step before, but doesn't replace it. If the settings say something else than a good record, ask the owner whether the test system really had these settings. If it had, the record decides. If it hadn't, or if nobody can say, the record doesn't count: the owner makes the test again, and until then the question stays open. The owner can't show any settings: the record alone decides.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn"
       }
     ],
@@ -643,24 +661,24 @@
   {
     "option_name": "http2_downgrade_desync_mitigated",
     "option_description": "Whether the server avoids unsafe HTTP/2-to-HTTP/1.1 downgrade translation to the upstream that re-introduces CL/TE ambiguity (H2.CL / H2.TE desync). Secure value is true (downgrade hardened or end-to-end HTTP/2 with validated framing).",
-    "security_impact": "OR-trigger of \"HTTP request smuggling / desync\" — fires when http2_downgrade_desync_mitigated is false, since rewriting front-end HTTP/2 framing into ambiguous HTTP/1.1 framing the backend mis-parses enables smuggling (T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync\" fires when this is false, since rewriting front-end HTTP/2 framing into ambiguous HTTP/1.1 framing the backend mis-parses enables smuggling (T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Run an H2.CL/H2.TE downgrade-desync test against the endpoint.",
-        "command": "Use a smuggling test tool (e.g. Burp HTTP Request Smuggler / smuggler.py) with HTTP/2 downgrade tests against the endpoint",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the proxy or the upstream, of their own test for request smuggling on a test system with the same settings: the front end and the back end together, with a dedicated tool (for example PortSwigger's HTTP Request Smuggler) and its H2.CL and H2.TE probes. Don't run it yourself: the probes can disturb other users' requests on a shared connection. The configuration in the next step comes first wherever it can decide, but a desync in a fresh record counts, whatever the configuration shows.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "no H2.CL / H2.TE downgrade desync detected (secure)",
+        "expected_output": "An H2.CL / H2.TE downgrade desync in the record: false, whatever the configuration shows. None detected supports true for the upstreams that the test covered, and decides for them if nobody can show the configuration, or whether it re-validates the framing. No record, or only an older one: the next step decides.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the proxy's HTTP/2-to-HTTP/1.1 translation configuration; confirm framing is re-validated on downgrade or end-to-end HTTP/2 is used.",
+        "instruction": "Let the owner show whether the server accepts HTTP/2, and which protocol goes to each upstream. Review the proxy's HTTP/2-to-HTTP/1.1 translation configuration; confirm framing is re-validated on downgrade or end-to-end HTTP/2 is used.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Downgrade translation re-validates framing, or end-to-end HTTP/2 with validated framing is in use",
+        "expected_output": "For every upstream, downgrade translation re-validates framing, or end-to-end HTTP/2 with validated framing is in use: true, unless a fresh record in the step before shows a desync. The server accepts no HTTP/2, or its HTTP/2 requests never become HTTP/1.x on the way, also not behind a second proxy, so that nothing is downgraded: true too. HTTP/2 becomes HTTP/1.x on the way to one of the upstreams, and the owner shows that the framing isn't re-validated there: false. Nobody can show the configuration for one of the upstreams, or whether it re-validates the framing there: a fresh record that covers this upstream decides for it; without one, leave the question open, unless something else already means false.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn"
       }
     ],
@@ -673,24 +691,24 @@
   {
     "option_name": "obsolete_transfer_encoding_tolerated",
     "option_description": "Whether the server tolerates obfuscated or obsolete Transfer-Encoding tokens (whitespace tricks, duplicate TE headers, 'Transfer-Encoding: identity') instead of strictly normalizing or rejecting them. Secure value is false.",
-    "security_impact": "OR-trigger of \"HTTP request smuggling / desync\" — fires when obsolete_transfer_encoding_tolerated is true, since TE.TE desync becomes possible where this server and the upstream disagree on which TE header is authoritative (T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync\" fires when this is true, since TE.TE desync becomes possible where this server and the upstream disagree on which TE header is authoritative (T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send obfuscated/duplicate Transfer-Encoding tokens and observe whether they are rejected.",
-        "command": "Use a smuggling test tool (e.g. Burp HTTP Request Smuggler / smuggler.py) with TE.TE obfuscation tests against the endpoint",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the server, of their own test on a test system with the same settings: single requests with an unusual Transfer-Encoding header (doubled, with a space before the header's name or before the colon, or with the value identity), and how the server treated each: rejected, strictly normalized, or passed on unchanged. A status alone doesn't show this, because the back end can refuse a request too. So the owner checks for each whether it arrived at a test back end, if the server has a back end, and with which raw headers. Don't send them yourself: they can disturb other users' requests. The record also shows that the same request with one correct length header was accepted first: without that, a refusal proves nothing.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "server rejects obfuscated/duplicate TE tokens (secure = tolerated:false) vs tolerates/forwards them (insecure)",
+        "expected_output": "In the record, the server rejected or strictly normalized all the obfuscated/duplicate TE tokens: false (secure), unless the next step means true. It tolerated one or forwarded it unchanged: true (insecure). No record, only an older one, one without the accepted correct request, or one that doesn't say this for each of the three kinds: leave the question open, unless one request or the next step already means true. A server without a back end, with a fresh record that also shows the accepted correct request: it rejected all three kinds: false, unless the next step means true. It accepted one: the owner shows whether it strictly normalized it. If it did, this kind is good; if it didn't, the answer is true; if nobody can show it, leave the question open, unless something else already means true.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the server strictly normalizes or rejects whitespace-prefixed TE, duplicate TE and TE: identity rather than forwarding them.",
+        "instruction": "Ask the owner what the server's settings say about whitespace-prefixed TE, duplicate TE and TE: identity: whether it strictly normalizes or rejects them rather than forwarding them.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Obsolete/obfuscated Transfer-Encoding requests are rejected, not tolerated",
+        "expected_output": "A setting plainly shows that the server tolerates one of them or forwards it unchanged: true (insecure), whatever the record shows. Obsolete/obfuscated Transfer-Encoding requests are rejected or strictly normalized, not tolerated: this supports a good record in the step before, but doesn't replace it. The settings don't say it plainly, or the owner can't show any: the record alone decides.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn"
       }
     ],
@@ -703,16 +721,16 @@
   {
     "option_name": "affected_by_published_smuggling_cve",
     "option_description": "Whether the running server version is affected by a known open request-smuggling/desync advisory (e.g. nginx CVE-2019-20372 error_page internal-redirect request smuggling). Secure value is false (past the fixed release).",
-    "security_impact": "OR-trigger of \"HTTP request smuggling / desync\" — fires when affected_by_published_smuggling_cve is true, since the framing weakness is exploitable regardless of other hardening (T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync\" fires when this is true, since the framing weakness is exploitable regardless of other hardening (T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the running server version and compare against vendor desync/smuggling advisories.",
-        "command": "nginx -v 2>&1; apachectl -v 2>/dev/null",
+        "instruction": "Read the server version and, if it was installed as a package, the package release. Compare them with the vendor's desync/smuggling advisories.",
+        "command": "nginx -v 2>&1; apachectl -v 2>/dev/null; httpd -v 2>/dev/null; dpkg -l 'nginx*' 'apache2*' 2>/dev/null | grep '^ii'; rpm -q nginx httpd 2>/dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "version compared against e.g. nginx CVE-2019-20372 fixed release; build confirmed past the relevant fix (secure)",
-        "source": "nginx security advisories — version-CVE mapping"
+        "expected_output": "A package from the Linux distribution keeps the old version number and gets its fixes in the package release: look up each smuggling CVE (e.g. nginx CVE-2019-20372) in the distribution's own advisories and compare the package release. For any other build, compare the version with the fixed release of nginx or Apache. At or past the fix for each of them: false (secure). Before the fix for one that affects this server: true (insecure). No version in the output: nothing was read. The version that runs counts. If the web server wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means true is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts already means true.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -720,7 +738,7 @@
         "command": "Confirm server version is past known smuggling/HTTP-2 CVE fixes (e.g. nginx CVE-2019-20372) and that error_page internal redirects are not exploitable",
         "file_path": null,
         "navigation": null,
-        "expected_output": "version >= fixed release for known desync CVEs",
+        "expected_output": "version >= fixed release for known desync CVEs; for a package from the Linux distribution, package release >= the one that its advisory names as fixed",
         "source": "nginx security advisories — version-CVE mapping"
       }
     ],
@@ -733,24 +751,24 @@
   {
     "option_name": "access_logging_enabled",
     "option_description": "Whether the web server has both access logging and error logging enabled (e.g. nginx access_log/error_log set to real paths, not 'off').",
-    "security_impact": "OR-trigger of \"Inadequate access/error logging\" — fires when access_logging_enabled is false, so exploitation attempts and post-compromise activity go unrecorded (hindering detection of T1190 and concealing T1070 log tampering).",
+    "security_impact": "The exposure \"Inadequate access/error logging\" fires when this is false. Exploitation attempts and post-compromise activity then go unrecorded. This hinders the detection of attacks on the public-facing server and conceals log tampering (T1070).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the access/error log directives from the running nginx config.",
-        "command": "nginx -T 2>/dev/null | grep -iE 'access_log|error_log'",
+        "command": "nginx -T | grep -iE 'access_log|error_log'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "access_log and error_log paths set (not 'off'); ideally piped/forwarded",
+        "expected_output": "access_log and error_log paths set (not 'off'); ideally forwarded. No line: nginx logs to its default files. A commented-out line does not count. An nginx error means that nothing was read.",
         "source": "nginx ngx_http_log_module — access logging"
       },
       {
         "type": "config_file",
         "instruction": "For Apache, confirm CustomLog and ErrorLog are configured.",
-        "command": "grep -RiE 'CustomLog|ErrorLog' /etc/apache2 /etc/httpd 2>/dev/null",
+        "command": "grep -RiE 'CustomLog|ErrorLog' /etc/apache2/apache2.conf /etc/apache2/conf-enabled /etc/apache2/mods-enabled /etc/apache2/sites-enabled /etc/httpd/conf /etc/httpd/conf.d /etc/httpd/conf.modules.d",
         "file_path": "httpd.conf / apache2.conf",
         "navigation": null,
-        "expected_output": "CustomLog and ErrorLog set to real paths (secure) vs disabled/absent (insecure)",
+        "expected_output": "CustomLog and ErrorLog set to real paths (secure) vs disabled/absent (insecure). A commented-out line does not count. Errors for the paths of the other Linux family are expected; errors for all of them mean that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -763,24 +781,24 @@
   {
     "option_name": "external_siem_forwarding_enabled",
     "option_description": "Whether access/error logs are forwarded to a central logging system / SIEM (syslog shipping, log agent) rather than kept local-only.",
-    "security_impact": "OR-trigger of \"Inadequate access/error logging\" — fires when external_siem_forwarding_enabled is false, since logs that live only on the host can be cleared by an attacker (T1070), crippling detection and forensics.",
+    "security_impact": "The exposure \"Inadequate access/error logging\" fires when this is false, since logs that live only on the host can be cleared by an attacker (T1070), crippling detection and forensics.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check whether logs are piped/forwarded off-host in the web-server logging config.",
-        "command": "nginx -T 2>/dev/null | grep -iE 'access_log|error_log'",
+        "command": "nginx -T | grep -iE 'access_log|error_log'",
         "file_path": "nginx.conf",
         "navigation": null,
-        "expected_output": "access_log/error_log piped to a forwarder, or paths picked up by a shipping agent (not local-only)",
+        "expected_output": "access_log/error_log sent to a syslog server (syslog:server=...), or paths picked up by a shipping agent (not local-only). A commented-out line does not count. An nginx error means that nothing was read.",
         "source": "nginx ngx_http_log_module — access logging"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm a log shipper/agent (rsyslog/syslog, Fluent Bit, Vector, etc.) forwards the access/error logs off-host to a central SIEM, and verify arrival in the SIEM.",
-        "command": "systemctl status rsyslog fluent-bit vector 2>/dev/null; grep -RiE 'nginx|access.log|error.log' /etc/rsyslog.d /etc/fluent-bit /etc/vector 2>/dev/null",
+        "instruction": "Confirm a log shipper/agent (rsyslog/syslog, Fluent Bit, Vector, etc.) forwards the access/error logs off-host to a central SIEM, and verify arrival in the SIEM. The commands print the state of each shipper and the names of the files that mention the logs.",
+        "command": "systemctl is-active rsyslog fluent-bit vector; grep -RliE 'nginx|access.log|error.log' /etc/rsyslog.d /etc/fluent-bit /etc/vector",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An active shipper with the web-server log paths in its inputs; corresponding events visible in the SIEM (secure) vs no forwarding (local-only = insecure)",
+        "expected_output": "An active shipper with the web-server log paths in its inputs; corresponding events visible in the SIEM (secure) vs no forwarding (local-only = insecure). An error for a folder that is not there is expected",
         "source": "general-knowledge"
       }
     ],

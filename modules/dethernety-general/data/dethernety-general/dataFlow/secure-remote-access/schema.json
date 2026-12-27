@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -217,7 +217,7 @@
       "admin_endpoint_health_attested_at_elevation": {
         "type": "boolean",
         "title": "Admin Endpoint Health Attested at Elevation",
-        "description": "Attestation: before the remote-access session (VPN tunnel, bastion login, ZTNA grant) is established, the policy enforcement point evaluates endpoint health signals — patch level, EDR/AV running and healthy, disk encryption on, OS within supported baseline — as a hard precondition; non-compliant devices are denied or quarantined. True means a device-trust posture verdict gates admission; false means admission is granted on user credentials alone.",
+        "description": "Attestation: before the remote-access session (VPN tunnel, bastion login, ZTNA grant) is established, the policy enforcement point evaluates endpoint health signals — patch level, EDR/AV running and healthy, disk encryption on, OS within supported baseline — as a hard precondition; non-compliant devices are denied or quarantined. True means that all four signals are checked and that a device that fails one of them is denied or quarantined. False means that one of them isn't checked, or that a device that fails still gets in.",
         "default": false
       },
       "managed_device_enrollment_enforced": {
@@ -229,13 +229,13 @@
       "bastion_mediates_all_admin_access": {
         "type": "boolean",
         "title": "Bastion Mediates All Admin Access",
-        "description": "Attests that administrative SSH/RDP into the trusted zone goes only through the bastion or jump host: production hosts refuse management connections from any other source at the host firewall and the network ACL, so no direct admin path bypasses the bastion's recording, JIT and mediation controls. True when the bastion is the only permitted source of management connections; false when any production host accepts SSH, RDP or another management protocol from a source other than the bastion.",
+        "description": "Attests that administrative SSH/RDP into the trusted zone goes only through the bastion or jump host: production hosts refuse management connections from any other source at the host itself: at its own firewall, or at a security group on its network interface. A rule only at the edge of the network isn't enough. This way, no direct admin path bypasses the bastion's recording, JIT and mediation controls. True when the bastion is the only permitted source of management connections; false when any production host accepts SSH, RDP or another management protocol from a source other than the bastion.",
         "default": false
       },
       "no_standing_admin_privileges_jit_required": {
         "type": "boolean",
         "title": "No Standing Admin Privileges — JIT Required",
-        "description": "Attests that administrative privilege on production is granted just in time (time-bound and approval-gated) and that no permanent admin entitlements exist on production hosts or control-plane roles. Without it, an attacker who compromises a user account inherits durable admin power without passing through a recorded, gated path. True when admin rights are JIT-only; false when standing admin entitlements exist.",
+        "description": "Attests that administrative privilege on production is granted just in time (time-bound and approval-gated) and that no permanent admin entitlements exist on production hosts or control-plane roles. Without it, an attacker who compromises a user account inherits durable admin power without passing through a recorded, gated path. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. A permanent sudo right of a person, or of an account that a person can use at any time, still counts as a permanent right. True when all other admin rights are JIT-only; false when other standing admin entitlements exist.",
         "default": false
       },
       "privileged_access_via_pam_with_session_recording": {
@@ -253,7 +253,7 @@
       "edge_management_interfaces_not_internet_reachable": {
         "type": "boolean",
         "title": "Edge Management Interfaces Not Internet-Reachable",
-        "description": "Attests the VPN/bastion edge appliance's administrative / management interfaces (web-admin, SSH-admin, API console on ports such as 8443/4443/22) are not reachable from untrusted internet sources — only the VPN service ports answer on the public interface; the management plane is bound to an internal interface or jump-host network. True when an internet-side port scan returns only sanctioned VPN service ports; false when admin/management interfaces are exposed publicly.",
+        "description": "Attests the VPN/bastion edge appliance's administrative / management interfaces (web-admin, SSH-admin, API console on ports such as 8443/4443/22) are not reachable from untrusted internet sources — only the service ports answer on the public interface; the management plane is bound to an internal interface or jump-host network. True when an internet-side port scan returns only sanctioned service ports; false when admin/management interfaces are exposed publicly. On an SSH bastion, the port on which users sign in is its service port and may answer, if no account with administrator rights on the bastion itself can sign in there. Such accounts have to use another path that the internet can't reach.",
         "default": false
       }
     },

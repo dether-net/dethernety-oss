@@ -64,13 +64,13 @@
       "breached_password_screening_enabled": {
         "type": "boolean",
         "title": "Breached Password Screening Enabled",
-        "description": "Credential policy screens against breach/common-password lists (NIST 800-63B). Secure when true.",
+        "description": "Credential policy screens against breach/common-password lists (NIST 800-63B). Secure when true. True as well if nobody can sign in with a password, also not as a fallback or for a recovery, and the owner shows it.",
         "default": false
       },
       "rate_limiting_or_lockout_enabled": {
         "type": "boolean",
         "title": "Rate Limiting or Lockout Enabled",
-        "description": "Authentication rate-limiting/lockout protects against brute force and password spraying. Secure when true."
+        "description": "Authentication rate-limiting/lockout protects against brute force and password spraying. Secure when true. True as well if nobody can sign in with a password or a code that somebody could guess, also not as a fallback or for a recovery, and the owner shows it."
       },
       "federation_trust_validated": {
         "type": "boolean",
@@ -99,7 +99,7 @@
       "service_account_inventory_governed": {
         "type": "boolean",
         "title": "Service Account Inventory Governed",
-        "description": "Service (non-human) identities are inventoried and governed alongside human accounts. Secure when true."
+        "description": "Service (non-human) identities are inventoried and governed alongside human accounts. Secure when true. True as well if there are no such identities, and the owner shows it."
       }
     },
     "required": [

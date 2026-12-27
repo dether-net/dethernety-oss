@@ -4,7 +4,7 @@ package _dt_built_in.countermeasures.encryption_in_transit
 
 _tls_enforced_on_all_flows_no_cleartext_fallback_def := {
     "name": "TLS enforced on all flows (no cleartext fallback)",
-    "description": "Every sensitive flow runs over TLS or an equivalent encrypted tunnel with no plaintext fallback: HTTP is redirected to HTTPS, internal/DB links use TLS, and object-store access is gated by a TLS-required policy. Presence of this facet means intercepted traffic is never readable in cleartext.",
+    "description": "Every sensitive flow runs over TLS or another protocol that encrypts and checks the other side, such as SSH, an IPsec tunnel or SNMPv3 with authentication and encryption, with no plaintext fallback: HTTP is redirected to HTTPS, internal/DB links are encrypted, and object-store access is gated by a TLS-required policy. Presence of this facet means intercepted traffic is never readable in cleartext.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -165,7 +165,7 @@ _server_certificate_validated_trusted_chain_hostname_def := {
     "description": "The peer certificate chains to a trusted CA, matches the hostname in subjectAlternativeName, is in-date, and uses an adequate key (RSA>=2048 / ECDSA P-256) with a SHA-256 signature; clients perform full chain and hostname validation. Presence authenticates the endpoint and defeats adversary-in-the-middle certificate substitution.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.6,
     "responds_with": [
         {
@@ -303,7 +303,7 @@ countermeasures contains _downgrade_renegotiation_protection_hsts_def if {
 
 _managed_certificate_lifecycle_rotation_key_size_not_expired_def := {
     "name": "Managed certificate lifecycle (rotation, key size, not expired)",
-    "description": "Certificates are managed and rotated before expiry on a short cadence (ideally automated via ACME/cert-manager) with adequate key sizes; the control does not rely on long-lived hand-managed certs that silently expire (IPsec/non-TLS flows rekey with approved crypto). Presence prevents expiry-driven outages and stale-key exposure.",
+    "description": "Certificates are managed and rotated before expiry (ideally automated via ACME/cert-manager) with adequate key sizes; the control does not rely on long-lived hand-managed certs that silently expire (IPsec/non-TLS flows rekey with approved crypto). Presence prevents expiry-driven outages and stale-key exposure.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -322,7 +322,7 @@ _managed_certificate_lifecycle_rotation_key_size_not_expired_def := {
             "property": "d3fendId",
             "value": "D3-CERO",
             "attributes": {
-                "justification": "Automated, short-cadence rotation before expiry is the D3FEND Certificate Rotation (D3-CERO) defensive technique \u2014 preventing silent-expiry gaps and limiting credential-exposure windows."
+                "justification": "Managed rotation before expiry is the D3FEND Certificate Rotation (D3-CERO) defensive technique \u2014 preventing silent-expiry gaps and limiting credential-exposure windows."
             }
         }
     ],
@@ -331,10 +331,6 @@ _managed_certificate_lifecycle_rotation_key_size_not_expired_def := {
 
 managed_certificate_lifecycle_rotation_key_size_not_expired[_managed_certificate_lifecycle_rotation_key_size_not_expired_def] if {
     input.certificate_lifecycle_managed == true
-}
-
-managed_certificate_lifecycle_rotation_key_size_not_expired[_managed_certificate_lifecycle_rotation_key_size_not_expired_def] if {
-    input.certificate_max_validity_days <= 398
 }
 
 countermeasures contains _managed_certificate_lifecycle_rotation_key_size_not_expired_def if {

@@ -4,20 +4,20 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -31,38 +31,38 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Search the caller's code and connection settings for plaintext or fall-back modes.",
-        "command": "grep -rniE 'sslmode=(disable|allow|prefer)' <src>",
+        "instruction": "Search the caller's code and connection settings for plaintext or fall-back modes. The command prints the setting only, not the connection string around it.",
+        "command": "grep -rnoiE 'sslmode=(disable|allow|prefer)' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "sslmode=disable on the client of this flow means None for that client; allow or prefer means Optional (plaintext still accepted). No hit, with sslmode=require or stricter, means the client asks for TLS: answer from the server's side.",
+        "expected_output": "sslmode=disable on the client of this flow means None for that client; allow or prefer means Optional (plaintext still accepted). No output with no error, with sslmode=require or stricter, means the client asks for TLS: answer from the server's side. An error message means nothing was read, so it answers nothing.",
         "source": "OWASP ASVS V9 — Communications"
       },
       {
         "type": "network_test",
-        "instruction": "PostgreSQL: probe the endpoint with openssl's PostgreSQL STARTTLS mode and check that a TLS handshake completes with a server certificate.",
-        "command": "openssl s_client -starttls postgres -connect <db_host>:5432 -showcerts </dev/null",
+        "instruction": "PostgreSQL: ask the database's owner for the dated record, newer than the last change of its TLS settings, of their own test with this command. It uses openssl's PostgreSQL STARTTLS mode and shows whether a TLS handshake completes with a server certificate. Don't connect yourself. The settings in the steps below come first wherever they can decide.",
+        "command": "openssl s_client -starttls postgres -connect <db_host>:5432 -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A completed handshake with a certificate chain means TLS is offered; whether plaintext is still accepted is read from pg_hba.conf or the plaintext connection test. 'no peer certificate available' or a refused TLS handshake, with the application still able to query on the same port, means None.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a peer certificate means TLS is offered; whether plaintext is still accepted is read from pg_hba.conf, or from the owner's record of the plaintext connection test. No message at all, or only a \"Connecting to\" line, means that the server answered that it does not support TLS: with the application still able to query on the same port, that means None. A timeout or a refused connection answers nothing. No record, or only an older one: the settings in the steps below decide.",
         "source": "PostgreSQL 18 docs — 18.9 Secure TCP/IP Connections with SSL"
       },
       {
-        "type": "config_file",
-        "instruction": "PostgreSQL: read pg_hba.conf for 'host' lines (plaintext allowed) on the application's source range; only 'hostssl' lines require TLS.",
-        "command": "grep -E '^(hostssl|host)\\s' pg_hba.conf",
+        "type": "command",
+        "instruction": "PostgreSQL: look for 'host' lines (plaintext allowed) on the application's source range; only 'hostssl' lines require TLS. PostgreSQL reads the file and lists its lines; a change since the last reload is listed but not in force yet. The options are left out, because an ldap or radius line can hold a password there.",
+        "command": "psql -c \"SELECT line_number, type, database, user_name, address, netmask, auth_method, error FROM pg_hba_file_rules;\"",
         "file_path": "pg_hba.conf",
         "navigation": null,
-        "expected_output": "Only 'hostssl' lines for the application's source range: Required. Any 'host' line for a non-loopback source: Optional (plaintext still accepted).",
+        "expected_output": "Only 'hostssl' lines for the application's source range, apart from lines whose auth_method is reject: Required. Any other 'host' or 'hostnossl' line for a non-loopback source: Optional (plaintext still accepted). The first line that matches decides: a line with reject lets nobody in, and it also shuts out plaintext for the lines below it, as far as it covers the same database, user and source. The view needs a superuser, or a role that was given it: \"permission denied\" means nothing was read. A line with an error set is not in force.",
         "source": "PostgreSQL 18 docs — 18.9 Secure TCP/IP Connections with SSL (hostssl vs host)"
       },
       {
         "type": "command",
-        "instruction": "PostgreSQL: attempt a deliberately plaintext connection and check that the server refuses it. Use a throwaway test user that the same pg_hba.conf lines cover, never the application's: if the server accepts, the password crosses the network in clear. psql prompts for the password, so it stays out of the shell history.",
+        "instruction": "PostgreSQL: ask the database's owner for the dated record, newer than the last change of pg_hba.conf, of their own test with this command: a deliberately plaintext connection that the server should refuse. Don't connect yourself. The owner connects from the application's source range, not on the database server itself, and uses a throwaway test user that the same pg_hba.conf lines cover, never the application's: if the server accepts, the password crosses the network in clear. psql prompts for the password, so it stays out of the shell history. The lines in the step before come first wherever they can decide, but a plaintext connection that worked in a fresh record counts, whatever they show.",
         "command": "psql 'host=<db_host> sslmode=disable user=<test_user>' -c 'select 1'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused or 'no pg_hba.conf entry ... no encryption': plaintext is rejected. A successful 'select 1' means plaintext is still accepted: Optional (plaintext still accepted), or None if the TLS handshake test fails too.",
+        "expected_output": "In the record, 'no pg_hba.conf entry ... no encryption' or 'pg_hba.conf rejects connection ... no encryption': plaintext is rejected for this source and user. 'Connection refused' or a timeout means that the server wasn't reached, so it answers nothing. A successful 'select 1' means plaintext is still accepted: Optional (plaintext still accepted), or None if the server offers no TLS. Any other error answers nothing. No record, or only an older one: the lines of pg_hba.conf decide. Nobody can show the lines, and no other step decides: a successful 'select 1' still counts, but a refusal holds only for this source and user, so the answer is Unknown.",
         "source": "Percona — Enabling and Enforcing SSL/TLS for PostgreSQL Connections"
       },
       {
@@ -77,11 +77,11 @@
       {
         "type": "config_file",
         "instruction": "Amazon RDS: check that the parameter group forcing TLS (rds.force_ssl=1 for PostgreSQL, require_secure_transport=ON for MySQL) sets it, and that the instance has applied that group (DBParameterGroups[].ParameterApplyStatus from describe-db-instances).",
-        "command": "aws rds describe-db-parameters --db-parameter-group-name <pg> --query 'Parameters[?ParameterName==`rds.force_ssl`]'",
+        "command": "aws rds describe-db-parameters --db-parameter-group-name <pg> --query 'Parameters[?ParameterName==`rds.force_ssl` || ParameterName==`require_secure_transport`].[ParameterName,ParameterValue]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "rds.force_ssl=1 (or require_secure_transport=ON) in a group whose ParameterApplyStatus on the instance is in-sync: Required. 0 or OFF: plaintext is still accepted, so Optional (plaintext still accepted) if clients can also connect over TLS, otherwise None.",
-        "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
+        "expected_output": "The command prints the name and the value. rds.force_ssl with 1, or require_secure_transport with ON or 1, in a group whose ParameterApplyStatus on the instance is in-sync: Required. 0 or OFF: plaintext is still accepted, so Optional (plaintext still accepted) if clients can also connect over TLS, otherwise None. null means that the group sets no value: read the setting in the database itself. An empty list or an error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
@@ -99,11 +99,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -142,11 +142,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -175,11 +175,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -193,21 +193,21 @@
       },
       {
         "type": "config_file",
-        "instruction": "Read the sslmode and sslrootcert keys (or the driver's equivalents) in the application's connection settings.",
-        "command": "grep -rE 'sslmode|sslrootcert|sslverify' <app_config_dir>",
+        "instruction": "Read the sslmode and sslrootcert keys (or the driver's equivalents) in the application's connection settings. The command prints these settings only, not the connection string around them.",
+        "command": "grep -rnoiE '(sslmode|sslrootcert)[^A-Za-z0-9_]{1,8}[A-Za-z0-9_./~-]+' <app_config_dir>",
         "file_path": "application connection-string config (env, JDBC url, libpq DSN)",
         "navigation": null,
-        "expected_output": "sslmode=verify-full with sslrootcert set to the CA that signs the database: Trusted CA (public or your own); with sslrootcert holding the server's own certificate: Pinned certificate or key. sslmode=verify-ca checks the chain but not the host name: Pinned certificate or key where sslrootcert is a private CA that signs only this database, otherwise Self-signed or not validated (any server that CA signed can answer). sslmode=prefer or allow: Self-signed or not validated. sslmode=require: Self-signed or not validated, unless a root certificate file is present (sslrootcert, or ~/.postgresql/root.crt), which makes libpq check the chain as verify-ca does: then judge it as verify-ca.",
+        "expected_output": "sslmode=verify-full with sslrootcert set to the CA that signs the database: Trusted CA (public or your own); with sslrootcert holding the server's own certificate: Pinned certificate or key. sslmode=verify-ca checks the chain but not the host name: Pinned certificate or key where sslrootcert is a private CA that signs only this database, otherwise Self-signed or not validated (any server that CA signed can answer). sslmode=prefer or allow: Self-signed or not validated. sslmode=require: Self-signed or not validated, unless a root certificate file is present (sslrootcert, or ~/.postgresql/root.crt), which makes libpq check the chain as verify-ca does: then judge it as verify-ca. No output with no error means neither key is set: libpq then uses prefer. An error message means nothing was read, so it answers nothing.",
         "source": "PostgreSQL 18 docs — 34.19 SSL Support / sslmode reference"
       },
       {
         "type": "process_audit",
         "instruction": "Review the database driver's settings (JDBC URL, libpq DSN, ORM connection options) and the code for switched-off certificate checks, including a custom TrustManager or SSLContext that accepts every certificate.",
-        "command": "grep -rniE 'InsecureSkipVerify|verify=False|rejectUnauthorized:\\s*false|trustAllCerts|sslVerifyServerCertificate=false' <src>",
+        "command": "grep -rnoiE '(InsecureSkipVerify|trustAllCerts)[^A-Za-z0-9]{0,5}(true|false)?|verify=False|rejectUnauthorized:\\s*false|verifyServerCertificate=false' <src>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "verify-full, VERIFY_IDENTITY or sslVerifyServerCertificate=true, and no hit: Trusted CA (public or your own). A hit, or an X509TrustManager whose checkServerTrusted returns without throwing: Self-signed or not validated.",
-        "source": "OWASP ASVS V9 — Communications"
+        "expected_output": "verify-full or VERIFY_IDENTITY, and no hit: Trusted CA (public or your own). VERIFY_CA, or MySQL's verifyServerCertificate=true without VERIFY_IDENTITY, checks the chain but not the host name: judge it as verify-ca in the step before. MySQL's sslMode=REQUIRED or PREFERRED checks no certificate: Self-signed or not validated. A hit, or an X509TrustManager whose checkServerTrusted returns without throwing: Self-signed or not validated, unless the client compares a fixed fingerprint instead (Pinned), or itself checks the chain and an identity in the certificate, such as the SPIFFE ID (Trusted CA). InsecureSkipVerify or trustAllCerts followed by false is not a hit; with nothing after it, open the line.",
+        "source": "general-knowledge"
       }
     ],
     "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
@@ -225,16 +225,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -257,11 +257,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -278,24 +278,24 @@
   {
     "option_name": "parameterized_or_safe_query_construction",
     "option_description": "Attests that every statement, command, or query issued on this application-to-datastore flow is constructed via a parameterized/prepared/safe-binding API for whatever engine speaks here (SQL prepared statements, MongoDB operator binding, CQL bound statements, Elasticsearch/OpenSearch query DSL, Cypher parameters, Redis argument arrays) so query/command structure and user-supplied values travel as separate fields and untrusted input can never alter the structure.",
-    "security_impact": "One of the OR-triggers for the exposure \"Query/command injection enabling bulk exfiltration\" — fires when parameterized_or_safe_query_construction is false. Canonical OWASP A03 (Injection) failure mode: without safe binding the datastore engine cannot distinguish data from structure and the flow's own legitimate result channel becomes a bulk-exfiltration path (T1190).",
+    "security_impact": "The exposure \"Query/command injection enabling bulk exfiltration\" fires when this is false. Canonical OWASP A03 (Injection) failure mode: without safe binding the datastore engine cannot distinguish data from structure and the flow's own legitimate result channel becomes a bulk-exfiltration path.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Static-analysis / code review of every code path that builds SQL: confirm a parameterised API (PreparedStatement, $1/$2 placeholders, named-binding ORM) is used and NO string concatenation of user input into SQL text.",
+        "instruction": "Static-analysis / code review of every code path that builds a query or command for the engine of this flow (SQL, MongoDB, CQL, Elasticsearch/OpenSearch, Cypher, Redis): confirm a parameterised API (PreparedStatement, $1/$2 placeholders, named-binding ORM, query objects, Cypher $param, Redis argument arrays) is used and NO user input is written into the query text, $where or a script.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "All query construction goes through parameterised APIs; SAST (Semgrep / CodeQL sql-injection rules) reports zero string-concatenated SQL paths (secure). Any code path that interpolates user input into a SQL string (insecure).",
+        "expected_output": "Every path binds its values through such an API: true (secure). One path writes user input into the query text, $where or a script, such as the one for Redis EVAL: false (insecure). Zero findings from SAST (Semgrep / CodeQL sql-injection rules) count only for the engines and languages that the rules cover, here SQL: for another engine the code review decides.",
         "source": "OWASP Top 10 2021 — A03 Injection / SQL Injection Prevention Cheat Sheet"
       },
       {
         "type": "log_analysis",
-        "instruction": "With pgaudit enabled, sample LOG entries for the app role and inspect whether statements arrive as parameterised PREPARE/EXECUTE pairs or as fully-substituted ad-hoc SQL.",
-        "command": "tail -n 500 /var/log/postgresql/postgresql.log | grep -E 'AUDIT: (SESSION|OBJECT)'",
+        "instruction": "With pgaudit enabled, count the logged statements with a parameter placeholder ($1) and those without one. Do not print them: a statement can hold customers' data.",
+        "command": "grep -E 'AUDIT: (SESSION|OBJECT)' <postgresql-log> | grep -cE '\\$[0-9]' ; grep -E 'AUDIT: (SESSION|OBJECT)' <postgresql-log> | grep -vcE '\\$[0-9]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "pgaudit STATEMENT lines show parameter placeholders bound at execute time (secure). Statements appear with user input already substituted into the SQL text (insecure indicator — likely concatenation).",
+        "expected_output": "Nearly all statements with a placeholder supports true. Many without one: have someone cleared for the data look at a few. A statement with no user input needs none. A value written into it can come from string concatenation, or from a driver that fills in the values itself, such as psycopg2. In every case, the review of the code in the step before decides. Both 0: pgaudit writes nothing here. An error message means nothing was read, so it answers nothing.",
         "source": "pgAudit documentation — statement / object audit logging"
       }
     ],
@@ -307,8 +307,8 @@
   },
   {
     "option_name": "untrusted_input_concatenated_into_query_or_command",
-    "option_description": "Attests whether at least one code path on this flow builds the query, command, or filter by concatenating or interpolating untrusted input directly (SQL/CQL/Cypher string-building, MongoDB operator/JSON injection, Elasticsearch/OpenSearch query-DSL concatenation, or Redis CRLF/command/Lua injection). Independent of parameterized_or_safe_query_construction because a flow may use safe binding on most paths while still concatenating on one outlier helper.",
-    "security_impact": "One of the OR-triggers for the exposure \"Query/command injection enabling bulk exfiltration\" — fires when untrusted_input_concatenated_into_query_or_command is true. When true, the datastore engine cannot distinguish data from structure on that one path and the flow is exploitable for injection regardless of any sibling validation (OWASP A03 / MITRE T1190).",
+    "option_description": "Attests whether at least one code path on this flow builds the query, command, or filter by concatenating or interpolating untrusted input directly (SQL/CQL/Cypher string-building, MongoDB operator/JSON injection, Elasticsearch/OpenSearch query-DSL concatenation, or Redis CRLF/command/Lua injection). Independent of \"Parameterized / Safe Query Construction\" because a flow may use safe binding on most paths while still concatenating on one outlier helper.",
+    "security_impact": "The exposure \"Query/command injection enabling bulk exfiltration\" fires when this is true. When true, the datastore engine cannot distinguish data from structure on that one path and the flow is exploitable for injection regardless of any sibling validation (OWASP A03).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -316,16 +316,16 @@
         "command": "semgrep --config p/sql-injection <app_src_dir>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Zero findings (secure). Any finding pointing at string-format / + concatenation / f-string templating into a SQL string (insecure — that single path triggers this exposure).",
+        "expected_output": "A confirmed finding pointing at string-format / + concatenation / f-string templating of untrusted input into a SQL string: true (insecure — that single path triggers this exposure). Zero findings covers only SQL, and only the languages and patterns that the pack knows: go on with the next step. An error answers nothing.",
         "source": "OWASP Top 10 2021 — A03 Injection"
       },
       {
         "type": "process_audit",
-        "instruction": "Manual review of every method in the data-access layer that returns or executes a SQL string; flag any concatenation/interpolation that mixes untrusted input with SQL text.",
+        "instruction": "Manual review of every method in the data-access layer that builds or executes a query or command for the engine of this flow, not only SQL; flag any concatenation/interpolation that mixes untrusted input with query, command or script text.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "All query construction uses parameterised APIs; no helper builds SQL by string concatenation of caller-supplied values (secure). Any concatenation/interpolation outlier (insecure).",
+        "expected_output": "All query construction uses parameterised APIs; no helper builds a query or command by string concatenation of caller-supplied values: false (secure). Any concatenation/interpolation outlier: true (insecure).",
         "source": "general-knowledge"
       }
     ],
@@ -338,7 +338,7 @@
   {
     "option_name": "per_workload_db_identity_used",
     "option_description": "Attests the application authenticates to the database as its OWN distinct DB principal (per-workload login role) rather than via a shared service account or root/superuser. Per-workload identity is the precondition for credible audit attribution and least-privilege scoping on this flow.",
-    "security_impact": "One of the OR-triggers for the exposure \"Long-lived shared DB credentials reused indefinitely\" — fires when per_workload_db_identity_used is false. A shared account collapses blast-radius and accountability and makes a leaked credential indistinguishable from any sibling workload (MITRE T1078 / T1552.001).",
+    "security_impact": "The exposure \"Long-lived shared DB credentials reused indefinitely\" fires when this is false. A shared account collapses blast-radius and accountability and makes a leaked credential indistinguishable from any sibling workload (MITRE T1078 / T1552.001).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -368,7 +368,7 @@
   {
     "option_name": "data_tier_credentials_short_lived",
     "option_description": "Attests the DB credentials used on this flow are short-lived and broker-issued (Vault dynamic database secrets, RDS/Cloud SQL IAM auth tokens, X.509 short-life certs) with a bounded TTL (<= 24h) and revoke-on-shutdown, rather than a static long-lived password persisted in .env, a k8s Secret, or git history.",
-    "security_impact": "One of the OR-triggers for the exposure \"Long-lived shared DB credentials reused indefinitely\" — fires when data_tier_credentials_short_lived is false. Static long-lived DB passwords are the dominant root cause of post-breach lateral movement to the data tier: one .env exfiltration grants indefinite, fully-impersonating access on this flow (MITRE T1552.001 / T1078).",
+    "security_impact": "The exposure \"Long-lived shared DB credentials reused indefinitely\" fires when this is false. Static long-lived DB passwords are the dominant root cause of post-breach lateral movement to the data tier: one .env exfiltration grants indefinite, fully-impersonating access on this flow (MITRE T1552.001 / T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -376,16 +376,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Credential is broker-issued with a lease/TTL <= 24h and revoked on app shutdown (secure). Credential is a static password persisted in env/.env/k8s Secret with no rotation date (insecure).",
+        "expected_output": "Credential is broker-issued with a lease/TTL <= 24h and revoked on app shutdown (secure). Credential is a static password persisted in env/.env/k8s Secret, also if it is rotated from time to time (insecure).",
         "source": "HashiCorp Vault docs — Database secrets engine / dynamic database credentials"
       },
       {
         "type": "command",
         "instruction": "Enumerate active broker-issued leases for this workload's role (Vault) or confirm IAM database authentication is enabled (RDS/Cloud SQL).",
-        "command": "vault list sys/leases/lookup/database/creds/<role>   # or: aws rds describe-db-instances --query '...IAMDatabaseAuthenticationEnabled'",
+        "command": "vault list sys/leases/lookup/database/creds/<role>   # or: aws rds describe-db-instances --db-instance-identifier <db> --query 'DBInstances[].IAMDatabaseAuthenticationEnabled'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Active short-lived leases bound to the workload (secure). No broker integration, or IAMDatabaseAuthenticationEnabled=false (insecure).",
+        "expected_output": "Vault: active short-lived leases bound to the workload (secure). RDS: true shows only that IAM tokens are possible, so the step before decides. false: the workload doesn't use IAM tokens, which is insecure only if no other broker issues its credentials. No broker at all (insecure). An error, or no lease in the list, answers nothing: the step before decides.",
         "source": "HashiCorp Vault docs — Database secrets engine"
       }
     ],
@@ -398,7 +398,7 @@
   {
     "option_name": "least_privilege_db_account",
     "option_description": "Attests the DB principal used on this application-to-database flow holds ONLY the rights its workload requires — per-object grants scoped to the specific tables and verbs the workload actually issues, with rolsuper=f / rolcreatedb=f / rolcreaterole=f / rolbypassrls=f and no membership in catch-all roles.",
-    "security_impact": "The sole OR-trigger for the exposure \"Over-privileged DB account turns small bug into database-wide breach\" — fires when least_privilege_db_account is false. When the app principal holds SUPERUSER / GRANT ALL / db_owner, any application-side bug that lets an attacker run one DB call lets them run any DB call — including dumping every table or creating a backdoor role (MITRE T1078).",
+    "security_impact": "The exposure \"Over-privileged DB account turns small bug into database-wide breach\" fires when this is false. When the app principal holds SUPERUSER / GRANT ALL / db_owner, any application-side bug that lets an attacker run one DB call lets them run any DB call — including dumping every table or creating a backdoor role (MITRE T1078).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -411,12 +411,12 @@
       },
       {
         "type": "command",
-        "instruction": "Review the explicit per-object grants the app principal holds on each schema/table it touches.",
-        "command": "psql -c \"\\dp <schema>.*\"",
+        "instruction": "Review the explicit per-object grants the app principal holds on each schema/table it touches, and list the roles it is a member of and the tables that it owns itself. Connect to the application's database: the grants and the tables are shown for that database only.",
+        "command": "psql -c \"\\dp <schema>.*\"; psql -c \"SELECT rolname FROM pg_roles WHERE rolname <> '<app_user>' AND pg_has_role('<app_user>', oid, 'MEMBER')\"; psql -c \"SELECT schemaname, tablename FROM pg_tables WHERE tableowner = '<app_user>'\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per-table grants scoped to the verbs the workload actually issues (e.g. SELECT, INSERT on order tables only) (secure). GRANT ALL ON ALL TABLES, or membership in a broad role like 'readall' (insecure).",
-        "source": "PostgreSQL 18 docs — GRANT reference"
+        "expected_output": "Per-table grants scoped to the verbs the workload actually issues (e.g. SELECT, INSERT on order tables only) (secure). GRANT ALL ON ALL TABLES, or membership in a broad role like 'readall' (insecure). The second command lists the roles: judge the grants of each of them too. A broad one, such as pg_read_all_data or a role that owns the tables, is insecure. 0 rows there means that the account is a member of no other role. The third command lists the tables that the application's own account owns. An owner may do everything with them, also when \\dp shows no privileges: any row is insecure, unless the workload needs these rights. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -428,7 +428,7 @@
   {
     "option_name": "bulk_read_volume_anomaly_alerted",
     "option_description": "Attests out-of-band anomaly detection (DAM, RDS/Cloud SQL Performance Insights, or SIEM rule) watches this database-query flow for per-principal volume spikes (rows returned / bytes shipped) and routes alerts to an on-call owner.",
-    "security_impact": "One of the OR-triggers for the exposure \"Mass-data egress through legitimate flow (no LIMIT / no quota)\" — fires when bulk_read_volume_anomaly_alerted is false. Without per-principal volume alerting, a single SELECT * over a large table — accidental or weaponised via SQLi / stolen credential / insider — leaves through this legitimate flow as one 'normal' query response with no one watching (MITRE T1030 / T1213).",
+    "security_impact": "The exposure \"Mass-data egress through legitimate flow (no LIMIT / no quota)\" fires when this is false. Without per-principal volume alerting, a single SELECT * over a large table — accidental or weaponised via SQLi / stolen credential / insider — leaves through this legitimate flow as one 'normal' query response with no one watching (MITRE T1213).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -458,7 +458,7 @@
   {
     "option_name": "bulk_export_monitored_and_alerted",
     "option_description": "Attests bulk-export operations on this flow (large result sets, multi-table breadth, or sustained high-row-count fetches per principal) are continuously monitored with a defined threshold and alert routing — the OWASP API Security 'per-account quota / volume anomaly' compensating control for cases where in-app LIMIT caps are bypassed.",
-    "security_impact": "One of the OR-triggers for the exposure \"Mass-data egress through legitimate flow (no LIMIT / no quota)\" — fires when bulk_export_monitored_and_alerted is false. Without per-account quota monitoring, exfiltration via the legitimate query channel is indistinguishable from normal traffic (MITRE T1030 / T1213).",
+    "security_impact": "The exposure \"Mass-data egress through legitimate flow (no LIMIT / no quota)\" fires when this is false. Without per-account quota monitoring, exfiltration via the legitimate query channel is indistinguishable from normal traffic (MITRE T1213).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -471,7 +471,7 @@
       },
       {
         "type": "log_analysis",
-        "instruction": "Inject a synthetic bulk-fetch as the app principal and confirm the configured alert path fires end-to-end.",
+        "instruction": "On a test database with made-up data, run a large read as the application's account, and see whether the alert reaches the on-call. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -487,25 +487,25 @@
   },
   {
     "option_name": "pii_excluded_from_logs",
-    "option_description": "Attests raw PII (card numbers, emails, SSNs, names) bound into query parameters is NOT written to the database/driver log store. Secure when pgaudit.log_parameter is OFF in production AND the application's driver/ORM SQL-logging layer is set to log statement text only (no bind values).",
-    "security_impact": "One of the OR-triggers for the exposure \"PII leakage via query / audit logs\" — fires when pii_excluded_from_logs is false. When raw bind values are mirrored into logs, a breach of the log store becomes a parallel breach of the PII table — without the DB's access controls (MITRE T1552.001 / T1530).",
+    "option_description": "Attests raw PII (card numbers, emails, SSNs, names) bound into query parameters is NOT written to the database/driver log store. Secure when pgaudit.log_parameter is OFF in production AND the application's driver/ORM SQL-logging layer is set to log statement text only (no bind values), and the database's other logs that people or log systems read, such as its error log and those of log_statement and log_min_duration_statement, hold no personal data either. A log counts as free of personal data if a proxy masks the data before it gets there.",
+    "security_impact": "The exposure \"PII leakage via query / audit logs\" fires when this is false. When raw bind values are mirrored into logs, a breach of the log store becomes a parallel breach of the PII table — without the DB's access controls.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review pgaudit.log_parameter setting and the application's own SQL-logging layer (ORM / driver debug logging) for parameter redaction.",
-        "command": "psql -c \"SHOW pgaudit.log_parameter\"",
+        "instruction": "Review pgaudit.log_parameter setting and the application's own SQL-logging layer (ORM / driver debug logging) for parameter redaction. Ask the owner which other logs of the database people or log systems read, such as its error log and those of log_statement and log_min_duration_statement, whether personal data gets into them, and whether a proxy masks the data in front of a log. For PostgreSQL's error log, read log_error_verbosity, and ask the developers whether all values are sent as bind parameters, and whether the application checks values such as dates and numbers before it sends them. Ask the owner whether the values that the command shows also hold for the application's login and database. If they don't, those of the application count. Nobody shows or copies log lines for this.",
+        "command": "psql -c \"SHOW log_error_verbosity\" -c \"SHOW pgaudit.log_parameter\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "pgaudit.log_parameter=off in prod (or masking proxy in front of logs), and the app driver's SQL-log is set to 'statement only, no values' (secure). pgaudit.log_parameter=on in prod and the app driver logs full bind values (insecure).",
+        "expected_output": "pgaudit.log_parameter=off in prod (or masking proxy in front of logs), and the app driver's SQL-log is off or set to 'statement only, no values' (secure, if the database's other logs hold no personal data either). pgaudit.log_parameter=on in prod, or an app driver that logs bind values, without a masking proxy in front of that log: one of the two is enough for false (insecure). 'unrecognized configuration parameter' means that pgaudit isn't loaded: then the app driver's SQL-log and the database's other logs decide. With or without pgaudit, the database's other logs that people or log systems read count too, such as its error log and what PostgreSQL's log_statement and log_min_duration_statement write: if one of them writes personal data without masking, false (insecure). The binary log and the write-ahead log hold the rows themselves: they are data and don't count here. PostgreSQL's error log holds values by default, as in \"Key (email)=(…) already exists\", or \"Failing row contains (…)\" when a row breaks a NOT NULL or CHECK rule. If log_error_verbosity is terse and all values are sent as bind parameters, only the message itself can still name a value, such as a wrong date or a word where a number belongs. The error log then counts as free of personal data if the developers show that the application checks such values before it sends them. If it doesn't check them: false (insecure), unless a proxy masks the log or the owner shows that no personal data gets in this way. If log_error_verbosity isn't terse, or if not all values are sent as bind parameters, personal data can get into the error log, for example when an email address has to be unique in a table, or when a row breaks a NOT NULL or CHECK rule or refers to a row that doesn't exist: false (insecure), unless a proxy masks it or the owner shows that no personal data gets in this way. If a proxy masks the data before it gets into a log, this log counts as free of personal data, whatever the settings show. For a database other than PostgreSQL, leave the command out: the app driver's SQL-log and the database's own logs decide. On MySQL, ask about the general query log and the slow query log too: both are off by default, and hold the values of a statement when they are on. Three things let personal data into PostgreSQL's error log: it isn't terse, not all values are sent as bind parameters, or the application doesn't check them first. If one of the three is certain, and it is clear that no proxy masks the log, not knowing whether personal data gets in isn't enough to leave the question open: false, unless the owner shows that none gets in. In every other case, if nobody can say whether personal data gets into one of the logs, whether all values are sent as bind parameters, whether the application checks them first, or whether a proxy masks a log: leave the question open, unless something else already means false. Another error answers nothing.",
         "source": "pgAudit documentation — pgaudit.log_parameter"
       },
       {
         "type": "log_analysis",
-        "instruction": "Spot-check the DB log file for raw PII patterns (card numbers, emails, SSNs).",
-        "command": "grep -E '[0-9]{16}|[A-Z0-9._%+-]+@[A-Z0-9.-]+|[0-9]{3}-[0-9]{2}-[0-9]{4}' <db_log_file> | head",
+        "instruction": "Count the database log lines that match a card number, an email address or a US social security number. Do not print them.",
+        "command": "grep -cE '[0-9]{16}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+|[0-9]{3}-[0-9]{2}-[0-9]{4}' <db_log_file>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No matches, or matches are masked/redacted (secure). Raw card numbers, emails, SSNs visible in the log (insecure).",
+        "expected_output": "0 alone proves nothing, because the pattern doesn't know names or other formats, and the file is only the database's log: the step before decides. Above 0, have someone cleared for the data look at the matches on the host: raw card numbers, emails or SSNs mean false (insecure). If all of them are masked or no personal data, such as user@host in a connection message or an order number with 16 digits, the step before decides. An error message means nothing was read, so it answers nothing.",
         "source": "OWASP Logging Cheat Sheet — exclude sensitive data from logs"
       }
     ],
@@ -518,24 +518,24 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Attests secret material that may appear in queries on this flow (auth tokens, API keys, password-reset tokens passed as bind values, encryption keys) is masked or excluded in any captured query/error log. Secure when the log pipeline scrubs/masks known secret fields before persistence.",
-    "security_impact": "One of the OR-triggers for the exposure \"PII leakage via query / audit logs\" — fires when secrets_masked_in_logs is false. When secrets traverse this flow as raw bind values and reach the log store unredacted, the log store becomes a credential file readable without DB access controls (MITRE T1552.001 / T1530).",
+    "security_impact": "The exposure \"PII leakage via query / audit logs\" fires when this is false. When secrets traverse this flow as raw bind values and reach the log store unredacted, the log store becomes a credential file readable without DB access controls.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Inspect the log pipeline for secret-field scrubbing/masking rules covering auth tokens, API keys, password-reset tokens, and encryption keys.",
+        "instruction": "Inspect the log pipeline for secret-field scrubbing/masking rules covering auth tokens, API keys, password-reset tokens, and encryption keys. Ask also whether a setting keeps these secrets out of the log, for example because bind values aren't logged, and ask the owner of the queries whether any of them carries such a secret.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Log pipeline has documented scrub/mask rules for the named secret classes and the rules are active in production (secure). No scrub rule, or rule disabled in production (insecure).",
+        "expected_output": "One of these three is enough for true, if the next step finds no real secret: the log pipeline has documented scrub/mask rules for the named secret classes and the rules are active in production; a setting keeps these secrets out of the log; or the owner of the queries confirms that none of them carries such a secret. It is known that none of the three holds: false. Nobody can say: leave the question open, unless the next step finds a real secret that isn't masked.",
         "source": "pgAudit documentation — pgaudit.log_parameter"
       },
       {
         "type": "log_analysis",
-        "instruction": "Spot-check the log store for secret patterns reaching it unredacted (bearer tokens, JWTs, API key prefixes).",
-        "command": "grep -E '(Bearer\\s+[A-Za-z0-9\\-_\\.]+|eyJ[A-Za-z0-9\\-_]+\\.|sk_(live|test)_[A-Za-z0-9]+)' <db_log_file> | head",
+        "instruction": "Count the log lines that match a bearer token, a JWT or an API key prefix. Do not print them.",
+        "command": "grep -cE 'Bearer +[A-Za-z0-9_.-]{20,}|eyJ[A-Za-z0-9_-]{10,}\\.|sk_(live|test)_' <db_log_file>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No matches or matches are masked (secure). Raw bearer tokens / JWTs / API keys visible (insecure).",
+        "expected_output": "0 alone proves nothing, because the pattern doesn't know every kind of secret: the step before decides. Above 0: the log's owner looks at the matches and says only whether one is a real secret that isn't masked. One such secret: false (insecure). None: the step before decides. The owner can't say: leave the question open, unless the step before already means false. An error message means nothing was read, so it answers nothing: leave the question open, unless the step before already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -547,25 +547,25 @@
   },
   {
     "option_name": "data_store_publicly_routable",
-    "option_description": "Interpreted attestation that the database endpoint serving this flow is reachable from the public internet — its security group / firewall allows 0.0.0.0/0 (or ::/0) on the DB port, OR listen_addresses is bound to all interfaces on a publicly-routable NIC. Secure value is false.",
-    "security_impact": "One of the OR-triggers for the exposure \"Publicly reachable DB listener scanned and brute-forced\" — fires when data_store_publicly_routable is true. Mass internet scanners discover the listener within hours and credential-stuff against any known/leaked role — the precondition for the public-listener brute-force vector (MITRE T1190 / T1133 / T1110).",
+    "option_description": "Interpreted attestation that the database endpoint serving this flow is reachable from the public internet — it has a public address and its security group / firewall allows 0.0.0.0/0 (or ::/0) on the DB port, OR something with a public address passes the internet on to its port, also if its security group lets in only that one, OR no security group or firewall limits the port and listen_addresses is bound to all interfaces on a publicly-routable NIC. A load balancer, proxy or port forwarding with a public address makes the port behind it reachable from the internet too, if it passes connections from there on to it. One that lets in only allowed hosts doesn't count. Secure value is false.",
+    "security_impact": "The exposure \"Publicly reachable DB listener scanned and brute-forced\" fires when this is true. Mass internet scanners discover the listener within hours and credential-stuff against any known/leaked role — the precondition for the public-listener brute-force vector (MITRE T1110).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From outside the VPC, probe the DB ports on the endpoint's public address and confirm they are filtered or closed.",
+        "instruction": "Ask the owner of the database for the dated record of a test with this command, made from an address on the public internet that the rules don't allow to reach the port, to the endpoint's public address, to confirm that the DB ports are filtered or closed. If there is none, do the next step first. Only if the rules and the addresses don't decide there, the owner can make the test; do not make it yourself. An open port in a fresh record counts, whatever the rules say. If the database listens on another port, the test has to use that port. If Docker or Podman publishes it under another number, such as 13306 for 3306, the test uses the number that the host publishes. If the endpoint has more than one public address, IPv4 or IPv6, the test has to cover each of them. For an IPv6 address, add the option -6 to nmap. The test must be newer than the last change of the rules and of the way the port is published. At the same time, the database must have answered an allowed host or a request on the host itself, on that same port, because the port of a stopped database looks closed too.",
         "command": "nmap -Pn -p 5432,3306,1433 <public_ip_of_db_or_lb>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ports filtered/closed from outside (secure — data_store_publicly_routable=false). Port open from the public internet (insecure — data_store_publicly_routable=true).",
+        "expected_output": "Port open from an address on the public internet that isn't an allowed one, in a test that is new enough: true (insecure), whatever the rules say. A port that is open to an allowed address proves nothing. Ports filtered/closed from outside, on each public address, while the database answered as described: false (secure), also if only an ordinary rule on the host protects the port, but only if the owner confirms that nothing else leads the internet to the database, such as a proxy or a load balancer. If something does, or nobody can say, the next step decides. Closed ports in a test that is too old, that left out one of the public addresses, or that has no sign that the database was running, prove nothing. No test, or one that proves nothing: go on with the next step.",
         "source": "CIS PostgreSQL Benchmark — network exposure / listen_addresses"
       },
       {
         "type": "command",
-        "instruction": "Inspect the DB endpoint's security group / firewall for any 0.0.0.0/0 or ::/0 source on the DB port.",
+        "instruction": "Inspect the DB endpoint's security group / firewall for any 0.0.0.0/0 or ::/0 source on the DB port. The command reads security groups in AWS. Name every group that belongs to the database, separated by spaces, because what they allow adds up. Elsewhere, ask the owner which rule limits the DB port, and whether it stands in front of the host or on the host itself. In every case, ask also whether the internet can reach the database, for example through a public address, a port forwarding, a proxy or a load balancer that leads to it. If there is such a way, ask whether it lets in only allowed hosts, and whether the rules of the database let its connections in. If Docker or Podman publishes the port, ask which of the two it is, whether it runs as root, and whether Docker works in its experimental nftables mode or is set to \"iptables\": false. For Podman, ask also whether Docker runs on the same host, and whether Podman uses netavark's driver for firewalld. The traffic to a port that Docker or Podman, run as root, publishes on more than 127.0.0.1 gets past an ordinary rule on the host, such as one in ufw or INPUT. Ask which rules limit the port and where they stand, and also what happens to everybody else: whether the rule itself refuses them, the policy of the chain, or of the chain that calls it, or a later DROP or REJECT, and whether a rule before that lets others in. If others can reach the host over IPv6, ask about the rules for IPv6 too, whether the port is open or published on an IPv6 address, whether the container has an IPv6 address of its own, and whether Docker is set to \"userland-proxy\": false. If StrictForwardPorts=yes limits the port, ask whether firewalld itself opens it, and to whom. If the container stands in a macvlan or ipvlan network, ask on which address the service listens there. In a cluster, ask whether a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort leads to the port, and on which address, whether the cluster's network plugin enforces the network rules that limit the port, and whether the pod uses the host's network.",
         "command": "aws ec2 describe-security-groups --group-ids <db_sg> --query 'SecurityGroups[].IpPermissions'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Source is the app-tier SG only, never 0.0.0.0/0 (secure). 0.0.0.0/0 on 5432/3306/1433 (insecure).",
+        "expected_output": "Source is only the app-tier SG or other allowed hosts, never 0.0.0.0/0 or ::/0, in a rule that counts, as described below, or no load balancer, proxy or port forwarding passes connections from the internet on to the database, and the internet can't reach it in another way either, for example because it is in a private subnet, because it listens only on 127.0.0.1 or [::1], or because its container has a network of its own (not the host's, not a macvlan or ipvlan network, and not in a cluster) and doesn't publish the port, or only on 127.0.0.1 or [::1]: false (secure), unless the test in the step before shows the port open. If a load balancer, a proxy or a port forwarding passes connections from the internet on to the database: true (insecure), also if a rule keeps everybody else away from the port. One that lets in only allowed hosts doesn't count, and neither does one whose own connections to the database are refused by a rule that counts. A test that tried only the host's own address says nothing on such a path. If nobody can say whether one passes such connections on, leave the question open, unless something else already means true. 0.0.0.0/0 or ::/0 on the DB port (5432/3306/1433, or the other port that the database uses), also through a port range or a rule for all ports, while the endpoint has a public address and no other rule limits the port: true (insecure), unless the test in the step before shows the port closed, it is clear that the internet can't reach the port anyway, as described at the beginning, or the database runs in a pod that nothing leads the internet to, as described below for Kubernetes. Without a public address, such a rule alone doesn't mean true: what decides is whether something else leads the internet to the port. If nobody can say whether the endpoint has a public address, leave the question open, unless something else already decides. The internet can reach the DB port and there is no rule that limits it: true too, with the same exception. In AWS, the rules of all security groups of a host add up, so another security group is never such a rule; a network ACL or a firewall in front can be one. For another provider, the owner shows whether its rules add up. If neither Docker nor Podman publishes the port because the service runs without a container or its container uses the host's network, an ordinary rule on the host counts, but a rule in DOCKER-USER or StrictForwardPorts=yes doesn't. A rule on the host that lets allowed hosts in limits nothing by itself: the chain, or the chain that calls it, also needs the policy DROP, or a later DROP or REJECT for everybody else on the internet, and no rule before that may let others from the internet in. One rule that itself refuses everybody else on the internet, such as a DROP for every other address, is enough too, if no rule before it lets others from the internet in. In DOCKER-USER, the DROP or REJECT has to stand in that chain itself. Without that, the rules on the host don't limit the port. If the internet can reach the port over IPv6, the rules for IPv6 have to do the same. If the port isn't open or published on any IPv6 address, IPv6 doesn't matter, neither for the rules nor for the test. If a container without an IPv6 address publishes the port on an IPv6 address of the host that the internet can reach, Docker's own proxy takes that traffic, and neither a rule in DOCKER-USER nor StrictForwardPorts=yes stops it. There, only a firewall in front of the host or a test that counts shows the port closed. With only an ordinary rule for IPv6 on the host, leave the question open, unless something else decides, such as a test that counts. If Docker is set to \"userland-proxy\": false, such a port isn't open over IPv6. On Kubernetes, a Service that opens the port on an address outside the cluster, such as a NodePort or LoadBalancer Service, counts as published, and so does a hostPort. A Service that only the cluster itself can reach, as with the usual type, ClusterIP, doesn't count alone, but an Ingress, a Gateway or an address in its externalIPs can lead to it: then the port counts as published too. If none of these and nothing else leads the internet to the port or to the pod's own address, the internet can't reach the port: false, also if a rule on the nodes' addresses is open to 0.0.0.0/0 or ::/0, because that rule doesn't lead to the pod, unless a test that counts shows the port open. This doesn't hold for a pod on the host's network: its own address is the node's, so judge it like a service without a container. In a cluster, a NetworkPolicy counts only if it keeps the internet out, the cluster's network plugin enforces it, and the pod isn't on the host's network. If nobody can say whether it counts, leave the question open, unless something else decides. For a container in a macvlan or ipvlan network, publishing says nothing: judge who can reach the container at its own address, not who can reach the host that it runs on, and judge the address on which the service listens there like one of a host, but rules on the container's host don't count for it. For a port that a container publishes on more than 127.0.0.1 or [::1], one of these is enough, if it keeps the internet away from the published port: (1) a firewall in front of the host; (2) if Docker publishes the port as root in its normal setup: in the chain DOCKER-USER, a DROP or REJECT for everybody else on the internet, for the container's port, or for the host's port with --ctorigdstport, because the traffic otherwise goes on to Docker's own rules; (3) firewalld with StrictForwardPorts=yes, if Docker publishes the port as root in its normal setup, or Podman as root without netavark's driver for firewalld, but only as long as firewalld doesn't open the port itself. If firewalld opens it to anybody on the internet who isn't allowed, StrictForwardPorts=yes doesn't limit the port, in any setup. If firewalld opens it, but lets in only allowed hosts from the internet or nobody from there, and Docker publishes it too, leave the question open, unless something else decides, such as another rule that counts or a test that counts. Nobody has shown whether these work: a rule in DOCKER-USER for a port of Podman if Docker runs on the same host too; StrictForwardPorts=yes for a port of Docker in its experimental nftables mode or with \"iptables\": false; any rule on the host for a port of rootless Docker or rootless Podman. If none of (1) to (3) protects the port, but one of the unproven rules just named does, leave the question open, unless the test in the step before decides, something else already means true, or the internet can't reach the port anyway, as described at the beginning: then false. Do the same if nobody can show the rules, if there is no rule at all and nobody can say whether the internet can reach the port, or if the answer depends on whether, by whom or how a container publishes the port, or on what else runs on the host, and nobody can say. Any other rule on the host doesn't count for such a port. If only such rules protect it, judge the port as if no rule limits it, unless the test in the step before shows it closed. Without such a test, and unless it is clear that the internet can't reach the port anyway, leave the question open if nobody can show the rules, if no rule is known and nobody can say whether the internet can reach the port, or if only an ordinary rule on the host protects the port and nobody can say whether Docker or Podman publishes it. On a public address, and apart from such a pod, a rule that opens the port to 0.0.0.0/0 or ::/0 stays true, also if nobody can say whether the internet can reach the port, if there is no other rule or it is clear that no other rule counts. A rule that counts and lets only allowed hosts in stays false, unless one of these hosts is a load balancer, a proxy or a port forwarding that passes connections from the internet on: then what is said above on it decides. An empty list of rules for every group of the database, without an error, means that these groups let nobody in: false. An error means that nothing was read.",
         "source": "CIS PostgreSQL Benchmark — network exposure / listen_addresses"
       }
     ],
@@ -578,7 +578,7 @@
   {
     "option_name": "data_tier_ingress_scoped_per_workload_identity",
     "option_description": "Interpreted attestation that ingress to the data tier on this flow is constrained to the specific application workload's identity — security-group source is the app-tier SG (not 0.0.0.0/0, not a shared bastion SG, not a broad VPC CIDR), and pg_hba.conf / equivalent restricts the source range to that workload.",
-    "security_impact": "One of the OR-triggers for the exposure \"Publicly reachable DB listener scanned and brute-forced\" — fires when data_tier_ingress_scoped_per_workload_identity is false. When ingress isn't scoped to the workload, any host that can reach the VPC (or the internet) can attempt the DB port — the network half of the brute-force precondition that pairs with data_store_publicly_routable (MITRE T1190 / T1133 / T1110).",
+    "security_impact": "The exposure \"Publicly reachable DB listener scanned and brute-forced\" fires when this is false. When ingress isn't scoped to the workload, any host that can reach the VPC (or the internet) can attempt the DB port. This is the network half of what a brute-force attack needs (MITRE T1110). It pairs with \"Data Store Publicly Routable\".",
     "how_to_obtain": [
       {
         "type": "command",
@@ -590,12 +590,12 @@
         "source": "CIS PostgreSQL Benchmark — network exposure / listen_addresses"
       },
       {
-        "type": "config_file",
-        "instruction": "Confirm pg_hba.conf restricts the application's source range to the specific workload's identity (no broad CIDRs, no 0.0.0.0/0).",
-        "command": "grep -E '^hostssl' pg_hba.conf",
+        "type": "command",
+        "instruction": "Confirm pg_hba.conf restricts the application's source range to the specific workload's identity (no broad CIDRs, no 0.0.0.0/0). PostgreSQL reads the file and lists its lines; a change since the last reload is listed but not in force yet. The options are left out, because an ldap or radius line can hold a password there.",
+        "command": "psql -c \"SELECT line_number, type, database, user_name, address, netmask, auth_method, error FROM pg_hba_file_rules;\"",
         "file_path": "pg_hba.conf",
         "navigation": null,
-        "expected_output": "hostssl rules name a narrow CIDR or specific app-tier subnet for the workload's DB user (secure). hostssl rules allow 0.0.0.0/0 or a broad VPC CIDR (insecure).",
+        "expected_output": "hostssl rules name a narrow range or the specific app-tier subnet for the workload's DB user (secure). hostssl rules that allow all, 0.0.0.0 with netmask 0.0.0.0, ::, or a broad VPC range (insecure). A 'host' line for the same source takes connections too: judge it the same way. The view needs a superuser, or a role that was given it: \"permission denied\" means nothing was read. A line with an error set is not in force.",
         "source": "PostgreSQL 18 docs — 18.9 Secure TCP/IP Connections with SSL"
       }
     ],

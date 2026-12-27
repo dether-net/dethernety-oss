@@ -380,7 +380,24 @@ _ssrf_via_editable_scrape_config_service_discovery_def := {
     "category": "",
     "criticality": "high",
     "score": 8.1,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1187",
+            "attributes": {
+                "justification": "Whoever can edit the service discovery data or the relabel rules chooses where the scraper connects, and it sends a basic_auth secret there by itself, if one is set (Forced Authentication, T1187)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1210",
+            "attributes": {
+                "justification": "Whoever can edit the service discovery data or the relabel rules can misuse Prometheus or a proxying exporter to get at internal services that they can't reach themselves (Exploitation of Remote Services, T1210)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 
@@ -411,14 +428,16 @@ _metrics_not_network_restricted_to_the_monitoring_segment_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1046",
+            "value": "T1592",
             "attributes": {}
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1592",
-            "attributes": {}
+            "value": "T1595",
+            "attributes": {
+                "justification": "An adversary on the internet can probe an exporter that is not network restricted and read details about your environment from its /metrics endpoint."
+            }
         }
     ],
     "attack_vector": "NETWORK"

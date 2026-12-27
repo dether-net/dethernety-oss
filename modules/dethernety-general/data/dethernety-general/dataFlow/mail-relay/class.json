@@ -1,0 +1,9 @@
+{
+  "id": "c4bfc1c6-6943-4b5b-897c-1a45d6032369",
+  "name": "Mail Relay",
+  "classType": "dataFlow",
+  "type": "dataFlow",
+  "description": "Mail relay, also called SMTP transfer, MTA-to-MTA delivery, inbound or outbound mail, or MX delivery: one mail server hands a message to the next on its way to the recipient. Security-relevant because every message and attachment crosses it, often over the internet.",
+  "category": "Messaging Traffic",
+  "status": "reviewed"
+}

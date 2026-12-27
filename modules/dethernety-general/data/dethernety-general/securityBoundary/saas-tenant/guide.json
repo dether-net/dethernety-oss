@@ -2,7 +2,7 @@
   {
     "option_name": "admin_phishing_resistant_mfa_enforced",
     "option_description": "Whether every administrator (any account that can change sign-on or authentication policy, add identity providers or domains, assign applications, or reset other users' factors) must complete a phishing-resistant second factor, such as a FIDO2 security key, passkey or certificate, before using admin privileges, rather than a password alone or a phishable factor such as SMS, voice, a one-time code or a push notification (number-matching push included).",
-    "security_impact": "One of the two OR-groups of \"Tenant admin account takeover\" (ATT&CK T1078.004 Valid Accounts: Cloud Accounts, and T1550.004 Use Alternate Authentication Material: Web Session Cookie). It fires when admin_phishing_resistant_mfa_enforced is false. Without a phishing-resistant factor, an admin password obtained by phishing or password spraying where no second factor applies, or a session cookie captured by an adversary-in-the-middle proxy where the factor is phishable, gives full control of the tenant.",
+    "security_impact": "The exposure \"Tenant admin account takeover\" fires when this is false (ATT&CK T1078.004 Valid Accounts: Cloud Accounts, and T1550.004 Use Alternate Authentication Material: Web Session Cookie). Without a phishing-resistant factor, an admin password obtained by phishing or password spraying where no second factor applies, or a session cookie captured by an adversary-in-the-middle proxy where the factor is phishable, gives full control of the tenant.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -15,11 +15,11 @@
       },
       {
         "type": "gui",
-        "instruction": "Google Workspace: read the 2-Step Verification enforcement and the allowed methods for the organizational unit or group that holds the admin accounts.",
+        "instruction": "Google Workspace: read the 2-Step Verification enforcement, the allowed methods and the security codes setting for the organizational unit or group that holds the admin accounts.",
         "command": null,
         "file_path": null,
         "navigation": "Google Admin console > Menu > Security > Authentication > 2-step verification (applied to the admin organizational unit or group)",
-        "expected_output": "Secure: Enforcement = On and Methods = 'Only security key' for admin accounts. Insecure: Enforcement Off, Methods = 'Any', or 'Allow user to trust the device' turned on for admins. Security center > Security health > 'Two-step verification for admins' shows the posture.",
+        "expected_output": "Secure: Enforcement = On, Methods = 'Only security key', and Security codes = 'Don't allow users to select security codes' for admin accounts. Insecure: Enforcement Off, Methods = 'Any', security codes allowed (a one-time code is phishable), or 'Allow user to trust the device' turned on for admins. Security center > Security health > 'Two-step verification for admins' shows the posture.",
         "source": "Google Workspace Admin Help - Deploy 2-Step Verification"
       },
       {
@@ -41,7 +41,7 @@
   {
     "option_name": "all_user_mfa_enforced",
     "option_description": "Whether every interactive tenant user, not only admins, must complete multi-factor authentication, with no long enrollment window in which a password alone works.",
-    "security_impact": "One of the three OR-groups of \"Missing MFA, or MFA bypassed through legacy protocols or local sign-in\" (ATT&CK T1078.004 Valid Accounts: Cloud Accounts). It fires when all_user_mfa_enforced is false. A stolen or sprayed password alone then opens a tenant account.",
+    "security_impact": "The exposure \"Missing MFA, or MFA bypassed through legacy protocols or local sign-in\" fires when this is false. A stolen or sprayed password alone then opens a tenant account (ATT&CK T1078.004 Valid Accounts: Cloud Accounts).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -80,7 +80,7 @@
   {
     "option_name": "legacy_auth_protocols_disabled",
     "option_description": "Whether sign-in protocols that cannot perform MFA (legacy or basic authentication such as IMAP, POP or SMTP AUTH with a password, or password-only API login flows) are blocked tenant-wide.",
-    "security_impact": "One of the three OR-groups of \"Missing MFA, or MFA bypassed through legacy protocols or local sign-in\" (ATT&CK T1078.004). It fires when legacy_auth_protocols_disabled is false. A protocol that cannot carry MFA lets a valid password authenticate even though an MFA policy appears to be in place, which is how most password spray and credential stuffing succeeds.",
+    "security_impact": "The exposure \"Missing MFA, or MFA bypassed through legacy protocols or local sign-in\" fires when this is false (T1078.004). A protocol that cannot carry MFA lets a valid password authenticate even though an MFA policy appears to be in place, which is how most password spray and credential stuffing succeeds.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -88,7 +88,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Entra admin center > Entra ID > Conditional Access > Policies",
-        "expected_output": "Secure: an enabled policy including All users, targeting All resources, with Conditions > Client apps = 'Exchange ActiveSync clients' + 'Other clients' and Grant = 'Block access' (or Security defaults on for tenants without Conditional Access licenses). Insecure: no such policy, or policy only in Report-only.",
+        "expected_output": "Secure: an enabled policy including All users, targeting All resources, with Conditions > Client apps = 'Exchange ActiveSync clients' + 'Other clients' and Grant = 'Block access' (or Security defaults on for tenants without Conditional Access licenses). Insecure: no such policy, a policy only in Report-only, or a policy that leaves out some users or apps, also if it includes All users, unless the admin shows that something else blocks legacy authentication for them. Nobody can show the policy or whom it leaves out: leave the question open, unless something else already means insecure.",
         "source": "Microsoft Learn - Block legacy authentication with Conditional Access"
       },
       {
@@ -97,16 +97,16 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Entra admin center > Entra ID > Monitoring & health > Sign-in logs > Columns > Client App; Add filters > Client App = legacy protocols (repeat on 'User sign-ins (non-interactive)')",
-        "expected_output": "Secure: no successful sign-ins with legacy authentication clients. Insecure: successful legacy-protocol sign-ins present.",
+        "expected_output": "Successful sign-ins with legacy authentication clients after the block was turned on: insecure. None: this alone proves nothing, because a protocol that nobody used can still be open, so the step before decides. An error, or no access to the logs: nothing was read.",
         "source": "Microsoft Learn - Block legacy authentication with Conditional Access"
       },
       {
         "type": "process_audit",
-        "instruction": "Salesforce: read the 'Allow OAuth Username-Password Flows' setting on the OAuth and OpenID Connect Settings page and capture a screenshot of it as evidence. Google Workspace: there is no longer a less-secure-apps setting to read, because Google Workspace accounts stopped supporting username-and-password sign-in by third-party apps on May 1, 2025. Ask the tenant admin whether any devices or apps still sign in with app passwords.",
+        "instruction": "Salesforce: read the 'Allow OAuth Username-Password Flows' setting on the OAuth and OpenID Connect Settings page and capture a screenshot of it as evidence. Then ask the tenant admin what stops the SOAP API login() call from accepting a username and password alone, because that setting doesn't cover it, and read the API logins in Login History. Google Workspace: there is no longer a less-secure-apps setting to read, because Google Workspace accounts stopped supporting username-and-password sign-in by third-party apps on May 1, 2025. Ask the tenant admin to show whether a user can still sign in to IMAP, POP or SMTP with an app password.",
         "command": null,
         "file_path": null,
-        "navigation": "Salesforce Setup > Quick Find 'OAuth' > OAuth and OpenID Connect Settings",
-        "expected_output": "Secure: 'Allow OAuth Username-Password Flows' is off in Salesforce (blocked by default in orgs created in Summer '23 or later), and in Google Workspace no device or app relies on an app password where OAuth is available. Insecure: the username-password flow is still allowed in Salesforce, or devices and apps sign in with app passwords.",
+        "navigation": "Salesforce Setup > Quick Find 'OAuth' > OAuth and OpenID Connect Settings; Setup > Quick Find 'Login History'",
+        "expected_output": "Secure in Salesforce: 'Allow OAuth Username-Password Flows' is off (blocked by default in orgs created in Summer '23 or later), and the tenant admin shows that no user or integration can sign in through the SOAP API login() call with a password alone, for example because all users with API access hold the 'Multi-Factor Authentication for API Logins' permission. The security token doesn't count as a second factor, because it is a fixed text behind the password. Insecure in Salesforce: the username-password flow is still allowed, or users or integrations sign in or can sign in through login() with a password alone or with a password and the security token. Secure in Google Workspace: the admin shows that no user can sign in to IMAP, POP or SMTP with an app password. An enforced 2-Step Verification with the method \"Only security key\" shows it for everybody whom it covers. Turning off IMAP and POP alone doesn't show it, because it says nothing about SMTP. Removing the app passwords that users have isn't enough either, because they can make new ones. Insecure: app passwords are still accepted, or some users can still make one. Nobody can show it: leave the question open, unless something else already means insecure.",
         "source": "Salesforce Help - Block Authorization Flows to Improve Security"
       }
     ],
@@ -119,7 +119,7 @@
   {
     "option_name": "sso_federation_enabled",
     "option_description": "Whether the tenant signs its users in through the organization's own identity provider (SSO federation) rather than with passwords held by the service.",
-    "security_impact": "A presence switch that never fires on its own. It is the first half of the AND-group in \"Missing MFA, or MFA bypassed through legacy protocols or local sign-in\": that group fires only when sso_federation_enabled is true AND local_signin_restricted_to_break_glass is false, meaning local service passwords still sign users in around the identity provider's controls. When it is false, the other two OR-groups of the same rule (all_user_mfa_enforced, legacy_auth_protocols_disabled) carry the sign-in assessment.",
+    "security_impact": "The exposure \"Missing MFA, or MFA bypassed through legacy protocols or local sign-in\" fires when this is true and \"Local Sign-In Limited to Emergency Accounts\" is false. Local service passwords then still sign users in around the identity provider's controls. This answer never raises the exposure on its own. When this is false, the questions \"MFA Enforced for All Users\" and \"Legacy Authentication Blocked\" carry the sign-in assessment.",
     "how_to_obtain": [
       {
         "type": "api",
@@ -127,7 +127,7 @@
         "command": "GET https://graph.microsoft.com/v1.0/domains?$select=id,authenticationType,isVerified",
         "file_path": null,
         "navigation": "or Microsoft Entra admin center > Entra ID > Domain names",
-        "expected_output": "authenticationType 'Federated' on the domains that hold the users means TRUE. 'Managed' means Microsoft Entra ID authenticates the users itself; record FALSE unless another identity provider signs those users in. Accounts on a Managed domain, such as the *.onmicrosoft.com domain Microsoft recommends for emergency-access accounts, keep signing in with an Entra password even when the user domains are federated. That is the local sign-in path local_signin_restricted_to_break_glass assesses.",
+        "expected_output": "authenticationType 'Federated' on the domains that hold the users means TRUE. 'Managed' means Microsoft Entra ID authenticates the users itself; record FALSE unless another identity provider signs those users in. Accounts on a Managed domain, such as the *.onmicrosoft.com domain Microsoft recommends for emergency-access accounts, keep signing in with an Entra password even when the user domains are federated. That is the local sign-in path that the question \"Local Sign-In Limited to Emergency Accounts\" assesses.",
         "source": "Microsoft Graph v1.0 - domain resource type; Microsoft Learn - Manage emergency access admin accounts"
       },
       {
@@ -158,7 +158,7 @@
   {
     "option_name": "local_signin_restricted_to_break_glass",
     "option_description": "Only relevant when the tenant signs users in through the organization's identity provider (SSO): whether only the designated emergency-access accounts can still sign in with a password held by the service itself.",
-    "security_impact": "Second half of the AND-group in \"Missing MFA, or MFA bypassed through legacy protocols or local sign-in\" (ATT&CK T1078.004). It fires only when sso_federation_enabled is true AND local_signin_restricted_to_break_glass is false; with sso_federation_enabled false this attribute has no effect. Every local service password other than an emergency account is a path around the identity provider's MFA, device and lifecycle controls.",
+    "security_impact": "The exposure \"Missing MFA, or MFA bypassed through legacy protocols or local sign-in\" fires when this is false and \"Sign-In Federated to the Organization's Identity Provider\" is true. Every local service password other than that of an emergency account is a path around the identity provider's MFA, device and lifecycle controls (ATT&CK T1078.004). This answer has no effect when \"Sign-In Federated to the Organization's Identity Provider\" is false.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -188,7 +188,7 @@
   {
     "option_name": "no_standing_admin_privileges_jit_required",
     "option_description": "Whether day-to-day admins hold privileged roles as eligible, time-bound activations that need MFA (and optionally approval) to use, with only the emergency-access accounts holding standing assignments.",
-    "security_impact": "One of the two OR-groups of \"Tenant admin account takeover\" (ATT&CK T1078.004 Valid Accounts: Cloud Accounts, and T1550.004 Use Alternate Authentication Material: Web Session Cookie). It fires when no_standing_admin_privileges_jit_required is false. With standing assignments, a phished admin credential carries tenant-wide rights at any moment, without an activation step that could be challenged or noticed.",
+    "security_impact": "The exposure \"Tenant admin account takeover\" fires when this is false (ATT&CK T1078.004 Valid Accounts: Cloud Accounts, and T1550.004 Use Alternate Authentication Material: Web Session Cookie). With standing assignments, a phished admin credential carries tenant-wide rights at any moment, without an activation step that could be challenged or noticed.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -201,11 +201,11 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Google Workspace: review the super admin list and check that routine work is delegated to limited admin roles rather than standing super admin rights.",
+        "instruction": "Google Workspace: review who holds the super admin role and the delegated admin roles, and ask the tenant admin to show how day-to-day admins get their role and when they lose it again.",
         "command": null,
         "file_path": null,
-        "navigation": "Google Admin console super admin list (review)",
-        "expected_output": "Secure: more than one super admin, each managed by a separate person, no shared admin accounts, routine work delegated to limited admin roles. Google publishes no numeric maximum.",
+        "navigation": "Google Admin console super admin list and admin role assignments (review)",
+        "expected_output": "Secure: only the emergency-access accounts hold super admin permanently, and day-to-day admins get super admin or delegated roles only for a limited time, after an activation with MFA (for example through an external privileged-access tool). Insecure: named day-to-day admins hold super admin or delegated admin roles permanently.",
         "source": "Google Workspace Admin Help - Security best practices for administrator accounts"
       },
       {
@@ -214,7 +214,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Salesforce Setup > Quick Find 'Profiles' > System Administrator > View Users; Setup > Quick Find 'Permission Sets' (sets granting Modify All Data) > Manage Assignments",
-        "expected_output": "Secure: only the emergency-access accounts hold standing System Administrator or Modify All Data. Other admins receive elevated rights through permission set or permission set group assignments that carry an expiration date. This requires 'Permission Set & Permission Set Group Assignments with Expiration Dates' to be enabled in User Management Settings. Profiles carry no expiry, and a permission set that contains Assign Permission Set, Manage Profiles, Manage Users or Permission Sets can't be given an expiration date, so record those as standing. Insecure: named day-to-day admins with permanent System Administrator or Modify All Data.",
+        "expected_output": "Secure: only the emergency-access accounts hold standing System Administrator or Modify All Data. Other admins receive elevated rights through permission set or permission set group assignments that carry an expiration date. Each assignment is made for one task and ends soon after it, and the admin signs in with MFA to use it. A date months away counts as standing. This requires 'Permission Set & Permission Set Group Assignments with Expiration Dates' to be enabled in User Management Settings. Profiles carry no expiry, and a permission set that contains Assign Permission Set, Manage Profiles, Manage Users or Permission Sets can't be given an expiration date, so record those as standing. Insecure: named day-to-day admins with permanent System Administrator or Modify All Data.",
         "source": "Salesforce Help - Set Assignment Expiration Details for Users in Permission Sets and Permission Set Groups"
       },
       {
@@ -236,7 +236,7 @@
   {
     "option_name": "emergency_access_accounts_monitored",
     "option_description": "Whether the tenant's emergency-access (break-glass) accounts are protected by a phishing-resistant factor that differs from normal admins', are not tied to one person's device, and raise an alert to the security team on every sign-in.",
-    "security_impact": "The sole condition of \"Weakly protected or unmonitored emergency-access accounts\" (ATT&CK T1078.004). It fires when emergency_access_accounts_monitored is false. Break-glass accounts are exempt from the normal sign-in controls by design and hold standing top-level rights; unalerted or weakly protected, they give full tenant access without anyone noticing.",
+    "security_impact": "The exposure \"Weakly protected or unmonitored emergency-access accounts\" fires when this is false (T1078.004). Break-glass accounts are exempt from the normal sign-in controls by design and hold standing top-level rights; unalerted or weakly protected, they give full tenant access without anyone noticing.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -275,7 +275,7 @@
   {
     "option_name": "user_app_consent_restricted",
     "option_description": "Whether ordinary users are prevented from granting third-party OAuth apps access to organizational data without admin review: user consent is off, or limited to verified publishers with low-impact permissions.",
-    "security_impact": "One of the two OR-conditions of \"Illicit OAuth consent grant\" (ATT&CK T1528 Steal Application Access Token). It fires when user_app_consent_restricted is false. When users may consent to any app, an attacker-registered app phished to a user obtains long-lived token access to organizational data.",
+    "security_impact": "The exposure \"Illicit OAuth consent grant\" fires when this is false (ATT&CK T1528 Steal Application Access Token). When users may consent to any app, an attacker-registered app phished to a user obtains long-lived token access to organizational data.",
     "how_to_obtain": [
       {
         "type": "api",
@@ -283,7 +283,7 @@
         "command": "GET https://graph.microsoft.com/v1.0/policies/authorizationPolicy/authorizationPolicy",
         "file_path": null,
         "navigation": "or Microsoft Entra admin center > Identity > Applications > Enterprise apps > Consent and permissions > User consent settings",
-        "expected_output": "defaultUserRolePermissions.permissionGrantPoliciesAssigned. Secure: no managePermissionGrantsForSelf.* entry (user consent disabled) or managePermissionGrantsForSelf.microsoft-user-default-low. Insecure: managePermissionGrantsForSelf.microsoft-user-default-legacy ('Allow user consent for apps'). By default all users can consent to permissions that don't require admin consent. Reading the policy needs Policy.Read.All.",
+        "expected_output": "defaultUserRolePermissions.permissionGrantPoliciesAssigned. Secure: no managePermissionGrantsForSelf.* entry (user consent disabled) or managePermissionGrantsForSelf.microsoft-user-default-low. Insecure: managePermissionGrantsForSelf.microsoft-user-default-legacy ('Allow user consent for apps'). Any other managePermissionGrantsForSelf.* entry, such as one that Microsoft manages or a custom one: read its conditions with GET https://graph.microsoft.com/v1.0/policies/permissionGrantPolicies/{id}, where the id is the part after 'managePermissionGrantsForSelf.'. It is secure only if it is limited to verified publishers and low-impact permissions. By default all users can consent to permissions that don't require admin consent. Reading the policy needs Policy.Read.All.",
         "source": "Microsoft Learn - Configure how users consent to applications"
       },
       {
@@ -297,11 +297,11 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Salesforce: read each connected app's Permitted Users policy (All users may self-authorize, or Admin approved users are pre-authorized), and list the users who hold the 'Use Any API Client' permission, which lets them use any connected app regardless of that policy. Capture a screenshot of each connected app's OAuth policies as evidence.",
+        "instruction": "Salesforce: read each connected app's Permitted Users policy (All users may self-authorize, or Admin approved users are pre-authorized), and list the users who hold the 'Use Any API Client' permission, which lets them use any connected app regardless of that policy. List also the users who hold 'Approve Uninstalled Connected Apps', which lets them allow an app that isn't in the list of installed ones. Capture a screenshot of each connected app's OAuth policies as evidence.",
         "command": null,
         "file_path": null,
         "navigation": "Salesforce Setup > Quick Find 'Connected Apps' > Manage Connected Apps > Edit (next to the app) > OAuth Policies",
-        "expected_output": "Secure: connected apps set to 'Admin approved users are pre-authorized', and 'Use Any API Client' held only by a small number of admins. Insecure: connected apps left at the default 'All users may self-authorize', or 'Use Any API Client' granted broadly.",
+        "expected_output": "Secure: connected apps set to 'Admin approved users are pre-authorized', and 'Use Any API Client' and 'Approve Uninstalled Connected Apps' held only by a small number of admins. Insecure: connected apps left at the default 'All users may self-authorize', or one of these two permissions granted broadly.",
         "source": "Salesforce Help - Manage OAuth Access Policies for a Connected App"
       }
     ],
@@ -314,7 +314,7 @@
   {
     "option_name": "stale_app_grants_revoked",
     "option_description": "Whether the tenant is currently free of OAuth grants and trusted-app entries for apps that are unused, come from an unverified publisher, or hold broader scopes than they need. Tightening user consent does not revoke grants already given, so this is a separate state from the consent setting.",
-    "security_impact": "One of the two OR-conditions of \"Illicit OAuth consent grant\" (ATT&CK T1528). It fires when stale_app_grants_revoked is false, that is when any grant to an unused, unverified or over-scoped app remains. A tenant can show a strict consent setting while a malicious app consented to earlier keeps its token access, because existing grants and trusted-app entries keep working after the setting change.",
+    "security_impact": "The exposure \"Illicit OAuth consent grant\" fires when this is false (any grant to an unused, unverified or over-scoped app remains). A tenant can show a strict consent setting while a malicious app that got consent earlier keeps its token access (ATT&CK T1528), because existing grants and trusted-app entries keep working after the setting change.",
     "how_to_obtain": [
       {
         "type": "api",
@@ -322,7 +322,7 @@
         "command": "GET https://graph.microsoft.com/v1.0/oauth2PermissionGrants",
         "file_path": null,
         "navigation": null,
-        "expected_output": "One entry per grant with clientId, consentType (AllPrincipals or Principal), principalId and scope. Secure: every remaining grant belongs to an app in use, from a verified publisher, with scopes matching its function. Insecure: grants to apps with no recent sign-in, unverified publishers, or broad scopes such as Mail.ReadWrite or Files.ReadWrite.All without need.",
+        "expected_output": "One entry per grant with clientId, consentType (AllPrincipals or Principal), principalId and scope. The list comes in pages: repeat the request with each @odata.nextLink until the answer has none. Secure: every remaining grant belongs to an app in use, from a verified publisher, with scopes matching its function. Insecure: grants to apps with no recent sign-in, unverified publishers, or broad scopes such as Mail.ReadWrite or Files.ReadWrite.All without need. Apps that the organization registered in its own tenant and apps of Microsoft itself have a known publisher, also without the verified mark: for them, only use and scopes count. The service principal's appOwnerOrganizationId shows which tenant an app comes from.",
         "source": "Microsoft Graph v1.0 - List oAuth2PermissionGrants (delegated permission grants)"
       },
       {
@@ -331,7 +331,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Entra admin center > Enterprise apps > (application) > Permissions (review granted permissions)",
-        "expected_output": "Microsoft documents that updates to user consent settings only affect future consent operations and existing consent grants remain unchanged. Secure: no granted permission remains for an unused, unverified or over-scoped app. Insecure: such grants are still listed.",
+        "expected_output": "Microsoft documents that updates to user consent settings only affect future consent operations and existing consent grants remain unchanged. Secure: no granted permission remains for an unused, unverified or over-scoped app. Insecure: such grants are still listed. The organization's own apps and those of Microsoft don't count as unverified (step 1).",
         "source": "Microsoft Learn - Configure how users consent to applications"
       },
       {
@@ -345,11 +345,11 @@
       },
       {
         "type": "log_analysis",
-        "instruction": "Establish which of the remaining apps are actually used over the last 90 days. Microsoft Entra: for delegated grants, filter the interactive and non-interactive user sign-in logs by application. For application permissions, use the Service principal sign-ins log or Usage & insights > Service principal sign-in activity. Google Workspace: search OAuth log events by application name or ID, and set the date range. Salesforce: open Connected Apps OAuth Usage and the per-user usage for each app.",
+        "instruction": "Establish which of the remaining apps are actually used over the last 90 days. Microsoft Entra: for delegated grants, filter the interactive and non-interactive user sign-in logs by application. For application permissions, use the Service principal sign-ins log or Usage & insights > Service principal sign-in activity. Google Workspace: search OAuth log events by application name or ID, and set the date range. Salesforce: open Connected Apps OAuth Usage and the per-user usage for each app. Then open each app under Manage Connected Apps and check its publisher and its OAuth scopes with the tenant admin.",
         "command": null,
         "file_path": null,
-        "navigation": "Microsoft Entra admin center > Entra ID > Monitoring & health > Sign-in logs; Google Admin console > Menu > Reporting > Audit and investigation > OAuth log events; Salesforce Setup > Quick Find 'OAuth' > Connected Apps OAuth Usage",
-        "expected_output": "Secure: every app that still holds a grant shows recent token use. Insecure: grants held by apps with no token activity in the review window. The Google search shows only the last 7 days unless the date range is changed. Salesforce lists first use, most recent use and total uses per user.",
+        "navigation": "Microsoft Entra admin center > Entra ID > Monitoring & health > Sign-in logs; Google Admin console > Menu > Reporting > Audit and investigation > OAuth log events; Salesforce Setup > Quick Find 'OAuth' > Connected Apps OAuth Usage; Setup > Quick Find 'Connected Apps' > Manage Connected Apps",
+        "expected_output": "For Microsoft Entra and Google Workspace, this step answers only whether an app is used; steps 1 to 3 check publisher and scopes. Secure there: every app that still holds a grant shows recent token use. Secure in Salesforce: every app with a grant is in use, comes from a known publisher and has no broader scope than it needs. Insecure: grants held by apps with no token activity in the review window, or in Salesforce by apps from an unknown publisher or with broader scopes than they need. The Google search shows only the last 7 days unless the date range is changed. Salesforce lists first use, most recent use and total uses per user.",
         "source": "Google Workspace Admin Help - OAuth log events"
       }
     ],
@@ -361,43 +361,43 @@
   },
   {
     "option_name": "integration_credentials_governed",
-    "option_description": "Whether every non-human tenant identity (service principal, OAuth client, connected app, API key, integration user, including agents and apps the organization builds in the tenant) has an owner, least-privilege scopes and expiring or rotated credentials.",
-    "security_impact": "The sole condition of \"Ungoverned integration credentials\" (ATT&CK T1550.001 Use Alternate Authentication Material: Application Access Token, and T1078.004 Valid Accounts: Cloud Accounts). It fires when integration_credentials_governed is false. A long-lived, broadly scoped token or key is replayed against the tenant's APIs without any interactive sign-in, so it never meets user MFA or user-scoped conditional access. A service principal or integration user with a long-lived secret is also a cloud account the adversary can sign in as.",
+    "option_description": "Whether every non-human tenant identity (service principal, OAuth client, connected app, API key, integration user, including agents and apps the organization builds in the tenant) has an owner, least-privilege scopes and expiring or rotated credentials. For a vendor's own app, whose keys the tenant can't see, an owner, the least scopes and a regular review of the grant are enough.",
+    "security_impact": "The exposure \"Ungoverned integration credentials\" fires when this is false. A long-lived, broadly scoped token or key is replayed against the tenant's APIs without any interactive sign-in, so it never meets user MFA or user-scoped conditional access (ATT&CK T1550.001 Use Alternate Authentication Material: Application Access Token). A service principal or integration user with a long-lived secret is also a cloud account the adversary can sign in as (ATT&CK T1078.004 Valid Accounts: Cloud Accounts).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Microsoft 365 / Entra ID: inventory enterprise apps and app registrations with their credentials, owners and scopes. Check whether workload identities are covered by their own Conditional Access policies or replaced by managed identities.",
+        "instruction": "Microsoft 365 / Entra ID: inventory enterprise apps and app registrations with their credentials, owners and scopes.",
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Entra admin center > Enterprise apps / App registrations (credential inventory)",
-        "expected_output": "Microsoft states that calls made by service principals aren't blocked by Conditional Access policies scoped to users; Conditional Access for workload identities targets them. Secure: workload-identity CA policies or managed identities in place of secrets in scripts, plus an owner and expiry for every credential. Insecure: service accounts only 'excluded' from user CA with nothing in its place.",
+        "expected_output": "Secure: every credential has an owner and an expiry date or is rotated, and every app has only the scopes that it needs. Insecure: a credential without an owner, one that neither expires nor is rotated, or an app with broader scopes than it needs. Leave out Microsoft's own apps and managed identities: the next step shows how to tell them. For a vendor's own app, whose keys the tenant can't see, leave out the expiry date of the key: secure if the app has an owner in your organization and only the scopes that it needs, and the owner shows the last review of the grant and when the next one is due. One of these missing: insecure. Nobody can say: leave the question open, unless another app already means insecure. A secret or key that your tenant issued for the vendor isn't such a case: it has to expire or be rotated. Good practice beyond this check: managed identities in place of secrets, and Conditional Access for workload identities, because policies scoped to users don't block calls made by service principals.",
         "source": "Microsoft Learn - Microsoft Entra Conditional Access for workload identities"
       },
       {
         "type": "api",
-        "instruction": "Microsoft 365 / Entra ID: list app registrations with their secret and certificate metadata using a read-only GET (needs Application.Read.All), then read each app's owners with GET https://graph.microsoft.com/v1.0/applications/{id}/owners. Secret values are not returned, but the output describes the tenant's credentials, so treat it as sensitive.",
-        "command": "GET https://graph.microsoft.com/v1.0/applications?$select=displayName,appId,passwordCredentials,keyCredentials",
+        "instruction": "Microsoft 365 / Entra ID: list the app registrations with the dates of their secrets and certificates, using a read-only GET (needs Application.Read.All), then read each app's owners with GET https://graph.microsoft.com/v1.0/applications/{id}/owners. The filter leaves out the first characters of each secret, which the full answer holds. The first line is the address of the next page: if it isn't null, repeat the command with this address. The second command lists the service principals in the same way, because a secret can also be set there. In this step, judge only those service principals that show a secret or a certificate. A vendor's app without one is judged in step 1. Leave out Microsoft's own apps (appOwnerOrganizationId is a tenant of Microsoft) and managed identities (servicePrincipalType is ManagedIdentity). Read the owners of the others with GET https://graph.microsoft.com/v1.0/servicePrincipals/{id}/owners.",
+        "command": "az rest --method get --url 'https://graph.microsoft.com/v1.0/applications?$top=999&$select=id,displayName,appId,passwordCredentials,keyCredentials' | jq '.[\"@odata.nextLink\"], (.value[] | {id, displayName, appId, secrets: [.passwordCredentials[] | {startDateTime, endDateTime}], certificates: [.keyCredentials[] | {startDateTime, endDateTime}]})'\naz rest --method get --url 'https://graph.microsoft.com/v1.0/servicePrincipals?$top=999&$select=id,displayName,appId,appOwnerOrganizationId,servicePrincipalType,preferredSingleSignOnMode,passwordCredentials,keyCredentials' | jq '.[\"@odata.nextLink\"], (.value[] | {id, displayName, appId, appOwnerOrganizationId, servicePrincipalType, preferredSingleSignOnMode, secrets: [.passwordCredentials[] | {startDateTime, endDateTime}], certificates: [.keyCredentials[] | {startDateTime, endDateTime}]})'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "For each app, passwordCredentials and keyCredentials with startDateTime and endDateTime. Secure: short credential lifetimes with a rotation record, and at least one named owner per app. Insecure: secrets valid for years, expired-but-unrotated credentials still in use, or apps with no owner.",
-        "source": "Microsoft Graph v1.0 - List applications"
+        "expected_output": "For each app and service principal, the start and end dates of its secrets and certificates. Each of the two lists is complete only when the first line of its last page is null. Secure: short credential lifetimes with a rotation record, and at least one named owner for each app and for each service principal that you judge. Insecure: secrets valid for years, expired-but-unrotated credentials still in use, or one of these apps or service principals without an owner. If preferredSingleSignOnMode is saml, the certificate and the secret with the same dates belong to the SAML sign-on. Entra signs its answers to the app with them, so they aren't credentials of the integration and don't count here. If the mode is empty, they don't count either if the app's owner shows that the certificate belongs to the SAML sign-on. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "gui",
-        "instruction": "Google Workspace: review each OAuth client's access state and requested scopes.",
+        "instruction": "Google Workspace: review each OAuth client's access state and requested scopes, and each client with domain-wide delegation and its scopes. For every client and service account, ask for the named owner and the date of the last key rotation. For a vendor's own client, whose keys the tenant can't see, ask for the last review of the grant and when the next one is due, in place of the key rotation.",
         "command": null,
         "file_path": null,
-        "navigation": "Google Admin console > Menu > Security > Access and data control > API controls > Manage Third-Party App Access",
-        "expected_output": "Each OAuth client's access state (Trusted / Limited / Blocked) and its scopes. Secure: only reviewed clients Trusted; others Limited or Blocked.",
+        "navigation": "Google Admin console > Menu > Security > Access and data control > API controls > Manage Third-Party App Access; and API controls > Manage Domain Wide Delegation",
+        "expected_output": "Each OAuth client's access state (Trusted / Limited / Blocked) and its scopes, and the scopes of each client with domain-wide delegation. Secure: only reviewed clients are Trusted and the others Limited or Blocked, and every client and service account has a named owner, only the scopes it needs, and keys that expire or are rotated. Insecure: any one without these. For a vendor's own client, whose keys the tenant can't see, a regular review of the grant takes the place of the keys that expire or are rotated. The owner shows the last review and when the next one is due. No review, or none planned: insecure. Nobody can say: leave the question open, unless another client or service account already means insecure. The token that such a client gets when somebody grants it access belongs to the grant: the review is enough for it. A key, password or API token that somebody in your tenant created and gave to the vendor isn't such a case: it has to expire or be rotated.",
         "source": "Google Workspace Admin Help - Control which third-party & internal apps access Google Workspace data"
       },
       {
         "type": "process_audit",
-        "instruction": "Salesforce: with the tenant admin, list the connected apps and integration users, their assigned profiles or permission sets, the refresh token policy of each connected app, and the named owner of each integration. Capture screenshots as evidence.",
+        "instruction": "Salesforce: with the tenant admin, list the connected apps and integration users, their assigned profiles or permission sets, the refresh token policy of each connected app, and the named owner of each integration. For a vendor's own app, ask for the last review of the grant and when the next one is due. Capture screenshots as evidence.",
         "command": null,
         "file_path": null,
         "navigation": "Salesforce Setup > Quick Find 'Connected Apps OAuth Usage'; Setup > Quick Find 'Manage Connected Apps'",
-        "expected_output": "Secure: every integration has an owner, a dedicated integration user with least-privilege permissions, and tokens that expire or are rotated. Insecure: integrations running as admin users, refresh tokens valid until revoked with no review, or no named owner.",
+        "expected_output": "Secure: every integration has an owner, a dedicated integration user with least-privilege permissions, and tokens that expire or are rotated. Insecure: integrations running as admin users, refresh tokens of your organization's own app that are valid until revoked and aren't rotated, or no named owner. For a vendor's own app, whose keys the tenant can't see, a regular review of the grant takes the place of the tokens that expire or are rotated. Such an app needs no integration user of its own, if each person signs in to it with their own account and it has only the scopes that it needs. The owner shows the last review and when the next one is due. No review, or none planned: insecure. Nobody can say: leave the question open, unless another integration already means insecure. The token that such an app gets when somebody grants it access belongs to the grant: the review is enough for it. A key, password or API token that somebody in your tenant created and gave to the vendor isn't such a case: it has to expire or be rotated.",
         "source": "Salesforce Help - Manage OAuth Access Policies for a Connected App"
       }
     ],
@@ -410,7 +410,7 @@
   {
     "option_name": "cross_tenant_collaboration_restricted",
     "option_description": "Whether sharing with, inviting from and collaborating with other tenants of the same service is limited to named partner tenants or trusted domains, rather than open to any tenant of the service.",
-    "security_impact": "The sole condition of \"Data shared into another tenant of the service\" (ATT&CK T1537 Transfer Data to Cloud Account). It fires when cross_tenant_collaboration_restricted is false. With collaboration open to any tenant, data can be shared or synced to an adversary-controlled account on the same provider, and the transfer never crosses the organization's network egress.",
+    "security_impact": "The exposure \"Data shared into another tenant of the service\" fires when this is false (ATT&CK T1537 Transfer Data to Cloud Account). With collaboration open to any tenant, data can be shared or synced to an adversary-controlled account on the same provider, and the transfer never crosses the organization's network egress.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -432,21 +432,30 @@
       },
       {
         "type": "gui",
-        "instruction": "Microsoft 365 SharePoint / OneDrive: check whether external sharing is limited to an allow-list of partner domains. Read the setting only.",
+        "instruction": "Microsoft 365 SharePoint / OneDrive: check whether external sharing is off or limited to an allow-list of partner domains. Read the settings only.",
         "command": null,
         "file_path": null,
-        "navigation": "SharePoint admin center > Policies > Sharing > More external sharing settings > Limit external sharing by domain",
-        "expected_output": "Secure: 'Limit external sharing by domain' checked with an allow-list of partner domains. Insecure: unchecked, or only a short block-list. Entra allow/deny domain lists also apply to site sharing.",
+        "navigation": "SharePoint admin center > Policies > Sharing > External sharing (SharePoint and OneDrive sliders); then More external sharing settings > Limit external sharing by domain",
+        "expected_output": "Secure: external sharing set to 'Only people in your organization' for SharePoint and OneDrive, or 'Limit external sharing by domain' checked with an allow-list of partner domains. Insecure: external sharing on and the limit unchecked, or only a block-list, unless the external collaboration settings in Entra allow invitations only to named domains and the owner shows that this list applies to site sharing here.",
         "source": "Microsoft Learn - Manage sharing settings for SharePoint and OneDrive"
       },
       {
         "type": "command",
-        "instruction": "Microsoft 365 SharePoint / OneDrive: read the same domain restriction in SharePoint Online Management Shell (read-only).",
-        "command": "Get-SPOTenant | Select-Object SharingDomainRestrictionMode,SharingAllowedDomainList",
+        "instruction": "Microsoft 365 SharePoint / OneDrive: read the same sharing level and domain restriction in SharePoint Online Management Shell (read-only).",
+        "command": "Get-SPOTenant | Select-Object SharingCapability,SharingDomainRestrictionMode,SharingAllowedDomainList",
         "file_path": null,
         "navigation": "SharePoint Online Management Shell, connected to the tenant's SharePoint admin URL",
-        "expected_output": "Secure: SharingDomainRestrictionMode : AllowList, with SharingAllowedDomainList naming the partner domains. Insecure: SharingDomainRestrictionMode : None, or BlockList.",
+        "expected_output": "Secure: SharingCapability : Disabled, or SharingDomainRestrictionMode : AllowList, with SharingAllowedDomainList naming the partner domains. Insecure: any other SharingCapability with SharingDomainRestrictionMode : None, or BlockList, unless the domain list in Entra limits site sharing as described in step 3.",
         "source": "Microsoft Learn - Set-SPOTenant (Microsoft.Online.SharePoint.PowerShell)"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Salesforce: with the tenant admin, read whether Salesforce to Salesforce is on and list its connections. Then read the default external access of each object in Sharing Settings, and which partners the sharing rules and partner accounts give access to.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Salesforce Setup > Quick Find 'Salesforce to Salesforce Settings'; Setup > Quick Find 'Sharing Settings'",
+        "expected_output": "Secure: Salesforce to Salesforce is off or connected only to named partners, and external users see records only where a named partner was given access, with the default external access at Private. If the org has no external users, and the tenant admin shows this, the default external access doesn't count. Insecure: a connection to an organization that isn't a named partner, or a default external access that opens records to all external users.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -458,7 +467,7 @@
   {
     "option_name": "anonymous_link_sharing_disabled",
     "option_description": "Whether anyone-with-the-link sharing is off, or limited to links that expire and allow viewing only.",
-    "security_impact": "The sole condition of \"Content exposed through anonymous links\" (ATT&CK T1530 Data from Cloud Storage). It fires when anonymous_link_sharing_disabled is false. An anyone-link without expiry is an unauthenticated read path into the tenant's document storage, and no identity is recorded for whoever uses it.",
+    "security_impact": "The exposure \"Content exposed through anonymous links\" fires when this is false (ATT&CK T1530 Data from Cloud Storage). An anyone-link without expiry is an unauthenticated read path into the tenant's document storage, one with edit permission also lets anyone change the content, and no identity is recorded for whoever uses it.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -466,7 +475,7 @@
         "command": null,
         "file_path": null,
         "navigation": "SharePoint admin center > Policies > Sharing > External sharing (SharePoint and OneDrive sliders)",
-        "expected_output": "Levels: Anyone / New and existing guests / Existing guests / Only people in your organization. Secure: not 'Anyone', or 'Anyone' with link expiration days and View-only link permissions set under Advanced settings for Anyone links. Insecure: 'Anyone' with no expiry and edit permission, and default link type 'Anyone with the link'.",
+        "expected_output": "Levels: Anyone / New and existing guests / Existing guests / Only people in your organization. Secure: not 'Anyone', or 'Anyone' with link expiration days and View-only link permissions set under Advanced settings for Anyone links. Insecure: 'Anyone' with no expiry, or 'Anyone' with edit permission for files or folders. One of the two is enough, whatever the default link type is.",
         "source": "Microsoft Learn - Manage sharing settings for SharePoint and OneDrive"
       },
       {
@@ -475,16 +484,16 @@
         "command": "Get-SPOTenant | Select-Object SharingCapability,RequireAnonymousLinksExpireInDays,FileAnonymousLinkType,FolderAnonymousLinkType,DefaultSharingLinkType",
         "file_path": null,
         "navigation": "SharePoint Online Management Shell, connected to the tenant's SharePoint admin URL",
-        "expected_output": "Secure: SharingCapability other than ExternalUserAndGuestSharing, or ExternalUserAndGuestSharing with a positive RequireAnonymousLinksExpireInDays and FileAnonymousLinkType / FolderAnonymousLinkType = View. Insecure: ExternalUserAndGuestSharing with no expiry, Edit link types, and DefaultSharingLinkType = AnonymousAccess.",
+        "expected_output": "Secure: SharingCapability other than ExternalUserAndGuestSharing, or ExternalUserAndGuestSharing with a positive RequireAnonymousLinksExpireInDays and FileAnonymousLinkType / FolderAnonymousLinkType = View. Insecure: ExternalUserAndGuestSharing with no positive RequireAnonymousLinksExpireInDays, or with FileAnonymousLinkType or FolderAnonymousLinkType other than View. One of these is enough.",
         "source": "Microsoft Learn - Set-SPOTenant (Microsoft.Online.SharePoint.PowerShell)"
       },
       {
         "type": "gui",
-        "instruction": "Google Workspace: in the Drive sharing options for each organizational unit, check whether external sharing is on and whether the box 'When sharing outside of your organization is allowed, users in your organization can make files and published web content visible to anyone with the link' is checked. Also read the default general access for new files.",
+        "instruction": "Google Workspace: in the Drive sharing options for each organizational unit, check whether external sharing is on and whether the box 'When sharing outside of your organization is allowed, users in your organization can make files and published web content visible to anyone with the link' is checked.",
         "command": null,
         "file_path": null,
-        "navigation": "Google Admin console > Menu > Apps > Google Workspace > Drive and Docs > Sharing settings > Sharing options (and Sharing settings > General access default)",
-        "expected_output": "Secure: external sharing Off or Allowlisted Domains, or the 'visible to anyone with the link' box unchecked, for the organizational units that hold sensitive data. General access default left at Restricted (Private to the owner). Insecure: that box checked, which lets users publish files on the web or give anyone with the link access. The security health page reports the number of organizational units where file publishing on the web is on.",
+        "navigation": "Google Admin console > Menu > Apps > Google Workspace > Drive and Docs > Sharing settings > Sharing options",
+        "expected_output": "Secure: external sharing Off or Allowlisted Domains, or the 'visible to anyone with the link' box unchecked, for every organizational unit. The general access default for new files doesn't count here: none of its choices opens a file to people without an account. Insecure: external sharing On with that box checked for any unit, which lets users publish files on the web or give anyone with the link access. The security health page reports the number of organizational units where file publishing on the web is on.",
         "source": "Google Workspace Admin Help - Monitor the health of your Drive settings"
       },
       {
@@ -493,8 +502,17 @@
         "command": null,
         "file_path": null,
         "navigation": "SharePoint admin center > Reports > Data access governance > Sharing links; Google Admin console > Menu > Reporting > Audit and investigation > Drive log events (filter Visibility)",
-        "expected_output": "Secure: a recent review of existing anyone-links and published files, with unneeded links removed. Insecure: no review, or old anyone-links and published files with sensitive content still active. In SharePoint, shortening the Anyone-link expiry also shortens existing links, but turning publishing off in Google Drive leaves earlier publishing in place.",
+        "expected_output": "This step counts only where links for anyone are allowed, or where files were published in Google Drive before that was turned off. Secure: every such link or file that is still open expires and allows viewing only, or none is open. Insecure: one is still open without an expiry or with edit permission. In SharePoint, shortening the Anyone-link expiry also shortens existing links, but turning publishing off in Google Drive leaves earlier publishing in place.",
         "source": "Microsoft Learn - Data access governance reports for SharePoint sites"
+      },
+      {
+        "type": "gui",
+        "instruction": "Salesforce: read whether files can be shared through content deliveries and public links, and whether these links must expire. If the page doesn't show it, ask the tenant admin to show it.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Salesforce Setup > Quick Find 'Content Deliveries and Public Links'",
+        "expected_output": "Secure: content deliveries and public links are turned off, or every link must expire and allows viewing only. Insecure: links without an expiry can be made, or links that allow more than viewing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -506,7 +524,7 @@
   {
     "option_name": "guest_directory_access_restricted",
     "option_description": "Whether guest identities can see only their own directory objects, or a limited view, rather than the tenant's full list of users, groups and memberships.",
-    "security_impact": "The sole condition of \"Directory reconnaissance by guests\" (ATT&CK T1087.004 Account Discovery: Cloud Account). It fires when guest_directory_access_restricted is false. A guest, or a compromised partner identity, with member-level directory access can enumerate users, groups and memberships to plan phishing and privilege escalation.",
+    "security_impact": "The exposure \"Directory reconnaissance by guests\" fires when this is false (ATT&CK T1087.004 Account Discovery: Cloud Account). A guest, or a compromised partner identity, with member-level directory access can enumerate users, groups and memberships to plan phishing and privilege escalation.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -545,7 +563,7 @@
   {
     "option_name": "tenant_audit_logging_enabled",
     "option_description": "Whether the tenant records user and admin activity in its audit log. Some service tiers leave auditing off by default, and an admin can switch it off.",
-    "security_impact": "One of the two OR-conditions of \"Tenant activity not recorded or not kept\". It fires when tenant_audit_logging_enabled is false. With auditing off, admin and user activity in the tenant cannot be investigated after the fact. The rule carries no ATT&CK reference.",
+    "security_impact": "The exposure \"Tenant activity not recorded or not kept\" fires when this is false. With auditing off, admin and user activity in the tenant cannot be investigated after the fact.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -571,7 +589,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Google Admin console > Reporting (Admin log events, User log events, OAuth Token log events)",
-        "expected_output": "Google Workspace activity logs are always on. Administrators cannot delete log event data or change the length of time it is available, so the assessor checks retention and export rather than enablement.",
+        "expected_output": "Google Workspace activity logs are always on. Administrators cannot delete log event data or change the length of time it is available, so check how long they are kept and whether they are exported, not whether logging is on.",
         "source": "Google Workspace Admin Help - Data retention and lag times"
       },
       {
@@ -580,7 +598,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Salesforce Setup > Quick Find 'View Setup Audit Trail'",
-        "expected_output": "Secure: recent setup changes listed with date, user and action, and the download covers the past 180 days. Insecure: no recent entries although admins are known to have made changes. Setup Audit Trail cannot be switched off. Its fixed in-service window is 180 days, which is assessed under log_retention_days.",
+        "expected_output": "Secure: recent setup changes listed with date, user and action, and the download covers the past 180 days. Insecure: no recent entries although admins are known to have made changes. Setup Audit Trail cannot be switched off. Its fixed in-service window is 180 days, which is assessed under \"Audit Log Retention (Days)\".",
         "source": "Salesforce Help - Monitor Setup Changes with Setup Audit Trail"
       }
     ],
@@ -592,8 +610,8 @@
   },
   {
     "option_name": "log_retention_days",
-    "option_description": "The number of days the tenant keeps searchable audit records, either inside the service or in organization-owned storage the logs are exported to.",
-    "security_impact": "One of the two OR-conditions of \"Tenant activity not recorded or not kept\". It fires when log_retention_days is less than 365. A window shorter than a year leaves too little history to investigate a slow intrusion. The rule carries no ATT&CK reference.",
+    "option_description": "The number of days the tenant keeps searchable audit records, either inside the service or in organization-owned storage the logs are exported to. If the sign-in, admin and data access records are kept for different periods, or those of some users for a shorter one, the shortest counts. A kind that isn't recorded counts as 0.",
+    "security_impact": "The exposure \"Tenant activity not recorded or not kept\" fires when the answer is below 365. A window shorter than a year leaves too little history to investigate a slow intrusion.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -601,7 +619,7 @@
         "command": "Get-UnifiedAuditLogRetentionPolicy | Sort-Object -Property Priority -Descending | FL Priority,Name,Description,RecordTypes,Operations,UserIds,RetentionDuration",
         "file_path": null,
         "navigation": "Security & Compliance PowerShell (or Microsoft Purview portal > Audit > Audit retention policies)",
-        "expected_output": "Custom retention policies and their RetentionDuration. The cmdlet does not show the default policy. Defaults: Audit (Standard) 180 days; Audit (Premium) keeps Entra / Exchange / SharePoint / OneDrive records 1 year for E5-licensed users; up to 10 years with the add-on. A custom policy with a shorter duration overrides the default (it can also reduce retention).",
+        "expected_output": "Custom retention policies and their RetentionDuration. The cmdlet does not show the default policy. Defaults: Audit (Standard) 180 days; Audit (Premium) keeps Entra / Exchange / SharePoint / OneDrive records 1 year for E5-licensed users; up to 10 years with the add-on. A custom policy with a shorter duration overrides the default (it can also reduce retention). Write down one period for each of the three kinds of records: sign-in, admin and data access. If two logs hold the same records, take the longer period. If it is shorter for some users, because of their license or a policy, write down theirs too. This isn't the answer yet: the last step works it out. If \"Tenant Audit Logging Enabled\" is false, the unified audit log records nothing: these periods don't count, only those of the service's other logs do. A kind that stands in none of them: 0. An error: nothing was read.",
         "source": "Microsoft Learn (Purview) - Manage audit log retention policies"
       },
       {
@@ -610,16 +628,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Google Workspace: Admin, User (login), OAuth Token and Drive log events are kept 6 months, and the admin cannot change this. Longer retention requires an export to organization-owned storage (assessed under audit_log_streaming_enabled).",
+        "expected_output": "Google Workspace: Admin, User (login), OAuth Token and Drive log events are kept 6 months, and the admin cannot change this. Longer retention requires an export to organization-owned storage (\"Audit Logs Exported to the Organization's Store\" asks about it). Write down 180 days for each of the three kinds of records: sign-in (User), admin (Admin) and data access (Drive). Ask the admin whether the tenant's edition records Drive events for every user; if not, write down 0 for data access. The last step adds what an export changes.",
         "source": "Google Workspace Admin Help - Data retention and lag times"
       },
       {
         "type": "process_audit",
-        "instruction": "Where logs are exported, read the retention set on the organization-owned destination (for example the Log Analytics workspace retention, the BigQuery table expiration, or the SIEM's retention policy). Record the effective number of days as the longer of in-service and destination retention.",
+        "instruction": "Where logs are exported, read the retention set on the organization-owned destination (for example the Log Analytics workspace retention, the BigQuery table expiration, or the SIEM's retention policy). For a service that these steps don't name, ask the tenant admin for the periods inside the service. Then work out one number for each of the three kinds of records: sign-in, admin and data access. Take the longest period for which a log of the service or your own storage keeps this kind so that you can search it, and don't add up the periods of two places. A log that holds only the failed sign-ins doesn't count for the sign-in records. Work out the number in the same way for users with a shorter period in the service: if the export holds their records too, its period counts for them as well. If their number is still smaller, for example because the export leaves them out, take theirs. If a kind isn't recorded at all, or not for some users, its number is 0. Enter the smallest of the three numbers.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "An integer number of days, for example 180 (vendor default only) or 365 and above (exported with a year or more kept). Watch for a destination default that silently shortens retention: Log Analytics tables keep data 30 days by default (90 for some log tables) unless the table or workspace retention is raised, and Google Workspace BigQuery exports expire after 60 days by default.",
+        "expected_output": "One whole number of days, the smallest of the three. For example: the service keeps all three kinds for 180 days, and nothing is exported: 180. The sign-in and admin records are exported and kept for 365 days, but the data access records aren't exported: still 180. All three are exported and kept for a year or more: 365 or above. A storage of your own never deletes a kind: take 3650 for it, and note it. One of the three isn't recorded anywhere: 0, even if the other two are kept for years. Nobody can show the period of one kind: leave the question open, unless another kind is already below 365; then enter the smallest number that you know, because the missing one can only make it smaller. Watch for a destination default that silently shortens retention: Log Analytics tables keep data 30 days by default (90 for some log tables) unless the table or workspace retention is raised, and Google Workspace BigQuery exports expire after 60 days by default.",
         "source": "Microsoft Learn - Manage data retention in a Log Analytics workspace"
       }
     ],
@@ -634,7 +652,7 @@
   {
     "option_name": "audit_log_streaming_enabled",
     "option_description": "Whether the tenant's audit and sign-in logs are streamed continuously to storage or a SIEM the organization controls, so a tenant admin who later disables or shortens auditing cannot erase what was already exported.",
-    "security_impact": "The sole condition of \"Tenant audit trail can be removed from inside the tenant\" (ATT&CK T1685.002 Disable or Modify Cloud Log). It fires when audit_log_streaming_enabled is false. When logs live only inside the vendor console, on services that allow it an adversary with admin rights can turn auditing off, so later activity goes unrecorded, or shorten retention, so older records age out.",
+    "security_impact": "The exposure \"Tenant audit trail can be removed from inside the tenant\" fires when this is false. When logs live only inside the vendor console, on services that allow it an adversary with admin rights can turn auditing off, so later activity goes unrecorded, or shorten retention, so older records age out (ATT&CK T1685.002 Disable or Modify Cloud Log).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -673,7 +691,7 @@
   {
     "option_name": "residency_confined_to_approved_regions",
     "option_description": "Whether the tenant's data-at-rest region, and its processing region where offered, matches the organization's residency obligations.",
-    "security_impact": "The sole condition of \"Tenant data held outside the required region\". It fires when residency_confined_to_approved_regions is false: the region is unknown, left at no preference, or differs from what the organization must meet. The rule carries no ATT&CK reference; the risk is a compliance and legal-jurisdiction exposure.",
+    "security_impact": "The exposure \"Tenant data held outside the required region\" fires when this is false: the region is unknown, left at no preference, or differs from what the organization must meet. The risk is a compliance and legal-jurisdiction exposure.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -708,7 +726,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: the documented required region equals the observed region for every service that holds regulated data. Insecure: no documented requirement, 'No preference', or a mismatch.",
+        "expected_output": "Secure: for every service that holds regulated data, the observed region equals the documented required region, for storage and, where the service offers a choice, for processing. Insecure: 'No preference', an unknown region or a mismatch in any of these services. No documented requirement: leave the question open; the finding then appears, because an open answer counts like false here.",
         "source": "Microsoft Learn - Microsoft 365 services data locations"
       }
     ],
@@ -725,10 +743,10 @@
       {
         "type": "command",
         "instruction": "Microsoft 365 / Entra ID: list the tenant's domains whose authentication type is Federated, and read each domain's federation configuration. Check that every issuer URI and sign-in URL belongs to an IdP the organization runs, and that the current and next token-signing certificates match that IdP's certificates (a second, unknown signing certificate lets its holder sign tokens for the domain). Read the certificate authorities trusted for certificate-based authentication in both places: the older list (Get-MgOrganizationCertificateBasedAuthConfiguration) and the PKI-based trust store (GET https://graph.microsoft.com/v1.0/directory/publicKeyInfrastructure/certificateBasedAuthConfigurations, then /{id}/certificateAuthorities for each entry, with PublicKeyInfrastructure.Read.All). Also read the external MFA providers under Entra ID > Authentication methods. Then open the cross-tenant access settings and read the inbound Trust settings on the Default settings and on each organization entry.",
-        "command": "Get-MgDomain | Where-Object AuthenticationType -eq 'Federated' | ForEach-Object { Get-MgDomainFederationConfiguration -DomainId $_.Id | Select-Object DisplayName, IssuerUri, PassiveSignInUri, SigningCertificate, NextSigningCertificate }; Get-MgOrganizationCertificateBasedAuthConfiguration",
+        "command": "Get-MgDomain | Where-Object AuthenticationType -eq 'Federated' | ForEach-Object { Get-MgDomainFederationConfiguration -DomainId $_.Id | Select-Object DisplayName, IssuerUri, PassiveSignInUri, SigningCertificate, NextSigningCertificate }; Get-MgOrganizationCertificateBasedAuthConfiguration -OrganizationId (Get-MgOrganization).Id | Select-Object -ExpandProperty CertificateAuthorities",
         "file_path": null,
-        "navigation": "Microsoft Graph PowerShell (Domain.Read.All, Domain-InternalFederation.Read.All); then Microsoft Entra admin center > Entra ID > External Identities > Cross-tenant access settings > Default settings / Organizational settings > Inbound access > Trust settings",
-        "expected_output": "Secure: every Federated domain returns an IssuerUri and sign-in URLs of the organization's own IdP, and SigningCertificate and NextSigningCertificate match that IdP's certificates; every trusted certificate authority belongs to the organization's PKI; every external MFA provider is one the organization set up; no unknown domain is Federated. The Default inbound Trust settings leave MFA, compliant-device and hybrid-joined-device claims untrusted, and trust is set only on named partner organizations. Insecure: a Federated domain whose issuer or sign-in URL the organization does not recognize, a SigningCertificate or NextSigningCertificate that does not match the organization's IdP, a trusted certificate authority outside the organization's PKI, an external MFA provider the organization did not set up, or Default inbound trust that accepts MFA or device claims from any Microsoft Entra organization.",
+        "navigation": "Microsoft Graph PowerShell (Domain.Read.All, Domain-InternalFederation.Read.All, Organization.Read.All); then Microsoft Entra admin center > Entra ID > External Identities > Cross-tenant access settings > Default settings / Organizational settings > Inbound access > Trust settings",
+        "expected_output": "Secure: every Federated domain returns an IssuerUri and sign-in URLs of the organization's own IdP, and SigningCertificate and NextSigningCertificate match that IdP's certificates; every trusted certificate authority belongs to the organization's PKI; every external MFA provider is one the organization set up; no unknown domain is Federated. The Default inbound Trust settings leave MFA, compliant-device and hybrid-joined-device claims untrusted, and trust is set only on named partner organizations. Insecure: a Federated domain whose issuer or sign-in URL the organization does not recognize, a SigningCertificate or NextSigningCertificate that does not match the organization's IdP, a trusted certificate authority outside the organization's PKI, an external MFA provider the organization did not set up, or Default inbound trust that accepts MFA or device claims from any Microsoft Entra organization. An error in one of the commands answers nothing.",
         "source": "List internalDomainFederations - Microsoft Graph v1.0; domain resource type - Microsoft Graph v1.0; Cross-tenant access overview - Microsoft Entra External ID; Microsoft Graph v1.0 - internalDomainFederation resource type; Microsoft Learn - How to configure certificate authorities for Microsoft Entra certificate-based authentication; certificateBasedAuthPki resource type - Microsoft Graph v1.0; List certificateAuthorityDetail objects - Microsoft Graph v1.0; Microsoft Learn - How to manage external MFA in Microsoft Entra ID"
       },
       {
@@ -750,7 +768,7 @@
         "source": "View and Edit Single Sign-On Settings - Salesforce Help; Single Sign-On - Salesforce Help"
       }
     ],
-    "security_impact": "The sole condition of \"Sign-in trusted from an unrecognized identity provider\" (ATT&CK T1606.002 Forge Web Credentials: SAML Tokens, and T1078.004 Valid Accounts: Cloud Accounts). It fires when inbound_identity_trust_restricted is false, because whoever controls an unrecognized provider can issue sign-in assertions the tenant accepts (with that provider's signing key, SAML tokens for any covered user), and a default inbound MFA or device trust lets a guest from any external tenant satisfy the tenant's own MFA and device checks with claims its home tenant issued.",
+    "security_impact": "The exposure \"Sign-in trusted from an unrecognized identity provider\" fires when this is false. Whoever controls an unrecognized provider can issue sign-in assertions that the tenant accepts (with that provider's signing key, SAML tokens for any covered user). A default inbound MFA or device trust lets a guest from any external tenant satisfy the tenant's own MFA and device checks with claims that its home tenant issued. In ATT&CK, these attacks are T1606.002 (Forge Web Credentials: SAML Tokens) and T1078.004 (Valid Accounts: Cloud Accounts).",
     "value_type": "boolean",
     "typical_values": [
       "true",
@@ -781,15 +799,15 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Salesforce: Setup Audit Trail records setup changes but does not alert. Ask the tenant admin how admin-permission grants and security-setting changes reach the security team. Accept as evidence (a) a transaction security policy on permission set events (Real-Time Event Monitoring, which needs Shield or the Event Monitoring add-on) with notification on, for assignments of critical permissions such as Modify All Data, View All Data, Customize Application and Assign Permission Sets, or (b) a SIEM rule over the exported Setup Audit Trail that alerts on changes to profiles, permission sets, Single Sign-On Settings, Auth. Providers and session or network-access settings. Capture the policy or SIEM rule definition as evidence.",
+        "instruction": "Salesforce: Setup Audit Trail records setup changes but does not alert. Ask the tenant admin how admin-permission grants and security-setting changes reach the security team. Both kinds of change need an alert. Accept as evidence for the grants (a) a transaction security policy on permission set events (Real-Time Event Monitoring, which needs Shield or the Event Monitoring add-on) with notification on, for assignments of critical permissions such as Modify All Data, View All Data, Customize Application and Assign Permission Sets. Accept as evidence for both the grants and the setting changes (b) a SIEM rule over the exported Setup Audit Trail that alerts on changes to profiles, permission sets, connected apps, Single Sign-On Settings, Auth. Providers and session or network-access settings. (a) alone isn't enough. Capture the policy or SIEM rule definition as evidence.",
         "command": null,
         "file_path": null,
         "navigation": "Salesforce Setup > Quick Find 'Transaction Security' (policies on PermissionSetEventStore); Setup > Quick Find 'View Setup Audit Trail'",
-        "expected_output": "Secure: an enabled permission-set-event policy with notifications, or a SIEM alert rule on the exported Setup Audit Trail covering admin-permission and security-setting changes. Insecure: changes visible only in View Setup Audit Trail, which shows the 20 most recent changes and keeps 180 days, with no alert.",
+        "expected_output": "Secure: a SIEM alert rule on the exported Setup Audit Trail that covers admin-permission grants and security-setting changes, or an enabled permission-set-event policy with notifications for the grants together with a SIEM rule for the setting changes. In both cases the SIEM rule must also cover a change of a user's profile to an admin profile. Insecure: only one of the two kinds of change raises an alert, or none, so that changes are visible only in View Setup Audit Trail, which shows the 20 most recent changes and keeps 180 days.",
         "source": "Monitor Setup Changes with Setup Audit Trail - Salesforce Help; PermissionSetEventStore Policies - Salesforce Help"
       }
     ],
-    "security_impact": "The sole condition of \"Admin-role grants and security-setting changes raise no alert\" (ATT&CK T1098.003 Account Manipulation: Additional Cloud Roles, T1685.002 Disable or Modify Cloud Log, and T1484.002 Domain or Tenant Policy Modification: Trust Modification). It fires when admin_role_and_security_setting_changes_alerted is false, because an added admin role, auditing turned off, or a new federation or cross-tenant trust then goes unnoticed until someone reads the audit log.",
+    "security_impact": "The exposure \"Admin-role grants and security-setting changes raise no alert\" fires when this is false. An added admin role, auditing turned off, or a new federation or cross-tenant trust then goes unnoticed until someone reads the audit log. In ATT&CK, these changes are T1098.003 (Account Manipulation: Additional Cloud Roles), T1685.002 (Disable or Modify Cloud Log) and T1484.002 (Domain or Tenant Policy Modification: Trust Modification).",
     "value_type": "boolean",
     "typical_values": [
       "true",
@@ -815,7 +833,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Google Admin console > Menu > Security > Access and data control > Context-Aware Access > Admin console (top of the application list)",
-        "expected_output": "Secure: one or more access levels assigned to the Admin console that require a company-owned or managed device, or the organization's IP subnets. Insecure: no access level assigned to the Admin console. Also insecure: the edition does not support Context-Aware Access (it is offered in Frontline Standard and Plus, Enterprise Standard and Plus, Education, Enterprise Essentials Plus and Cloud Identity Premium) and nothing else restricts admin sign-in.",
+        "expected_output": "Secure: one or more access levels assigned to the Admin console that require a company-owned or managed device, or the organization's IP subnets. Insecure: no access level assigned to the Admin console, or a level that is only monitored and doesn't block access. Also insecure: the edition does not support Context-Aware Access (it is offered in Frontline Standard and Plus, Enterprise Standard and Plus, Education, Enterprise Essentials Plus and Cloud Identity Premium) and nothing else restricts admin sign-in.",
         "source": "Assign Context-Aware access levels to the Admin console - Google Workspace Admin Help"
       },
       {
@@ -828,7 +846,7 @@
         "source": "Restrict Login IP Addresses in Profiles - Salesforce Help; Modify Session Security Settings - Salesforce Help"
       }
     ],
-    "security_impact": "The sole condition of \"Admin sessions usable from any device or network\" (ATT&CK T1550.004 Use Alternate Authentication Material: Web Session Cookie). It fires when admin_signin_device_or_location_restricted is false, because an admin session cookie stolen from the admin's browser or device, or captured by an adversary-in-the-middle proxy where the second factor is phishable, is then accepted from the adversary's own device and network.",
+    "security_impact": "The exposure \"Admin sessions usable from any device or network\" fires when this is false. An admin session cookie stolen from the admin's browser or device, or captured by an adversary-in-the-middle proxy where the second factor is phishable, is then accepted from the adversary's own device and network (ATT&CK T1550.004 Use Alternate Authentication Material: Web Session Cookie).",
     "value_type": "boolean",
     "typical_values": [
       "true",

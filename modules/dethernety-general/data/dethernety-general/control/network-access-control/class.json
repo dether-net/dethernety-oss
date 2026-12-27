@@ -5,5 +5,5 @@
   "type": "Network Access Control",
   "description": "Network access control (NAC) — also called 802.1X, port-based access control, device posture/admission, segmentation enforcement, or microsegmentation — a control governing which devices and identities may join and traverse network segments to limit lateral movement. The place to look for NAC, 802.1X, network admission, device posture checks, or controlling which endpoints reach which segments.",
   "category": "Control Mechanisms",
-  "status": "draft"
+  "status": "reviewed"
 }

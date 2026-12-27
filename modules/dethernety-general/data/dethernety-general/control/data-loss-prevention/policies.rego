@@ -7,36 +7,9 @@ _sensitive_data_classified_and_discovered_def := {
     "description": "A documented data-classification scheme is maintained and a sensitive-data inventory with data-at-rest discovery scanning feeds the DLP engine, so 'sensitive content' is defined and shadow repositories are visible to enforcement. Without this floor the tool has nothing to recognize or protect.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
+    "criticality": "medium",
     "score": 6.5,
-    "responds_with": [
-        {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1057",
-            "attributes": {
-                "justification": "Data Loss Prevention \u2014 the catalog identity of this control; classifying and discovering sensitive data is the prerequisite that lets DLP identify and categorize the content it must monitor and control."
-            }
-        }
-    ],
-    "mitigates": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1005",
-            "attributes": {
-                "justification": "Maintaining a sensitive-data inventory with data-at-rest discovery scanning surfaces where sensitive content lives on local systems so DLP enforcement can detect and block collection of data from the local system (T1005)."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1025",
-            "attributes": {
-                "justification": "A classified, discovered sensitive-data inventory lets DLP recognize and control sensitive content moving to/from removable media, countering collection of data from removable media (T1025)."
-            }
-        }
-    ],
+    "responds_with": [],
     "attack_vector": "LOCAL"
 }
 
@@ -54,7 +27,7 @@ _egress_network_dlp_enforced_in_blocking_mode_def := {
     "description": "A DLP solution inspects outbound traffic at managed interfaces/perimeter and high-severity sensitive-data policies are set to Block/Prevent (not monitor-only), so detected exfiltration is actually stopped rather than merely logged. Verified by a controlled egress test with synthetic sensitive content.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.6,
     "responds_with": [
         {
@@ -141,13 +114,13 @@ _tls_ssl_inspection_on_the_dlp_egress_path_def := {
             "attributes": {}
         }
     ],
-    "mitigates": [
+    "detects": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1041",
             "attributes": {
-                "justification": "TLS/SSL inspection plus deep packet inspection decrypts and content-inspects encrypted outbound traffic, so sensitive payloads tunneled over an existing encrypted C2 channel are detectable and blockable rather than passing the DLP egress point uninspected."
+                "justification": "Decrypting outbound traffic lets data loss prevention see sensitive content that leaves over an encrypted command and control channel. Blocking it is the job of its policies."
             }
         },
         {
@@ -155,7 +128,7 @@ _tls_ssl_inspection_on_the_dlp_egress_path_def := {
             "property": "attack_id",
             "value": "T1567",
             "attributes": {
-                "justification": "Inspecting decrypted TLS egress lets the DLP engine see sensitive content uploaded to external web services (paste sites, file-sharing, webhooks) over HTTPS that would otherwise blend in as opaque encrypted traffic."
+                "justification": "Decrypting outbound traffic lets data loss prevention see sensitive content uploaded to web services over HTTPS. Blocking it is the job of its policies."
             }
         }
     ],
@@ -176,7 +149,7 @@ _endpoint_and_removable_media_dlp_coverage_def := {
     "description": "Endpoint DLP agents on all managed endpoints (reconciled to the asset inventory) detect/block local exfiltration network DLP cannot see, and device-control policy blocks or encrypts sensitive writes to USB/removable media \u2014 closing off-network and physical-medium exfiltration.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "high",
+    "criticality": "medium",
     "score": 6.8,
     "responds_with": [
         {
@@ -349,19 +322,21 @@ _policy_hit_alerting_tuning_and_exfiltration_testing_def := {
     "score": 5.5,
     "responds_with": [
         {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1057",
-            "attributes": {
-                "justification": "Data Loss Prevention \u2014 the ATT&CK mitigation identity of this control; policy-hit alerting and periodic exfiltration testing operationalize DLP so its enforcement is monitored and verified."
-            }
-        },
-        {
             "label": "MitreDefendTechnique",
             "property": "d3fendId",
             "value": "D3-NTA",
             "attributes": {
                 "justification": "Network Traffic Analysis \u2014 DLP egress alerting feeds analysis of outbound traffic for sensitive-content detections, the D3FEND detect-facet identity backing this monitoring/testing control."
+            }
+        }
+    ],
+    "detects": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1048",
+            "attributes": {
+                "justification": "DLP hits that alert the SOC, backed by exfiltration tests, help show when an adversary tries to move data out over another protocol."
             }
         }
     ],

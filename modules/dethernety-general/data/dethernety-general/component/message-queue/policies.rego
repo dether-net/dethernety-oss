@@ -4,7 +4,7 @@ package _dt_built_in.exposures.message_queue
 
 _default_anonymous_weak_broker_authentication_def := {
     "name": "Default / anonymous / weak broker authentication",
-    "description": "The broker ships with default-allow access \u2014 RabbitMQ's built-in guest:guest user reachable remotely (loopback_users = none) or the ANONYMOUS SASL mechanism, Kafka with no authorizer or allow.everyone.if.no.acl.found = true. An attacker connects with no or well-known credentials and reads or injects messages directly.",
+    "description": "The broker ships with default-allow access \u2014 RabbitMQ's built-in guest:guest user reachable remotely (loopback_users = none) or the ANONYMOUS SASL mechanism usable from another machine, Kafka with no authorizer or allow.everyone.if.no.acl.found = true. An attacker connects with no or well-known credentials and reads or injects messages directly.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -205,7 +205,24 @@ _sensitive_payloads_unencrypted_at_rest_unbounded_retention_def := {
     "category": "",
     "criticality": "medium",
     "score": 6.5,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1654",
+            "attributes": {
+                "justification": "Where message bodies are written into the broker's logs, anyone who can read the logs reads the sensitive values too (Log Enumeration, T1654)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552",
+            "attributes": {
+                "justification": "Secrets in message bodies pile up in the broker's storage and backups where nothing limits how long they stay, or stand unmasked in its logs, where an adversary can look for them (Unsecured Credentials, T1552)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 
@@ -232,8 +249,10 @@ _queue_flooding_resource_exhaustion_dos_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1499.003",
-            "attributes": {}
+            "value": "T1499.002",
+            "attributes": {
+                "justification": "An adversary can flood the message broker with messages or connections until memory or disk runs out, because no queue cap, watermark or quota holds the flood back."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -261,7 +280,7 @@ exposures contains _queue_flooding_resource_exhaustion_dos_def if {
 
 _unpatched_broker_rce_activemq_openwire_def := {
     "name": "Unpatched broker RCE (ActiveMQ OpenWire)",
-    "description": "Known broker vulnerabilities \u2014 notably the ActiveMQ OpenWire deserialization flaw \u2014 let an unauthenticated remote attacker instantiate arbitrary classes and run shell commands on the broker. Actively exploited for ransomware; the broker software must be at a patched release.",
+    "description": "Known broker vulnerabilities \u2014 notably the ActiveMQ OpenWire deserialization flaw \u2014 let an unauthenticated remote attacker instantiate arbitrary classes and run shell commands on the broker. Actively exploited for ransomware; the broker software must be at a patched release. The finding also shows for another flaw that lets somebody run code and is known to be exploited, also in another broker, and also if that flaw needs a sign-in, such as CVE-2026-34197 in ActiveMQ. It shows too when fixes came later than the organisation's own time limit, while nobody has answered whether the broker is patched in time, or when the broker turns data from untrusted clients into objects without a list of allowed classes.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -270,9 +289,9 @@ _unpatched_broker_rce_activemq_openwire_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1210",
             "attributes": {
-                "justification": "Unauthenticated remote exploitation of a known broker RCE (ActiveMQ OpenWire deserialization, CVE-2023-46604) against a network-facing broker is exploitation of a public-facing application."
+                "justification": "An unauthenticated adversary who can reach an unpatched ActiveMQ broker can exploit the OpenWire deserialization flaw to run shell commands on it."
             }
         }
     ],
@@ -302,7 +321,16 @@ _no_audit_logging_of_connections_publish_consume_admin_events_def := {
     "category": "",
     "criticality": "medium",
     "score": 5.3,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1070",
+            "attributes": {
+                "justification": "Where the logs exist only on the broker, an adversary who controls it deletes the traces of what they did (Indicator Removal, T1070)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 

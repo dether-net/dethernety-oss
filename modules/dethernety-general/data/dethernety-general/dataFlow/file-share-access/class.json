@@ -1,0 +1,9 @@
+{
+  "id": "f2bf8f5f-6af0-4cc3-b74e-52dd9a59f01b",
+  "name": "File Share Access",
+  "classType": "dataFlow",
+  "type": "dataFlow",
+  "description": "File share access, also called a network file share mount, an SMB/CIFS session, an NFS mount, or a network file system client: a client reads and writes files on a share served over the network. Security-relevant because it carries the files themselves and the session's authentication exchange. The place to look for SMB, NFS or network file system traffic between a client and a file server or NAS.",
+  "category": "Data Traffic",
+  "status": "reviewed"
+}

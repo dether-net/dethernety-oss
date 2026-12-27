@@ -4,20 +4,20 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -26,7 +26,7 @@
         "command": "kubectl get peerauthentication --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}\tselector={.spec.selector}\tmode={.spec.mtls.mode}\tport={.spec.portLevelMtls}{\"\\n\"}{end}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A policy with no mode (UNSET) inherits the mode of the next level up; only where no level sets one does the PERMISSIVE default apply. STRICT, as it applies to the workload and each port, means Required. PERMISSIVE on any port of the workload means Optional (plaintext still accepted). DISABLE means the mesh does not encrypt the call: answer from the services' own TLS, None if they have none.",
+        "expected_output": "A policy with no mode (UNSET) inherits the mode of the next level up; only where no level sets one does the PERMISSIVE default apply. STRICT, as it applies to the workload and each port, means Required, if the owner of the cluster shows that the pods of the caller and of the destination are both in the mesh, and that no setting of the pod takes this port out of the mesh. For a pod outside the mesh, answer from the service's own TLS. PERMISSIVE on any port of the workload means Optional (plaintext still accepted), unless the service's own settings, or a fresh record of the plaintext test if nobody can show them, say that the service itself refuses plaintext on that port. DISABLE means the mesh does not encrypt the call: answer from the services' own TLS, None if they have none. An empty output without an error means that there is no policy, so the PERMISSIVE default applies. An error answers nothing.",
         "source": "Istio PeerAuthentication reference (istio.io)"
       },
       {
@@ -35,25 +35,25 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Strict mode for every service on the path means Required. A permissive override that still accepts plaintext means Optional (plaintext still accepted).",
+        "expected_output": "Strict mode for every service on the path means Required. Automatic mutual TLS, as in Linkerd, counts as Required only if the owner shows that the mesh also refuses clients without it; otherwise Optional (plaintext still accepted). A permissive override that still accepts plaintext means Optional (plaintext still accepted). Disabled for a service on the path: answer from the services' own TLS, None if they have none. Nobody can show the mode: leave the question open.",
         "source": "NIST SP 800-207A ZTA Model for Cloud-Native Applications in Multi-Cloud Environments"
       },
       {
         "type": "network_test",
-        "instruction": "From a pod without a sidecar (a sidecar would add mutual TLS to the call itself), for example in a namespace without injection, send a plaintext request to each port of the destination service.",
-        "command": "kubectl exec -n <non-mesh-ns> <client-pod> -- curl -v --max-time 5 http://<server-svc>.<server-ns>.svc.cluster.local:<port>/",
+        "instruction": "Ask the owner of the cluster for the dated record, newer than the last change of the mesh's policies and the service's settings, of their own test with this command: from a pod without a sidecar (a sidecar would add mutual TLS to the call itself), for example in a namespace without injection, they send a plaintext request to each port of the destination service. The command prints the status only. Don't send it yourself. The mode of the mesh and the service's own settings come first wherever they can decide, but a plaintext answer in a fresh record counts, whatever they show.",
+        "command": "kubectl exec -n <non-mesh-ns> <client-pod> -- curl -sS -o /dev/null -w '%{http_code}\\n' --max-time 5 http://<server-svc>.<server-ns>.svc.cluster.local:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused or reset connection, or a TLS handshake failure, on every port means plaintext is refused. A plaintext response on any port means Optional (plaintext still accepted), or None where the mesh does not encrypt at all (DISABLE).",
+        "expected_output": "This test holds only for ports that speak HTTP: for another protocol, the owner connects from the same pod with the service's own client with TLS turned off. In the record, a reset connection, or a TLS handshake failure, on every port means plaintext is refused. A refused connection counts only if a call with TLS, or from a pod in the mesh, reaches the same port; otherwise nothing may be listening there, and it answers nothing. A refused call shows 000. A timeout and an unknown host name show 000 too, but they prove nothing: the owner reads curl's error text. A 400 can come from a TLS port that refuses plaintext, and a 426 asks for an upgrade: the owner repeats with https:// and -k, and if that answers, this port refuses plaintext. If it gives a TLS error, ask the owner whether the service answers calls there in plaintext or refuses every one of them. A redirect counts as Required when it leads to https://: check in the service's settings where it goes. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. Any other HTTP status on any port of this flow is a plaintext response: Optional (plaintext still accepted), or None where the mesh does not encrypt at all (DISABLE) and the service itself offers no TLS. No record, or only an older one: the mode of the mesh and the service's own settings decide.",
         "source": "Istio Security concepts (istio.io)"
       },
       {
         "type": "network_test",
-        "instruction": "On the backend's internal interface, capture traffic while a representative call runs.",
-        "command": "tcpdump -nn -i <internal-iface> port <service-port>",
+        "instruction": "On the backend's internal interface, capture traffic while a representative call runs. The command counts the protocols of 50 packets and prints no content: plaintext packets can hold passwords.",
+        "command": "tshark -i <internal-iface> -f 'port <service-port>' -c 50 -a duration:60 -T fields -e frame.protocols | sort | uniq -c",
         "file_path": null,
         "navigation": null,
-        "expected_output": "TLS-framed payloads (handshake records, encrypted application data) mean the call is encrypted: Required if plaintext is also refused. Plaintext HTTP, gRPC or database frames on the wire mean None, or Optional (plaintext still accepted) if other callers use TLS.",
+        "expected_output": "Packets that end in tls mean the call is encrypted: Required if plaintext is also refused. Packets that end in http, http2 or a database protocol, with no tls before it, mean None, or Optional (plaintext still accepted) if other callers use TLS. Only tcp or data: the tool does not know the protocol, so read the client's setting. No output: no call was made while you watched, or the interface or the port is wrong. That answers nothing, and neither does an error.",
         "source": "NIST SP 800-207 Zero Trust Architecture"
       },
       {
@@ -62,25 +62,25 @@
         "command": null,
         "file_path": "nginx upstream config / Envoy cluster TLS context / mesh DestinationRule",
         "navigation": null,
-        "expected_output": "Upstream TLS (nginx proxy_pass https://, an Envoy upstream TLS context, a DestinationRule with ISTIO_MUTUAL or SIMPLE) and no cleartext port on the backend means Required. A cleartext port still open beside it means Optional (plaintext still accepted); a plaintext upstream means None.",
+        "expected_output": "Upstream TLS (nginx proxy_pass https://, an Envoy upstream TLS context, a DestinationRule with ISTIO_MUTUAL or SIMPLE) and no cleartext port on the backend means Required. A cleartext port still open beside it means Optional (plaintext still accepted), unless it only redirects to https://. A plaintext upstream means None, or Optional (plaintext still accepted) if the service also serves HTTPS to other callers. If the service only redirects plain HTTP to https://, that counts as Required.",
         "source": "general-knowledge"
       },
       {
         "type": "api",
         "instruction": "Where Kong calls the service, read each Kong Service's protocol through the Admin API.",
-        "command": "curl -s http://127.0.0.1:8001/services | jq '.data[] | {name, protocol, tls_verify, ca_certificates}'",
+        "command": "curl -fsS http://127.0.0.1:8001/services | jq '{next, services: [.data[] | {id, name, host, protocol, tls_verify, ca_certificates}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "protocol https means Required for the hop from Kong to that service; protocol http means None.",
+        "expected_output": "protocol https means that Kong encrypts the hop to that service. The service's listener settings, or a fresh record of the plaintext test if nobody can show them, say that the service refuses plain HTTP, or only redirects it to https://: Required. The settings let the service answer plain HTTP in any other way, or a fresh record shows such an answer, whatever the settings say: Optional (plaintext still accepted). Neither the settings nor a fresh record answers it: Unknown. protocol http means None, or Optional (plaintext still accepted) if the service also serves HTTPS to other callers. If the service only redirects plain HTTP to https://, that counts as Required. Another protocol: ask the owner whether that connection is encrypted. A service can stand there without a name: find it by its host. With workspaces, repeat the command for each one: /WORKSPACE/services. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error, or no line for this service, answers nothing.",
         "source": "Kong Gateway Admin API"
       },
       {
         "type": "config_file",
         "instruction": "Where an nginx load balancer or reverse proxy calls the service, read the upstream scheme.",
-        "command": "grep -RE 'proxy_pass|proxy_ssl_verify|proxy_ssl_trusted_certificate' /etc/nginx/",
+        "command": "grep -RnoE '^[[:space:]]*(location[^{}#]*\\{[[:space:]]*)?(proxy_pass[[:space:]]+\"?(https?://|\\$)[^/;?@[:space:]]+|proxy_ssl_verify[[:space:]]+(on|off)|proxy_ssl_trusted_certificate)' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "proxy_pass https://... means Required for the hop to the service; proxy_pass http://... means None.",
+        "expected_output": "proxy_pass https://... means that nginx encrypts the hop to the service. As in the step before, the service's listener settings and a fresh record of the plaintext test decide between Required and Optional (plaintext still accepted). proxy_pass http://... means None, or Optional (plaintext still accepted) if the service also serves HTTPS to other callers. If the service only redirects plain HTTP to https://, that counts as Required. No output with no error: these files set no such target. A target that starts with $ is a variable: look up where it is set.",
         "source": "nginx ngx_http_proxy_module"
       },
       {
@@ -89,7 +89,16 @@
         "command": "aws elbv2 describe-target-groups --load-balancer-arn <arn> --query 'TargetGroups[].Protocol'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "HTTPS means Required for the hop to the targets; HTTP means None.",
+        "expected_output": "HTTPS means that the load balancer encrypts the hop to the targets. The service's listener settings and a fresh record of the plaintext test decide between Required and Optional (plaintext still accepted), as for Kong. HTTP means None, or Optional (plaintext still accepted) if the service also serves HTTPS to other callers. If the service only redirects plain HTTP to https://, that counts as Required. The command prints no names: with more than one line, look up which target group serves this service. An error or an empty list answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Cleartext and Server not authenticated are rated 8.1, high, on this flow: it carries the tokens, credentials and data the services exchange, as an API call does, so whoever reads the connection, or poses as the service, can use them.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
         "source": "general-knowledge"
       }
     ],
@@ -108,11 +117,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       }
     ],
@@ -133,11 +142,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -166,11 +175,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -185,10 +194,10 @@
       {
         "type": "api",
         "instruction": "Where Kong calls the service, read each Kong Service's tls_verify and ca_certificates through the Admin API.",
-        "command": "curl -s http://127.0.0.1:8001/services | jq '.data[] | {name, protocol, tls_verify, ca_certificates}'",
+        "command": "curl -fsS http://127.0.0.1:8001/services | jq '{next, services: [.data[] | {id, name, host, protocol, tls_verify, ca_certificates}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "tls_verify true with ca_certificates set means Trusted CA (public or your own). tls_verify false on an https service means Self-signed or not validated. tls_verify null follows Kong's global upstream setting (nginx_proxy_proxy_ssl_verify in kong.conf, off by default): off means Self-signed or not validated.",
+        "expected_output": "tls_verify true with ca_certificates set means Trusted CA (public or your own). tls_verify false on an https service means Self-signed or not validated. tls_verify null follows Kong's global upstream setting (nginx_proxy_proxy_ssl_verify in kong.conf, off by default): off means Self-signed or not validated, and on counts like tls_verify true. tls_verify true without ca_certificates: ask the owner which CA file Kong uses. If it holds the CA that signs the service's certificate, that counts like ca_certificates. If nobody can say, leave the question open. A service can stand there without a name: find it by its host. With workspaces, repeat the command for each one: /WORKSPACE/services. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error, or no line for this service, answers nothing.",
         "source": "Kong Gateway Admin API"
       },
       {
@@ -197,7 +206,7 @@
         "command": "grep -RE 'proxy_ssl_verify|proxy_ssl_trusted_certificate|proxy_ssl_name' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "proxy_ssl_verify on; with a proxy_ssl_trusted_certificate means Trusted CA (public or your own), or Pinned certificate or key where that file holds the service's own certificate. proxy_ssl_verify off, or no proxy_ssl_verify at all (the default is off), means Self-signed or not validated.",
+        "expected_output": "proxy_ssl_verify on; with a proxy_ssl_trusted_certificate means Trusted CA (public or your own), or Pinned certificate or key where that file holds the service's own certificate. proxy_ssl_verify off, or no proxy_ssl_verify at all (the default is off), means Self-signed or not validated. A line counts only if it stands in the block that calls this service, or in a block around it, and doesn't start with #: open the file and look. An error answers nothing. If nginx reads its configuration from another place, neither does this folder: ask the owner where it stands.",
         "source": "nginx ngx_http_proxy_module"
       },
       {
@@ -225,16 +234,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -257,11 +266,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       },
       {
@@ -270,7 +279,7 @@
         "command": "kubectl get peerauthentication --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}\tselector={.spec.selector}\tmode={.spec.mtls.mode}\tport={.spec.portLevelMtls}{\"\\n\"}{end}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A policy with no mode (UNSET) inherits the mode of the next level up; only where no level sets one does the PERMISSIVE default apply. STRICT, as it applies to the workload and each port, means Required. PERMISSIVE on any port of the workload means Optional. DISABLE means No.",
+        "expected_output": "A policy with no mode (UNSET) inherits the mode of the next level up; only where no level sets one does the PERMISSIVE default apply. STRICT, as it applies to the workload and each port, means Required, if the owner of the cluster shows that the pod of the called service is in the mesh, and that no setting of the pod takes this port out of the mesh. For a pod outside the mesh the policy has no effect: answer from the service's own TLS (the step that connects without a client certificate). PERMISSIVE on any port of the workload means Optional, unless the service's own settings, or a fresh record of the test without a client certificate if nobody can show them, say that the service itself refuses callers without a certificate on that port. DISABLE means that the mesh checks no certificate: answer from the services' own TLS (the step that connects without a client certificate), No if they ask for none. An empty output without an error means that there is no policy, so the PERMISSIVE default applies: Optional, for a pod in the mesh. An error answers nothing.",
         "source": "Istio PeerAuthentication reference (istio.io)"
       },
       {
@@ -279,16 +288,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Strict mode for every service on the path means Required; a permissive override means Optional; mutual TLS turned off means No.",
+        "expected_output": "Strict mode for every service on the path means Required. Automatic mutual TLS, as in Linkerd, counts as Required only if the owner shows that the mesh also refuses callers without a certificate; otherwise Optional. A permissive override means Optional. Mutual TLS turned off for a service on the path: answer from the services' own TLS, No if they ask for no certificate.",
         "source": "NIST SP 800-207A ZTA Model for Cloud-Native Applications in Multi-Cloud Environments"
       },
       {
         "type": "network_test",
-        "instruction": "From a pod without a sidecar (a sidecar would present a certificate for it), connect to the destination service in plaintext and then with a TLS handshake that offers no client certificate.",
-        "command": "kubectl exec -n <non-mesh-ns> <client-pod> -- curl -v --max-time 5 http://<server-svc>.<server-ns>.svc.cluster.local:<port>/ ; kubectl exec -n <non-mesh-ns> <client-pod> -- openssl s_client -connect <server-svc>.<server-ns>.svc.cluster.local:<port> </dev/null",
+        "instruction": "Ask the owner of the cluster for the dated record, newer than the last change of the mesh's policies and the service's settings, of their own test with these commands: from a pod without a sidecar (a sidecar would present a certificate for it), they connect to the destination service in plaintext and then with a TLS handshake that offers no client certificate. The first command prints the status only; 000 means that no answer came. Don't connect yourself. The mode of the mesh and the service's own settings come first wherever they can decide, but a caller without a certificate who got an answer in a fresh record counts, whatever they show.",
+        "command": "kubectl exec -n <non-mesh-ns> <client-pod> -- curl -sS -o /dev/null -w '%{http_code}\\n' --max-time 5 http://<server-svc>.<server-ns>.svc.cluster.local:<port>/ ; kubectl exec -n <non-mesh-ns> <client-pod> -- openssl s_client -connect <server-svc>.<server-ns>.svc.cluster.local:<port> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The plaintext request refused and the handshake failing for want of a client certificate means Required. A plaintext response, or a handshake that completes without a client certificate, means Optional where the mesh callers still present certificates, and No where none do.",
+        "expected_output": "In the record, the plaintext request refused and the handshake failing for want of a client certificate means Required. A plaintext response, or a handshake that completes without a client certificate, means Optional where the mesh callers still present certificates, and No where none do. But a completed handshake alone doesn't show that the service answers such a caller: nginx, for example, completes the handshake and then answers 400. If the service's settings show that it refuses every caller without a certificate, that is Required, unless the plaintext request got an answer. A 400 can come from a TLS port that refuses plaintext, a 426 asks for an upgrade, and a redirect serves nothing itself if the service's settings show that it leads to https://: then judge by the second command. With TLS 1.3 the server refuses a missing certificate only after the handshake looks complete, so the owner runs the second command with -tls1_2 as well. If both commands time out, nothing was tested: a network policy can block the pod. On TLS 1.2 the missing certificate shows as \"alert handshake failure\" or \"bad certificate\". No record, or only an older one: the mode of the mesh and the service's own settings decide.",
         "source": "Istio Security concepts (istio.io)"
       }
     ],
@@ -305,24 +314,24 @@
   {
     "option_name": "identity_propagated_cryptographically",
     "option_description": "Attestation that each workload on this east-west flow proves its identity via a cryptographic per-workload credential — SPIFFE SVID, mesh-issued service-account X.509, or Vault PKI cert presented in the mTLS handshake — not by source IP, hostname, DNS name, or a shared bearer token.",
-    "security_impact": "References \"No per-workload identity (IP- or shared-token trust)\" — this attribute is the sole OR-trigger; the exposure fires when identity_propagated_cryptographically is false, mapping to MITRE T1078 (Valid Accounts / impersonation). Direct embodiment of NIST SP 800-207 ZTA tenet 2 (all communication is secured regardless of network location) and SPIFFE's per-workload identity substrate.",
+    "security_impact": "The exposure \"No per-workload identity (IP- or shared-token trust)\" fires when this is false. This opens the way to the abuse of valid accounts and to impersonation. A cryptographic identity for each workload directly embodies NIST SP 800-207 ZTA tenet 2 (all communication is secured regardless of network location) and SPIFFE's per-workload identity substrate.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Capture the peer cert presented by a workload to its callers and inspect the SAN for a SPIFFE URI keyed to the pod's ServiceAccount.",
-        "command": "kubectl exec -n <ns> <pod> -c istio-proxy -- openssl s_client -connect <server>:443 -showcerts </dev/null 2>&1 | openssl x509 -noout -text | grep -E 'URI:spiffe://|Subject:'",
+        "instruction": "Ask the owner of the called service to show how it recognises its callers, and what the certificates of the workloads name. Ask also for the dated output of this command, newer than the last change of the certificates: it shows the certificate that a workload presents to its callers. Look at the SAN for a SPIFFE URI keyed to the pod's ServiceAccount, or, with Vault PKI, at the subject and SAN for the name of this one workload. Don't connect yourself.",
+        "command": "kubectl exec -n <ns> <pod> -c istio-proxy -- openssl s_client -connect <server>:<port> -showcerts </dev/null 2>&1 | openssl x509 -noout -text | grep -E 'URI:spiffe://|DNS:|Subject:'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Certificate SAN contains a SPIFFE ID of the form 'spiffe://<trust-domain>/ns/<namespace>/sa/<service-account>'. Absence of a SPIFFE URI, or a wildcard/shared subject, indicates identity is not per-workload.",
+        "expected_output": "A SPIFFE ID that names this one workload, in Istio of the form 'spiffe://<trust-domain>/ns/<namespace>/sa/<service-account>', or a Vault PKI certificate whose subject or SAN names it, is a per-workload identity. A certificate with a wildcard or shared subject is not: false. No certificate in the output answers nothing: the owner checks the port and the connection. A per-workload identity in the output shows only that the server has an identity. True if the called service also requires the callers' certificates (mutual TLS, such as PeerAuthentication STRICT) and takes their identity from them on every call. If it goes by IP address, host name or a shared token instead: false. If it also answers callers without such a certificate, it doesn't check the identity on every call: false. No output, or only an older one: what the owner shows of the certificates' names decides. Nobody can show how the service recognises its callers, or whom the certificates name: leave the question open, unless something else already means false.",
         "source": "SPIFFE SVID specification (spiffe.io); Istio Security concepts (istio.io)"
       },
       {
         "type": "process_audit",
-        "instruction": "If SPIRE is the SVID source, review the SPIRE server registration entries to confirm each workload has both node-attestation and workload-attestation selectors strong enough to prevent impersonation.",
+        "instruction": "If SPIRE is the SVID source, review the SPIRE server registration entries to confirm that each workload's entry belongs to an attested node and has selectors strong enough to prevent impersonation.",
         "command": "kubectl exec -n spire spire-server-0 -- /opt/spire/bin/spire-server entry show",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each registered workload has node-attestation selectors (k8s_psat:cluster, k8s_psat:agent_ns) AND workload-attestation selectors (k8s:ns, k8s:sa, k8s:pod-uid). Entries keyed only on namespace under-attest identity.",
+        "expected_output": "Each workload entry has a Parent ID that names an attested agent or a node entry (one with k8s_psat selectors), and its own selectors name at least the namespace and the service account (k8s:ns and k8s:sa), or the one pod (k8s:pod-uid). Entries keyed only on namespace under-attest identity. An error or no entry answers nothing.",
         "source": "SPIRE concepts — node and workload attestation (spiffe.io)"
       }
     ],
@@ -335,24 +344,24 @@
   {
     "option_name": "east_west_microsegmentation_enforced",
     "option_description": "Attestation that east-west pod-to-pod traffic is microsegmented by a default-deny NetworkPolicy baseline (per namespace, ingress AND egress) so any-to-any reachability is blocked by default and explicit allows are layered on top.",
-    "security_impact": "References \"Flat pod network (no default-deny NetworkPolicy)\" — this attribute is one of two OR-triggers (alongside east_west_within_segment_restricted); the exposure fires when east_west_microsegmentation_enforced is false, mapping to MITRE T1021 (Remote Services / lateral movement). CIS Kubernetes Benchmark requires per-namespace NetworkPolicy coverage.",
+    "security_impact": "The exposure \"Flat pod network (no default-deny NetworkPolicy)\" fires when this is false. This opens the way to lateral movement through remote services. The CIS Kubernetes Benchmark requires NetworkPolicy coverage for each namespace.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Iterate every namespace and report any default-deny NetworkPolicy (podSelector matches all pods, policyTypes contains both Ingress and Egress).",
-        "command": "for ns in $(kubectl get ns -o name | cut -d/ -f2); do echo \"=== $ns ===\"; kubectl get networkpolicy -n $ns -o jsonpath='{range .items[?(@.spec.podSelector.matchLabels == null)]}{.metadata.name}\t{.spec.policyTypes}{\"\\n\"}{end}'; done",
+        "instruction": "List the NetworkPolicies of all namespaces that select every pod of their namespace, and see whether they deny both Ingress and Egress by default.",
+        "command": "kubectl get networkpolicy --all-namespaces -o json | jq -c '.items[] | select(((.spec.podSelector.matchLabels // {}) == {}) and ((.spec.podSelector.matchExpressions // []) == [])) | {ns:.metadata.namespace, name:.metadata.name, types:.spec.policyTypes, ingress:.spec.ingress, egress:.spec.egress}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each application namespace lists at least one NetworkPolicy whose podSelector is {} and whose policyTypes contains BOTH 'Ingress' and 'Egress'. A namespace with no NetworkPolicies, or only podSelector-scoped policies, has no default-deny.",
-        "source": "Kubernetes NetworkPolicy documentation (kubernetes.io)"
+        "expected_output": "Each application namespace appears with policies that together have both Ingress and Egress in types, in one policy or in two. A rule that is {}, or that names every namespace (namespaceSelector {} without a podSelector) or every address (0.0.0.0/0 without an 'except' for the cluster's own addresses), allows everything or nearly everything if it names no ports, or nearly all of them: with such a rule in any of these policies, that direction has no default-deny. A rule that is limited to single ports, such as 53 (DNS) or 443, is an explicit allow and doesn't count as one. Whether an allow is too wide is asked in \"East-West Within-Segment Restricted\". The policies count only if the cluster's network plugin enforces NetworkPolicy: its owner shows it, or the next step does. A namespace that is not listed: ask the owner whether a policy of the network plugin's own type (such as a Calico GlobalNetworkPolicy or a CiliumClusterwideNetworkPolicy) denies by default there, in both directions. If not, it has no default-deny. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "From a probe pod in one app namespace, try to reach a service in another app namespace that has no explicit allow rule. Default-deny should drop the connection.",
-        "command": "kubectl run probe --rm -it --restart=Never --image=curlimages/curl -n <app-ns> -- curl -sS --max-time 5 http://<other-app-svc>.<other-app-ns>.svc.cluster.local/",
+        "instruction": "In a test namespace that has the same policies, start a short-lived pod that has curl in it, and from there call a service in another application's namespace that has no explicit allow rule. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Probe times out / is refused when default-deny is in place AND no explicit allow exists. A 200 OK across namespaces proves default-deny is absent.",
+        "expected_output": "The call times out or is refused: default-deny is in place, and no explicit allow exists. Any HTTP answer across namespaces proves that default-deny is absent. First check that the pod reaches a service it may call, and that the target answers a client that is allowed. A name that does not resolve answers nothing.",
         "source": "Calico kubernetes-policy advanced tutorial (docs.tigera.io)"
       }
     ],
@@ -365,25 +374,25 @@
   {
     "option_name": "east_west_within_segment_restricted",
     "option_description": "Attestation that east-west allow rules are scoped per-workload (podSelector / service-account) rather than coarse 'any pod in namespace X to any pod in namespace Y' — otherwise segmentation is operationally void once any pod in the allowed namespace is compromised.",
-    "security_impact": "References \"Flat pod network (no default-deny NetworkPolicy)\" — this attribute is one of two OR-triggers (alongside east_west_microsegmentation_enforced); the exposure fires when east_west_within_segment_restricted is false (MITRE T1021). Calico explicitly flags coarse 'any pod in namespace X' allows as an anti-pattern that recreates the flat network.",
+    "security_impact": "The exposure \"Flat pod network (no default-deny NetworkPolicy)\" fires when this is false. Calico explicitly flags coarse 'any pod in namespace X' allows as an anti-pattern that recreates the flat network.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Dump every NetworkPolicy and inspect its from/to selectors — confirm they target podSelector.matchLabels or service-account labels, not bare namespaceSelector.",
-        "command": "kubectl get networkpolicy --all-namespaces -o json | jq '.items[] | {ns:.metadata.namespace, name:.metadata.name, ingress_from:.spec.ingress[]?.from, egress_to:.spec.egress[]?.to}'",
+        "command": "kubectl get networkpolicy --all-namespaces -o json | jq '.items[] | {ns:.metadata.namespace, name:.metadata.name, pods:.spec.podSelector, ingress:[.spec.ingress[]? | {from,ports}], egress:[.spec.egress[]? | {to,ports}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ingress 'from' / egress 'to' rules use podSelector.matchLabels (or namespaceSelector + podSelector) identifying a specific workload. Rules with only a wide namespaceSelector, or empty allow-all selectors, indicate coarse segmentation.",
-        "source": "Kubernetes NetworkPolicy documentation (kubernetes.io); Calico kubernetes-policy advanced tutorial (docs.tigera.io)"
+        "expected_output": "Ingress 'from' / egress 'to' rules use podSelector.matchLabels (or namespaceSelector + podSelector) identifying a specific workload. Rules with only a wide namespaceSelector, or empty allow-all selectors, indicate coarse segmentation. So does a rule whose 'from' or 'to' is null: it allows every peer. An egress rule that allows only port 53 (DNS) doesn't count as coarse, even without 'to'. An empty list only means that the policy has no rule of that kind. No output without an error means that there is no NetworkPolicy. Then ask the owner whether policies of the network plugin's own type, or the mesh's policies (next step), let only named workloads reach the sensitive workload. If they do: true. If not: false. Nobody can say: leave the question open. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
         "instruction": "Cross-check with mesh AuthorizationPolicy: when the sensitive workload is mesh-managed, the allow source should be keyed on SPIFFE principal / ServiceAccount, not on namespace alone.",
-        "command": "kubectl get authorizationpolicy --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}\tprincipals={.spec.rules[*].from[*].source.principals}{\"\\n\"}{end}'",
+        "command": "kubectl get authorizationpolicy --all-namespaces -o json | jq -c '.items[] | {ns:.metadata.namespace, name:.metadata.name, action:(.spec.action // \"ALLOW\"), rules:.spec.rules}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Source side lists explicit principals (spiffe://.../sa/<service-account>). Empty 'from' or namespace-only selectors fail this check.",
-        "source": "Istio Security concepts — AuthorizationPolicy (istio.io)"
+        "expected_output": "Each ALLOW rule lists explicit principals (<trust-domain>/ns/<namespace>/sa/<service-account>) or service accounts. An ALLOW rule with no 'from', or with namespaces only, fails this check. A policy with action ALLOW and rules null allows nothing: that is a default-deny baseline, not a fault. DENY policies do not count here. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -395,7 +404,7 @@
   {
     "option_name": "least_privilege_authorization_at_crossing",
     "option_description": "Attestation that each east-west call is gated by a least-privilege authorization policy (e.g. Istio AuthorizationPolicy) keyed on the caller's workload identity (SPIFFE principal / ServiceAccount) — a valid mTLS identity is still denied access to endpoints it has no business calling.",
-    "security_impact": "References \"No per-call service-to-service authorization\" — this attribute is one of two OR-triggers (alongside internal_interface_reauthenticates_calls); the exposure fires when least_privilege_authorization_at_crossing is false (MITRE T1021 lateral movement). Embodies the NIST SP 800-207 ZTA tenet of dynamic per-request authorization.",
+    "security_impact": "The exposure \"No per-call service-to-service authorization\" fires when this is false. This opens the way to lateral movement. Least-privilege authorization of each call embodies the NIST SP 800-207 ZTA tenet of dynamic per-request authorization.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -403,16 +412,16 @@
         "command": "kubectl get authorizationpolicy --all-namespaces -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}\t{.spec.action}\t{.spec.rules}{\"\\n\"}{end}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Sensitive workloads (databases, secret stores, admin APIs) are covered by an AuthorizationPolicy with action=ALLOW and rules.from.source.principals listing only the SPIFFE/SA identities that should reach them. Absence of any policy, or empty 'from' (allow-all), means per-call authz is not enforced.",
+        "expected_output": "Sensitive workloads (databases, secret stores, admin APIs) are covered by an AuthorizationPolicy with action=ALLOW and rules.from.source.principals listing only the SPIFFE/SA identities that should reach them. Each rule also names the operations that the caller needs (to.operation with paths and methods, or with ports for a service that does not speak HTTP). A rule with principals but no 'to' lets that caller reach every endpoint: false. Absence of any policy, or empty 'from' (allow-all), means per-call authz is not enforced.",
         "source": "Istio Security concepts — AuthorizationPolicy (istio.io)"
       },
       {
         "type": "network_test",
-        "instruction": "Positive denial test: from a pod whose SA is NOT in the AuthorizationPolicy, attempt to reach the protected endpoint. Should return 403.",
+        "instruction": "Positive denial test: from a pod that is in the mesh but whose SA is NOT in the AuthorizationPolicy, attempt to reach the protected endpoint. Should return 403. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": "kubectl exec -n <unrelated-ns> <unrelated-pod> -- curl -sS -o /dev/null -w '%{http_code}\\n' http://<protected-svc>.<protected-ns>.svc.cluster.local/<protected-path>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Response code 403 (RBAC: access denied). A 200/2xx from an unrelated workload proves per-call authz is missing.",
+        "expected_output": "403: the call was refused. Check in the log of the called service's proxy that the policy refused it (in Istio, rbac_access_denied). Any 2xx, or a 404 or 5xx from the service itself: the call got through, so per-call authorization is missing. A 5xx that only a proxy gives answers nothing, and neither does 000, such as a timeout.",
         "source": "Istio Security concepts (istio.io)"
       }
     ],
@@ -425,7 +434,7 @@
   {
     "option_name": "internal_interface_reauthenticates_calls",
     "option_description": "Attestation that the callee re-authenticates and re-authorizes every individual east-west call against the caller's attested workload identity rather than trusting the mTLS handshake alone or a once-per-session check.",
-    "security_impact": "References \"No per-call service-to-service authorization\" — this attribute is one of two OR-triggers (alongside least_privilege_authorization_at_crossing); the exposure fires when internal_interface_reauthenticates_calls is false. Aligns with NIST SP 800-207 ZTA tenet 6 (authentication and authorization are dynamic and strictly enforced before access is allowed) and RFC 8705 §3 binding of identity to each request.",
+    "security_impact": "The exposure \"No per-call service-to-service authorization\" fires when this is false. Re-authenticating and re-authorizing every call aligns with NIST SP 800-207 ZTA tenet 6 (authentication and authorization are dynamic and strictly enforced before access is allowed) and RFC 8705 §3 binding of identity to each request.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -438,11 +447,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "Establish one mTLS session as an authorized caller, then over the same session attempt to hit a path the caller is NOT authorized for. Per-call authz should produce 403 even though the connection is established.",
-        "command": "kubectl exec -n <caller-ns> <caller-pod> -- sh -c 'curl -sS -o /dev/null -w \"%{http_code}\\n\" http://<svc>/allowed-path ; curl -sS -o /dev/null -w \"%{http_code}\\n\" http://<svc>/denied-path'",
+        "instruction": "Establish one mTLS session as an authorized caller, then over the same session attempt to hit a path the caller is NOT authorized for. Per-call authz should produce 403 even though the connection is established. One curl command makes both calls, so that they share the connection. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": "kubectl exec -n <caller-ns> <caller-pod> -- curl -sS -o /dev/null -o /dev/null -w '%{http_code}\\n' http://<svc>/allowed-path http://<svc>/denied-path",
         "file_path": null,
         "navigation": null,
-        "expected_output": "First call returns 2xx, second returns 403. A 2xx on the denied path indicates the callee is trusting the handshake instead of re-checking authorization per request.",
+        "expected_output": "First call returns 2xx, second returns 403. A 2xx on the denied path indicates the callee is trusting the handshake instead of re-checking authorization per request. If the first call does not return 2xx, nothing was tested.",
         "source": "general-knowledge"
       }
     ],
@@ -455,24 +464,24 @@
   {
     "option_name": "shared_service_credentials_used",
     "option_description": "Attestation (inverted: true = insecure): whether workloads on this east-west flow authenticate to peers or backing stores using a long-lived shared bearer token / API key baked into images, ConfigMaps, or environment variables and reused across multiple Deployments.",
-    "security_impact": "References \"Shared long-lived service credentials reused everywhere\" — this attribute is the sole OR-trigger; the exposure fires when shared_service_credentials_used is true (note inverted polarity), mapping to MITRE T1552.001 (Credentials in Files). SPIFFE's short-lived per-workload SVID model and NIST SP 800-207 ZTA dynamic-credential guidance are the secure alternative.",
+    "security_impact": "The exposure \"Shared long-lived service credentials reused everywhere\" fires when this is true. This opens the way to the theft of credentials from files. SPIFFE's short-lived per-workload SVID model and NIST SP 800-207 ZTA dynamic-credential guidance are the secure alternative.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Survey Secrets, ConfigMaps, and Deployment env / volumeMounts across namespaces for tokens or API keys referenced by multiple distinct Deployments.",
-        "command": "kubectl get secrets --all-namespaces -o json | jq '.items[] | select(.type==\"Opaque\") | {ns:.metadata.namespace, name:.metadata.name, keys:(.data|keys)}'",
+        "instruction": "List the Secrets across namespaces with the names of their keys. The command prints no values. Ask the owner also whether manifests, ConfigMaps or different Secrets hold the same key or token for several Deployments. The owner looks and says only yes or no.",
+        "command": "kubectl get secrets --all-namespaces -o json | jq '.items[] | select(.type==\"Opaque\") | {ns:.metadata.namespace, name:.metadata.name, keys:((.data // {})|keys)}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Service-to-service auth is performed via short-lived SVIDs / mesh identity / Vault dynamic creds. The same long-lived token mounted by multiple distinct Deployments / Services is a shared credential and an attestation failure.",
+        "expected_output": "Yes: the same long-lived token used by multiple distinct Deployments / Services is a shared credential (insecure, true). Otherwise the next step decides: the list alone shows only which Secrets there are. An error or an empty output is not an answer.",
         "source": "SPIFFE concepts — short-lived rotated identities (spiffe.io)"
       },
       {
         "type": "command",
-        "instruction": "Grep Deployment manifests for env vars or volume mounts referencing the same Secret name across workloads.",
+        "instruction": "List the Secret names that each Deployment uses in env entries and volumes. Ask the owner also about Secrets that a workload takes whole with envFrom, and about init containers, StatefulSets and DaemonSets, which the command doesn't list.",
         "command": "kubectl get deploy --all-namespaces -o json | jq -r '.items[] | {ns:.metadata.namespace, name:.metadata.name, secrets:[.spec.template.spec.containers[].env[]?.valueFrom.secretKeyRef.name, .spec.template.spec.volumes[]?.secret.secretName] | map(select(.!=null))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each workload references its own scoped Secret. A single Secret name appearing under multiple distinct Deployments is evidence of credential sharing.",
+        "expected_output": "A Secret name under several Deployments: ask the owner whether it holds a long-lived API key or token; if so, true. False only if the owner confirms that the services sign in with short-lived credentials of their own (SVIDs, mesh identity, Vault dynamic credentials). If the owner can't say, leave the question open. An error or an empty output is not an answer.",
         "source": "general-knowledge"
       }
     ],
@@ -485,15 +494,15 @@
   {
     "option_name": "centralized_log_aggregation",
     "option_description": "Attestation that every east-west service-to-service request is captured into a central log store (mesh access logs forwarded to Loki/Elastic/CloudWatch) with source.principal and destination.principal populated so lateral movement is correlatable after the fact.",
-    "security_impact": "References \"Unmonitored east-west — silent lateral movement\" — this attribute is one of two OR-triggers (alongside access_audit_trail_enabled); the exposure fires when centralized_log_aggregation is false (MITRE T1021). CIS Kubernetes Benchmark recommends shipping mesh access logs to a central retention store.",
+    "security_impact": "The exposure \"Unmonitored east-west — silent lateral movement\" fires when this is false. CIS Kubernetes Benchmark recommends shipping mesh access logs to a central retention store.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm a Telemetry resource (or equivalent) configures access logging and that istiod is emitting access-log config.",
-        "command": "kubectl get telemetry --all-namespaces -o yaml ; kubectl logs -n istio-system -l app=istiod --tail=50 | grep -i 'accesslog'",
+        "instruction": "Confirm that a Telemetry resource, or the mesh configuration's accessLogFile, turns access logging on.",
+        "command": "kubectl get telemetry --all-namespaces -o yaml\nkubectl get configmap istio -n istio-system -o jsonpath='{.data.mesh}' | grep -oE '^[[:space:]]*accessLogFile:[[:space:]]*[^[:space:]#]+'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A Telemetry resource configures access logging for the mesh (envoy access logs forwarded to a central sink). Absence of any Telemetry / access-log config means east-west requests are not centrally logged.",
+        "expected_output": "A Telemetry resource configures access logging for the mesh (envoy access logs forwarded to a central sink). Absence of any Telemetry / access-log config means east-west requests are not centrally logged. accessLogFile names the file the sidecars write to; \"\" or no line means that this setting does not turn it on: look for defaultProviders.accessLogging in the mesh configuration as well. These settings show what is logged: confirm in the central log store that the entries arrive. An error answers nothing.",
         "source": "Istio Security concepts — observability (istio.io)"
       },
       {
@@ -515,7 +524,7 @@
   {
     "option_name": "access_audit_trail_enabled",
     "option_description": "Attestation that an audit trail of east-west access decisions exists (caller/callee identity, path, outcome) AND anomaly-detection rules fire on new caller-callee pairs or volume spikes against the baseline.",
-    "security_impact": "References \"Unmonitored east-west — silent lateral movement\" — this attribute is one of two OR-triggers (alongside centralized_log_aggregation); the exposure fires when access_audit_trail_enabled is false (MITRE T1021). BeyondCorp / zero-trust east-west guidance frames anomaly detection on new caller-callee pairs as the primary lateral-movement signal.",
+    "security_impact": "The exposure \"Unmonitored east-west — silent lateral movement\" fires when this is false. BeyondCorp / zero-trust east-west guidance frames anomaly detection on new caller-callee pairs as the primary lateral-movement signal.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -523,7 +532,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "At least one rule of each kind exists, is enabled, and has fired (or has a documented test-fire) in the last 90 days. No such rules means lateral movement will not generate an alert.",
+        "expected_output": "At least one rule of each kind exists, is enabled, has fired (or has a documented test-fire) in the last 90 days, and its alerts go to a named responder or on-call queue. No such rules, or alerts that reach nobody: false, because nobody learns of lateral movement.",
         "source": "Google Cloud — BeyondCorp / zero-trust (cloud.google.com)"
       },
       {
@@ -544,26 +553,26 @@
   },
   {
     "option_name": "management_plane_isolated_from_data_plane",
-    "option_description": "Attestation that app-namespace pods cannot directly reach the Kubernetes control plane — kube-apiserver privileged endpoints, etcd, and the kubelet read/write port 10250 — from the data plane. Enforced via egress NetworkPolicy ipBlock.except carve-outs (or equivalent CNI policy).",
-    "security_impact": "References \"Privileged control-plane reachable from app pods\" — this attribute is one of two OR-triggers (alongside cloud_metadata_endpoint_blocked); the exposure fires when management_plane_isolated_from_data_plane is false, mapping to MITRE T1611 (Escape to Host) and T1552.005. Codified by the CIS Kubernetes Benchmark control-plane isolation controls.",
+    "option_description": "Attestation that app-namespace pods cannot directly reach the Kubernetes control plane — kube-apiserver privileged endpoints, etcd, and the kubelet read/write port 10250 — from the data plane. Enforced via egress NetworkPolicy (or equivalent CNI policy). Any egress policy that doesn't allow these addresses counts, if it covers every application pod. A NetworkPolicy doesn't cover a pod that uses the network of its host. For the kubelet on a pod's own node, the owner's test decides.",
+    "security_impact": "The exposure \"Privileged control-plane reachable from app pods\" fires when this is false. This opens the way to an escape to the host, and it turns code execution in a single app pod into a pivot to cluster admin. The control-plane isolation controls of the CIS Kubernetes Benchmark codify this isolation.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From a probe pod in an app namespace, attempt connections to kubernetes.default.svc, the kubelet read/write port on a node, and a known etcd endpoint. All should be blocked.",
-        "command": "kubectl run probe --rm -it --restart=Never --image=curlimages/curl -n <app-ns> -- sh -c 'curl -sS --max-time 5 -k https://kubernetes.default.svc/api/v1/namespaces ; curl -sS --max-time 5 https://<node-ip>:10250/pods'",
+        "instruction": "Ask the owner for the dated record of a test of the connections from a pod to the control plane. Don't make the test yourself. If there is no record that is newer than the last change of the network policies, the network plugin or the filters on the hosts, the owner can make the test now. The owner starts a short-lived pod that has curl in it, in a test namespace that has the same policies, and from there the test opens connections to the API server (kubernetes.default.svc), to port 10250 of another node, to port 10250 of the node on which the pod itself runs, and to an etcd address. The test system has to have the same network plugin as production. For application pods that use the network of their host (the next step lists them), the test counts only from a pod that does so too. The test reads the status only. The owner makes the test only on a test system that has the production settings. The next step comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows. For the kubelet on the pod's own node, only this test decides.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "All probes fail (timeout / connection refused / 403) when egress NetworkPolicy correctly excludes control-plane endpoints. A 200/2xx from any of them proves the app namespace can reach a privileged route.",
+        "expected_output": "Every connection times out or is refused, the one to the pod's own node included: secure, if the next step agrees. A policy alone doesn't show that a pod can't reach the kubelet on its own node, because that depends on the network plugin. If the test to the pod's own node is missing, leave the question open, unless another connection or the next step already means insecure. Any HTTP answer, 401 and 403 included, means that the namespace can reach that endpoint, and only its own access control stands in the way (insecure for this question). A certificate or TLS error, with status 000, also means that the connection was opened: the endpoint is reachable (insecure). Only a timeout or a refused connection counts as blocked. A name that does not resolve answers nothing: the test has to be repeated with the IP address. If the provider runs the control plane and nobody can name an etcd address, the test leaves this connection out, and you note it: for etcd, the next step decides. Nobody guesses an address: a timeout there shows nothing. No record, or only an older one: no answer from this step. The test to the pod's own node is missing then too, so leave the question open, unless the next step already means insecure.",
         "source": "CIS Kubernetes Benchmark — network policy and metadata isolation (cisecurity.org)"
       },
       {
         "type": "command",
-        "instruction": "Inspect egress NetworkPolicies for explicit ipBlock.except carve-outs covering the control-plane CIDR, kube-apiserver service, and kubelet port 10250.",
-        "command": "kubectl get networkpolicy --all-namespaces -o json | jq '.items[] | select(.spec.policyTypes | index(\"Egress\")) | {ns:.metadata.namespace, name:.metadata.name, egress:.spec.egress}'",
+        "instruction": "List the egress NetworkPolicies with the pods they select, and see whether any rule allows the management addresses: the control-plane CIDR, the kube-apiserver service, etcd, and the kubelet port 10250 of the nodes. Only where an ipBlock contains them is an 'except' entry for them needed, or a rule of the network plugin's own type that denies them. The second command lists the pods that use the network of their host (hostNetwork): ask the owner which of them are application pods. A NetworkPolicy doesn't count for them, even if its selector matches.",
+        "command": "kubectl get networkpolicy --all-namespaces -o json | jq -c '.items[] | select(.spec.policyTypes | index(\"Egress\")) | {ns:.metadata.namespace, name:.metadata.name, pods:.spec.podSelector, egress:.spec.egress}' ; kubectl get pods --all-namespaces -o json | jq -c '.items[] | select(.spec.hostNetwork == true) | {ns:.metadata.namespace, name:.metadata.name}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Egress rules in app namespaces explicitly exclude the control-plane CIDR / kube-apiserver service / kubelet port 10250 — typically via 'except' blocks under ipBlock. Absent egress restriction means privileged endpoints are reachable.",
-        "source": "Kubernetes NetworkPolicy documentation — ipBlock.except (kubernetes.io)"
+        "expected_output": "Isolated where egress policies cover every pod of the application namespace, none of the application pods uses the network of its host, and none of the rules allows the management addresses. This alone isn't enough for true: for the kubelet on a pod's own node, the test in step 1 decides. An application pod on the network of its host counts as covered only if the owner shows that a filter on the host, or a policy of the network plugin that also holds for the host (with Cilium: Host Policies), blocks these addresses. If nothing of this kind blocks them for such a pod: insecure. If nobody can say whether there are such pods, or what blocks the addresses for them, leave the question open, unless something else already means insecure. In the output, egress null or [] means that the policy has no rule and allows nothing, and pods {} means every pod of the namespace. A rule, also an empty one ({}), allows them if 'to' is missing, or has an ipBlock that contains them without an 'except', and if its ports are missing or include the port of such an endpoint. Rules with only pod or namespace selectors allow them only if they select the management workloads. The policies count only if the cluster's network plugin enforces NetworkPolicy; its owner shows it. A namespace with a rule that allows them, or with pods that no egress policy covers: before the insecure answer, ask the owner whether a policy of the plugin's own type blocks these addresses. If one does, for all of these pods, that counts like a NetworkPolicy that doesn't allow the addresses. If it covers only some of them, or there is none, the addresses are reachable (insecure). If nobody can say, leave the question open. An error answers nothing. Nobody can show the policies: leave the question open, also after a good test, unless the test already means insecure.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -574,26 +583,26 @@
   },
   {
     "option_name": "cloud_metadata_endpoint_blocked",
-    "option_description": "Attestation that the cloud-provider instance metadata endpoint (169.254.169.254 — IMDS) is unreachable from app-namespace pods, blocked via egress NetworkPolicy ipBlock.except or equivalent host-level filter.",
-    "security_impact": "References \"Privileged control-plane reachable from app pods\" — this attribute is one of two OR-triggers (alongside management_plane_isolated_from_data_plane); the exposure fires when cloud_metadata_endpoint_blocked is false, mapping to MITRE T1552.005 (Cloud Instance Metadata API credential harvesting). Mandated by the CIS Kubernetes Benchmark metadata-isolation controls.",
+    "option_description": "Attestation that the cloud-provider instance metadata endpoint (169.254.169.254 — IMDS) is unreachable from app-namespace pods, blocked via egress NetworkPolicy or equivalent host-level filter. Any egress policy that doesn't allow this address counts, if it covers every application pod. A NetworkPolicy doesn't cover a pod that uses the network of its host.",
+    "security_impact": "The exposure \"Privileged control-plane reachable from app pods\" fires when this is false. This opens the way to credential harvesting through the cloud instance metadata API (MITRE T1552.005). The metadata-isolation controls of the CIS Kubernetes Benchmark mandate that the endpoint is blocked.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From an app-namespace pod, attempt to reach 169.254.169.254 (IMDSv1 path). The connection must be refused or dropped.",
-        "command": "kubectl run probe --rm -it --restart=Never --image=curlimages/curl -n <app-ns> -- curl -sS --max-time 5 http://169.254.169.254/latest/meta-data/",
+        "instruction": "Ask the owner for the dated record of a test that calls http://169.254.169.254/ from a pod. Don't make the test yourself. If there is no record that is newer than the last change of the network policies, the network plugin or the filters on the host, the owner can make the test now. The owner starts a short-lived pod that has curl in it, in a test namespace that has the same policies, and the test reads the status only. It doesn't ask for a credentials path: the answer holds live keys. The owner makes the test only on a test system that has the production settings. The next step comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection times out or returns 'connection refused'. A 200 OK with metadata content proves the metadata endpoint is reachable and the pod can harvest the node's IAM credentials.",
+        "expected_output": "The call times out or is refused: secure, if the next step finds no application pod that can reach the address. Any HTTP answer, 401 included (IMDSv2 asks for a token first), means that the endpoint is reachable from pods (insecure). No record, or only an older one: no answer from this step, and the next step decides.",
         "source": "CIS Kubernetes Benchmark — network policy and metadata isolation (cisecurity.org)"
       },
       {
         "type": "command",
-        "instruction": "Inspect egress NetworkPolicies for explicit ipBlock.except entries covering 169.254.169.254/32 (or the broader 169.254.0.0/16 link-local range).",
-        "command": "kubectl get networkpolicy --all-namespaces -o json | jq '.items[] | select(.spec.policyTypes | index(\"Egress\")) | {ns:.metadata.namespace, name:.metadata.name, egress:.spec.egress}' | grep -E '169.254|except'",
+        "instruction": "List the egress NetworkPolicies with the pods they select, and see whether any rule allows 169.254.169.254. Only where an ipBlock contains this address is one of these needed: an 'except' entry for 169.254.169.254/32 (or the broader 169.254.0.0/16 link-local range), a rule of the network plugin's own type that denies it, or a filter on the host. The second command lists the pods that use the network of their host (hostNetwork): ask the owner which of them are application pods. A NetworkPolicy doesn't count for them, even if its selector matches.",
+        "command": "kubectl get networkpolicy --all-namespaces -o json | jq -c '.items[] | select(.spec.policyTypes | index(\"Egress\")) | {ns:.metadata.namespace, name:.metadata.name, pods:.spec.podSelector, egress:.spec.egress}' ; kubectl get pods --all-namespaces -o json | jq -c '.items[] | select(.spec.hostNetwork == true) | {ns:.metadata.namespace, name:.metadata.name}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Egress allow rules carry an ipBlock with an 'except' list that includes 169.254.169.254/32. Absence of such an exclusion (and absence of a host-level filter) means the metadata endpoint is reachable from app pods.",
-        "source": "Kubernetes NetworkPolicy documentation — ipBlock.except (kubernetes.io)"
+        "expected_output": "Blocked where egress policies cover every pod of the application namespace, none of the application pods uses the network of its host, and none of the rules allows the address. An application pod on the network of its host counts as covered only if the owner shows that a filter on the host, or a policy of the network plugin that also holds for the host (with Cilium: Host Policies), blocks this address. If nothing of this kind blocks it for such a pod: insecure. If nobody can say whether there are such pods, or what blocks the address for them, leave the question open, unless something else already means insecure. In the output, egress null or [] means that the policy has no rule and allows nothing, and pods {} means every pod of the namespace. A rule, also an empty one ({}), allows it if 'to' is missing, or has an ipBlock that contains the address without an 'except' for it, and if its ports are missing or include 80. Rules with only pod or namespace selectors do not allow it. A namespace with such a rule, or with pods that no egress policy covers, can reach the endpoint, unless a host-level filter or a policy of the network plugin's own type blocks it: ask the owner before the insecure answer. If such a filter or policy blocks the address for all of these pods, that counts as blocked. If it covers only some of them, or there is none: insecure. If nobody can say, leave the question open. The NetworkPolicies count only if the cluster's network plugin enforces them; its owner shows it. An error answers nothing. Nobody can show the policies or a filter on the host that blocks the address for every application pod: leave the question open, also after a good test, unless the test already means insecure.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",

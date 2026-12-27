@@ -4,20 +4,20 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -45,11 +45,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       }
     ],
@@ -70,11 +70,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -103,11 +103,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -121,20 +121,20 @@
       },
       {
         "type": "command",
-        "instruction": "Vault or OpenBao client: check the CA the client trusts and whether verification is switched off (VAULT_CACERT, VAULT_SKIP_VERIFY, BAO_SKIP_VERIFY, or tls_skip_verify in the agent's configuration).",
-        "command": "env | grep -E 'VAULT_CACERT|VAULT_SKIP_VERIFY|BAO_SKIP_VERIFY|VAULT_TLS_SERVER_NAME'",
+        "instruction": "Vault or OpenBao client: check the CA the client trusts and whether verification is switched off (VAULT_CACERT, VAULT_CAPATH, VAULT_SKIP_VERIFY, their names with BAO_ in OpenBao, or ca_cert, ca_path and tls_skip_verify in the agent's configuration).",
+        "command": "env | grep -E '(VAULT|BAO)_(CACERT|CAPATH|SKIP_VERIFY|TLS_SERVER_NAME)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "VAULT_CACERT set to the CA that signs the secrets manager's certificate and no skip-verify flag: Trusted CA (public or your own). VAULT_SKIP_VERIFY or BAO_SKIP_VERIFY true or 1, or tls_skip_verify set: Self-signed or not validated. HashiCorp's documentation says skipping verification voids the Vault security model.",
+        "expected_output": "A CA file or CA folder is set (VAULT_CACERT or VAULT_CAPATH, the same names with BAO_, or ca_cert or ca_path in the agent's configuration), it holds the CA that signs the secrets manager's certificate, no skip-verify flag is on, and the client's own code doesn't switch the check off: Trusted CA (public or your own). VAULT_SKIP_VERIFY or BAO_SKIP_VERIFY true or 1, or tls_skip_verify true: Self-signed or not validated. No CA file, no CA folder and no skip-verify flag that is on, in the variables or in the agent's configuration: the client uses the CA store of its host: Trusted CA (public or your own), if its owner shows that this store holds the CA that signs the secrets manager's certificate, or a fresh record in the next step shows it, and if the client's own code doesn't switch the check off. The store doesn't hold that CA, or the code switches the check off: Self-signed or not validated. Nobody can show it: Unknown. HashiCorp's documentation says skipping verification voids the Vault security model.",
         "source": "Vault TLS / VAULT_SKIP_VERIFY CLI env docs"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the secrets manager's certificate validates against the CA the client is configured with.",
-        "command": "openssl s_client -connect <vault-host>:8200 -CAfile $VAULT_CACERT < /dev/null",
+        "instruction": "Ask the client's owner for the dated record, newer than the last change of the certificate and the client's settings, of their own test with this command on the client's host: it shows whether the secrets manager's certificate validates against the CA the client is configured with. Don't connect yourself. The owner puts the CA file that the step before found after -CAfile: the value of VAULT_CACERT, BAO_CACERT or the agent's ca_cert. If only a CA folder is set, they use -CApath with its value instead. If neither is set, they leave out -CAfile and its value: the command then checks with the CA store of the host. If VAULT_TLS_SERVER_NAME, BAO_TLS_SERVER_NAME or the agent's tls_server_name is set, they put its value after -servername and -verify_hostname, because the client checks that name.",
+        "command": "openssl s_client -connect <vault-host>:8200 -servername <vault-host> -verify_hostname <vault-host> -CAfile <ca-file> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "'Verify return code: 0 (ok)' with the certificate's name matching the Vault host means the client can check it. A failure or an untrusted self-signed certificate means the flow works only with verification switched off: Self-signed or not validated.",
+        "expected_output": "In the record, \"Verification: OK\" means the client can check the certificate and its name: Trusted CA (public or your own), also with the CA store of the host, unless the step before shows that verification is switched off. A verification error means the flow works only with verification switched off: Self-signed or not validated. With -CApath, openssl finds only files that openssl rehash has named, and Vault reads every file in the folder: after an error, the owner repeats with -CAfile and the CA's own file before you judge. A timeout or a refused connection answers nothing. An error about the CA file means that the path names no readable file: it answers nothing. No record, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -153,16 +153,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -185,11 +185,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -206,7 +206,7 @@
   {
     "option_name": "client_auth_uses_platform_identity",
     "option_description": "Whether the client bootstraps trust to the secrets manager with non-distributable platform identity (Kubernetes ServiceAccount JWT, cloud AWS/GCP/Azure IAM, or jwt/oidc auth) instead of a static, distributable AppRole secret_id or token.",
-    "security_impact": "One of the OR-triggers for \"Secret-zero leak (static AppRole secret_id)\" — fires on the insecure (false) attestation, i.e. when bootstrap trust derives from a staged static secret_id rather than platform identity. Platform-identity auth carries no static secret to stage, deliver, or leak, eliminating the secret-zero surface.",
+    "security_impact": "The exposure \"Secret-zero leak (static AppRole secret_id)\" fires when this is false and either \"Static AppRole secret_id Staged in Cleartext\" is true or \"AppRole secret_id Delivered Response-Wrapped\" is false. False means that bootstrap trust derives from a staged static secret_id rather than platform identity. Platform-identity auth carries no static secret to stage, deliver, or leak, eliminating the secret-zero surface.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -219,11 +219,11 @@
       },
       {
         "type": "command",
-        "instruction": "Read the Kubernetes auth role and confirm it binds the specific workload ServiceAccount, namespace, and audience — proving the client authenticates with its pod ServiceAccount JWT, with no static secret to leak.",
+        "instruction": "Read the Kubernetes auth role and confirm it binds the specific workload ServiceAccount, namespace, and audience. Then find out which mount the client really logs in to: read the auto_auth method of the Vault Agent, or the login path in the client's code.",
         "command": "vault read auth/kubernetes/role/<role>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "bound_service_account_names and bound_service_account_namespaces are set to the specific workload SA/namespace, and audience is set — proving the client authenticates with its pod ServiceAccount JWT (no static secret to leak).",
+        "expected_output": "bound_service_account_names and bound_service_account_namespaces are set to the specific workload SA/namespace, and audience is set: the role allows a login with the pod's ServiceAccount JWT. This doesn't show that the client uses it. The client's own login decides: kubernetes, aws, gcp, azure or jwt/oidc means true; approle or a fixed token means false, also when such a role exists. An error means nothing was read.",
         "source": "Vault Kubernetes auth method docs"
       }
     ],
@@ -236,24 +236,24 @@
   {
     "option_name": "static_approle_secret_id_in_config",
     "option_description": "Whether a static, long-lived AppRole secret_id is staged in cleartext in a config file, environment variable, image layer, or CI variable — readable by anyone with access to that staging location.",
-    "security_impact": "One of the OR-triggers for \"Secret-zero leak (static AppRole secret_id)\" — fires on the insecure (true) attestation. A cleartext staged secret_id lets anyone who reads the staging location log in as the workload and retrieve every secret the role's policy permits.",
+    "security_impact": "The exposure \"Secret-zero leak (static AppRole secret_id)\" fires when this is true and \"Client Authenticates With Platform Identity\" is false. A secret_id staged in cleartext lets anyone who reads the staging location log in as the workload and retrieve every secret that the role's policy permits.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect every plausible staging location (rendered config files, container env, image layers, CI/CD variable store) for a literal AppRole secret_id value. This is an interpreted boolean, not a raw-string match: true means a cleartext static secret_id is staged.",
+        "instruction": "Ask the owners of the config files, the container environment, the image and the CI/CD variables whether a literal AppRole secret_id stands there. They look and say only yes or no, and in which place. Don't open these places yourself. This is an interpreted boolean, not a raw-string match: true means a cleartext static secret_id is staged.",
         "command": null,
-        "file_path": "<app config / env file / CI variable store>",
+        "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: no literal secret_id present (platform identity, or wrapped/single-use delivery instead). Insecure: a literal secret_id string is staged in cleartext in config/env/image/CI.",
+        "expected_output": "Secure: no literal secret_id present (platform identity, or wrapped/single-use delivery instead). Insecure: a literal secret_id string is staged in cleartext in config/env/image/CI; one place is enough. If nobody can say for one of these places, leave the question open unless another place or the next step shows a literal one.",
         "source": "general-knowledge"
       },
       {
-        "type": "command",
-        "instruction": "Cross-check delivery: confirm the pipeline generates wrapped (single-use) secret_ids rather than writing raw secret_id values, which would indicate a static secret_id is staged.",
-        "command": "vault write -wrap-ttl=60s -force auth/approle/role/<role>/secret-id",
+        "type": "process_audit",
+        "instruction": "Cross-check delivery: read in the pipeline's definition how it asks for the secret_id. Do not ask for one to test it: that creates a credential.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Returns a wrapping_token (not a literal secret_id). Secure: the delivery pipeline generates wrapped secret_ids. Insecure: pipeline generates and stores raw secret_id values.",
+        "expected_output": "The request sets a wrap TTL (-wrap-ttl, or the X-Vault-Wrap-TTL header), so the pipeline passes on a single-use wrapping token (supports the secure answer, together with the step before). A request without one, whose answer is written to a file or a variable: a static secret_id is staged (insecure).",
         "source": "Vault AppRole best-practices (approle-pattern) docs"
       }
     ],
@@ -266,24 +266,24 @@
   {
     "option_name": "secret_id_response_wrapped",
     "option_description": "When AppRole must be used, whether the secret_id is delivered as a single-use response-wrapping (cubbyhole) token (-wrap-ttl) rather than the literal secret_id, so an intercepted delivery token is tamper-evident and single-use.",
-    "security_impact": "One of the OR-triggers for \"Secret-zero leak (static AppRole secret_id)\" — fires on the insecure (false) attestation, when the literal secret_id is delivered in cleartext instead of a wrapping token. Wrapping makes a leaked/intercepted delivery token detectable (the legitimate unwrap fails) and single-use.",
+    "security_impact": "The exposure \"Secret-zero leak (static AppRole secret_id)\" fires when this is false and \"Client Authenticates With Platform Identity\" is false. Without response wrapping, the literal secret_id is delivered in cleartext instead of a wrapping token. Wrapping makes a leaked/intercepted delivery token detectable (the legitimate unwrap fails) and single-use.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm the delivery pipeline generates response-wrapped secret_ids (a wrapping_token), not raw secret_id values.",
-        "command": "vault write -wrap-ttl=60s -force auth/approle/role/<role>/secret-id",
+        "instruction": "Read the policy of the identity that delivers the secret_id, and check that it can only ask for a wrapped one. Do not ask for a secret_id to test it: that creates a credential.",
+        "command": "vault policy read <delivery-policy>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Returns a wrapping_token (not a literal secret_id). Secure: the delivery pipeline generates wrapped secret_ids. Insecure: pipeline generates and stores raw secret_id values.",
-        "source": "Vault AppRole best-practices (approle-pattern) docs"
+        "expected_output": "The path auth/approle/role/<role>/secret-id has a min_wrapping_ttl: Vault refuses a request without wrapping, so the delivery is wrapped. Without it, read in the pipeline whether the request sets -wrap-ttl or the X-Vault-Wrap-TTL header: if it does, the delivery is wrapped; if it does not, the literal secret_id is delivered (insecure). Wrapped delivery alone isn't enough for true: the consumer has to check the token too, see the next step. \"No policy named\" or an error means nothing was read. If the owner shows that this flow logs in with the platform's identity (kubernetes, aws, gcp, azure or jwt/oidc), no secret_id is delivered: true, with a note that says so and who showed it. The next step isn't needed then.",
+        "source": "Vault policies docs, required response wrapping TTLs"
       },
       {
         "type": "command",
-        "instruction": "Verify the consumer unwraps once and validates the wrapping token via sys/wrapping/lookup (interception detection).",
-        "command": "vault unwrap <wrapping_token>   (and: vault write sys/wrapping/lookup token=<wrapping_token>)",
+        "instruction": "Verify that the consumer checks the wrapping token before it unwraps it: read that call in its code. To see what the check returns, look a test wrapping token up from a file. The lookup does not use the token up. Do not unwrap it: that prints the secret_id and leaves the consumer without it.",
+        "command": "tr -d '\\n' < <wrapping-token-file> | vault write sys/wrapping/lookup token=-",
         "file_path": null,
         "navigation": null,
-        "expected_output": "unwrap returns the secret_id exactly once; a second unwrap fails. sys/wrapping/lookup confirms creation_path=auth/approle/role/<role>/secret-id and that the token has not already been unwrapped (interception detection).",
+        "expected_output": "The consumer's code calls sys/wrapping/lookup before the unwrap, and the delivery is wrapped (step 1): true. No such call before the unwrap: false, also when the delivery is wrapped. The lookup of a test token shows what the consumer has to check: creation_path is auth/approle/role/<role>/secret-id. \"wrapping token is not valid or does not exist\" means that it has expired or somebody already unwrapped it, which is what the consumer's check is for. A connection or permission error answers nothing.",
         "source": "Vault response-wrapping concept docs"
       }
     ],
@@ -295,26 +295,26 @@
   },
   {
     "option_name": "token_ttl_bounded_short",
-    "option_description": "Whether the Vault/OpenBao login token issued for this secret-retrieval flow has a short, explicitly bounded TTL (e.g. ~1h) and a bounded token_max_ttl, so a leaked token self-expires quickly.",
-    "security_impact": "One of the OR-triggers for \"Long-lived / over-broad token\" — fires on the insecure (false) state, i.e. token_ttl=0 / no max_ttl / a root or periodic token used for routine reads, making a single leaked token indefinitely valid.",
+    "option_description": "Whether the Vault/OpenBao login token issued for this secret-retrieval flow has a short TTL (e.g. ~1h) and a maximum lifetime of at most 240 minutes, from the role, the auth mount or the server, so a leaked token self-expires quickly.",
+    "security_impact": "The exposure \"Long-lived / over-broad token\" fires when this is false: a maximum above 240 minutes or one that nobody knows, or a root token, or a periodic one without token_explicit_max_ttl, used for routine reads, so that a single leaked token stays valid for a long time or without an end.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the role (or look up the live token) and confirm token_ttl/token_max_ttl are short bounded values, ttl > 0 and not 'infinity', and the token is not a root token.",
-        "command": "vault read auth/approle/role/<role>   (or)   vault token lookup",
+        "instruction": "Read the role, and confirm that token_ttl and token_max_ttl are short bounded values. If the client logs in with another method, read its own role, for example vault read auth/kubernetes/role/<role>: the token_ fields have the same names.",
+        "command": "vault read auth/approle/role/<role>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "token_ttl and token_max_ttl are short, bounded values; the token in use is NOT a root token and has an explicit expiry (ttl > 0, not 'infinity'). Insecure: token_ttl=0, no max_ttl, or root token in use.",
+        "expected_output": "token_ttl and token_max_ttl are short, bounded values (secure). token_ttl=0 means that the default of the mount or of the server applies, but never more than the maximum. The maximum is the smallest one that is set: token_max_ttl, token_explicit_max_ttl, or the maximum of the mount or of the server. A 0 on the role means that the role doesn't set this value. A maximum of more than 240 minutes, or an unknown one: insecure. With a token_period above 0 the tokens are periodic: insecure, unless token_explicit_max_ttl is set and at most 240 minutes. Without it they can be renewed without an end, whatever token_max_ttl says. \"No value found\" means no such role; an error means nothing was read.",
         "source": "Vault AppRole best-practices (approle-pattern) docs"
       },
       {
         "type": "command",
-        "instruction": "For a dynamically-leased secret, confirm the lease itself carries a short TTL and bounded expire_time.",
-        "command": "vault lease lookup <lease-id>",
+        "instruction": "Look the consumer's live token up by its accessor. The command shows neither the token nor the accessor.",
+        "command": "vault token lookup -format=json -accessor <accessor-of-the-consumers-token> | jq '.data | {ttl, explicit_max_ttl, period, expire_time, policies}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "For a secret retrieved from a dynamic engine, the lease has a short TTL and a bounded expire_time. Insecure: very long or unbounded lease TTL.",
-        "source": "Vault lease concept docs"
+        "expected_output": "A short ttl and an expire_time support true. How long the token can live with all renewals shows here only in explicit_max_ttl, in seconds: at most 14400 keeps it within 240 minutes. If it is 0 or higher than that, the maximum from step 1 decides. Insecure: expire_time null (the token never expires), or 'root' among the policies. A period without an explicit_max_ttl is insecure too, because the token can be renewed without an end. A jq or vault error means nothing was read.",
+        "source": "Vault token concept docs"
       }
     ],
     "value_type": "boolean",
@@ -325,25 +325,34 @@
   },
   {
     "option_name": "token_max_ttl_minutes",
-    "option_description": "The bounded maximum lifetime, in minutes, of the login token used on this secret-retrieval flow (token_max_ttl). 0 encodes 'no max_ttl' (effectively unbounded). HIGH_IS_INSECURE.",
-    "security_impact": "One of the OR-triggers for \"Long-lived / over-broad token\" — the condition fires above a short-lived threshold (gt 240 min ~= the bounded ~3h example); 0 is treated as unbounded and equally insecure. A large/unbounded value keeps a leaked token usable for a long time.",
+    "option_description": "The bounded maximum lifetime, in minutes, of the login token used on this secret-retrieval flow. The smallest maximum that the role or the auth mount sets counts. 0 means that the token can be renewed without end or that nobody can tell its maximum.",
+    "security_impact": "The exposure \"Long-lived / over-broad token\" fires when the answer is above 240 minutes or is 0. An answer of 0 means that the token can be renewed without end or that nobody can tell its maximum. A large value keeps a leaked token usable for a long time.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read token_max_ttl from the role and convert to minutes; treat 0 as unbounded (insecure).",
+        "instruction": "Read token_period, token_explicit_max_ttl and token_max_ttl from the role; 0 means that the role doesn't set the value. If token_period is above 0, enter token_explicit_max_ttl, or 0 if it isn't set. Otherwise enter the smallest of the values that are set, the maximum of the auth mount included, in minutes, rounded up. The next step reads the maximum of the auth mount. If the client logs in with another method, read its own role, for example vault read auth/kubernetes/role/<role>: the token_ fields have the same names.",
         "command": "vault read auth/approle/role/<role>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "token_max_ttl is a short, bounded value (e.g. 3h = 180 min). Insecure: 0 (no max_ttl / unbounded) or a very large value.",
+        "expected_output": "token_max_ttl is a short, bounded value (e.g. 3h = 180 min); above 240 minutes is insecure. 0 means that the role sets no maximum of its own, and the one of the auth mount or of the server applies, which is 32 days unless somebody changed it: enter the one from the next step, or token_explicit_max_ttl if it is set and smaller. With a token_period above 0, only token_explicit_max_ttl ends the token. An error means nothing was read.",
         "source": "Vault AppRole best-practices (approle-pattern) docs"
       },
       {
         "type": "command",
-        "instruction": "Cross-check against the live token's recorded max TTL.",
-        "command": "vault token lookup",
+        "instruction": "Read the maximum of the auth mount that holds the role; if AppRole is mounted under another path, or the client logs in with another method, put that mount's path in place of approle. The command needs a policy with read and sudo on it, so ask whoever runs Vault if you are refused.",
+        "command": "vault read -field=max_lease_ttl sys/auth/approle/tune",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The token has an explicit bounded max expiry (not 'infinity'). Insecure: no max_ttl or an effectively unbounded value.",
+        "expected_output": "A number of seconds; divide it by 60 and round up. If the mount sets no maximum of its own, this is the server's. Vault cuts a higher token_max_ttl down to it, although the role still shows the higher value: enter the smaller of the two, or token_explicit_max_ttl if it is set and smaller still. If the role shows 0, enter this one, or token_explicit_max_ttl if it is set and smaller. With a token_period above 0 it doesn't count. If you can't read it, enter the smallest of the role's values that are set, or 0 if the role sets neither. A refusal or another error says nothing about the maximum of the mount.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Cross-check against the consumer's live token, looked up by its accessor: without one, the command reads your own token. The filter leaves out the accessor.",
+        "command": "vault token lookup -format=json -accessor <accessor-of-the-consumers-token> | jq '.data | {ttl, explicit_max_ttl, period, expire_time, policies}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "expire_time is set and ttl is above 0. An explicit_max_ttl of 0 is normal when the role sets token_max_ttl. Insecure: expire_time null (the token never expires), or 'root' among the policies. A period without an explicit_max_ttl is insecure too, because the token can be renewed without an end. In these cases, the question whether the token's lifetime is short and bounded gets false. For a token without an end, the number here is 0. A jq or vault error means nothing was read.",
         "source": "Vault AppRole best-practices (approle-pattern) docs"
       }
     ],
@@ -357,16 +366,16 @@
   {
     "option_name": "token_policy_over_broad",
     "option_description": "Whether the ACL policy attached to the flow's token is over-broad — wildcard access over whole mounts (secret/*), any sys/ path, the sudo capability, or the built-in root policy on a workload token.",
-    "security_impact": "One of the OR-triggers for \"Long-lived / over-broad token\" — fires on the insecure (true) state. An over-broad policy turns one secret read into wide lateral access; Vault is deny-by-default, so breadth is the operator's choice.",
+    "security_impact": "The exposure \"Long-lived / over-broad token\" fires when this is true. An over-broad policy turns one secret read into wide lateral access; Vault is deny-by-default, so breadth is the operator's choice.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the policy attached to the workload token and judge whether grants exceed read on the exact required secret path. Interpreted boolean (not a substring match on raw HCL).",
-        "command": "vault policy read <policy-name>",
+        "instruction": "Run each line on its own. The first lists all policies of the workload token, also those that come from its identity. Read each of them with the second, and judge whether grants exceed read on the exact required secret path. Leave out Vault's built-in default policy, unless somebody added to it. Interpreted boolean (not a substring match on raw HCL).",
+        "command": "vault token lookup -format=json -accessor <accessor-of-the-consumers-token> | jq '.data | {policies, identity_policies}'\nvault policy read <policy-name>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Policy lists only the workload's specific paths with minimal capabilities (read/list). Insecure signals: broad globs like 'secret/*', any 'sys/' path, 'sudo' capability, or the workload using the built-in 'root' policy.",
-        "source": "Vault ACL policies concept docs"
+        "expected_output": "Every policy lists only the workload's specific paths with minimal capabilities (read/list): false (secure). Insecure signals: broad globs like 'secret/*', any 'sys/' path, 'sudo' capability, or the workload using the built-in 'root' policy. The grants of all policies add up, so one over-broad policy is enough for true. identity_policies null means that the token has none from its identity. An error means nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -378,15 +387,15 @@
   {
     "option_name": "lease_revocation_on_teardown",
     "option_description": "Whether on logout/teardown the client explicitly revokes its leased secrets (vault lease revoke / vault lease revoke -prefix), invalidating a leaked or decommissioned-workload credential immediately rather than waiting for natural TTL expiry.",
-    "security_impact": "One of the OR-triggers for \"No revocation on teardown\" — fires on the insecure (false) state. Without teardown revocation, leaked or no-longer-needed leases linger until natural expiry (or forever if TTL=0).",
+    "security_impact": "The exposure \"No revocation on teardown\" fires when this is false. Without teardown revocation, leaked or no-longer-needed leases linger until natural expiry (or forever if TTL=0).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Verify teardown/logout logic actually issues lease revocation and that revocation immediately invalidates the lease (and, for cloud engines, deletes the upstream key).",
-        "command": "vault lease revoke <lease-id>   /   vault lease revoke -prefix <path>   /   vault token revoke <token-id>",
+        "instruction": "Look for the revocation call in the code that runs at logout or teardown. The command prints file names, line numbers and the call's name.",
+        "command": "grep -rnoE 'lease revoke|token revoke|sys/leases/revoke(-prefix)?|auth/token/revoke(-self)?' <app-and-pipeline-source>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Revocation succeeds; the lease/token is immediately invalid and cannot be renewed. Verify teardown logic actually calls these. Docs: revoking invalidates the secret immediately and (for cloud engines) deletes the upstream key.",
+        "expected_output": "A call in the teardown path, which also runs after a failure (secure). No output with no error: these files do not revoke, unless a client library or the Vault Agent does it, so ask (insecure if nothing does). An error means nothing was read.",
         "source": "Vault lease concept docs"
       }
     ],
@@ -399,15 +408,15 @@
   {
     "option_name": "token_revoked_on_logout",
     "option_description": "Whether the auth token issued at login is explicitly revoked at logout/teardown (vault token revoke), blocking further use and renewal of a leaked token.",
-    "security_impact": "One of the OR-triggers for \"No revocation on teardown\" — fires on the insecure (false) state, when the token is left to self-expire only. A leaked but unrevoked token remains usable (and renewable) until natural expiry.",
+    "security_impact": "The exposure \"No revocation on teardown\" fires when this is false (the token is only left to expire by itself). A leaked token that nobody revokes remains usable (and renewable) until its natural expiry.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm logout/teardown issues an explicit token revoke for the login token rather than leaving it to self-expire, and that revocation blocks further use and renewal.",
-        "command": "vault token revoke <token-id>",
+        "instruction": "Look for the token's revocation in the code that runs at logout or teardown. The command prints file names, line numbers and the call's name.",
+        "command": "grep -rnoE 'token revoke|auth/token/revoke(-self)?|revoke_self|RevokeSelf|revokeSelf' <app-and-pipeline-source>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Revocation succeeds; the token is immediately invalid and cannot be renewed. Verify teardown logic actually calls this. Insecure: token left to expire on its own.",
+        "expected_output": "A call in the logout or teardown path (secure). No output with no error: the token is left to expire on its own (insecure), unless a client library or the Vault Agent revokes it, so ask. An error means nothing was read.",
         "source": "Vault lease concept docs"
       }
     ],
@@ -419,16 +428,16 @@
   },
   {
     "option_name": "credential_lease_ttl_bounded",
-    "option_description": "Whether tokens and dynamic-secret leases on this flow carry a bounded, non-zero TTL/max_ttl (not token_ttl=0 / unbounded lease).",
-    "security_impact": "One of the OR-triggers for \"No revocation on teardown\" — fires on the insecure (false) state. An unbounded TTL means an unrevoked leaked credential stays usable forever, compounding the absence of teardown revocation.",
+    "option_description": "Whether tokens and dynamic-secret leases on this flow end by themselves, through a limit on the role, on the mount or on the server.",
+    "security_impact": "The exposure \"No revocation on teardown\" fires when this is false. An unbounded TTL means an unrevoked leaked credential stays usable forever, compounding the absence of teardown revocation.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Verify the login token carries a bounded non-zero TTL/max_ttl (no token_ttl=0).",
-        "command": "vault read auth/approle/role/<role>   (or)   vault token lookup",
+        "instruction": "Read which TTL and max TTL the role gives its login tokens. If the client logs in with another method, read its own role, for example vault read auth/kubernetes/role/<role>: the token_ fields have the same names.",
+        "command": "vault read auth/approle/role/<role>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "token_ttl and token_max_ttl are short, bounded, non-zero values; the token has an explicit expiry (not 'infinity'). Insecure: token_ttl=0 or no max_ttl.",
+        "expected_output": "A value above 0 for both: the token ends by itself (secure). 0 for one of them: the limit of the mount or of the server applies, which is enough here. How short it is, \"Login Token TTL Short and Bounded\" asks. A token_period above 0 with a token_explicit_max_ttl of 0 is insecure too: such a token can be renewed without an end. \"No value found\" means no such role; an error means nothing was read.",
         "source": "Vault AppRole best-practices (approle-pattern) docs"
       },
       {
@@ -437,7 +446,7 @@
         "command": "vault lease lookup <lease-id>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The lease has a short TTL and a bounded expire_time. Insecure: very long or unbounded lease TTL.",
+        "expected_output": "The lease has an expire_time, so it ends by itself (secure). Insecure: a lease without an end.",
         "source": "Vault lease concept docs"
       }
     ],
@@ -450,24 +459,24 @@
   {
     "option_name": "dynamic_secret_upstream_deleted_on_teardown",
     "option_description": "For dynamic secret engines (database/aws/gcp/azure/pki), whether teardown revocation deletes the upstream credential entirely (lease revocation removes the cloud key / DB user) rather than leaving a generated upstream credential live after the workload exits.",
-    "security_impact": "One of the OR-triggers for \"No revocation on teardown\" — fires on the insecure (false) state, when the upstream credential is never deleted. A live upstream credential after teardown remains exploitable independent of the Vault lease.",
+    "security_impact": "The exposure \"No revocation on teardown\" fires when this is false (the upstream credential is never deleted). An upstream credential that is still live after teardown remains exploitable independent of the Vault lease.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm that lease revocation on a dynamic engine removes the upstream credential (deletes the cloud IAM key / DB user) rather than leaving it live after teardown.",
-        "command": "vault lease revoke <lease-id>   /   vault lease revoke -prefix <path>",
+        "instruction": "Count the role's live leases, for the comparison in the next step. After the mount, put the path that the client reads, for example creds/<role> for database, aws and azure, or roleset/<name>/key for gcp. The command prints a number and revokes nothing.",
+        "command": "vault list -format=json sys/leases/lookup/<mount>/<path-that-the-client-reads> | jq length",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Revocation succeeds; the lease/token is immediately invalid and cannot be renewed. Docs: revoking invalidates the secret immediately and (for cloud engines) deletes the upstream key.",
+        "expected_output": "The number of live leases. 0 means that there is none, or that the path is wrong: vault list sys/leases/lookup/<mount>/ shows which paths have leases. An error, or no number, means nothing was read: the path needs a token with sudo rights. If the owner shows that this flow reads no dynamic credentials, there is nothing to delete at the target: true, with a note that says so and who showed it. The next step isn't needed then.",
         "source": "Vault lease concept docs"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm in the cloud/DB control plane that the generated upstream credential is gone after lease revocation (e.g. the IAM access key / DB user no longer exists).",
+        "instruction": "In the cloud or database control plane, count the accounts or keys that this role made (Vault puts a prefix such as v- or vault- before their names), and compare the number with the live leases.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The upstream credential generated by the dynamic engine is absent post-revocation. Insecure: the upstream IAM key / DB user remains live after teardown.",
+        "expected_output": "As many accounts as live leases: revocation deletes the upstream credential (secure). More accounts than leases: some stay live after teardown (insecure).",
         "source": "general-knowledge"
       }
     ],
@@ -480,24 +489,24 @@
   {
     "option_name": "secret_injected_as_env_var",
     "option_description": "Whether the retrieved secret is delivered to the consumer as an environment variable (secretKeyRef / envFrom / exported VAULT_SECRET=...) rather than written to a memory-backed (tmpfs) file via the Vault Agent injector or CSI provider.",
-    "security_impact": "One of the OR-triggers for \"Retrieved secret exposed via environment variable\" — fires on the insecure (true) state. Env-injected secrets are readable through /proc/<pid>/environ, leak into crash dumps and child processes, and are present in every replica's process environment.",
+    "security_impact": "The exposure \"Retrieved secret exposed via environment variable\" fires when this is true. Env-injected secrets are readable through /proc/<pid>/environ, leak into crash dumps and child processes, and are present in every replica's process environment.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect the pod spec for how the secret is delivered: env:/envFrom:/secretKeyRef (insecure) vs a tmpfs/memory-backed emptyDir or CSI secrets-store volume consumed as a file (secure).",
-        "command": "kubectl get pod <pod> -o yaml  (inspect volumes / volumeMounts / env)",
+        "instruction": "Read how the pod gets the secret: an environment variable (insecure), or a file on a memory-backed emptyDir or a CSI secrets-store volume (secure). The command prints names and volume types, not the values of plain environment variables.",
+        "command": "kubectl get pod <pod> -o jsonpath='{.spec.volumes}{\"\\n\"}{.spec.initContainers[*].envFrom}{\" \"}{.spec.containers[*].envFrom}{\"\\n\"}{range .spec.initContainers[*].env[*]}{.name}{\" <- \"}{.valueFrom.secretKeyRef.name}{\"\\n\"}{end}{range .spec.containers[*].env[*]}{.name}{\" <- \"}{.valueFrom.secretKeyRef.name}{\"\\n\"}{end}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secret is mounted via a tmpfs (medium: Memory) emptyDir or a CSI secrets-store volume, consumed as a file. Insecure: secret appears under env: / envFrom: (secretKeyRef), or is on a non-memory volume. K8s docs: env-injected secrets appear in every replica's process environment.",
-        "source": "Kubernetes Secrets injection (corpus: kubernetes-io-docs-concepts-configuration-secret)"
+        "expected_output": "The first line lists the volumes: a volume of type secret (kept in memory), an emptyDir with \"medium\":\"Memory\", or a CSI secrets-store volume, means a file (secure). A line \"NAME <- secret-name\", or an envFrom with a secretRef on the second line, means an environment variable (insecure), visible in the process of every replica. A name with nothing after the arrow is a plain value or another source: check it in the manifest. An error means nothing was read.",
+        "source": "Kubernetes docs — Secrets, https://kubernetes.io/docs/concepts/configuration/secret/"
       },
       {
         "type": "command",
-        "instruction": "Confirm at runtime whether secret material appears in the consumer's process environment.",
-        "command": "cat /proc/<pid>/environ | tr '\\0' '\\n' | grep -iE 'secret|token|password|vault'",
+        "instruction": "On the host, count the environment variables of the consumer's process whose name points to a secret. The command shows no value.",
+        "command": "tr '\\0' '\\n' < /proc/<pid>/environ | grep -ciE '^[a-z0-9_]*(secret|token|key|pass|pwd|credential|_url)[a-z0-9_]*='",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No secret material present in the process environment. Any hit means the secret is exposed to anyone who can read /proc for that pid (and to crash dumps / child processes).",
+        "expected_output": "0: no variable whose name has secret, token, key, pass, pwd, credential or _url in it. Above 0: look the names up in the workload's manifest; a secret among them is exposed to anyone who can read /proc for that pid (and to crash dumps and child processes). \"Permission denied\" means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -509,17 +518,17 @@
   },
   {
     "option_name": "secret_delivery_mechanism",
-    "option_description": "How the retrieved secret reaches the consuming workload: tmpfs_file (Vault Agent injector), csi_provider, env_var, or persistent_disk_file. Supporting context explaining WHY secret_injected_as_env_var fires.",
+    "option_description": "How the retrieved secret reaches the consuming workload: tmpfs_file (Vault Agent injector), csi_provider, env_var, or persistent_disk_file. Supporting context for \"Retrieved Secret Injected as Environment Variable\": with env_var, the answer there is true.",
     "security_impact": "Contextual evidence backing \"Retrieved secret exposed via environment variable\". env_var exposes the secret via /proc and across replicas; persistent_disk_file writes it to durable storage; tmpfs_file and csi_provider keep it off disk and out of the process environment.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Determine the delivery path from the workload spec — memory-backed file (tmpfs), CSI secrets-store volume, environment variable, or a file on persistent disk.",
-        "command": "kubectl get pod <pod> -o yaml  (inspect volumes / volumeMounts / env)",
+        "instruction": "Determine the delivery path from the workload: a memory-backed file (tmpfs), a CSI secrets-store volume, an environment variable, or a file on persistent disk. The command prints names and volume types, not the values of plain environment variables.",
+        "command": "kubectl get pod <pod> -o jsonpath='{.spec.volumes}{\"\\n\"}{.spec.initContainers[*].envFrom}{\" \"}{.spec.containers[*].envFrom}{\"\\n\"}{range .spec.initContainers[*].env[*]}{.name}{\" <- \"}{.valueFrom.secretKeyRef.name}{\"\\n\"}{end}{range .spec.containers[*].env[*]}{.name}{\" <- \"}{.valueFrom.secretKeyRef.name}{\"\\n\"}{end}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Identifies one of: tmpfs (medium: Memory) emptyDir file, CSI secrets-store volume, env:/envFrom:/secretKeyRef, or a persistent-disk volume mount.",
-        "source": "Kubernetes Secrets injection (corpus: kubernetes-io-docs-concepts-configuration-secret)"
+        "expected_output": "The first line lists the volumes: a volume of type secret (kept in memory) or an emptyDir with \"medium\":\"Memory\" is tmpfs_file, a CSI secrets-store volume is csi_provider, a persistentVolumeClaim or hostPath that holds the secret is persistent_disk_file. A line \"NAME <- secret-name\", or an envFrom with a secretRef on the second line, is env_var. A name with nothing after the arrow is a plain value or another source: check it in the manifest. An error means nothing was read.",
+        "source": "Kubernetes docs — Secrets, https://kubernetes.io/docs/concepts/configuration/secret/"
       },
       {
         "type": "process_audit",
@@ -542,15 +551,15 @@
   {
     "option_name": "secret_not_logged_by_consumer",
     "option_description": "Whether the application or CI job consuming the retrieved secret never echoes it to stdout/stderr, debug logs, error/stack traces, or unmasked build output.",
-    "security_impact": "One of the OR-triggers for \"Retrieved secret echoed into consumer logs\" — fires on the insecure (false) state. A securely-retrieved secret then printed to logs is exposed to every downstream log sink and operator.",
+    "security_impact": "The exposure \"Retrieved secret echoed into consumer logs\" fires when this is false. A securely-retrieved secret then printed to logs is exposed to every downstream log sink and operator.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Grep application and CI logs for Vault token prefixes (modern 'hvs.', legacy 's.') and KV values; confirm the consumer never dump-logs the response body or echoes the value.",
-        "command": "grep -riE 'secret|token|password|s\\.[A-Za-z0-9]{24}|hvs\\.' <app-and-ci-logs>",
+        "instruction": "List the application and CI logs that hold a Vault token (prefix 'hvs.', 'hvb.' or 'hvr.', older 's.'). The command prints file names, not the lines. For KV values, read in the code whether the consumer logs the response body.",
+        "command": "grep -rlE 'hv[sbr]\\.[A-Za-z0-9_-]{20,}|(^|[^A-Za-z0-9])s\\.[A-Za-z0-9]{24}([^A-Za-z0-9]|$)' <app-and-ci-logs>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No retrieved secret/token values appear in application or CI logs. Vault tokens (prefix 'hvs.' / legacy 's.') or KV values found in logs indicate the consumer leaks the secret post-retrieval.",
+        "expected_output": "No output with no error: no Vault token in these logs. A listed file means that the consumer leaks a token after retrieval: revoke it. An error message means nothing was read, so it answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -563,7 +572,7 @@
   {
     "option_name": "sensitive_data_masking_enabled",
     "option_description": "Whether the consumer's logging/CI pipeline applies masking/redaction filters so secret material printed into a log stream is automatically scrubbed before reaching a sink.",
-    "security_impact": "One of the OR-triggers for \"Retrieved secret echoed into consumer logs\" — a secondary trigger reinforcing secret_not_logged_by_consumer; fires on the insecure (false) state. Without masking, any incidental print of the secret (debug dump, stack trace, echo $TOKEN) reaches the log verbatim.",
+    "security_impact": "The exposure \"Retrieved secret echoed into consumer logs\" fires when this is false. Without masking, any incidental print of the secret (debug dump, stack trace, echo $TOKEN) reaches the log verbatim. Masking is the second line of defense behind \"Retrieved Secret Not Logged by Consumer\".",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -576,11 +585,11 @@
       },
       {
         "type": "log_analysis",
-        "instruction": "Test the masking by checking that a deliberately-referenced secret value is rendered as a mask marker (e.g. ***) rather than cleartext in the log stream.",
-        "command": "grep -riE 'secret|token|password|hvs\\.|s\\.[A-Za-z0-9]{24}' <app-and-ci-logs>",
+        "instruction": "Count the log lines where a secret's name is followed by a mask, and those where it is followed by something else. Neither count shows a line.",
+        "command": "grep -rhiE '(secret|token|password)[a-z_]*[\"]?[:=]' <app-and-ci-logs> | grep -ciE '\\*{3}|\\[(MASKED|REDACTED|FILTERED)\\]|<redacted>' ; grep -rhiE '(secret|token|password)[a-z_]*[\"]?[:=]' <app-and-ci-logs> | grep -vciE '\\*{3}|\\[(MASKED|REDACTED|FILTERED)\\]|<redacted>'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secret values appear masked (***) or absent. Cleartext secret/token values in logs indicate masking is not effective.",
+        "expected_output": "The second count is 0: every such value is masked (***, [MASKED], [REDACTED] or [FILTERED]). Above 0: read in the pipeline's settings which names it masks, because values that are not masked mean that masking is not effective. Both 0 with no error: no such line, so nothing was tested. An error means a file was not read.",
         "source": "general-knowledge"
       }
     ],
@@ -593,7 +602,7 @@
   {
     "option_name": "secrets_manager_audit_device_enabled",
     "option_description": "Whether at least one Vault/OpenBao audit device (file or syslog) is enabled on the secrets-retrieval channel, so every secret read is attributable (who, which path, when). Audit devices HMAC-SHA256 sensitive values so the log stores no cleartext secret.",
-    "security_impact": "One of the OR-triggers for \"No audit device — unattributable access\" — fires on the insecure (false) state. A fresh cluster has auditing disabled by default; with no device, secret reads are unlogged and a compromise cannot be detected, scoped, or attributed.",
+    "security_impact": "The exposure \"No audit device — unattributable access\" fires when this is false. A fresh cluster has auditing disabled by default; with no device, secret reads are unlogged and a compromise cannot be detected, scoped, or attributed.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -606,11 +615,11 @@
       },
       {
         "type": "log_analysis",
-        "instruction": "Confirm audit entries are being written and that sensitive values are HMAC-hashed, not cleartext.",
-        "command": "tail -n 5 /var/log/vault_audit.log | jq .",
+        "instruction": "Confirm that audit entries are being written and that sensitive values are hashed. The first command shows only the time and kind of the last entries, the second whether a device writes raw values.",
+        "command": "tail -n 5 /var/log/vault_audit.log | jq -c '{time, type, operation: .request.operation}'; vault audit list -detailed",
         "file_path": "/var/log/vault_audit.log",
         "navigation": null,
-        "expected_output": "Audit entries record request path/auth/time; sensitive string values appear as HMAC-SHA256 hashes (hmac-sha256:...), confirming secret payloads are not stored in cleartext while access stays attributable.",
+        "expected_output": "Recent entries, and no log_raw=true in the options of any device: values are HMAC hashes, and access stays attributable (secure). log_raw=true writes secrets in cleartext into the log: turn it off. It doesn't change this answer, because the device is enabled. An error means that part was not read.",
         "source": "Vault audit device docs"
       }
     ],
@@ -623,11 +632,11 @@
   {
     "option_name": "audit_logs_forwarded_to_siem",
     "option_description": "Whether secrets-manager audit records are forwarded off-host to a central SIEM / log pipeline rather than only written to a local file/syslog sink that an attacker on the host can tamper with or that is never reviewed.",
-    "security_impact": "One of the OR-triggers for \"No audit device — unattributable access\" — fires on the insecure (false) state. Without forwarding, even an enabled audit device yields unattributable access in practice because the evidence is neither retained centrally nor alertable.",
+    "security_impact": "The exposure \"No audit device — unattributable access\" fires when this is false. Without forwarding, even an enabled audit device yields unattributable access in practice because the evidence is neither retained centrally nor alertable.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm audit records are shipped off-host to a central SIEM/log pipeline (e.g. via a syslog audit device targeting the SIEM, or a log shipper tailing the audit file) and are alertable — not only a local file/syslog sink.",
+        "instruction": "Confirm audit records are shipped off-host to a central SIEM/log pipeline (e.g. by the local syslog agent that a syslog audit device writes to, or by a log shipper tailing the audit file) and are alertable — not only a local file/syslog sink.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -636,11 +645,11 @@
       },
       {
         "type": "command",
-        "instruction": "Inspect the enabled audit devices to see whether a syslog device targets a central collector (vs a file device only written locally).",
+        "instruction": "List the enabled audit devices, to see which output has to be forwarded and which already goes to another host.",
         "command": "vault audit list -detailed",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A syslog/file device whose destination is the central pipeline. A purely local file device with no shipper confirms records are not forwarded.",
+        "expected_output": "The list shows only which devices exist. A syslog device writes to the local syslog agent, and a file device to a local file, so neither shows that the records leave the host. That stands in the settings of the syslog agent or the log shipper, so step 1 decides. A socket device sends to the address in its options: if that is the central collector, the records leave the host, which supports true. If neither the syslog agent, nor a log shipper, nor a socket device sends the records to a central SIEM or log pipeline on another host: false. No enabled device: there are no audit records to forward, so false. An error means nothing was read.",
         "source": "Vault audit device docs"
       }
     ],
@@ -661,7 +670,7 @@
         "command": "vault secrets list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A dynamic engine (database/, pki/, aws/, gcp/, azure/) is mounted that matches this credential type (true). False when no dynamic equivalent exists for the secret type.",
+        "expected_output": "A dynamic engine (database/, pki/, aws/, gcp/, azure/) is mounted that matches this credential type (true). The list shows only mounted engines, so true also when Vault has an engine for this credential type that nobody has mounted yet. False only when no engine exists for the type, such as the API key of a third party that Vault can't issue.",
         "source": "Vault lease concept docs"
       }
     ],
@@ -673,25 +682,25 @@
   },
   {
     "option_name": "dynamic_secrets_preferred_over_static",
-    "option_description": "Whether, where the secret type supports it, this flow retrieves a freshly-generated short-lived dynamic credential with a lease (from a database/pki/aws/gcp/azure engine) rather than reading a long-lived static KV secret shared across workloads.",
-    "security_impact": "One of the OR-triggers for \"Static long-lived secret instead of dynamic\" — fires on the insecure (false) state, when the flow reads a static long-lived KV value instead of a leased dynamic credential. Dynamic secrets are unique per consumer, auto-expire, and are revocable upstream, shrinking blast radius and enabling attribution.",
+    "option_description": "Whether, where the secret type supports it, this flow retrieves, from an engine such as database, pki, aws, gcp, azure, ssh or kubernetes, a credential that is made for this request and ends by itself soon (with a lease, or, without one, with a validity of at most 24 hours), rather than reading a long-lived static KV secret shared across workloads.",
+    "security_impact": "The exposure \"Static long-lived secret instead of dynamic\" fires when this is false (the flow reads a static long-lived KV value instead of a credential that is made for the request and ends by itself soon) and \"Secret Type Supports Dynamic Credentials\" is true. Dynamic secrets are unique per consumer, expire automatically and can be revoked upstream. This shrinks the blast radius of a leak and makes it possible to attribute the use of a secret.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm a dynamic engine is mounted for this credential type and that the read path returns a lease_id (dynamic) rather than a static KV value.",
+        "instruction": "Confirm a dynamic engine is mounted for this credential type and that the read path returns a lease_id (dynamic), or, without a lease, a credential that is made for this request and valid for at most 24 hours, such as a token from the gcp engine or a certificate from the pki engine, rather than a static KV value. Don't read the path yourself: the answer holds the credential, and the read makes a new one. Ask the owner of the client for the lease_id only.",
         "command": "vault secrets list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "For credential-type secrets, a dynamic engine (database/, pki/, aws/, gcp/, azure/) is mounted and used, rather than the consumer reading static long-lived values from kv/. Confirm the read path returns a lease_id (dynamic) vs none (static KV).",
+        "expected_output": "For credential-type secrets, a dynamic engine (such as database/, pki/, aws/, gcp/, azure/, ssh/ or kubernetes/) is mounted and used, rather than the consumer reading static long-lived values from kv/. A lease_id on the read path means a dynamic credential. Some engines give credentials without a lease: for example the gcp engine its OAuth2 tokens, and the pki engine its certificates by default. For every credential without a lease_id, the next step decides. An error answers nothing.",
         "source": "Vault lease concept docs"
       },
       {
         "type": "command",
-        "instruction": "Verify a retrieved credential actually carries a lease (dynamic) rather than being a bare static KV value.",
+        "instruction": "Verify a retrieved credential actually carries a lease (dynamic) rather than being a bare static KV value. For a credential without a lease, leave the command out. Ask the owner of the client instead whether an engine makes a new one for each request, which engine that is, and from when until when the last credential of this flow is valid. Only this is needed, not the credential itself.",
         "command": "vault lease lookup <lease-id>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A valid lease with a short TTL and bounded expire_time confirms a dynamic credential. No lease_id on the read path indicates a static KV value (insecure).",
+        "expected_output": "A valid lease with a short TTL and bounded expire_time confirms a dynamic credential. A lease that runs for weeks or longer doesn't end soon: false (insecure). For a lease of some days, the owner shows why the flow needs it for that long: true if the reason holds, otherwise false. Nobody can say: leave the question open. An error answers nothing: the lease can have ended already, or your rights are missing. A credential without a lease that an engine made for this request, such as a token from the gcp engine or a certificate from the pki engine: true (secure) if it is valid for at most 24 hours, false (insecure) if it is valid for longer. A value that the client reads from kv/, also a certificate, isn't made for this request: false (insecure). Neither is the password or key of a static role, because it is only rotated: false (insecure). Nobody can show how a credential without a lease is made, or how long it is valid: leave the question open.",
         "source": "Vault lease concept docs"
       }
     ],
@@ -704,7 +713,7 @@
   {
     "option_name": "static_secret_rotation_enabled",
     "option_description": "Whether, when a static secret must be used (no dynamic engine available, or dynamic not yet adopted), that static secret is on an automated rotation schedule with bounded validity rather than being an indefinitely-valid never-rotated shared credential.",
-    "security_impact": "One of the OR-triggers for \"Static long-lived secret instead of dynamic\" — fires on the insecure (false) state, when the static secret is long-lived with no lease and no rotation, so any leak grants indefinite, non-attributable, broad-blast-radius access.",
+    "security_impact": "The exposure \"Static long-lived secret instead of dynamic\" fires when this is false (the static secret is long-lived with no lease and no rotation). Any leak then grants indefinite access that can't be attributed and has a broad blast radius.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -712,7 +721,7 @@
         "command": "vault secrets list   (then: vault read <db-mount>/static-roles/<role>)",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A static-role or KV rotation pipeline is configured with a bounded rotation_period / non-infinite effective lifetime. Insecure: a never-rotated, indefinitely-valid static credential.",
+        "expected_output": "A static-role or KV rotation pipeline is configured with a bounded rotation_period / non-infinite effective lifetime. Insecure: a never-rotated, indefinitely-valid static credential. If the owner shows that this flow reads only dynamic credentials, there is no static secret to rotate: true, with a note that says so and who showed it.",
         "source": "Vault lease concept docs"
       },
       {

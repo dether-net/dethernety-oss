@@ -5,13 +5,13 @@
       "office_macro_execution_blocked": {
         "type": "boolean",
         "title": "Office Macro Execution Blocked",
-        "description": "Whether Office VBA macros originating from the internet are blocked by policy (macro-block GPO / Defender ASR), so a phishing attachment cannot auto-execute a macro. Secure value: true. Fires when macros are enabled by default and a malicious attachment can run on open.",
+        "description": "Whether Office VBA macros originating from the internet are blocked by policy (\"Block macros from running in Office files from the Internet\", set to Enabled for each Office program in use that has it, or a policy that blocks all macros), so a phishing attachment cannot auto-execute a macro. A policy that only shows a warning, which the user can answer by enabling the macro, doesn't block them. Secure value: true. Fires when macros are enabled by default and a malicious attachment can run on open.",
         "default": false
       },
       "script_execution_constrained": {
         "type": "boolean",
         "title": "Script Execution Constrained",
-        "description": "Whether script/command interpreter execution is constrained (PowerShell Constrained Language mode and AllSigned/RemoteSigned execution policy, signed-only scripts), cutting the phishing-to-execution path via PowerShell/VBA/shell. Secure value: true. Fires when interpreters can run arbitrary unsigned payloads.",
+        "description": "Whether script/command interpreter execution is constrained (PowerShell Constrained Language mode and AllSigned/RemoteSigned execution policy, signed-only scripts), cutting the phishing-to-execution path via PowerShell/VBA/shell. Secure value: true. A Mac or a Linux PC has no such setting: answer true with a note. \"Application Allowlisting Enforced\" and \"EDR/AV Behavior Monitoring Enabled\" judge these devices. On Windows, fires when interpreters can run arbitrary unsigned payloads.",
         "default": false
       },
       "application_allowlisting_enforced": {
@@ -69,13 +69,13 @@
       "automatic_updates_enabled": {
         "type": "boolean",
         "title": "Automatic Updates Enabled",
-        "description": "True when automatic OS and software updates are enabled so security fixes install without manual intervention within the SLA window. Secure value is true; the exposure fires when auto-update is disabled (false), since the endpoint drifts out of date and remains exploitable.",
+        "description": "True when automatic OS and software updates are enabled so security fixes install without manual intervention within the SLA window. Secure value is true; the exposure fires when auto-update is disabled (false), since the endpoint can then drift out of date.",
         "default": false
       },
       "days_since_last_security_patch": {
         "type": "integer",
         "title": "Days Since Last Security Patch",
-        "description": "Number of days since the most recent security patch / cumulative update was installed (latest InstalledOn date via Get-HotFix or the equivalent). A hardened endpoint patches within SLA so this stays small (secure ~0); the exposure fires when it exceeds 30 days, indicating the patch SLA has lapsed."
+        "description": "Number of days since the most recent security patch / cumulative update was installed (latest InstalledOn date via Get-HotFix or the equivalent). This is for information and raises no finding: \"OS and Client Software Patch-Current\" asks whether updates are missing."
       },
       "credential_guard_enabled": {
         "type": "boolean",
@@ -109,13 +109,13 @@
       "tpm_present_and_ready": {
         "type": "boolean",
         "title": "TPM Present and Ready",
-        "description": "A TPM is present and ready (TpmPresent=True and TpmReady=True via Get-Tpm, TPM 2.0 expected) to anchor boot/credential integrity and the disk-encryption key. Without a hardware-anchored key protector, the encryption key is more readily extractable offline and boot integrity is not hardware-anchored. Fires when no ready TPM is available.",
+        "description": "A TPM is present and ready (TpmPresent=True and TpmReady=True via Get-Tpm, TPM 2.0 expected) to anchor boot/credential integrity and the disk-encryption key. Without a hardware-anchored key protector, the encryption key is more readily extractable offline and boot integrity is not hardware-anchored. On a Mac, Apple silicon or a T2 chip counts as true. An older Mac without a T2 chip means false. Fires when no ready TPM is available.",
         "default": false
       },
       "screen_lock_timeout_minutes": {
         "type": "integer",
         "title": "Screen-Lock Inactivity Timeout (minutes)",
-        "description": "Inactivity timeout in minutes after which the device automatically locks and requires a password/biometric to wake. Secure value is a short timeout (<= 15 minutes); a long or absent timeout widens the window during which a lost or unattended device exposes an unlocked, decrypted session. The exposure fires when the timeout exceeds 15 minutes.",
+        "description": "Inactivity timeout in minutes after which the device automatically locks and requires a password/biometric to wake. Secure value is a short timeout (<= 15 minutes); a long or absent timeout widens the window during which a lost or unattended device exposes an unlocked, decrypted session. The exposure fires above 15 minutes, and on 0, which means that the screen never locks by itself.",
         "minimum": 0,
         "maximum": 86400
       },
@@ -145,7 +145,7 @@
       "host_firewall_enabled": {
         "type": "boolean",
         "title": "Host Firewall Enabled on All Profiles",
-        "description": "The host-based firewall is enabled on ALL profiles (Domain/Private/Public) to limit inbound exposure and lateral movement. True = enabled on every profile (secure); False = any profile disabled (insecure — inbound exposure / lateral-movement surface).",
+        "description": "The host-based firewall is enabled on ALL profiles (Domain/Private/Public) to limit inbound exposure and lateral movement. True = enabled on every profile (secure); False = any profile disabled (insecure — inbound exposure / lateral-movement surface). On Linux, true when a host firewall, such as nftables, ufw or firewalld, refuses incoming connections by default and lets in only what is needed.",
         "default": false
       },
       "vpn_ztna_posture_gating_enabled": {

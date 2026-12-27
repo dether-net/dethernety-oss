@@ -41,7 +41,7 @@
       "user_segment_isolated_from_production_tiers": {
         "type": "boolean",
         "title": "User Segments Isolated From Production Tiers",
-        "description": "Guest / BYOD / IoT and user segments are isolated from production/server tiers (no east-west path). Secure true.",
+        "description": "Guest, BYOD, IoT and user segments are isolated from production and server tiers. User segments may reach only the published entry of the internal applications, such as a load balancer on its HTTPS port, by a rule that names address and port. The same goes for the services that every PC needs to sign in and to find names, such as domain controllers and DNS. It also goes for the file and print servers that the users need, and for a jump host where only administrators can sign in, with a second factor. What the whole internet may reach doesn't count. Secure true.",
         "default": false
       },
       "quarantine_remediation_vlan_configured": {
@@ -71,7 +71,7 @@
       "mac_auth_bypass_exceptions_eliminated": {
         "type": "boolean",
         "title": "MAC-Auth-Bypass Exceptions Eliminated",
-        "description": "No standing MAC-auth-bypass (MAB) exceptions weaken admission. Secure true.",
+        "description": "MAC-auth-bypass (MAB) lets a device in by its address alone, and an address can be copied. True if there are no such exceptions, or if each one is a single device that is written down and reviewed, in a segment that reaches only the services the devices in it need and never production. Production means the production and server tiers, as in \"User Segments Isolated From Production Tiers\". The services there that user segments may reach, such as DNS or a print server, are allowed if the devices need them, by a rule that names address and port; a jump host is not. False for a fallback that lets in whatever is connected to a port or a wireless network, or a whole range of addresses, such as every address of one vendor, and for an exception that misses one of the conditions. It is no such fallback if unknown addresses are refused, land in quarantine, or land in a guest network that reaches only the internet, its own sign-in page and the services that give an address and find names. Secure true.",
         "default": false
       },
       "radius_unreachable_fails_closed": {

@@ -112,7 +112,7 @@ countermeasures contains _egress_default_deny_enforced_def if {
 
 _least_privilege_rules_scoped_def := {
     "name": "Least-privilege rules scoped",
-    "description": "Every allow rule names a specific source, destination, port and protocol with a documented business need \u2014 no any/any or any-service permits and no overly broad subnets. Least-privilege rule construction limits exposed surface (T1190) and lateral movement (T1021).",
+    "description": "Every allow rule names a specific source, destination, port and protocol with a documented business need \u2014 no any/any or any-service permits and no overly broad subnets. Least-privilege rule construction limits exposed surface and lateral movement.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -159,7 +159,7 @@ countermeasures contains _least_privilege_rules_scoped_def if {
 
 _trust_zone_segmentation_and_east_west_filtering_enforced_def := {
     "name": "Trust-zone segmentation and east-west filtering enforced",
-    "description": "Distinct trust zones (internet/DMZ/internal/management) are separated by the firewall placed at path splits, with inter-segment (east-west) traffic filtered so lateral-movement protocols (SMB 445, RDP 3389, WinRM) are blocked between segments with no business need. Implements ATT&CK M1030 / NIST SP 800-125B and constrains T1021.",
+    "description": "Distinct trust zones (internet/DMZ/internal/management) are separated by the firewall placed at path splits, with inter-segment (east-west) traffic filtered so lateral-movement protocols (SMB 445, RDP 3389, WinRM) are blocked between segments with no business need. Implements ATT&CK M1030 / NIST SP 800-125B.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -265,7 +265,7 @@ countermeasures contains _threat_prevention_profiles_on_allow_rules_def if {
 
 _denied_and_security_relevant_traffic_logged_def := {
     "name": "Denied and security-relevant traffic logged",
-    "description": "Deny rules and security-relevant allowed traffic are logged and forwarded off-box to a central syslog/SIEM, so blocked probes, policy violations and anomalous flows are visible. Supports detection of T1190/T1048 attempts at the boundary.",
+    "description": "Deny rules and security-relevant allowed traffic are logged and forwarded off-box to a central syslog/SIEM, so blocked probes, policy violations and anomalous flows are visible.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -274,14 +274,26 @@ _denied_and_security_relevant_traffic_logged_def := {
         {
             "label": "MitreAttackMitigation",
             "property": "attack_id",
-            "value": "M1037",
-            "attributes": {}
+            "value": "M1047",
+            "attributes": {
+                "justification": "Logging denied and security-relevant traffic gives a record in which scans and blocked attempts can be found."
+            }
         },
         {
             "label": "MitreDefendTechnique",
             "property": "d3fendId",
             "value": "D3-NTA",
             "attributes": {}
+        }
+    ],
+    "detects": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1046",
+            "attributes": {
+                "justification": "Logging denied and allowed connections to the SIEM helps show an adversary's scans for network services when they cross the firewall."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -303,16 +315,7 @@ _ruleset_governance_documented_ownership_recertification_and_change_control_def 
     "category": "",
     "criticality": "medium",
     "score": 5.5,
-    "responds_with": [
-        {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1037",
-            "attributes": {
-                "justification": "Ruleset governance (documented ownership, periodic recertification, change control) keeps the network-traffic-filtering policy correct and minimal over time \u2014 sustaining the ATT&CK M1037 Filter Network Traffic mitigation that the firewall ruleset implements and preventing rule-base rot from silently widening exposure."
-            }
-        }
-    ],
+    "responds_with": [],
     "attack_vector": "LOCAL"
 }
 

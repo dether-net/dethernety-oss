@@ -5,42 +5,42 @@
       "parameterized_queries_used": {
         "type": "boolean",
         "title": "Parameterized Queries Used",
-        "description": "Interpreted boolean (true = secure): all data-access queries use bound parameters / prepared statements (e.g. $1, ?, named params) rather than string-concatenated SQL built from untrusted request input. Verified via code review / SAST per OWASP SQL Injection Prevention Cheat Sheet. False = the app concatenates user input into SQL, the primary SQL-injection enabler, so the exposure fires.",
+        "description": "True (secure) when all data-access queries use bound parameters / prepared statements (e.g. $1, ?, named params) rather than string-concatenated SQL built from untrusted request input. Verified via code review / SAST per OWASP SQL Injection Prevention Cheat Sheet. False = the app concatenates user input into SQL, the primary SQL-injection enabler, so the exposure fires.",
         "default": false
       },
       "dynamic_sql_avoided": {
         "type": "boolean",
         "title": "Dynamic SQL on Untrusted Input Avoided",
-        "description": "Interpreted boolean (true = secure): the application and stored procedures avoid dynamic SQL execution on untrusted strings (no EXECUTE/EXECUTE IMMEDIATE on request-derived text) — the residual SQLi surface that survives even where most queries are parameterized. False = dynamic string-built SQL is present, so the exposure fires.",
+        "description": "True (secure) when the application and stored procedures avoid dynamic SQL execution on untrusted strings (no EXECUTE/EXECUTE IMMEDIATE on request-derived text) — the residual SQLi surface that survives even where most queries are parameterized. False = dynamic string-built SQL is present, so the exposure fires.",
         "default": false
       },
       "app_role_not_superuser_or_ddl": {
         "type": "boolean",
         "title": "App DB Role Not Superuser / No DDL",
-        "description": "Interpreted boolean (true = secure): the application's DB login holds only table-scoped DML (SELECT/INSERT/UPDATE/DELETE) on its own schema and is NOT a superuser/SUPER and holds no DDL/DROP/GRANT/ALL. False = the app runs as superuser or holds DDL, so a successful injection escalates to schema tampering, COPY-to/from-program RCE (cf. CVE-2025-1094), and full takeover — the exposure fires.",
+        "description": "True (secure) when the application's DB login holds only table-scoped DML (SELECT/INSERT/UPDATE/DELETE) on its own schema and is NOT a superuser/SUPER and holds no DDL/DROP/GRANT/ALL. False = the app runs as superuser or holds DDL, so a successful injection escalates to schema tampering, COPY-to/from-program RCE, and full takeover — the exposure fires.",
         "default": false
       },
       "strong_db_auth_method_enforced": {
         "type": "boolean",
         "title": "Strong DB Authentication Method Enforced",
-        "description": "Interpreted-secure boolean: true only when client authentication uses a strong challenge-response method everywhere — PostgreSQL pg_hba.conf rows use scram-sha-256 (never 'trust', 'md5', or 'password' for remote hosts) and password_encryption=scram-sha-256, and MySQL/MariaDB accounts use caching_sha2_password (not the deprecated mysql_native_password). Fires (insecure) when trust/md5/password or mysql_native_password authentication is in use.",
+        "description": "True (secure) only when client authentication uses a strong method everywhere — PostgreSQL pg_hba.conf rows use scram-sha-256, cert or gss (never 'trust', 'md5', or 'password' for remote hosts) and password_encryption=scram-sha-256, and MySQL/MariaDB accounts use caching_sha2_password, ed25519 or parsec, or a sign-in only through the server's local socket as a user of the operating system (auth_socket, unix_socket). mysql_native_password doesn't count. A sign-in that sends the password to the server so that a directory can check it (ldap in PostgreSQL, the plugins for LDAP or PAM in MySQL and MariaDB) counts only if clients have to use TLS and the way to the directory is protected too. The exposure fires when trust/md5/password or mysql_native_password authentication is in use.",
         "default": false
       },
       "no_blank_or_default_db_passwords": {
         "type": "boolean",
         "title": "No Blank or Default DB Passwords",
-        "description": "Interpreted-secure boolean: true when no account holds a blank/empty verifier or a default/well-known password — PostgreSQL superuser (postgres) and MySQL root set to strong non-default secrets, and no MySQL account with empty authentication_string. Fires (insecure) when any account has a blank or default/well-known password enabling default-credential login.",
+        "description": "True (secure) when no account holds a blank/empty verifier or a default/well-known password — PostgreSQL superuser (postgres) and MySQL root set to strong non-default secrets, and no MySQL account with empty authentication_string. Roles, locked accounts and accounts that sign in only through the local socket, a directory, Kerberos or a client certificate don't count, although their password field can be empty. The exposure fires when any account has a blank or default/well-known password enabling default-credential login.",
         "default": false
       },
       "anonymous_db_accounts_removed": {
         "type": "boolean",
         "title": "Anonymous DB Accounts Removed",
-        "description": "Interpreted-secure boolean: true when no anonymous account exists — MySQL/MariaDB has no '' (empty user) account (verified against mysql.user where user='') and PostgreSQL has no equivalently unauthenticated catch-all login. Fires (insecure) when an anonymous '' user is present, allowing unauthenticated connection to the database."
+        "description": "True (secure) when no anonymous account exists — MySQL/MariaDB has no '' (empty user) account (verified against mysql.user where user='') and PostgreSQL has no equivalently unauthenticated catch-all login. The exposure fires when an anonymous '' user is present, allowing unauthenticated connection to the database."
       },
       "default_accounts_removed_or_changed": {
         "type": "boolean",
         "title": "Default Accounts Removed or Changed",
-        "description": "Canonical cross-component interpreted-secure boolean: true when shipped/default administrative accounts have been removed or had their credentials changed from vendor defaults and remote login to default admin roles (postgres, root) is restricted. Fires (insecure) when a default account retains its shipped credential or is reachable for default-credential login."
+        "description": "True when shipped/default administrative accounts have been removed or had their credentials changed from vendor defaults and remote login to default admin roles (postgres, root) is restricted. The exposure fires when this is false: a default account retains its shipped credential or is reachable for default-credential login."
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
@@ -63,30 +63,30 @@
       "row_level_security_enforced_where_multitenant": {
         "type": "boolean",
         "title": "Row-Level Security Enforced Where Multi-Tenant",
-        "description": "Attestation that, where the store holds multi-tenant or per-record-sensitive data, Row-Level Security is enabled (and FORCEd to bind table owners) with policies constraining which rows a role can see/modify — so a compromised app session cannot read other tenants' data. Vacuously true when the store is not multi-tenant. False fires this exposure."
+        "description": "Attestation that, where the store holds multi-tenant or per-record-sensitive data, Row-Level Security is enabled (and FORCEd to bind table owners) with policies constraining which rows a role can see/modify — so a compromised app session cannot read other tenants' data. Vacuously true when the store is not multi-tenant. Also true when each tenant has a database or schema of its own and the login that the application uses for one tenant can't read those of the others. One login that reaches all of them isn't enough. False fires this exposure."
       },
       "db_not_publicly_accessible": {
         "type": "boolean",
         "title": "DB Not Publicly Accessible",
-        "description": "Interpreted-secure boolean: the database instance has NO public endpoint — RDS/Aurora/Cloud SQL/Azure SQL PubliclyAccessible=false and the instance sits in a private subnet with no internet-resolvable IP. Fires this exposure when the managed instance is publicly accessible from the internet.",
+        "description": "True (secure) when the database instance has NO public endpoint — RDS/Aurora/Cloud SQL/Azure SQL PubliclyAccessible=false and the instance sits in a private subnet with no internet-resolvable IP. The exposure fires when the managed instance is publicly accessible from the internet.",
         "default": false
       },
       "listen_addresses_restricted": {
         "type": "boolean",
         "title": "Listen Addresses Restricted",
-        "description": "Interpreted-secure boolean: the engine binds only to loopback or a specific private/VPC interface, never to all interfaces — PostgreSQL listen_addresses is localhost/a private IP (not '*') and MySQL/MariaDB bind_address is 127.0.0.1/a private IP (not 0.0.0.0 or ::). Fires this exposure when the DB listens on all interfaces on an internet-reachable host.",
+        "description": "True (secure) when the engine binds only to loopback or a specific private/VPC interface, never to all interfaces — PostgreSQL listen_addresses is localhost/a private IP (not '*') and MySQL/MariaDB bind_address is 127.0.0.1/a private IP (not 0.0.0.0 or ::). Where the listen address can't be chosen, as in a managed service, or where the database runs in a container with a network of its own, all interfaces are fine if \"Network Firewall Restricts DB Port\" is true. In every other case, all interfaces mean false. The exposure fires when this is false, for example when the DB listens on all interfaces on an internet-reachable host.",
         "default": false
       },
       "host_access_rules_scoped": {
         "type": "boolean",
         "title": "Host Access Rules Scoped",
-        "description": "Interpreted-secure boolean: client host-based access rules are scoped to known private CIDRs and never permit the world — PostgreSQL pg_hba.conf host/hostssl rows do NOT use 0.0.0.0/0 or ::/0, and MySQL account host specifiers are not '%' for remote logins. Fires this exposure when host rules allow 0.0.0.0/0.",
+        "description": "True (secure) when client host-based access rules are scoped to known private CIDRs and never permit the world — PostgreSQL pg_hba.conf host/hostssl rows do NOT use 0.0.0.0/0 or ::/0, and MySQL account host specifiers are not '%' for remote logins. A line with the method reject lets nobody in and doesn't count. Where a managed service or the image of a container sets a line for all addresses, that is fine if \"Network Firewall Restricts DB Port\" is true. The same goes for an account for all addresses in such a service or container. Any other line or account that lets in all addresses means false. The exposure fires when this is false, for example when host rules allow 0.0.0.0/0.",
         "default": false
       },
       "network_firewall_restricts_db_port": {
         "type": "boolean",
         "title": "Network Firewall Restricts DB Port",
-        "description": "Interpreted-secure boolean: a network firewall / security group / NACL restricts ingress to the DB port (5432/3306) to the application tier or known private ranges only, with no 0.0.0.0/0 allow on the DB port. Fires this exposure when the DB sits on a public subnet with no firewall scoping the port.",
+        "description": "True (secure) when a network firewall / security group / NACL restricts ingress to the DB port (5432/3306) to the application tier or to private ranges in which every host is trusted, with no 0.0.0.0/0 or ::/0 allow on the DB port. For a managed database, the service's own rule on which networks may connect counts as such a firewall. True also without a firewall if nothing untrusted has a way to the database's host and no rule allows 0.0.0.0/0 or ::/0, or if the database itself listens only on 127.0.0.1 or [::1] of the host or only on a Unix socket (for a container, the guide says what counts); then a leftover rule doesn't matter. A load balancer, proxy or port forwarding that passes untrusted hosts on to the port makes the answer false. The exposure fires when this is false, for example when the DB sits on a public subnet with no firewall scoping the port.",
         "default": false
       },
       "key_control": {
@@ -126,25 +126,25 @@
       "db_credentials_in_secret_manager": {
         "type": "boolean",
         "title": "DB Credentials in Secret Manager",
-        "description": "Interpreted attestation: the database connection credentials are sourced at runtime from a secret manager / Vault rather than embedded in app config, environment files, or source. Secure value is true; fires on false, where the DB password lives in plaintext config/env and can be harvested from images, repos, or process memory and replayed for direct DB access.",
+        "description": "True when the database connection credentials are sourced at runtime from a secret manager / Vault rather than embedded in app config, environment files, or source. The exposure fires when this is false: the DB password then lives in plaintext config/env and can be harvested from images, repos, or process memory and replayed for direct DB access.",
         "default": false
       },
       "dynamic_short_lived_db_credentials_used": {
         "type": "boolean",
         "title": "Dynamic Short-Lived DB Credentials Used",
-        "description": "Interpreted attestation: the application uses short-lived, automatically-issued dynamic DB credentials (e.g. HashiCorp Vault's database secrets engine issuing TTL'd creds) rather than a single long-lived shared static password. Secure value is true; fires on false, where a long-lived static password is used, so a single credential leak grants persistent direct DB access until manually rotated.",
+        "description": "True when the application uses short-lived, automatically-issued dynamic DB credentials (e.g. HashiCorp Vault's database secrets engine issuing TTL'd creds) rather than a single long-lived shared static password. The exposure fires when this is false: a long-lived static password is then used, so a single credential leak grants persistent direct DB access until manually rotated.",
         "default": false
       },
       "db_credentials_not_in_code_or_repo": {
         "type": "boolean",
         "title": "DB Credentials Not in Code or Repo",
-        "description": "Interpreted attestation: no database connection string or password is hard-coded in application source code, committed config files, container images, or version-control history. Secure value is true; fires on false, where connection strings or DB passwords are committed to the repo or baked into images and harvested directly (MITRE T1552.001).",
+        "description": "True when no database connection string or password is hard-coded in application source code, committed config files, container images, or version-control history. The exposure fires when this is false: connection strings or DB passwords are then committed to the repo or baked into images and harvested directly (MITRE T1552.001).",
         "default": false
       },
       "db_credentials_rotated_regularly": {
         "type": "boolean",
         "title": "DB Credentials Rotated Regularly",
-        "description": "Interpreted attestation: where static credentials cannot be fully eliminated, the DB password is rotated on a regular, enforced schedule (automated rotation policy) rather than left long-lived/unchanged. Secure value is true; fires on false, where a never-rotated static password remains valid indefinitely, maximizing the reuse window for a leaked credential."
+        "description": "True when the DB password is rotated on a regular, enforced schedule (automated rotation policy) rather than left long-lived/unchanged, where static credentials cannot be fully eliminated. The exposure fires when this is false: a never-rotated static password remains valid indefinitely, maximizing the reuse window for a leaked credential."
       },
       "point_in_time_recovery_enabled": {
         "type": "boolean",
@@ -189,7 +189,7 @@
       "unpatched_known_rce_cve": {
         "type": "boolean",
         "title": "Unpatched Known RCE CVE",
-        "description": "True when the database engine runs an EoL major version or a minor behind a known-exploited CVE/CISA-KEV entry (e.g. CVE-2025-1094, the PostgreSQL libpq/psql invalid-UTF-8 SQL injection chaining to shell command execution; fixed in PG 17.3/16.7/15.11/14.16/13.19). True leaves a documented, weaponized exploitation path open with mandated KEV remediation timelines (CISA BOD 22-01).",
+        "description": "True when the database engine runs an EoL major version or a version without the fix for a published flaw that lets an attacker run code, or for one that is known to be exploited, by CISA's list or otherwise. An example of a flaw that lets an attacker run code is CVE-2025-1094, the PostgreSQL libpq/psql invalid-UTF-8 SQL injection chaining to shell command execution (fixed in PG 17.3/16.7/15.11/14.16/13.19). The vendor's list of flaws decides. As of 26 December 2026, PostgreSQL 19.0, 18.7, 17.12, 16.16 and 15.20 have every published fix, each for its own line; 14 and older get no more fixes, so true. A flaw of these kinds published later counts too. A flaw without a fixed release doesn't count; name it in a note beside the answer. True leaves a documented way in open.",
         "default": false
       },
       "data_residency_region_pinned": {

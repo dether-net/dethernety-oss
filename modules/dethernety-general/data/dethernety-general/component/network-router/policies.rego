@@ -92,7 +92,7 @@ exposures contains _weak_snmp_community_string_abuse_def if {
 
 _weak_cleartext_management_credentials_and_missing_aaa_def := {
     "name": "Weak / cleartext management credentials and missing AAA",
-    "description": "Default or reused passwords, 'enable password' (reversible Type 7) instead of 'enable secret', plaintext creds with no service password-encryption, and no centralized AAA (aaa new-model + TACACS+/RADIUS) permit credential capture or brute force and grant persistent admin control with no per-admin accountability. Secrets sit in the running-config in recoverable form.",
+    "description": "Default or reused passwords, 'enable password' (reversible Type 7) instead of 'enable secret', plaintext creds with no service password-encryption, and no centralized AAA (aaa new-model + TACACS+/RADIUS), or none on the console port, permit credential capture or brute force and grant persistent admin control with no per-admin accountability. Secrets sit in the running-config in recoverable form.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -152,7 +152,7 @@ exposures contains _weak_cleartext_management_credentials_and_missing_aaa_def if
 
 _routing_protocol_injection_route_hijack_def := {
     "name": "Routing-protocol injection / route hijack",
-    "description": "Unauthenticated BGP sessions (no TCP-MD5 neighbor password / TCP-AO key-chain), unauthenticated OSPF/EIGRP adjacencies (no message-digest/md5 key-chain), and missing RPKI origin validation (no bgp rpki server) let an adversary spoof a peer or originate bogus prefixes to hijack, blackhole, or reroute transiting traffic across the segments the router joins.",
+    "description": "Unauthenticated BGP sessions (no TCP-MD5 neighbor password / TCP-AO key-chain), unauthenticated OSPF, OSPFv3, EIGRP or IS-IS adjacencies (no MD5 or HMAC-SHA key, for OSPFv3 no IPsec either), and missing RPKI origin validation (no bgp rpki server) let an adversary spoof a peer or originate bogus prefixes to hijack, blackhole, or reroute transiting traffic across the segments the router joins.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -186,7 +186,7 @@ exposures contains _routing_protocol_injection_route_hijack_def if {
 
 _on_path_interception_and_boundary_bridging_pivot_def := {
     "name": "On-path interception and boundary bridging pivot",
-    "description": "A compromised or misconfigured router becomes an adversary-in-the-middle and a cross-boundary pivot: ip proxy-arp / ip redirects on edge interfaces and ACL gaps enable on-path interception, while an attacker with control can create GRE/tunnel interfaces, rewrite ACLs, or proxy traffic to bridge the trust boundaries the router was meant to separate (T1557/T1599/T1090).",
+    "description": "A compromised or misconfigured router becomes an adversary-in-the-middle and a cross-boundary pivot: ip proxy-arp / ip redirects on edge interfaces and ACL gaps enable on-path interception, while an attacker with control can create GRE/tunnel interfaces, rewrite ACLs, or proxy traffic to bridge the trust boundaries the router was meant to separate (T1557/T1599).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -279,8 +279,10 @@ _unpatched_known_exploited_cves_and_legacy_services_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
-            "attributes": {}
+            "value": "T1210",
+            "attributes": {
+                "justification": "An adversary who can reach an unpatched router can exploit known Web UI or Smart Install flaws to run code on it without authentication."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -308,7 +310,7 @@ exposures contains _unpatched_known_exploited_cves_and_legacy_services_def if {
 
 _control_plane_network_denial_of_service_def := {
     "name": "Control-plane / network denial of service",
-    "description": "Without Control Plane Policing (no service-policy under control-plane), protocol floods and punted-traffic storms exhaust the route-processor CPU and drop legitimate routing and management, taking the segment offline (T1498/T1499). Smart Install (CVE-2018-0171) can additionally force a device reload from an unauthenticated remote packet.",
+    "description": "Without Control Plane Policing (no service-policy under control-plane), protocol floods and punted-traffic storms exhaust the route-processor CPU and drop legitimate routing and management, taking the segment offline (T1499). Smart Install (CVE-2018-0171) can additionally force a device reload from an unauthenticated remote packet.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -344,18 +346,12 @@ exposures contains _control_plane_network_denial_of_service_def if {
 
 _logging_change_audit_and_ntp_gaps_def := {
     "name": "Logging, change-audit, and NTP gaps",
-    "description": "Absent remote syslog (no logging host / inadequate logging trap), no configuration-change archive (archive log config), missing log timestamps, and unauthenticated NTP let an attacker operate on the router and tamper with config and routing without producing trustworthy, time-correlatable evidence \u2014 enabling timestomping and forensic blind spots that defeat detection of every vector above (T1562.006).",
+    "description": "Absent remote syslog (no logging host / inadequate logging trap), no configuration-change archive (archive log config), missing log timestamps, and unauthenticated NTP let an attacker operate on the router and tamper with config and routing without producing trustworthy, time-correlatable evidence \u2014 enabling timestomping and forensic blind spots that defeat detection of every vector above.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
     "score": 5.3,
     "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1685",
-            "attributes": {}
-        },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",

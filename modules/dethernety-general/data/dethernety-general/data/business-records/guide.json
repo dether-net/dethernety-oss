@@ -2,7 +2,7 @@
   {
     "option_name": "object_store_holds_records",
     "option_description": "Whether any copy or archive of the business records is kept in a cloud object store (S3 bucket, Azure Blob container, GCS bucket or equivalent).",
-    "security_impact": "Presence discriminator for \"External exposure of record stores\": it never fires on its own, but when true it is one of the AND-conditions of that exposure's object-store OR-group, which fires when block_public_access_enabled is false. It brings the public-ACL / bucket-policy exposure path (T1530) into scope.",
+    "security_impact": "The exposure \"External exposure of record stores\" fires when this is true and \"Object-Store Public Access Blocked\" is false. Records in an object store can be exposed through a public ACL or a bucket policy (T1530).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -40,8 +40,8 @@
   },
   {
     "option_name": "block_public_access_enabled",
-    "option_description": "Whether public access is blocked at both bucket and account level on the object store holding the records, so no public ACL or bucket policy can expose them.",
-    "security_impact": "One of the OR-triggers of \"External exposure of record stores\": fires when object_store_holds_records is true and block_public_access_enabled is false, letting anyone on the internet read record archives without credentials (T1530).",
+    "option_description": "Whether public access is blocked at both bucket and account level on the object store holding the records, so no public ACL or bucket policy can expose them. If the records lie in several object stores, the weakest one counts: true only if public access is blocked on each of them.",
+    "security_impact": "The exposure \"External exposure of record stores\" fires when this is false and \"Records Kept in a Cloud Object Store\" is true. This lets anyone on the internet read record archives without credentials (T1530).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -49,16 +49,16 @@
         "command": "aws s3api get-public-access-block --bucket <records-bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "PublicAccessBlockConfiguration with BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy, RestrictPublicBuckets all true (secure); any false or no configuration (insecure)",
+        "expected_output": "PublicAccessBlockConfiguration with BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy, RestrictPublicBuckets all true: supports true, and the next step checks the account. Any of them false, or NoSuchPublicAccessBlockConfiguration: false. Another error: nothing was read.",
         "source": "AWS CLI reference - s3api get-public-access-block"
       },
       {
         "type": "command",
-        "instruction": "Read the account-level S3 Block Public Access configuration for the account owning the bucket; the effective state is the more restrictive of the two.",
+        "instruction": "Read the account-level S3 Block Public Access configuration for the account owning the bucket. Public access has to be blocked at both levels.",
         "command": "aws s3control get-public-access-block --account-id <account-id>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All four settings true at account level (secure); any false, or NoSuchPublicAccessBlockConfiguration error (not set at account level).",
+        "expected_output": "All four settings true here and on the bucket: true. Any of them false, or NoSuchPublicAccessBlockConfiguration (not set at account level): false. Another error: nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -88,8 +88,8 @@
   },
   {
     "option_name": "external_sharing_level",
-    "option_description": "Effective external-sharing level (the more restrictive of organisation and site settings) of the SharePoint/OneDrive or equivalent collaboration store holding the records.",
-    "security_impact": "One of the OR-triggers of \"External exposure of record stores\": fires on its own when external_sharing_level = anyone, because unauthenticated 'Anyone' links can be forwarded and their access cannot be tracked (T1213.002).",
+    "option_description": "Effective external-sharing level (the more restrictive of organisation and site settings) of the SharePoint/OneDrive or equivalent collaboration store holding the records. If the records lie on several sites or in several such stores, work out this value for each of them and answer with the most open one.",
+    "security_impact": "The exposure \"External exposure of record stores\" fires when the answer is \"anyone\", because unauthenticated 'Anyone' links can be forwarded and their access cannot be tracked (T1213.002).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -115,7 +115,7 @@
         "command": "Get-SPOSite -Identity <record-site-url> | Select-Object SharingCapability",
         "file_path": null,
         "navigation": null,
-        "expected_output": "One of Disabled, ExistingExternalUserSharingOnly, ExternalUserSharingOnly, ExternalUserAndGuestSharing for the site.",
+        "expected_output": "One of Disabled, ExistingExternalUserSharingOnly, ExternalUserSharingOnly, ExternalUserAndGuestSharing for the site. If the record sites differ, first work out the effective value of each site, then answer with the most open of them.",
         "source": "general-knowledge"
       }
     ],
@@ -130,24 +130,24 @@
   {
     "option_name": "external_guests_present",
     "option_description": "Whether external guests (counterparties, advisers, data-room participants) have, now or in the past, been granted access to the record store; past guests count because re-enabling sharing restores their access.",
-    "security_impact": "Presence discriminator for \"External exposure of record stores\": never fires on its own; when true it is one of the AND-conditions of the guest OR-group, which fires when guest_access_expiration_enforced is false, so stale guest identities keep reading records (T1078.004).",
+    "security_impact": "The exposure \"External exposure of record stores\" fires when this is true and \"Guest Access Expires Automatically\" is false. Stale guest identities then keep reading records (T1078.004).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "List guest accounts in the Microsoft Entra directory via Microsoft Graph (GET only) and check which belong to record-site membership.",
-        "command": "GET https://graph.microsoft.com/v1.0/users?$filter=userType eq 'Guest'",
+        "instruction": "Count the guest accounts in the Microsoft Entra directory via Microsoft Graph (GET only, with the header ConsistencyLevel: eventual). Which of them can open the record sites is the next step's answer.",
+        "command": "GET https://graph.microsoft.com/v1.0/users/$count?$filter=userType eq 'Guest'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Guest user objects; any guest with access to the record sites makes the answer true.",
+        "expected_output": "0: no guest account exists now. That does not prove there were none before: ask for the record sites' sharing history and for removed guests before you answer false. Above 0: read the record sites, because any guest with access to one makes the answer true.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "List external users recorded for each record site in SharePoint Online Management Shell.",
-        "command": "Get-SPOExternalUser -SiteUrl <record-site-url>",
+        "instruction": "Count the external users recorded for each record site in SharePoint Online Management Shell.",
+        "command": "@(Get-SPOExternalUser -SiteUrl <record-site-url> -PageSize 50).Count",
         "file_path": null,
         "navigation": null,
-        "expected_output": "External user entries for the site (true), or none returned (false, if the sharing history also shows none).",
+        "expected_output": "Above 0: external users for the site (true). 0: none returned (false, if the sharing history also shows none). An error means nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -168,17 +168,17 @@
   },
   {
     "option_name": "guest_access_expiration_enforced",
-    "option_description": "Whether external guests' access to the record store expires automatically after a set number of days instead of lasting until someone removes it manually.",
-    "security_impact": "One of the OR-triggers of \"External exposure of record stores\": fires when external_guests_present is true and guest_access_expiration_enforced is false, so former counterparties keep access to contracts and deal rooms indefinitely (T1078.004).",
+    "option_description": "Whether external guests' access to the record store expires automatically after a set number of days instead of lasting until someone removes it manually. It has to hold for every record site and also for guests who had access before the expiry was switched on, unless their old access has been removed. The expiry in SharePoint reaches only guests with a sharing link or direct permissions. Guests who come in through a Microsoft 365 group, a team or a security group need another end, such as a regular access review that removes guests whom nobody confirms.",
+    "security_impact": "The exposure \"External exposure of record stores\" fires when this is false and \"External Guests Have Had Access\" is true, so former counterparties keep access to contracts and deal rooms indefinitely (T1078.004).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the tenant guest-expiry settings in SharePoint Online Management Shell.",
-        "command": "Get-SPOTenant | Select-Object ExternalUserExpirationRequired, ExternalUserExpireInDays",
+        "instruction": "Read the tenant guest-expiry settings in SharePoint Online Management Shell, and for each record site whether it overrides them.",
+        "command": "Get-SPOTenant | Format-List ExternalUserExpirationRequired,ExternalUserExpireInDays; Get-SPOSite -Identity <record-site-url> | Format-List OverrideTenantExternalUserExpirationPolicy,ExternalUserExpirationInDays",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ExternalUserExpirationRequired = True with ExternalUserExpireInDays in 30-730 (secure); False (default, insecure)",
-        "source": "Microsoft Learn - Set-SPOTenant reference"
+        "expected_output": "ExternalUserExpirationRequired True with ExternalUserExpireInDays in 30-730, and OverrideTenantExternalUserExpirationPolicy False on every record site: supports true. A record site with the override True: its own ExternalUserExpirationInDays applies. A day count there supports true, if the organization's setting is True. Without one (0 or empty), the expiry doesn't end its guests' access: false, unless the owner shows that something else does, such as a regular access review that removes guests whom nobody confirms. ExternalUserExpirationRequired False (default): false, also with a day count on the site, unless the owner shows for every record site that the access of its guests has an end date. An error: nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "gui",
@@ -186,7 +186,7 @@
         "command": null,
         "file_path": null,
         "navigation": "SharePoint admin center > Policies > Sharing > More external sharing settings > 'Guest access to a site or OneDrive will expire automatically after this many days'",
-        "expected_output": "Checked with a day count (secure); unchecked (insecure)",
+        "expected_output": "Checked with a day count: supports true, if no record site switches the expiry off (step before). Unchecked: false, unless the owner shows for every record site that the access of its guests has an end date.",
         "source": "Microsoft Learn - Manage sharing settings for SharePoint and OneDrive"
       },
       {
@@ -195,7 +195,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "An enforced expiry or recurring access review removing guests automatically (true); guests removed only manually or never (false).",
+        "expected_output": "An enforced expiry or recurring access review removing guests automatically (supports true, and the next step decides); guests removed only manually or never (false).",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask since when the guest expiry has been switched on, for the whole organization and for each record site with a setting of its own. Then have the owner show for each record site which guests had access before that day, and whether their access has an end date now or was removed. Ask also which guests come into a record site through a Microsoft 365 group, a team or a security group: the expiry in SharePoint doesn't reach them. The owner shows what ends their access, such as a regular access review that removes guests whom nobody confirms.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Two things have to hold. First, no guest had access before that day, or the old access of each of them was removed or has an end date now. Second, no guest comes in through a group or a team, or something else ends that access too. Both hold: true, if the steps before support it. One guest keeps an old access without an end date, or comes in through a group or a team that nothing ends: false. A recurring access review that covers these guests and removes those whom nobody confirms counts like an end date. If it covers all guests of a record site, it doesn't matter for this site since when the expiry is on. Nobody can show since when the expiry is on, what became of the old guests, or whether guests come in through groups: leave the question open, unless a step before already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -208,7 +217,7 @@
   {
     "option_name": "insider_exfiltration_monitoring",
     "option_description": "Whether insider-risk monitoring covers the record holders and correlates exfiltration indicators (bulk download, print, USB copy, upload to personal cloud) with departure or HR triggers.",
-    "security_impact": "The only trigger of \"No insider-risk monitoring of record holders\": fires on its own when insider_exfiltration_monitoring is false, so bulk download, printing, USB copy or personal-cloud upload by a departing holder of the records is never correlated with a departure trigger and goes unnoticed.",
+    "security_impact": "The exposure \"No insider-risk monitoring of record holders\" fires when this is false, so bulk download, printing, USB copy or personal-cloud upload by a departing holder of the records is never correlated with a departure trigger and goes unnoticed.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -234,7 +243,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence that triggering events reach the policy and users are scored (true); no user ever scored or no trigger source connected (false).",
+        "expected_output": "Evidence that triggering events reach the policy and users are scored (true). No trigger source connected, or a record holder left and the policy didn't pick it up: false. No record holder has left yet: that alone says nothing, so the steps before decide.",
         "source": "general-knowledge"
       }
     ],
@@ -246,17 +255,17 @@
   },
   {
     "option_name": "dlp_enforcement_mode",
-    "option_description": "Enforcement mode of the DLP policy targeting the business records across their egress channels: block, monitor (audit or policy tip only) or off (no policy, or simulation mode).",
-    "security_impact": "Participates in one exposure. In \"DLP enforcement bypass\" it is an OR-trigger on its own when dlp_enforcement_mode is monitor or off (T1052.001, T1567.002).",
+    "option_description": "Enforcement mode of the DLP policy targeting the business records across their egress channels: block, monitor (audit or policy tip only) or off (no policy, or simulation mode). If the policies or channels that protect the records differ, choose the weakest: off before monitor, monitor before block. A weaker policy doesn't count where a stricter one covers the same records on the same channel for the same people, and the product applies the stricter one. Where a product stops at the first match, the first of these two in its list counts.",
+    "security_impact": "The exposure \"DLP enforcement bypass\" fires when the answer is \"monitor\" or \"off\". The matching ATT&CK techniques are T1052.001 and T1567.002.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Inspect the DLP policy that targets the business-record label or sensitive-information types, its mode and its actions.",
+        "instruction": "Inspect every DLP policy that targets the business-record label or sensitive-information types: its mode, its locations, the people it covers and its actions. For devices, also open the action 'Audit or restrict activities on devices' in each rule and read the setting of each activity, such as copying to USB and printing.",
         "command": null,
         "file_path": null,
-        "navigation": "Microsoft Purview portal > Data loss prevention > Policies: check the policy that targets the business-record label/SITs, its locations and its mode",
-        "expected_output": "Policy turned on (not simulation) with an action that blocks matching egress (block); policy on with audit, notify or policy-tip actions only (monitor); policy in simulation mode, turned off, or no policy covering the records (off).",
-        "source": "Microsoft Learn - Learn about data loss prevention"
+        "navigation": "Microsoft Purview portal > Data loss prevention > Policies: check each policy that targets the business-record label/SITs, its locations and its mode; then (policy) > Edit > Advanced DLP rules > (rule) > Actions > 'Audit or restrict activities on devices'",
+        "expected_output": "Policy turned on (not simulation) with an action that blocks matching egress (block); policy on with audit, notify or policy-tip actions only (monitor); policy in simulation mode, turned off, or no policy covering the records (off). Read every rule of the policy: if one rule blocks and another only audits or notifies, the weaker one counts for the records that only it matches. A rule that is switched off doesn't count as protection. Judge each channel that a policy names in this way, and on devices each activity. A channel whose only policy is in simulation mode or turned off counts as off. If they differ, choose the weakest: off before monitor, monitor before block. A weaker policy doesn't count where a stricter one covers the same records on the same channel for the same people, and the product applies the stricter one. If the stricter one covers only some of the records or some of the people, the weaker one still counts for the others. Where a product stops at the first match, the first of these two in its list counts. Look there also for a rule further up that lets the same traffic out without any DLP: for this traffic the policy below doesn't count. As of December 2026, Microsoft Purview applies the strictest, on devices for each activity. Palo Alto's firewall stops at the first matching rule. Netskope stops at the first matching policy. Only after a policy that is set to alert and continue does it go on to the next one. For another product, the owner shows which one is applied. 'Block with override' counts as block here, because \"DLP Block-With-Override Allowed\" asks about it. A channel that no policy covers doesn't count here, and neither does an activity on devices, such as copying to USB, for which no rule sets anything: \"DLP Covers Every Egress Channel\" asks about both. Nobody can say which records, channels or people a policy covers, or which policy the product applies: leave the question open, unless the answer is the same with and without this policy.",
+        "source": "Microsoft Learn - Learn about data loss prevention; DLP policy reference; Palo Alto Networks PAN-OS Administrator's Guide - Security Policy; Netskope Docs - Best Practices for Real-time Protection Policies"
       },
       {
         "type": "command",
@@ -264,16 +273,16 @@
         "command": "Get-DlpCompliancePolicy | Format-List Name,Mode,Enabled",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Mode Enable for the records policy, then check the rule actions: block action (block), audit or notify only (monitor); TestWithNotifications, TestWithoutNotifications or Disable (off).",
+        "expected_output": "Mode Enable for the records policy, then check the rule actions: block action (block), audit or notify only (monitor); TestWithNotifications, TestWithoutNotifications or Disable (off). This is the value of one policy: step 1 says how the policies and channels add up. The command doesn't show the activities on devices. An error or an empty output means that nothing was read: step 1 decides.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Pull DLP detection detail to see whether actions are actually taken on record content.",
-        "command": "Get-DlpDetailReport",
+        "instruction": "Count the DLP detections by the action that was taken. The full report names people and documents.",
+        "command": "Get-DlpDetailReport | Group-Object Action | Select-Object Name,Count",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Run in Security & Compliance / Exchange Online PowerShell: matches on record content with block actions taken (supports block); matches logged or notified only (supports monitor).",
+        "expected_output": "Run in Security & Compliance / Exchange Online PowerShell. Block actions among them (some policy blocks; whether all channels do, step 1 decides); only logged or notified (supports monitor). No rows: nothing was detected in the report's period, so it answers nothing. The output doesn't name the policies, so it doesn't show whether the records are concerned: step 1 decides that. An error means that nothing was read.",
         "source": "Microsoft Learn - Learn about data loss prevention"
       }
     ],
@@ -287,7 +296,7 @@
   {
     "option_name": "label_encryption_mode",
     "option_description": "How rights-management encryption protects the records so protection travels with a copied file: administrator-defined permissions, user-defined permissions, or no encryption. Protection applied directly with rights-management templates, without a label, is recorded here too.",
-    "security_impact": "Participates in two exposures. In \"Records readable once copied out\" it is the trigger when label_encryption_mode = no_encryption. In \"Over-broad access and decryption authority\" it brings the super-user check into scope: when it is admin_defined_permissions or user_defined_permissions, that OR-group fires if rights_management_super_user_restricted is false (T1078.004).",
+    "security_impact": "The exposure \"Records readable once copied out\" fires when the answer is \"no_encryption\". The exposure \"Over-broad access and decryption authority\" fires when the answer is \"admin_defined_permissions\" or \"user_defined_permissions\" and \"Rights-Management Super-User Restricted\" is false. As soon as the records are encrypted in one of these two ways, it matters who holds the super-user right (T1078.004).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -304,7 +313,7 @@
         "command": "Get-Label | Format-List DisplayName,EncryptionEnabled,EncryptionProtectionType",
         "file_path": null,
         "navigation": null,
-        "expected_output": "EncryptionEnabled True with EncryptionProtectionType Template (admin_defined_permissions); UserDefined (user_defined_permissions); EncryptionEnabled False or RemoveProtection (no_encryption).",
+        "expected_output": "EncryptionEnabled True with EncryptionProtectionType Template (admin_defined_permissions); UserDefined (user_defined_permissions); EncryptionEnabled False or RemoveProtection (no_encryption). Both fields empty, or an error: nothing was read, so the step before decides.",
         "source": "general-knowledge"
       },
       {
@@ -327,7 +336,7 @@
   {
     "option_name": "dlp_user_override_allowed",
     "option_description": "Whether any DLP rule protecting the records uses 'block with override', letting a user type a justification and send, share or copy the record anyway.",
-    "security_impact": "One of the OR-triggers of \"DLP enforcement bypass\": fires on its own when dlp_user_override_allowed is true, turning the block into self-service exfiltration to USB or personal cloud (T1052.001, T1567.002).",
+    "security_impact": "The exposure \"DLP enforcement bypass\" fires when this is true. This turns the block into self-service exfiltration to USB or personal cloud (T1052.001, T1567.002).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -335,7 +344,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Purview portal > Data loss prevention > Activity explorer > activity 'DLP rule undo' (user overrides)",
-        "expected_output": "Rules protecting business records block without override and override events are reviewed (secure); override allowed and overrides unreviewed (insecure)",
+        "expected_output": "An event on a rule covering the records: this rule allowed the override (true), even if the events are reviewed, unless the rule was changed since then and the next steps show no override any more. No event: that alone says nothing, so the next steps decide.",
         "source": "Microsoft Learn - Learn about data loss prevention"
       },
       {
@@ -344,16 +353,16 @@
         "command": "Get-DlpComplianceRule | Format-List Name,ParentPolicyName,BlockAccess,NotifyAllowOverride",
         "file_path": null,
         "navigation": null,
-        "expected_output": "NotifyAllowOverride empty on every rule covering the records (false); any value such as WithJustification (true).",
+        "expected_output": "NotifyAllowOverride empty on every rule covering the records: supports false, but it doesn't show the activities on devices, such as copying to USB; the next step does. Any value such as WithJustification: true. An error: nothing was read.",
         "source": "general-knowledge"
       },
       {
         "type": "gui",
-        "instruction": "Open each rule of the records policy and check the user-override option under its actions and user notifications.",
+        "instruction": "Open each rule of the records policy and check the user-override option under its actions and user notifications. For devices, also open its action 'Audit or restrict activities on devices' and read the setting of each activity.",
         "command": null,
         "file_path": null,
-        "navigation": "Microsoft Purview portal > Data loss prevention > Policies > (policy) > Edit > Advanced DLP rules > (rule) > User overrides",
-        "expected_output": "Overrides not permitted (false); overrides permitted on any rule covering the records (true).",
+        "navigation": "Microsoft Purview portal > Data loss prevention > Policies > (policy) > Edit > Advanced DLP rules > (rule) > User overrides, and Actions > 'Audit or restrict activities on devices'",
+        "expected_output": "On every rule covering the records, overrides are not permitted and no device activity is set to 'Block with override' (false); overrides permitted, or an activity set to 'Block with override', on any of these rules (true).",
         "source": "general-knowledge"
       }
     ],
@@ -365,16 +374,16 @@
   },
   {
     "option_name": "dlp_locations_cover_egress_channels",
-    "option_description": "Whether the DLP policy protecting the records lists every egress channel as an enforced location: email, SharePoint/OneDrive/Teams, endpoints (USB, print, clipboard, browser upload), cloud apps and generative-AI apps.",
-    "security_impact": "One of the OR-triggers of \"DLP enforcement bypass\": fires on its own when dlp_locations_cover_egress_channels is false, so labelled records leave through an unmonitored channel such as USB or personal cloud (T1052.001, T1567.002).",
+    "option_description": "Whether the DLP policy protecting the records lists every egress channel as an enforced location: email, SharePoint/OneDrive/Teams, endpoints (USB, print, clipboard, browser upload), cloud apps and generative-AI apps. On devices, each activity is a channel of its own, and one that no rule sets isn't covered.",
+    "security_impact": "The exposure \"DLP enforcement bypass\" fires when this is false. Labelled records then leave through an unmonitored channel such as USB or personal cloud (T1052.001, T1567.002).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Open the records DLP policy and inspect its Locations page.",
+        "instruction": "Open the records DLP policy and inspect its Locations page. If more than one policy protects the records, look at all of them together. For devices, also open the action 'Audit or restrict activities on devices' in each rule, and read which activities have a setting: copying to USB, printing, the clipboard and uploading in a browser.",
         "command": null,
         "file_path": null,
-        "navigation": "Microsoft Purview portal > Data loss prevention > Policies: check the policy that targets the business-record label/SITs, its locations and its mode",
-        "expected_output": "Locations include Exchange email, SharePoint, OneDrive, Teams, devices and the relevant cloud and generative-AI apps (true); any channel the records can leave by missing from the locations (false).",
+        "navigation": "Microsoft Purview portal > Data loss prevention > Policies: check the policy that targets the business-record label/SITs, its locations and its mode; then (policy) > Edit > Advanced DLP rules > (rule) > Actions > 'Audit or restrict activities on devices'",
+        "expected_output": "Two things hold: the locations of these policies together include Exchange email, SharePoint, OneDrive, Teams, devices and the relevant cloud and generative-AI apps, and on devices a rule sets each activity by which the records can leave (true, if the last step also shows the devices as onboarded); any channel the records can leave by missing from the locations of all these policies (false). On devices, each activity is a channel of its own: one by which the records can leave, such as copying to USB, and that no rule sets, isn't covered (false). An activity that can't be used on these devices at all, because something else blocks it, is no fault if the owner shows it. Whether a setting blocks or only audits is asked in \"DLP Enforcement Mode\". Nobody can show the rules for devices: leave the question open, unless another channel already means false.",
         "source": "Microsoft Learn - Learn about data loss prevention"
       },
       {
@@ -383,7 +392,7 @@
         "command": "Get-DlpCompliancePolicy | Format-List Name,ExchangeLocation,SharePointLocation,OneDriveLocation,TeamsLocation,EndpointDlpLocation",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Every location populated (typically All) for the records policy (true); any empty location for a channel the records can leave by (false).",
+        "expected_output": "Every location populated (typically All) in at least one of the policies that protect the records: supports true. The command doesn't show cloud apps, generative-AI apps and the single activities on devices, so the step before decides on them. A location for a channel the records can leave by is empty in all of these policies: false. An error or an empty output: nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -392,7 +401,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Purview portal > Settings > Device onboarding > Devices",
-        "expected_output": "Record holders' devices listed as onboarded (true); devices missing (false).",
+        "expected_output": "Record holders' devices listed as onboarded (supports true); devices missing (false).",
         "source": "general-knowledge"
       }
     ],
@@ -404,8 +413,8 @@
   },
   {
     "option_name": "sensitivity_label_applied",
-    "option_description": "Whether the business records carry a classification / sensitivity label that is published or auto-applied to the stores holding them.",
-    "security_impact": "The only trigger of \"Unlabelled records invisible to label-driven DLP\": fires on its own when sensitivity_label_applied is false, because unlabelled records are invisible to label-driven DLP and sharing controls and can be uploaded to personal cloud storage unchecked (T1567.002).",
+    "option_description": "Whether the business records carry a classification / sensitivity label that is published or auto-applied to the stores holding them. If the records lie in several stores, the weakest one counts: false if the records in one of them carry no label.",
+    "security_impact": "The exposure \"Unlabelled records invisible to label-driven DLP\" fires when this is false, because unlabelled records are invisible to label-driven DLP and sharing controls and can be uploaded to personal cloud storage unchecked (T1567.002).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -413,7 +422,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Purview portal > Information Protection > Sensitivity labels: confirm a label exists for the business-record class with scope 'Files & other data assets', and that it is published/auto-applied to the libraries holding the records",
-        "expected_output": "A label covering contracts / financial / board / IP material is published to the record stores (true); no label, or label not published to those locations (false).",
+        "expected_output": "A label covering contracts / financial / board / IP material is published or auto-applied to the record stores: supports true, and the sample in the last step decides. No label, or a label that is neither published nor auto-applied to those locations: false.",
         "source": "Microsoft Learn - Apply encryption using sensitivity labels"
       },
       {
@@ -422,24 +431,24 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Purview portal > Data loss prevention > Activity explorer (filter: files with labels applied / label changed)",
-        "expected_output": "Records in scope show the expected label (supports true); records in scope show no label (false). Label downgrade or removal events are visible for review.",
+        "expected_output": "Label events on records in scope show the expected label: supports true. No event for a record: that alone says nothing, because the view holds only recent activity, so the last step decides. Label downgrade or removal events are visible for review.",
         "source": "Microsoft Learn - Learn about data loss prevention"
       },
       {
         "type": "command",
-        "instruction": "List label policies and the labels they publish in Security & Compliance PowerShell.",
-        "command": "Get-LabelPolicy | Format-List Name,Labels",
+        "instruction": "List label policies, the labels they publish and to whom in Security & Compliance PowerShell.",
+        "command": "Get-LabelPolicy | Format-List Name,Labels,ExchangeLocation,ModernGroupLocation",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A policy publishing the records label to the record holders (true); no policy publishes it (false).",
+        "expected_output": "A policy lists the records label under Labels, and its two location fields cover the record holders (All, or their mailboxes or groups): supports true, and the next step decides. Both location fields empty: read in the portal to whom the policy is published. No policy publishes the label to the record holders: false, unless it is auto-applied to the record stores (first step). An error: nothing was read.",
         "source": "general-knowledge"
       },
       {
         "type": "gui",
-        "instruction": "Sample record libraries for the applied label.",
+        "instruction": "Pick a sample of contracts, ledgers and board files in the record libraries themselves and read their label there. Content explorer lists under a label only the items that carry it, so it can't show unlabelled records.",
         "command": null,
         "file_path": null,
-        "navigation": "Microsoft Purview portal > Data classification > Content explorer > (records label) > record site",
+        "navigation": "The record library itself, for example SharePoint > (record site) > (document library) > column 'Sensitivity'",
         "expected_output": "Sampled contracts, ledgers and board files carry the label (true); most items unlabelled (false).",
         "source": "general-knowledge"
       }
@@ -453,7 +462,7 @@
   {
     "option_name": "least_privilege_access_reviewed",
     "option_description": "Whether access to every repository holding the records is need-to-know, admin accounts are separate, guest and third-party access is scoped, and access is periodically re-certified with leavers and stale guests removed.",
-    "security_impact": "One of the OR-triggers of \"Over-broad access and decryption authority\": fires on its own when least_privilege_access_reviewed is false, so any member of a broad group or a stale leaver/guest account can bulk-collect records (T1078.004, T1213).",
+    "security_impact": "The exposure \"Over-broad access and decryption authority\" fires when this is false, so any member of a broad group or a stale leaver/guest account can bulk-collect records (T1078.004, T1213).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -467,19 +476,19 @@
       {
         "type": "command",
         "instruction": "List the SharePoint groups and members of each record site and look for broad groups and leaver or guest entries.",
-        "command": "Get-SPOSiteGroup -Site <record-site-url>",
+        "command": "Get-SPOSiteGroup -Site <record-site-url> | ForEach-Object { $g = $_.Title; $_.Users | ForEach-Object { \"$g : $_\" } }",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Named, role-scoped groups only (secure); 'Everyone' / 'Everyone except external users' or departed users present (insecure).",
+        "expected_output": "One line for each member, with the group in front. Named, role-scoped groups only: supports true. 'Everyone' / 'Everyone except external users' or departed users present: false. Some members stand there under an internal name, so have the site's owner explain each one that you don't recognise. An error or no line at all: nothing was read.",
         "source": "general-knowledge"
       },
       {
         "type": "api",
-        "instruction": "List Microsoft Entra access-review definitions (GET only) and check one covers the record sites or their groups with a recent completed instance.",
+        "instruction": "List Microsoft Entra access-review definitions (GET only) and check whether one covers the record sites or their groups. Then read its runs with GET https://graph.microsoft.com/v1.0/identityGovernance/accessReviews/definitions/<definition-id>/instances.",
         "command": "GET https://graph.microsoft.com/v1.0/identityGovernance/accessReviews/definitions",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A recurring review scoped to the record groups with a recent completed instance (true); none (false).",
+        "expected_output": "A recurring review scoped to the record groups with a recent completed run: supports true. No such review or run: Entra shows no review, so the evidence from the first step decides. An error: nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -491,8 +500,8 @@
   },
   {
     "option_name": "rights_management_super_user_restricted",
-    "option_description": "Applies when label_encryption_mode is admin_defined_permissions or user_defined_permissions. Whether the rights-management super-user feature, which can read, remove or change protection on all protected content, is disabled or limited to a named, audited recovery account controlled by the records owner.",
-    "security_impact": "One of the OR-triggers of \"Over-broad access and decryption authority\": fires when label_encryption_mode is admin_defined_permissions or user_defined_permissions and rights_management_super_user_restricted is false, letting one privileged principal decrypt every protected record (T1078.004).",
+    "option_description": "Applies when \"Rights-Management Encryption Mode\" is \"admin_defined_permissions\" or \"user_defined_permissions\". Whether the rights-management super-user feature, which can read, remove or change protection on all protected content, is disabled or limited to a named, audited recovery account controlled by the records owner.",
+    "security_impact": "The exposure \"Over-broad access and decryption authority\" fires when this is false and \"Rights-Management Encryption Mode\" is \"admin_defined_permissions\" or \"user_defined_permissions\". This lets one privileged principal decrypt every protected record (T1078.004).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -514,11 +523,11 @@
       },
       {
         "type": "command",
-        "instruction": "List super-user members.",
-        "command": "Get-AipServiceSuperUser",
+        "instruction": "List the super-user members and the group that is set as super user. If there is a group, have the administrator show its members.",
+        "command": "Get-AipServiceSuperUser; Get-AipServiceSuperUserGroup",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Empty, or a single named recovery/discovery service account under the records owner's control (true); personal admin accounts or groups (false).",
+        "expected_output": "No member and no group, or only a single named recovery/discovery service account under the records owner's control whose use is audited (true); personal admin accounts, a group with other members, or an account whose use isn't audited (false). An error: nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -531,7 +540,7 @@
   {
     "option_name": "record_handler_accounts_mfa_enforced",
     "option_description": "Whether every account that can read, share or change the records (finance and legal mailboxes, record repositories, finance systems) requires multi-factor authentication, with legacy authentication blocked: a sign-in through a legacy authentication protocol counts as a password-alone sign-in.",
-    "security_impact": "One of the OR-triggers of \"Business email compromise altering financial records\": fires on its own when record_handler_accounts_mfa_enforced is false, because a finance or legal account that accepts a password alone, including through a legacy protocol, is the usual takeover route for business email compromise (T1078, T1114.003, T1657).",
+    "security_impact": "The exposure \"Business email compromise altering financial records\" fires when this is false, because a finance or legal account that accepts a password alone, including through a legacy protocol, is the usual takeover route for business email compromise (T1078, T1114.003, T1657).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -539,7 +548,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Identity-provider policy requires MFA for every user of the record stores and finance/legal mailboxes, with legacy authentication blocked (true); password-only or legacy-protocol access for any of them (false).",
+        "expected_output": "Identity-provider policy requires MFA for every user of the record stores, the finance systems and the finance/legal mailboxes, with legacy authentication blocked (true); password-only or legacy-protocol access for any of them (false).",
         "source": "FBI IC3 PSA I-091124 - Business Email Compromise: The $55 Billion Scam"
       },
       {
@@ -548,7 +557,7 @@
         "command": "GET https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An enabled policy with grantControls.builtInControls containing mfa covering all record-handling users, no exclusion of finance/legal accounts, and legacy authentication blocked (true); exclusions or report-only state (false).",
+        "expected_output": "An enabled policy whose grantControls has mfa in builtInControls, or an authenticationStrength that allows only multi-factor methods, and whose grantControls.operator is AND if another control stands beside it, covering all record-handling users and, in conditions.applications, the mailboxes, the record repositories and the finance systems, no exclusion of finance/legal accounts, and legacy authentication blocked (supports true); exclusions or report-only state (false). With the operator OR, another control such as compliantDevice is enough without MFA, so this policy doesn't count. A finance system or repository with a sign-in of its own isn't covered by these policies, so check it separately: a password alone there means false. An error: nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -557,7 +566,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Entra admin center > Identity > Monitoring & health > Sign-in logs",
-        "expected_output": "All successful sign-ins show multifactor authentication satisfied (true); single-factor or legacy-protocol sign-ins (false).",
+        "expected_output": "All successful sign-ins show multifactor authentication satisfied: supports true, and the steps before decide. A successful single-factor or legacy-protocol sign-in: false. No sign-in in the period: that alone says nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -570,7 +579,7 @@
   {
     "option_name": "records_carry_payment_details",
     "option_description": "Whether the record set includes payee, bank-account or payment details that can be changed on request (vendor master data, invoices, payment instructions).",
-    "security_impact": "Presence discriminator for \"Business email compromise altering financial records\": never fires on its own; when true it is one of the AND-conditions of the payment-change OR-group, which fires when payment_change_out_of_band_verified is false (T1657).",
+    "security_impact": "The exposure \"Business email compromise altering financial records\" fires when this is true and \"Payment-Detail Changes Verified Out of Band\" is false. Only records that carry payment details are exposed in this way (T1657).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -600,7 +609,7 @@
   {
     "option_name": "payment_change_out_of_band_verified",
     "option_description": "Whether every request to change bank, payee or account details in the records is checked through a second channel (for example a call-back to a known number) before it is acted on.",
-    "security_impact": "One of the OR-triggers of \"Business email compromise altering financial records\": fires when records_carry_payment_details is true and payment_change_out_of_band_verified is false, so a spoofed email alone redirects payments (T1657).",
+    "security_impact": "The exposure \"Business email compromise altering financial records\" fires when this is false and \"Records Carry Payment Details\" is true, so a spoofed email alone redirects payments (T1657).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -630,7 +639,7 @@
   {
     "option_name": "records_handled_in_email",
     "option_description": "Whether the records, or correspondence about them (invoices, contract negotiations, privileged legal correspondence), pass through organisational mailboxes.",
-    "security_impact": "Presence discriminator for \"Business email compromise altering financial records\": never fires on its own; when true it is one of the AND-conditions of the forwarding OR-group, which fires when external_auto_forward_blocked is false (T1114.003).",
+    "security_impact": "The exposure \"Business email compromise altering financial records\" fires when this is true and \"External Auto-Forwarding Blocked\" is false. Only records that pass through mailboxes are exposed in this way (T1114.003).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -660,7 +669,7 @@
   {
     "option_name": "external_auto_forward_blocked",
     "option_description": "Whether mail in the mailboxes handling the records is blocked from automatic forwarding to external recipients via inbox rules or SMTP forwarding.",
-    "security_impact": "One of the OR-triggers of \"Business email compromise altering financial records\": fires when records_handled_in_email is true and external_auto_forward_blocked is false, letting an attacker's forwarding rule silently copy negotiations and privileged correspondence out (T1114.003).",
+    "security_impact": "The exposure \"Business email compromise altering financial records\" fires when this is false and \"Records Handled in Email\" is true. This lets an attacker's forwarding rule silently copy negotiations and privileged correspondence out (T1114.003).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -668,7 +677,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Defender portal > outbound spam filter policy > Protection settings > Automatic forwarding rules",
-        "expected_output": "'Off - Forwarding is disabled' (secure); 'On - Forwarding is enabled' or 'Automatic - System-controlled' (insecure/ambiguous)",
+        "expected_output": "'Off - Forwarding is disabled' (secure); 'On - Forwarding is enabled' or 'Automatic - System-controlled' (insecure)",
         "source": "Microsoft Learn - Control external email forwarding"
       },
       {
@@ -677,7 +686,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Auto forwarded messages report lists no unexpected users forwarding externally (secure); users forwarding to external domains (insecure)",
+        "expected_output": "No mailbox that handles these records forwards externally: supports true, but only the setting Off (step before and next step) makes the answer true. Such a mailbox forwards to an external domain: false, unless the setting Off blocked these messages.",
         "source": "Microsoft Learn - Control external email forwarding"
       },
       {
@@ -691,11 +700,11 @@
       },
       {
         "type": "command",
-        "instruction": "List mailboxes with an SMTP forwarding address set.",
-        "command": "Get-Mailbox -ResultSize Unlimited | Where-Object {$_.ForwardingSmtpAddress -ne $null} | Format-Table Name,ForwardingSmtpAddress",
+        "instruction": "Count the mailboxes with an SMTP forwarding address. The list itself holds people's private addresses.",
+        "command": "@(Get-Mailbox -ResultSize Unlimited | Where-Object {$_.ForwardingSmtpAddress -ne $null}).Count",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No finance/legal mailbox forwarding to an external address (supports true); any such entry (finding).",
+        "expected_output": "0: no mailbox forwards this way (supports true). Above 0: have the mail administrator check whether a finance or legal mailbox forwards to an external address. If one does and the policy that covers it isn't Off: false. If that policy is Off, it blocks the forwarding, and the step before decides. An error means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -707,8 +716,8 @@
   },
   {
     "option_name": "worm_retention_mode",
-    "option_description": "Write-once-read-many immutability applied by the store holding the records: locked_irreversible (nobody can delete or shorten retention), locked_overridable (holders of an override permission can bypass it), unlocked_policy (a policy still unlocked, which can be shortened or deleted) or none.",
-    "security_impact": "Participates in both OR-groups of \"Record tampering through WORM bypass\": fires when worm_retention_mode = locked_overridable with governance_bypass_restricted false and integrity_verification_enabled false, or when worm_retention_mode is unlocked_policy or none with record_declaration_level unlocked_record, retention_only or none and integrity_verification_enabled false (T1565.001, T1485).",
+    "option_description": "Write-once-read-many immutability applied by the store holding the records: locked_irreversible (nobody can delete or shorten retention), locked_overridable (holders of an override permission can bypass it), unlocked_policy (a policy still unlocked, which can be shortened or deleted) or none. If the records lie in several stores, answer \"Store-Level WORM Retention Mode\", \"Retention Override Permission Restricted\", \"Record Declaration Level\" and \"Record Integrity Verified on Schedule\" all for the same store. Take one without a scheduled integrity check where either the mode is locked_overridable and the override isn't restricted, or the mode is unlocked_policy or none and the declaration level is unlocked_record, retention_only or none. If there is no such store, take any of them. A working copy doesn't count if the record itself is kept in another of these stores.",
+    "security_impact": "The exposure \"Record tampering through WORM bypass\" fires when the answer is \"locked_overridable\", \"Retention Override Permission Restricted\" is false and \"Record Integrity Verified on Schedule\" is false. It also fires when the answer is \"unlocked_policy\" or \"none\", \"Record Declaration Level\" is \"unlocked_record\", \"retention_only\" or \"none\" and \"Record Integrity Verified on Schedule\" is false. The matching ATT&CK techniques are T1565.001 and T1485.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -716,7 +725,7 @@
         "command": "aws s3api get-object-lock-configuration --bucket <records-bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ObjectLockEnabled = Enabled and Rule.DefaultRetention.Mode = COMPLIANCE with Days/Years (locked_irreversible); Mode = GOVERNANCE (locked_overridable); error returned because Object Lock is not enabled (none).",
+        "expected_output": "ObjectLockEnabled = Enabled and Rule.DefaultRetention.Mode = COMPLIANCE with Days/Years (locked_irreversible); Mode = GOVERNANCE (locked_overridable); error returned because Object Lock is not enabled (none). Enabled without a Rule: there is no default retention, so read sampled records with aws s3api get-object-retention --bucket <records-bucket> --key <record-key>: Mode COMPLIANCE (locked_irreversible), GOVERNANCE (locked_overridable), or an error that says that the object has no Object Lock configuration (none). If the samples differ, enter the weakest: none before locked_overridable, locked_overridable before locked_irreversible. Any other error: nothing was read.",
         "source": "AWS CLI reference - s3api get-object-lock-configuration"
       },
       {
@@ -757,8 +766,8 @@
   },
   {
     "option_name": "governance_bypass_restricted",
-    "option_description": "When the store's retention can be overridden (worm_retention_mode = locked_overridable), whether no principal holds the permission to override that retention on the record store, for example s3:BypassGovernanceRetention under S3 Object Lock governance mode (the S3 console sends the bypass header by default).",
-    "security_impact": "One AND-condition of the overridable-retention OR-group of \"Record tampering through WORM bypass\": fires when worm_retention_mode = locked_overridable, governance_bypass_restricted is false and integrity_verification_enabled is false, letting a holder of the override permission shorten retention or delete locked versions (T1565.001, T1485).",
+    "option_description": "When the store's retention can be overridden (\"Store-Level WORM Retention Mode\" is locked_overridable), whether no principal holds the permission to override that retention on the record store, also not through a wildcard such as s3:*, for example s3:BypassGovernanceRetention under S3 Object Lock governance mode (the S3 console sends the bypass header by default). True too if only an emergency role holds it that needs somebody else's approval for each use and whose use is logged. If the records lie in several stores, answer for the same store as in \"Store-Level WORM Retention Mode\".",
+    "security_impact": "The exposure \"Record tampering through WORM bypass\" fires when this is false, \"Store-Level WORM Retention Mode\" is \"locked_overridable\" and \"Record Integrity Verified on Schedule\" is false. A holder of the override permission can then shorten retention or delete locked versions (T1565.001, T1485).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -766,25 +775,25 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No human or workload principal holds the override permission (for example s3:BypassGovernanceRetention) on the record store (true); the permission held by administrators or broad roles (false).",
+        "expected_output": "No human or workload principal holds the override permission (for example s3:BypassGovernanceRetention) on the record store (true); the permission held by administrators or broad roles (false). A Deny that covers the same principals wins over an Allow, so they don't hold the permission then. Only an emergency role holds it: true if each use needs somebody else's approval and is logged; ask its owner for the settings that show both. If one of the two is missing: false. Nobody can show the policies or these settings: leave the question open, unless another principal or a later step already means false.",
         "source": "AWS S3 User Guide - Locking objects with Object Lock"
       },
       {
         "type": "command",
-        "instruction": "Simulate (read-only) whether a given admin or workload role is allowed the bypass action on the records bucket; repeat for each privileged role.",
-        "command": "aws iam simulate-principal-policy --policy-source-arn <principal-arn> --action-names s3:BypassGovernanceRetention --resource-arns arn:aws:s3:::<records-bucket>/*",
+        "instruction": "Simulate (read-only) whether a given admin or workload role is allowed the bypass action on the records bucket; repeat for each privileged role. Put the name of a real record into the ARN, and repeat the command with one record for each prefix that holds records, because a policy can name single prefixes.",
+        "command": "aws iam simulate-principal-policy --policy-source-arn <principal-arn> --action-names s3:BypassGovernanceRetention --resource-arns 'arn:aws:s3:::<records-bucket>/<record-key>'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "EvalDecision implicitDeny or explicitDeny for every role (true); allowed for any role (false).",
+        "expected_output": "EvalDecision implicitDeny or explicitDeny for every role (supports true); allowed for any role (false), unless it is the emergency role from the step before, whose every use needs somebody else's approval and is logged, or a Deny in the bucket policy covers the role, which the next step shows. If MissingContextValues isn't empty, a policy depends on conditions that the simulation doesn't know, so implicitDeny answers nothing: read that policy in the step before. An error means that nothing was simulated, so it answers nothing.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Read the bucket policy and look for statements granting s3:BypassGovernanceRetention, s3:Bypass* or s3:*.",
-        "command": "aws s3api get-bucket-policy --bucket <records-bucket>",
+        "instruction": "Read the bucket policy and look for statements granting s3:BypassGovernanceRetention, also through s3:Bypass*, s3:* or *, or through a NotAction that doesn't name it. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <records-bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No Allow statement covering the bypass action (supports true); an Allow covering it (false).",
+        "expected_output": "No Allow statement covering the bypass action (supports true); an Allow covering it (false), unless it covers only the emergency role from the first step, whose every use needs somebody else's approval and is logged. A Deny that covers the same principals, for the bypass action on the same records, wins over the Allow, so the Allow doesn't count for them. For anybody whom the Deny leaves out, for example through a condition, the Allow still counts (false, unless the Deny leaves out only that emergency role). If nobody can say whom the Deny covers, leave the question open, unless something else already means false. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\". Any error other than NoSuchBucketPolicy means that nothing was read, so it answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -796,8 +805,8 @@
   },
   {
     "option_name": "record_declaration_level",
-    "option_description": "How the records are declared in the content or records-management platform: regulatory_record, locked_record, unlocked_record, retention_only (a plain retention setting) or none.",
-    "security_impact": "One AND-condition of the second OR-group of \"Record tampering through WORM bypass\": fires when record_declaration_level is unlocked_record, retention_only or none, worm_retention_mode is unlocked_policy or none, and integrity_verification_enabled is false (T1565.001, T1485).",
+    "option_description": "How the records are declared in the content or records-management platform: regulatory_record, locked_record, unlocked_record, retention_only (a plain retention setting) or none. If the records lie in several stores, answer for the same store as in \"Store-Level WORM Retention Mode\".",
+    "security_impact": "The exposure \"Record tampering through WORM bypass\" fires when the answer is \"unlocked_record\", \"retention_only\" or \"none\", \"Store-Level WORM Retention Mode\" is \"unlocked_policy\" or \"none\" and \"Record Integrity Verified on Schedule\" is false. The matching ATT&CK techniques are T1565.001 and T1485.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -814,7 +823,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Purview portal > Settings > Solutions settings > Records Management > Retention Labels > 'Allow editing of record properties' and 'Deletion of items'",
-        "expected_output": "Editing of locked-record properties and deletion of labelled items blocked (supports locked_record or regulatory_record); defaults left permissive (supports unlocked_record or retention_only).",
+        "expected_output": "Editing of record properties and deletion of labelled items blocked: supports locked_record or regulatory_record, if the label marks the items as a record. Editing of properties allowed: that concerns the properties, not the content, so it alone doesn't make a locked record unlocked. Deletion allowed: supports retention_only, if the label doesn't mark the items as a record. In each case, the label and the lock state from the step before decide.",
         "source": "Microsoft Learn - Records management in Microsoft 365"
       },
       {
@@ -838,8 +847,8 @@
   },
   {
     "option_name": "integrity_verification_enabled",
-    "option_description": "Whether the records carry tamper evidence (hashes or signatures verified on schedule against a trusted copy, or an audit-trail system able to re-create originals).",
-    "security_impact": "An AND-condition in both OR-groups of \"Record tampering through WORM bypass\": the exposure fires only when integrity_verification_enabled is false together with a weak WORM state, so a silent alteration of ledgers or contracts goes undetected (T1565.001).",
+    "option_description": "Whether the records carry tamper evidence (hashes or signatures verified on schedule against a trusted copy, or an audit-trail system able to re-create originals). If the records lie in several stores, answer for the same store as in \"Store-Level WORM Retention Mode\".",
+    "security_impact": "The exposure \"Record tampering through WORM bypass\" fires when this is false, but only together with other answers. The other answers must show that the write-once protection (WORM) of the records is weak. A silent alteration of ledgers or contracts then goes undetected (T1565.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -856,7 +865,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "For records migrated into SharePoint/OneDrive: QuickXorHash of the original, base64-encoded, matches the file's vti_writevalidationtoken property (secure); mismatch or not checked (insecure)",
+        "expected_output": "For records migrated into SharePoint/OneDrive: QuickXorHash of the original, base64-encoded, matches the file's vti_writevalidationtoken property: the records arrived unchanged (supports true), but the other two steps decide whether they are checked on a schedule. Mismatch or not checked: false.",
         "source": "Microsoft Learn - Records management in Microsoft 365"
       },
       {
@@ -865,7 +874,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Regular dated runs with mismatches investigated (true); no run history or stale results (false).",
+        "expected_output": "Regular dated runs with mismatches investigated (true); no run history or stale results (false). If an audit-trail system that re-creates the originals is used instead of hashes or signatures, this step doesn't apply and the first step decides.",
         "source": "general-knowledge"
       }
     ],
@@ -877,8 +886,8 @@
   },
   {
     "option_name": "backup_immutability_state",
-    "option_description": "WORM state of the backup vault holding copies of the records: compliance-locked past grace period, compliance lock in grace period, governance-locked, or unlocked.",
-    "security_impact": "One of the OR-triggers of \"Ransomware and backup destruction\": fires on its own when backup_immutability_state is governance_locked, compliance_lock_in_grace_period or unlocked, because operators can remove the lock and delete recovery points (T1490, T1486).",
+    "option_description": "WORM state of the backup vault holding copies of the records: compliance-locked past grace period, compliance lock in grace period, governance-locked, or unlocked. If copies lie in several vaults, the best-protected vault with a copy recent enough to restore from counts for each record. If the records then differ, answer for those that are protected least.",
+    "security_impact": "The exposure \"Ransomware and backup destruction\" fires when the answer is \"governance_locked\", \"compliance_lock_in_grace_period\" or \"unlocked\", because operators can remove the lock, or there is none, and delete recovery points (T1490, T1486).",
     "how_to_obtain": [
       {
         "type": "api",
@@ -919,7 +928,7 @@
   {
     "option_name": "backup_snapshot_sharing_restricted",
     "option_description": "Whether recovery points / snapshots of the records cannot be shared or copied to an account outside the backup plan.",
-    "security_impact": "One of the OR-triggers of \"Ransomware and backup destruction\": fires on its own when backup_snapshot_sharing_restricted is false, letting an operator share a recovery point to an account they control and bypass the vault lock (T1537).",
+    "security_impact": "The exposure \"Ransomware and backup destruction\" fires when this is false. This lets an operator share a recovery point to an account they control and bypass the vault lock (T1537).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -927,16 +936,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SCP/IAM denies ec2:ModifySnapshotAttribute and ec2:ModifySnapshotTier except for the backup-plan roles (secure); not denied (snapshot exfiltration bypass open)",
+        "expected_output": "SCP/IAM denies every action that shares or copies the recovery points in use, except for the backup-plan roles, for example ec2:ModifySnapshotAttribute, ec2:ModifySnapshotTier, rds:ModifyDBSnapshotAttribute, rds:ModifyDBClusterSnapshotAttribute and backup:StartCopyJob (true); one that applies here isn't denied (false).",
         "source": "AWS Backup Developer Guide - AWS Backup Vault Lock"
       },
       {
         "type": "command",
-        "instruction": "From the organisation's management account, read the SCP content (list SCPs first with aws organizations list-policies --filter SERVICE_CONTROL_POLICY).",
-        "command": "aws organizations describe-policy --policy-id <scp-id>",
+        "instruction": "From the organisation's management account, read the SCP content and where the SCP is attached (list SCPs first with aws organizations list-policies --filter SERVICE_CONTROL_POLICY).",
+        "command": "aws organizations describe-policy --policy-id <scp-id>; aws organizations list-targets-for-policy --policy-id <scp-id>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A Deny statement on ec2:ModifySnapshotAttribute with an exception for the backup roles (true); none (false).",
+        "expected_output": "A Deny on all actions from the step before with an exception for the backup roles, and among the targets the account with the backups, or a unit or root above it: supports true. Exception: SCPs don't apply to the management account. If the backups are there, only IAM policies count (step before). One of these actions isn't denied by any SCP on that account: false, unless IAM policies deny it (step before). An error: nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -958,7 +967,7 @@
   {
     "option_name": "backup_offline_encrypted_separate",
     "option_description": "Whether at least one encrypted backup copy of the records is kept offline or in a separate account/facility not reachable with production or day-to-day admin credentials.",
-    "security_impact": "One of the OR-triggers of \"Ransomware and backup destruction\": fires on its own when backup_offline_encrypted_separate is false, so ransomware operators who reach the admin domain can destroy every copy (T1490, T1486).",
+    "security_impact": "The exposure \"Ransomware and backup destruction\" fires when this is false, so ransomware operators who reach the admin domain can destroy every copy (T1490, T1486).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -975,7 +984,7 @@
         "command": "aws backup get-backup-plan --backup-plan-id <plan-id>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rules[].CopyActions[].DestinationBackupVaultArn in a different, separately administered account (supports true); no copy action or same account (false).",
+        "expected_output": "Rules[].CopyActions[].DestinationBackupVaultArn in a different, separately administered account (supports true). No copy action or same account: this plan makes no separate copy, so false, unless the step before showed another copy that is encrypted and offline or separate. An error: nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -984,7 +993,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Separate credentials with restricted holders (true); same admin accounts can reach the copy (false).",
+        "expected_output": "Separate credentials with restricted holders: true, if the first step also showed that this copy is encrypted. Same admin accounts can reach the copy: false.",
         "source": "general-knowledge"
       }
     ],
@@ -997,7 +1006,7 @@
   {
     "option_name": "backup_restore_tested",
     "option_description": "Whether restoration of the records from backup is tested on a defined frequency, with dated evidence that restored items were integrity-checked.",
-    "security_impact": "The only trigger of \"Backup restores of the records never tested\": fires on its own when backup_restore_tested is false, so recovery of the records after ransomware, deletion or a storage failure is unproven.",
+    "security_impact": "The exposure \"Backup restores of the records never tested\" fires when this is false, so recovery of the records after ransomware, deletion or a storage failure is unproven.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1014,7 +1023,7 @@
         "command": "aws backup list-restore-jobs --by-status COMPLETED",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Completed restore jobs for the records' resources within the test period (supports true); none (false).",
+        "expected_output": "Completed restore jobs for the records' resources within the test period (supports true). None: this account and Region show no restore by AWS Backup, so ask where and with which tool the test ran, and let the dated report from the step before decide. An error: nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -1036,7 +1045,7 @@
   {
     "option_name": "records_exchanged_via_file_transfer_platform",
     "option_description": "Whether the records are sent to or received from counterparties through an internet-facing managed file transfer platform or virtual data room (for example MOVEit Transfer).",
-    "security_impact": "Presence discriminator for two exposures; it never fires on its own. When true it is the shared AND-condition of \"Exploited file-transfer platform used for mass theft\", which fires when file_transfer_platform_patched is false (T1190, T1505.003), and of \"Standing archive of records on the transfer platform\", which fires when file_transfer_retention_minimized is false.",
+    "security_impact": "The exposure \"Exploited file-transfer platform used for mass theft\" fires when this is true and \"File-Transfer Platform Inventoried and Patched\" is false. The exposure \"Standing archive of records on the transfer platform\" fires when this is true and \"File-Transfer Staging Retention Minimised\" is false. The ATT&CK techniques that match the first exposure are T1190 and T1505.003.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1066,7 +1075,7 @@
   {
     "option_name": "file_transfer_platform_patched",
     "option_description": "Whether every internet-facing transfer platform holding the records is inventoried, runs a vendor-supported version, and has known exploited vulnerabilities patched promptly.",
-    "security_impact": "One of the OR-triggers of \"Exploited file-transfer platform used for mass theft\": fires when records_exchanged_via_file_transfer_platform is true and file_transfer_platform_patched is false, the path CL0P used through MOVEit CVE-2023-34362 (T1190, T1505.003).",
+    "security_impact": "The exposure \"Exploited file-transfer platform used for mass theft\" fires when this is false and \"Records Exchanged via Internet-Facing Transfer Platform\" is true. A vulnerable transfer platform is the path that CL0P used through MOVEit CVE-2023-34362 (T1190, T1505.003).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1074,7 +1083,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Inventory lists every internet-facing transfer platform holding records, each on a vendor-supported patched version, with retention of transferred files minimised (secure); unknown or unpatched instances (insecure)",
+        "expected_output": "Inventory lists every internet-facing transfer platform holding records, each on a vendor-supported patched version (true); unknown, unsupported or unpatched instances (false).",
         "source": "CISA Advisory AA23-158A - CL0P exploits MOVEit CVE-2023-34362"
       },
       {
@@ -1083,7 +1092,7 @@
         "command": null,
         "file_path": null,
         "navigation": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog > search vendor/product",
-        "expected_output": "Installed version is at or above the fixed version for every listed KEV entry (true); any unremediated entry (false).",
+        "expected_output": "Installed version is at or above the fixed version for every listed KEV entry, or the catalogue has no entry for the product: supports true, and the step before decides on inventory and vendor support. Any unremediated entry: false.",
         "source": "general-knowledge"
       },
       {
@@ -1105,7 +1114,7 @@
   {
     "option_name": "file_transfer_retention_minimized",
     "option_description": "Whether files staged on the transfer platform are removed automatically once delivered or after a short set period, so it never holds a standing archive of records.",
-    "security_impact": "The deciding condition of \"Standing archive of records on the transfer platform\": fires when records_exchanged_via_file_transfer_platform is true and file_transfer_retention_minimized is false, so one compromise of the platform, even through a vulnerability not yet patched, takes the whole archive.",
+    "security_impact": "The exposure \"Standing archive of records on the transfer platform\" fires when this is false and \"Records Exchanged via Internet-Facing Transfer Platform\" is true. One compromise of the platform, even through a vulnerability not yet patched, then takes the whole archive.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1144,7 +1153,7 @@
   {
     "option_name": "access_audit_trail_enabled",
     "option_description": "Whether reads, shares, downloads and permission changes on the stores holding the records are audit-logged into a searchable trail.",
-    "security_impact": "The only trigger of \"Audit trail not enabled on the record stores\": fires on its own when access_audit_trail_enabled is false, so theft, oversharing or alteration of records leaves no trail for investigation or chain of custody.",
+    "security_impact": "The exposure \"Audit trail not enabled on the record stores\" fires when this is false, so theft, oversharing or alteration of records leaves no trail for investigation or chain of custody.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -1152,16 +1161,16 @@
         "command": "Get-AdminAuditLogConfig | Format-List UnifiedAuditLogIngestionEnabled",
         "file_path": null,
         "navigation": null,
-        "expected_output": "True (true); False (false). Must be run in Exchange Online PowerShell - in Security & Compliance PowerShell the property always reads False.",
+        "expected_output": "True: the stores in Microsoft 365 are logged (true, if the other stores with the records are logged too). False: false, if records are kept there. Must be run in Exchange Online PowerShell - in Security & Compliance PowerShell the property always reads False.",
         "source": "Microsoft Learn - Turn auditing on or off"
       },
       {
         "type": "command",
-        "instruction": "On AWS, read the trail's event selectors and confirm S3 data events cover the records bucket.",
-        "command": "aws cloudtrail get-event-selectors --trail-name <trail-name>",
+        "instruction": "On AWS, read the trail's event selectors and confirm S3 data events cover the records bucket. Also read whether the trail is logging.",
+        "command": "aws cloudtrail get-event-selectors --trail-name <trail-name>; aws cloudtrail get-trail-status --name <trail-name> --query IsLogging",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Data events (or advanced selectors) for AWS::S3::Object covering the records bucket, read and write (true); management events only (false).",
+        "expected_output": "Data events (or advanced selectors) for AWS::S3::Object covering the records bucket, read and write, and true for IsLogging: this bucket is logged (true, if the other stores with the records are logged too). Management events only, only reads or only writes, or IsLogging false: false, unless another trail or log covers the reads and writes of this bucket. An error: nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -1170,7 +1179,7 @@
         "command": "az monitor diagnostic-settings list --resource <storage-account-resource-id>/blobServices/default",
         "file_path": null,
         "navigation": null,
-        "expected_output": "StorageRead and StorageWrite log categories enabled to a workspace or archive (true); no diagnostic setting (false).",
+        "expected_output": "The log categories StorageRead and StorageWrite are enabled, or the category group allLogs is, to a workspace or archive: this store is logged (true, if the other stores with the records are logged too). If the category group audit is enabled instead, the owner shows which categories it holds: it counts if both are among them. If nobody can show it, leave the question open, unless something else already means false. No diagnostic setting, or one of the two missing: false, unless another log has it. An error: nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -1183,7 +1192,7 @@
   {
     "option_name": "audit_management_restricted_to_privileged_subset",
     "option_description": "Whether only a small, named set of privileged roles can turn auditing off, shorten audit retention or delete audit records, with every such change alerted and reviewed.",
-    "security_impact": "The only trigger of \"Audit settings changeable by broadly privileged administrators\": fires on its own when audit_management_restricted_to_privileged_subset is false, so any global or storage administrator can silently turn off, shorten or purge the audit trail (T1685.002).",
+    "security_impact": "The exposure \"Audit settings changeable by broadly privileged administrators\" fires when this is false, so any global or storage administrator can silently turn off, shorten or purge the audit trail (T1685.002).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -1191,7 +1200,7 @@
         "command": "Search-UnifiedAuditLog -Operations Set-AdminAuditLogConfig",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Records of who turned auditing on or off and when: changes only by the named audit roles (supports true); any unexplained disable event or change by a broad admin account (false).",
+        "expected_output": "Records of who turned auditing on or off and when: changes only by the named audit roles (supports true); any unexplained disable event or change by a broad admin account (false). No record: nobody changed it in the period, or it wasn't logged. That says nothing about who could change it, so the next steps decide.",
         "source": "Microsoft Learn - Turn auditing on or off"
       },
       {
@@ -1209,7 +1218,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Alerting or tamper-resistant forwarding in place and reviewed (true); neither (false).",
+        "expected_output": "Alerting or tamper-resistant forwarding in place and reviewed: true, if only a small named set of roles can change the audit settings (step before). Neither: false.",
         "source": "general-knowledge"
       }
     ],
@@ -1222,7 +1231,7 @@
   {
     "option_name": "retention_schedule_enforced",
     "option_description": "Whether a documented retention schedule is mapped onto enforced retention settings (retention labels, Object Lock defaults, immutability policies) on every store holding the records.",
-    "security_impact": "One of the OR-triggers of \"Records deletable before their retention or legal hold ends\": fires on its own when retention_schedule_enforced is false, so records can be deleted before their legal keep-period (T1485).",
+    "security_impact": "The exposure \"Records deletable before their retention or legal hold ends\" fires when this is false, so records can be deleted before their legal keep-period (T1485).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1239,16 +1248,16 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Purview portal > Records Management > File plan",
-        "expected_output": "File plan entries with retention settings for each record category (supports true); empty file plan (false).",
+        "expected_output": "File plan entries with retention settings for each record category (supports true). Empty file plan: no retention labels are used, so false, unless retention policies (next step) or the settings of the other stores (step before) enforce the schedule.",
         "source": "Microsoft Learn - Records management in Microsoft 365"
       },
       {
         "type": "command",
-        "instruction": "List retention policies and their locations in Security & Compliance PowerShell.",
-        "command": "Get-RetentionCompliancePolicy | Format-List Name,Enabled,ExchangeLocation,SharePointLocation,OneDriveLocation",
+        "instruction": "List retention policies with their locations, and their rules with the action and the period, in Security & Compliance PowerShell.",
+        "command": "Get-RetentionCompliancePolicy -DistributionDetail | Format-List Name,Guid,Enabled,ExchangeLocation,ExchangeLocationException,SharePointLocation,SharePointLocationException,OneDriveLocation,OneDriveLocationException,ModernGroupLocation,ModernGroupLocationException,AdaptiveScopeLocation; Get-RetentionComplianceRule | Format-List Policy,RetentionComplianceAction,RetentionDuration",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Enabled policies whose locations include every record site and mailbox (supports true); record locations missing (false).",
+        "expected_output": "Enabled policies whose locations include every record site and mailbox, and whose rule has the action Keep or KeepAndDelete and at least the period of the schedule (supports true). ModernGroupLocation stands for the mailboxes and sites of Microsoft 365 groups and teams: such a site is covered there, not under SharePointLocation. A site or mailbox under one of the exceptions isn't covered by this policy. If a policy has an AdaptiveScopeLocation, have its owner show which sites and mailboxes the scope holds. Policy in the second list says to which policy a rule belongs, by its name or its Guid. The action Delete alone keeps nothing, so it doesn't count. A record location without such a policy: false, unless retention labels enforce the schedule there (step before). An error: nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -1261,7 +1270,7 @@
   {
     "option_name": "legal_hold_obligation_present",
     "option_description": "Whether a litigation, investigation, regulatory or audit hold duty currently applies to any of these records.",
-    "security_impact": "Presence discriminator for \"Records deletable before their retention or legal hold ends\": never fires on its own; when true it is one of the AND-conditions of the legal-hold OR-group, which fires when legal_hold_applied_when_required is false (T1485).",
+    "security_impact": "The exposure \"Records deletable before their retention or legal hold ends\" fires when this is true and \"Legal Hold Applied and Protected\" is false. Only records under a hold duty are exposed in this way (T1485).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1291,7 +1300,7 @@
   {
     "option_name": "legal_hold_applied_when_required",
     "option_description": "Whether in-scope records carry a legal hold and the permission to place or remove holds is limited to legal/records roles.",
-    "security_impact": "One of the OR-triggers of \"Records deletable before their retention or legal hold ends\": fires when legal_hold_obligation_present is true and legal_hold_applied_when_required is false, so held records can be deleted and litigation-hold duties are broken (T1485).",
+    "security_impact": "The exposure \"Records deletable before their retention or legal hold ends\" fires when this is false and \"Legal Hold Obligation Present\" is true, so held records can be deleted and litigation-hold duties are broken (T1485).",
     "how_to_obtain": [
       {
         "type": "api",
@@ -1313,20 +1322,20 @@
       },
       {
         "type": "gui",
-        "instruction": "On Azure, check the container's legal hold tags and the policy audit log.",
+        "instruction": "On Azure, check the container's legal hold tags and the policy audit log, and which role assignments on the storage account allow setting or clearing a legal hold.",
         "command": null,
         "file_path": null,
-        "navigation": "Azure portal > Storage account > Containers > (container) > Access policy > legal hold with case-ID tags; review the container policy audit log",
-        "expected_output": "Legal hold with matter tag present on in-scope containers, and the audit log shows who set or cleared it (true); none (false).",
+        "navigation": "Azure portal > Storage account > Containers > (container) > Access policy > legal hold with case-ID tags; review the container policy audit log; then Storage account > Access control (IAM) > Role assignments",
+        "expected_output": "Legal hold with matter tag present on in-scope containers, and the role assignments let only legal/records roles set or clear it (true). No hold, or broader roles that can clear it: false. The audit log shows who set or cleared it, not who could, so it alone doesn't make the answer true.",
         "source": "Microsoft Learn - Immutable storage for Azure Blob Storage overview"
       },
       {
         "type": "command",
-        "instruction": "In Security & Compliance PowerShell, list eDiscovery hold policies and their distribution state.",
-        "command": "Get-CaseHoldPolicy | Format-List Name,Case,Enabled,DistributionStatus",
+        "instruction": "In Security & Compliance PowerShell, list eDiscovery hold policies with their locations and their distribution state. Have the administrator also show which role groups in Microsoft Purview can create or remove holds, and who is in them.",
+        "command": "Get-CaseHoldPolicy -DistributionDetail | Format-List Name,Case,Enabled,DistributionStatus,ExchangeLocation,SharePointLocation",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An enabled hold policy for the matter covering the record locations, DistributionStatus Success (supports true); none (false).",
+        "expected_output": "Enabled hold policies for the matter whose ExchangeLocation and SharePointLocation together cover the mailboxes and sites with the in-scope records, DistributionStatus Success: supports true, and it is true if only legal or records roles can create or remove holds. Broader administrators can do so: false. Nobody can show who can: leave the question open, unless something else already means false. No such policy, or such a mailbox or site is in none of them: false. An error: nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -1339,7 +1348,7 @@
   {
     "option_name": "disposition_review_with_proof",
     "option_description": "Whether end-of-retention deletion goes through a disposition review (checking holds and disputes) and leaves exportable proof of disposal.",
-    "security_impact": "One of the OR-triggers of \"Record disposal unreviewed or media unsanitised\": fires on its own when disposition_review_with_proof is false, so records are deleted silently with no review or evidence of disposal.",
+    "security_impact": "The exposure \"Record disposal unreviewed or media unsanitised\" fires when this is false, so records are deleted silently with no review or evidence of disposal.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -1356,7 +1365,7 @@
         "command": "Get-ComplianceTag | Format-List Name,RetentionAction,ReviewerEmail",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Reviewers configured on the records labels (supports true); labels set to delete with no reviewer (false).",
+        "expected_output": "Reviewers configured on the records labels (supports true). ReviewerEmail empty on a label that deletes: open the label in the portal and look for a disposition review with reviewers, because the field may not show reviewers of single stages. No reviewer there either: false. An error: nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -1378,33 +1387,33 @@
   {
     "option_name": "media_sanitized_before_disposal",
     "option_description": "Whether media and storage that held the records are sanitised (clear, purge, cryptographic erase or destroy) to a strength matching their classification before disposal, release or reuse, with the action recorded and verified.",
-    "security_impact": "One of the OR-triggers of \"Record disposal unreviewed or media unsanitised\": fires on its own when media_sanitized_before_disposal is false, so residual records can leak from disposed or resold media.",
+    "security_impact": "The exposure \"Record disposal unreviewed or media unsanitised\" fires when this is false, so residual records can leak from disposed or resold media.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Ask for the media sanitisation procedure and sanitisation records for decommissioned media.",
+        "instruction": "Ask for the media sanitisation procedure and sanitisation records for decommissioned media. Ask also whether media that held the records were ever released, reused, resold or disposed of. For media of a cloud provider, ask for the provider's own confirmation: it counts as the record and as the procedure.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Sanitisation records (method, media id, verifier) exist for decommissioned media, and key-destruction records for cloud stores retired by cryptographic erase (true); no records, or reuse or resale without sanitisation (false).",
+        "expected_output": "Judge the media of a cloud provider and your own separately. Both must be good: true, with a note. If only one kind exists, it alone counts. The provider's media: its own confirmation that it sanitises them is enough (good), also if nobody knows whether any were disposed of. Without it, leave the question open, unless your own media already mean false. Your own media: none that held the records was ever released, reused, resold or disposed of, and a procedure for it exists (good). None was, but there is no procedure: false. Some were: sanitisation records (method, media id, verifier) exist for them, and key-destruction records for cloud stores that you retired by cryptographic erase, and each method is at least as strong as the procedure requires for the classification of these records (good). A weaker method, or no records of a verified sanitisation: false. Nobody can say whether any of your own were: leave the question open, unless something else already means false. The next steps are only for your own retired devices and stores.",
         "source": "NIST SP 800-88 Rev. 2 - Guidelines for Media Sanitization"
       },
       {
         "type": "process_audit",
-        "instruction": "Sample destruction certificates from the IT asset disposal vendor and match them to the asset register entries for devices that held the records.",
+        "instruction": "For your own devices that were retired: sample destruction certificates from the IT asset disposal vendor and match them to the asset register entries for devices that held the records.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Every sampled retired asset has a matching verified certificate (true); gaps (false).",
+        "expected_output": "Every sampled retired asset has a matching verified certificate (supports true; the step before decides on the method); gaps (false).",
         "source": "general-knowledge"
       },
       {
         "type": "log_analysis",
-        "instruction": "For cloud stores retired by cryptographic erase, check the key-management audit log for the key deletion of the retired store's key.",
+        "instruction": "Only for cloud stores that the owner retired by cryptographic erase: check the key-management audit log for the key deletion of the retired store's key. A store for which the provider's own confirmation is the record doesn't need this step.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Key deletion event (for example a KMS ScheduleKeyDeletion record) for each retired store's key (supports true); keys still active or no record (false).",
+        "expected_output": "The key of each retired store is really gone, for example shown by a KMS DeleteKey event after the waiting period (supports true). Only a ScheduleKeyDeletion record: the deletion is planned and can still be cancelled, so false until the key is deleted. Keys still active or no record: false.",
         "source": "general-knowledge"
       }
     ],

@@ -21,7 +21,7 @@
       "build_time_downloads_checksum_verified": {
         "type": "boolean",
         "title": "Build-Time Downloads Checksum-Verified",
-        "description": "Whether every script, tool or binary that a job step or an action fetches from a third party at run time and executes is checked against a pinned checksum or digest before it runs. A pinned checksum is one kept in the pipeline's own repository or workflow, not one stored inside a third-party action the pipeline uses, and not one fetched at run time from the download's origin, which an attacker who replaces the file can replace too. Package installs are answered on frozen_lockfile_with_integrity_hashes, actions on third_party_actions_pinned_to_commit_sha, and images on artifact_references_immutable_digest_pinned, except a Docker action's image:, which is answered on third_party_actions_pinned_to_commit_sha; this attribute covers every other download. True when every such download is checked against a pinned checksum, or there are none; false when any is fetched and run unverified, such as curl ... | bash or an action or orb that downloads its uploader at run time, as in the Codecov Bash Uploader compromise (2021)."
+        "description": "Whether every script, tool or binary that a job step or an action fetches from a third party at run time and executes is checked against a pinned checksum or digest before it runs. A pinned checksum is one kept in the pipeline's own repository or workflow, not one stored inside a third-party action the pipeline uses, and not one fetched at run time from the download's origin, which an attacker who replaces the file can replace too. Package installs are answered in \"Frozen Lockfile With Integrity Hashes\", actions in \"Third-Party Actions Pinned to Commit SHA\", and images in \"Artifact References Pinned to Immutable Digest\", except a Docker action's image:, which is answered with the actions; this question covers every other download. True when every such download is checked against a pinned checksum, or there are none; false when any is fetched and run unverified, such as curl ... | bash or an action or orb that downloads its uploader at run time, as in the Codecov Bash Uploader compromise (2021)."
       },
       "artifact_references_immutable_digest_pinned": {
         "type": "boolean",
@@ -49,13 +49,13 @@
       "internal_scope_registry_namespace_claimed": {
         "type": "boolean",
         "title": "Internal Scope Claimed on Public Registry",
-        "description": "Whether the scope or namespace used for internal package names (for example the npm scope @org) is claimed or reserved by the organisation on the public registry, so no one else can publish a package under it. Whether a public registry can supply internal names to the build is answered on internal_names_public_resolution_permitted. True when every internal scope is claimed on the public registry; false when internal packages are unscoped or an internal scope is unclaimed, so an attacker can publish a higher-version package under that name on the public registry.",
+        "description": "Whether the scope or namespace used for internal package names (for example the npm scope @org) is claimed or reserved by the organisation on the public registry, so no one else can publish a package under it. Whether a public registry can supply internal names to the build is answered in \"Internal Names Public Resolution Permitted\". True when every internal scope is claimed on the public registry; false when internal packages are unscoped or an internal scope is unclaimed, so an attacker can publish a higher-version package under that name on the public registry.",
         "default": false
       },
       "internal_names_public_resolution_permitted": {
         "type": "boolean",
         "title": "Internal Names Public Resolution Permitted",
-        "description": "Whether a public registry can supply an internal package name to builds that resolve through this element. True when any of these applies: the registry falls back to a public registry when an internal name is not found; a merged, virtual or group repository, or a client given several indexes (such as pip with --extra-index-url), serves the highest version of a name across private and public sources; or a public upstream or member is configured and no exclude or routing rule keeps internal names off it. False when none applies; a registry with no public upstream or member answers false. Secure value false. Whether the internal scope is claimed on the public registry is answered on internal_scope_registry_namespace_claimed. When the registry is drawn as its own element, copy its answer, unless the pipeline itself configures resolution (a CI-injected .npmrc or pip.conf, or an --extra-index-url): then answer for what the pipeline configures. Where the registry is not drawn, answer for the registry the pipeline resolves through."
+        "description": "Whether a public registry can supply an internal package name to builds that resolve through this element. True when any of these applies: the registry falls back to a public registry when an internal name is not found; a merged, virtual or group repository, or a client given several indexes (such as pip with --extra-index-url), serves the highest version of a name across private and public sources; or a public upstream or member is configured and no exclude or routing rule keeps internal names off it. False when none applies; a registry with no public upstream or member answers false. Secure value false. Whether the internal scope is claimed on the public registry is answered in \"Internal Scope Claimed on Public Registry\". When the registry is drawn as its own element, copy its answer, unless the pipeline itself configures resolution (a CI-injected .npmrc or pip.conf, or an --extra-index-url): then answer for what the pipeline configures. Where the registry is not drawn, answer for the registry the pipeline resolves through."
       },
       "dependency_vulnerability_scanning_enabled": {
         "type": "boolean",
@@ -109,7 +109,7 @@
       "required_signatures_enforced_on_deploy_ref": {
         "type": "boolean",
         "title": "Required Signatures Enforced on Deploy Ref",
-        "description": "Whether only cryptographically signed commits or artifacts may reach the protected deploy ref, anchoring provenance to a verified identity: branch-protection required_signatures.enabled on the protected deploy ref, a deploy-admission signature gate (cosign verify) that blocks unsigned artifacts, or both. True when an enforcing signature or admission gate is in place; false or unset when unsigned or forged commits or artifacts are accepted to feed the build and reach production.",
+        "description": "Whether only cryptographically signed commits or artifacts may reach the protected deploy ref, anchoring provenance to a verified identity: a rule on the protected deploy ref that requires signed commits (classic branch protection or a ruleset), a deploy-admission signature gate (cosign verify) that blocks unsigned artifacts, or both. True when an enforcing signature or admission gate is in place; false or unset when unsigned or forged commits or artifacts are accepted to feed the build and reach production.",
         "default": false
       },
       "deploy_ref_protected_branch_only": {
@@ -127,13 +127,13 @@
       "required_approving_review_count": {
         "type": "integer",
         "title": "Required Approving Review Count",
-        "description": "Branch-protection required_pull_request_reviews.required_approving_review_count on the protected deploy branch. Insecure when < 1 (no required PR reviews), letting a single compromised identity land unreviewed code the pipeline builds and ships. Secure baseline >= 1 (ideally 2) with code-owner reviews.",
+        "description": "How many approving reviews the deploy branch requires, through classic branch protection or a ruleset; 0 if neither requires any. Insecure when < 1 (no required PR reviews), letting a single compromised identity land unreviewed code the pipeline builds and ships. Secure baseline >= 1 (ideally 2) with code-owner reviews.",
         "minimum": 0
       },
       "required_status_checks_strict": {
         "type": "boolean",
         "title": "Strict Required Status Checks on Deploy Branch",
-        "description": "Branch-protection required_status_checks.strict on the deploy branch — merges require passing, up-to-date CI gates. Insecure (false) when status checks are absent/advisory, so untested or failing code can bypass the pipeline into the deploy branch."
+        "description": "Whether classic branch protection or a ruleset on the deploy branch requires strict status checks, so that merges need passing, up-to-date CI gates. Insecure (false) when status checks are absent/advisory, so untested or failing code can bypass the pipeline into the deploy branch."
       },
       "force_pushes_allowed_on_deploy_ref": {
         "type": "boolean",
@@ -143,7 +143,7 @@
       "branch_protection_enforced_for_admins": {
         "type": "boolean",
         "title": "Branch Protection Enforced for Admins",
-        "description": "Branch-protection enforce_admins.enabled on the deploy branch: protection rules apply to admins too. True when protection applies to admins; false when admins can bypass review and checks and push directly to the deploy ref."
+        "description": "Whether the rules on reviews and checks for the deploy branch bind administrators too. Classic branch protection binds them when enforce_admins is on. A ruleset binds them unless its bypass list names administrators, owners, or a team, role or person that includes them, in any mode. True when one of the two binds them for each of these rules; false when administrators can get past one, or when there are no such rules."
       },
       "deployment_environment_protection_configured": {
         "type": "boolean",

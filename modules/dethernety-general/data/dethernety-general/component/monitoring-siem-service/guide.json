@@ -2,16 +2,16 @@
   {
     "option_name": "audit_log_tamper_evident",
     "option_description": "Whether indexed events and audit records are tamper-evident via integrity hashing or WORM/append-only storage (e.g. Splunk indexes.conf enableDataIntegrityControl=true, SHA-256 per 128KB slice).",
-    "security_impact": "One of the OR-triggers for the exposure \"Log tampering / deletion to blind detection\" — fires when audit_log_tamper_evident is false, leaving a compromised host or admin able to silently delete or alter the security record (T1070 Indicator Removal).",
+    "security_impact": "The exposure \"Log tampering / deletion to blind detection\" fires when this is false. This leaves a compromised host or admin able to silently delete or alter the security record (T1070 Indicator Removal).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep the Splunk indexes.conf for the per-index data-integrity control. Note the dossier caveat: the default is false and it only protects data indexed AFTER enabling.",
-        "command": "grep -R 'enableDataIntegrityControl' $SPLUNK_HOME/etc/system/local/indexes.conf $SPLUNK_HOME/etc/apps/*/local/indexes.conf",
+        "instruction": "On an indexer, read the effective per-index data-integrity control. Note that the control is off by default and protects only data indexed after it is switched on.",
+        "command": "splunk btool indexes list | grep -E '^(\\[|enableDataIntegrityControl )'",
         "file_path": "indexes.conf",
         "navigation": null,
-        "expected_output": "enableDataIntegrityControl = true per index (secure: SHA-256 hashes computed per 128KB slice for tamper-evidence) vs absent/false (insecure default — no integrity hashing)",
-        "source": "Splunk Manage data integrity (indexes.conf enableDataIntegrityControl)"
+        "expected_output": "enableDataIntegrityControl = true or 1 under each index with events or audit records (secure: SHA-256 hashes computed per 128KB slice for tamper-evidence). false, 0 or no such line under an index: no integrity hashing (insecure, unless the last step shows WORM, immutable or append-only storage). No output at all means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -28,7 +28,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Audit evidence that detection logs are forwarded to a remote/immutable repository per ATT&CK M1029 Remote Data Storage so a compromised source host cannot locate and manipulate them",
+        "expected_output": "The index data and the audit records are written to WORM, immutable or append-only storage: true (secure). A remote copy that an admin can still change or delete isn't enough. Neither such storage nor the hashing of the steps before: false (insecure). Nobody can say: leave the question open, unless the steps before show the hashing.",
         "source": "MITRE ATT&CK T1070 Indicator Removal (M1029 Remote Data Storage)"
       }
     ],
@@ -41,16 +41,25 @@
   {
     "option_name": "log_pipeline_integrity_protected",
     "option_description": "Whether the end-to-end log/event pipeline (ingest through index) is integrity-protected so events cannot be modified, dropped, or forged between source and durable store (hash-chaining / signed forwarding / verified ingest).",
-    "security_impact": "One of the OR-triggers for the exposure \"Log tampering / deletion to blind detection\" — fires when log_pipeline_integrity_protected is false, letting events be altered in transit or at index time without detection.",
+    "security_impact": "The exposure \"Log tampering / deletion to blind detection\" fires when this is false. This lets events be altered in transit or at index time without detection.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the Splunk forwarding/index TLS stanza — signed/verified forwarding over enableSplunkdSSL is the pipeline-integrity enforcement point.",
-        "command": "grep -A5 '\\[sslConfig\\]' $SPLUNK_HOME/etc/system/local/server.conf",
-        "file_path": "server.conf",
+        "instruction": "On each Splunk host that receives events, list the inputs: verified forwarding is the pipeline-integrity enforcement point. The filter leaves out passwords and tokens.",
+        "command": "splunk btool inputs list | grep -E '^\\[(splunktcp|tcp|udp)'",
+        "file_path": "inputs.conf",
         "navigation": null,
-        "expected_output": "enableSplunkdSSL = true with operator-supplied serverCert (secure) vs disabled or the bundled demo cert still in place (insecure)",
-        "source": "Splunk About securing the Splunk platform (server.conf [sslConfig] enableSplunkdSSL; replace default certificates)"
+        "expected_output": "Events come in only through stanzas with TLS, such as [splunktcp-ssl:<port>]: this part is protected if the next step agrees. A [splunktcp://...], [tcp://...] or [udp://...] stanza that receives events: they can be changed on the way (insecure). A stanza that names no port holds only settings. Other ways in, such as the HTTP Event Collector, aren't listed: ask the owner whether they use TLS; without it, events can be changed on the way too (insecure). An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "On a Splunk forwarder, check that it verifies the certificate of the server that it sends to.",
+        "command": "splunk btool outputs list tcpout | grep -E '^(\\[tcpout|(useSSL|sslVerifyServerCert) )'",
+        "file_path": "outputs.conf",
+        "navigation": null,
+        "expected_output": "sslVerifyServerCert = true for the output that sends to the SIEM: this part is protected, and the next steps decide on the rest. false or no such line: the forwarder doesn't check who receives its events, so somebody in between can change them (insecure). No output means nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -79,16 +88,16 @@
   },
   {
     "option_name": "logs_stored_on_separate_system",
-    "option_description": "Whether security events are forwarded to and retained on a remote/immutable repository separate from the monitored hosts (ATT&CK M1029 Remote Data Storage).",
-    "security_impact": "One of the OR-triggers for the exposure \"Log tampering / deletion to blind detection\" — fires when logs_stored_on_separate_system is false, leaving indexed events on locally mutable disk reachable by anyone who compromises the source or SIEM host.",
+    "option_description": "Whether security events are forwarded to and retained on a remote/immutable repository separate from the monitored hosts (the ATT&CK mitigation Remote Data Storage).",
+    "security_impact": "The exposure \"Log tampering / deletion to blind detection\" fires when this is false. This leaves indexed events on locally mutable disk reachable by anyone who compromises the source or SIEM host.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm security events are forwarded off-host to a remote/immutable repository per ATT&CK M1029.",
+        "instruction": "Confirm security events are forwarded off-host to a remote/immutable repository, as the ATT&CK mitigation Remote Data Storage recommends.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Audit evidence that detection logs are forwarded to a remote/immutable repository per ATT&CK M1029 Remote Data Storage so a compromised source host cannot locate and manipulate them",
+        "expected_output": "Audit evidence that detection logs are forwarded to a remote/immutable repository, so a compromised source host cannot locate and manipulate them",
         "source": "MITRE ATT&CK T1070 Indicator Removal (M1029 Remote Data Storage)"
       },
       {
@@ -110,15 +119,15 @@
   {
     "option_name": "file_integrity_monitoring_enabled",
     "option_description": "Whether file-integrity monitoring watches the index/audit data files and configuration so unauthorized deletion or modification of the security record is itself detected and alerted.",
-    "security_impact": "One of the OR-triggers for the exposure \"Log tampering / deletion to blind detection\" — fires when file_integrity_monitoring_enabled is false, so tampering with the stored events leaves no secondary trace.",
+    "security_impact": "The exposure \"Log tampering / deletion to blind detection\" fires when this is false, so tampering with the stored events leaves no secondary trace.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check Wazuh syscheck (FIM) coverage of the SIEM index/audit data and config directories in ossec.conf.",
-        "command": "grep -A15 '<syscheck>' /var/ossec/etc/ossec.conf",
+        "command": "sed -n '/<syscheck>/,/<\\/syscheck>/p' /var/ossec/etc/ossec.conf | grep -oE '<(disabled|frequency|directories|ignore)[^>]*>[^<]*'",
         "file_path": "ossec.conf",
         "navigation": null,
-        "expected_output": "syscheck enabled with <directories> entries covering the index/audit data and SIEM config paths (secure) vs syscheck disabled or no coverage of the log store (insecure)",
+        "expected_output": "syscheck enabled with <directories> entries covering the index/audit data and SIEM config paths (secure) vs syscheck disabled or no coverage of the log store (insecure). A setting inside <!-- … --> is commented out: check in the file. An error means that nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -140,7 +149,7 @@
   {
     "option_name": "detection_rules_present_and_enabled",
     "option_description": "Whether correlation/detection rules (saved/correlation searches) exist, are enabled, scheduled, and tuned to relevant ATT&CK coverage — not an empty or all-disabled rule set.",
-    "security_impact": "One of the OR-triggers for the exposure \"Detection / alerting disabled or silently failing\" — fires when detection_rules_present_and_enabled is false (collection without detection — the most common silent blinding).",
+    "security_impact": "The exposure \"Detection / alerting disabled or silently failing\" fires when this is false (collection without detection — the most common silent blinding).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -170,15 +179,15 @@
   {
     "option_name": "security_events_fully_logged",
     "option_description": "Whether all security-relevant sources forward their events to the SIEM with documented coverage and a missing-source/liveness alert (CIS Control 8.2), so a stopped or absent feed is not a silent blind spot.",
-    "security_impact": "One of the OR-triggers for both \"Detection / alerting disabled or silently failing\" and \"Unmasked secrets/PII in the index; coverage and retention gaps\" — fires when security_events_fully_logged is false (forwarders/host logging stopped, T1562.001/.002).",
+    "security_impact": "The exposure \"Detection / alerting disabled or silently failing\" fires when this is false. The exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" fires when this is false too. This answer alone is enough for each of them, and other answers can raise them as well. False means that events of a security-relevant source may not reach the SIEM, for example because a forwarder or the logging on a host has stopped, or that no alert would report it. An attack on that source can then go unnoticed.",
     "how_to_obtain": [
       {
-        "type": "command",
-        "instruction": "Compare expected sources against sources actually reporting recent events.",
-        "command": "splunk search 'index=* | tstats count where index=* by host | inputlookup expected_sources | ... compare'",
+        "type": "process_audit",
+        "instruction": "Ask the owner of the SIEM for three things: the documented list of log sources, which of them report recent events, and the alert for a source that has gone silent.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Every expected source has recent events; a 'source has not reported in N hours' alert exists (secure) vs no liveness monitoring (insecure)",
+        "expected_output": "The list covers all security-relevant sources, every source on it has recent events, and an alert such as 'source has not reported in N hours' covers all of them: true (secure), if the next step agrees. One of the three is missing, or a source on the list doesn't report: false (insecure). Nobody can show one of them: leave the question open, unless another result already means false.",
         "source": "CIS Controls v8 Control 8 Audit Log Management (8.2 collect audit logs)"
       },
       {
@@ -187,7 +196,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented log-management process and source inventory reviewed per CIS 8.1; gaps mapped against the asset inventory",
+        "expected_output": "Documented log-management process and source inventory reviewed per CIS 8.1, gaps mapped against the asset inventory, and no security-relevant source missing: true (secure), if the step before agrees. No documented inventory, or a security-relevant source is missing: false (insecure). Nobody can show the inventory, or say whether a security-relevant source is missing from it: leave the question open, unless the step before already means false.",
         "source": "CIS Controls v8 Control 8 Audit Log Management (8.1)"
       }
     ],
@@ -200,7 +209,7 @@
   {
     "option_name": "logging_failure_alerting_enabled",
     "option_description": "Whether the SIEM raises an alert when its own detection/logging pipeline fails — skipped scheduled searches, failed alert actions, or ingestion stalls are surfaced rather than going unnoticed.",
-    "security_impact": "One of the OR-triggers for the exposure \"Detection / alerting disabled or silently failing\" — fires when logging_failure_alerting_enabled is false, so scheduler errors / skipped correlation searches accumulate silently and detections quietly stop firing.",
+    "security_impact": "The exposure \"Detection / alerting disabled or silently failing\" fires when this is false. Scheduler errors and skipped correlation searches then accumulate silently, and detections quietly stop working.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -208,7 +217,7 @@
         "command": "splunk search 'index=_internal sourcetype=scheduler (status=skipped OR status=delegated_remote_error) | stats count by savedsearch_name'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Low/zero skipped scheduled searches and a working heartbeat alert (secure) vs many skipped/errored searches (insecure — alerts silently not firing)",
+        "expected_output": "The count alone doesn't answer the question. Rows: ask the owner whether an alert exists that would report such failures. None: false (insecure — alerts silently not firing). One exists, or there are no rows: the next step decides. No rows can also mean that your account can't read _internal.",
         "source": "Splunk About securing the Splunk platform (scheduler/_internal monitoring)"
       },
       {
@@ -230,16 +239,16 @@
   {
     "option_name": "alert_delivery_path_monitored",
     "option_description": "Whether the alert delivery path (email/webhook/ticketing/SOAR) is monitored end-to-end with a heartbeat/self-test that proves delivery.",
-    "security_impact": "One of the OR-triggers for the exposure \"Detection / alerting disabled or silently failing\" — fires when alert_delivery_path_monitored is false, so a broken notification channel blinds the SOC the same way deleting logs would.",
+    "security_impact": "The exposure \"Detection / alerting disabled or silently failing\" fires when this is false, so a broken notification channel blinds the SOC the same way deleting logs would.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check for skipped/errored alert actions on the delivery path in the scheduler/internal logs.",
-        "command": "splunk search 'index=_internal sourcetype=scheduler (status=skipped OR status=delegated_remote_error) | stats count by savedsearch_name'",
+        "instruction": "Count the failed alert actions of the last 7 days on the delivery path in the internal logs.",
+        "command": "splunk search 'index=_internal earliest=-7d ((sourcetype=splunkd component=sendmodalert) OR (source=*python.log* sendemail)) ERROR | stats count by source'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Low/zero failed alert actions plus a working heartbeat alert (secure) vs failed actions and no delivery confirmation (insecure)",
-        "source": "Splunk About securing the Splunk platform (scheduler/_internal monitoring)"
+        "expected_output": "Rows: alert actions failed. Ask the owner whether somebody was told. Nobody was: false (insecure). Somebody was told: the next step decides. No rows alone prove no delivery, and can also mean that your account can't read _internal: the next step decides.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -259,16 +268,16 @@
   },
   {
     "option_name": "authenticated_log_forwarders_required",
-    "option_description": "Whether only authenticated, enrolled forwarders/agents may submit events to the ingest channel (e.g. Wazuh authd use_password=yes AND ssl_agent_ca with ssl_verify_host=yes — mutual enrollment authentication).",
-    "security_impact": "One of the OR-triggers for the exposure \"Spoofed or injected log ingestion\" — fires when authenticated_log_forwarders_required is false (open enrollment), letting any host inject forged events to poison detection or bury real alerts.",
+    "option_description": "Whether only authenticated, enrolled forwarders/agents may submit events to the ingest channel (e.g. Wazuh authd with use_password=yes, or with ssl_agent_ca set and ssl_verify_host=yes). One of the two is enough: a certificate that is checked, or a password for the enrollment that isn't the default and isn't known outside the team.",
+    "security_impact": "The exposure \"Spoofed or injected log ingestion\" fires when this is false (open enrollment). This lets any host inject forged events to poison detection or bury real alerts.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the Wazuh manager <auth> enrollment block in ossec.conf for password + certificate enrollment.",
-        "command": "grep -E 'use_password|ssl_agent_ca|ssl_verify_host|remote_enrollment' /var/ossec/etc/ossec.conf",
+        "instruction": "Inspect the Wazuh manager <auth> enrollment block in ossec.conf for enrollment by password or by certificate. If a password is used, ask its owner whether it isn't the default and isn't known outside the team, but never for the password itself.",
+        "command": "grep -noE '<(use_password|ssl_agent_ca|ssl_verify_host|remote_enrollment)>[^<]*' /var/ossec/etc/ossec.conf",
         "file_path": "ossec.conf",
         "navigation": null,
-        "expected_output": "<use_password>yes</use_password>, <ssl_agent_ca> set, <ssl_verify_host>yes</ssl_verify_host> (secure) vs use_password=no and no CA / ssl_verify_host=no (insecure default — open enrollment)",
+        "expected_output": "One of the two is enough: <ssl_agent_ca> set and <ssl_verify_host>yes</ssl_verify_host>, or <use_password>yes</use_password> with a password that isn't the default and isn't known outside the team (secure). use_password=no and no CA / ssl_verify_host=no (insecure default — open enrollment). No certificate is checked, and the password is the default or known outside the team: insecure too. No certificate is checked, and nobody can say this about the password: leave the question open. A setting inside <!-- … --> is commented out: the owner of the file looks and says whether that is so. Don't open the file: a password or a key can stand in it too. An error means that nothing was read.",
         "source": "Wazuh auth (authd) ossec.conf reference"
       },
       {
@@ -290,15 +299,15 @@
   {
     "option_name": "log_injection_input_sanitized",
     "option_description": "Whether incoming log events are validated/sanitized at ingest so a malicious or unauthenticated source cannot inject forged or crafted events that corrupt parsing, spoof source identity, or bury real alerts.",
-    "security_impact": "One of the OR-triggers for the exposure \"Spoofed or injected log ingestion\" — fires when log_injection_input_sanitized is false (raw payloads indexed verbatim with no source/content validation), enabling event forgery and noise floods.",
+    "security_impact": "The exposure \"Spoofed or injected log ingestion\" fires when this is false (raw payloads indexed verbatim with no source/content validation). This enables event forgery and noise floods.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Review the ingest/parsing config for source-identity binding and content validation (props.conf/transforms.conf or equivalent ingest filters).",
-        "command": "grep -R 'TRANSFORMS\\|SEDCMD\\|REPORT' $SPLUNK_HOME/etc/apps/*/local/props.conf",
+        "command": "grep -rnoE --include=props.conf '^[[:space:]]*(TRANSFORMS|SEDCMD|RULESET)[^=]*' $SPLUNK_HOME/etc/apps $SPLUNK_HOME/etc/system/local",
         "file_path": "props.conf",
         "navigation": null,
-        "expected_output": "Ingest-time transforms validating/normalizing source and content (secure) vs no validation, raw payloads indexed verbatim (insecure)",
+        "expected_output": "Ingest-time transforms validating/normalizing source and content (secure) vs no validation, raw payloads indexed verbatim (insecure). The command prints the names of the rules: open the file to see what each one does. Commented-out lines are left out. An error means that the folder was not read.",
         "source": "general-knowledge"
       },
       {
@@ -320,7 +329,7 @@
   {
     "option_name": "mfa_available",
     "option_description": "Whether interactive admin/analyst access to the SIEM console and API requires MFA (ideally via SAML/OIDC SSO to a phishing-resistant IdP).",
-    "security_impact": "One of the OR-triggers for the exposure \"Stolen credentials / weak RBAC on the SIEM\" — fires when mfa_available is false (local password-only login), so stolen credentials alone reach the detection backbone (T1078 Valid Accounts).",
+    "security_impact": "The exposure \"Stolen credentials / weak RBAC on the SIEM\" fires when this is false (local password-only login), so stolen credentials alone reach the detection backbone (T1078 Valid Accounts).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -333,11 +342,11 @@
       },
       {
         "type": "config_file",
-        "instruction": "Check Splunk authentication.conf to confirm SAML/LDAP+MFA is the configured authentication backend rather than local Splunk auth.",
-        "command": "grep -E 'authType|authSettings|SAML' $SPLUNK_HOME/etc/system/local/authentication.conf",
+        "instruction": "Check the effective Splunk authentication settings to confirm SAML/LDAP+MFA is the configured authentication backend rather than local Splunk auth.",
+        "command": "splunk btool authentication list authentication | grep -E '^(authType|authSettings|externalTwoFactorAuthVendor) '",
         "file_path": "authentication.conf",
         "navigation": null,
-        "expected_output": "authType = SAML (or external IdP enforcing MFA) (secure) vs authType = Splunk local-only (insecure — password-only)",
+        "expected_output": "authType = SAML: secure only if the step before shows that the IdP requires MFA and that no local account can log in with only a password. authType = Splunk or LDAP with externalTwoFactorAuthVendor set also asks for a second factor: ask the owner whether it covers the management API (port 8089) too. If it covers only Splunk Web, the answer is false (insecure). authType = Splunk without it: password-only (insecure). authType = LDAP without it: secure only if the step before shows that each login needs a second factor. No output means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -350,7 +359,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether custom least-privilege roles separate analyst (read/search) from admin (config/role management); analyst roles cannot alter config, delete data, or hold admin-equivalent capabilities (edit_*/admin_all_objects).",
-    "security_impact": "One of the OR-triggers for the exposure \"Stolen credentials / weak RBAC on the SIEM\" — fires when least_privilege_access_enforced is false (over-broad roles), letting a compromised analyst or insider disable feeds, delete rules, or read masked data.",
+    "security_impact": "The exposure \"Stolen credentials / weak RBAC on the SIEM\" fires when this is false (over-broad roles). This lets a compromised analyst or insider disable feeds, delete rules, or read masked data.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -358,7 +367,7 @@
         "command": "splunk list user; splunk btool authorize list --debug",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Named per-person accounts mapped to scoped roles; analyst role lacks edit_* / admin_all_objects capabilities (secure) vs over-broad roles (insecure)",
+        "expected_output": "Named per-person accounts mapped to scoped roles; analyst role lacks admin-equivalent capabilities, such as admin_all_objects, edit_roles, edit_user, edit_server and delete_by_keyword, also through a role that it imports or a second role of the user, such as can_delete (secure) vs over-broad roles (insecure). Any other edit_* capability counts too if it changes the configuration, roles, feeds or detection rules. Rights on the user's own objects don't count.",
         "source": "Splunk About securing the Splunk platform (RBAC / secure the default admin account)"
       },
       {
@@ -367,7 +376,7 @@
         "command": "cat $SPLUNK_HOME/etc/system/local/authorize.conf",
         "file_path": "authorize.conf",
         "navigation": null,
-        "expected_output": "Custom analyst role with read/search capabilities only; admin capabilities confined to a separate role (secure) vs analyst granted edit_*/admin_all_objects (insecure)",
+        "expected_output": "Custom analyst role with read/search capabilities only; admin capabilities confined to a separate role (secure) vs analyst granted an admin-equivalent capability, as in the step before (insecure)",
         "source": "Splunk About securing the Splunk platform (RBAC / secure the default admin account)"
       }
     ],
@@ -380,7 +389,7 @@
   {
     "option_name": "shared_admin_accounts",
     "option_description": "Whether privileged SIEM access uses a shared admin account rather than named per-person accounts. Secure value is false (named accounts only).",
-    "security_impact": "An OR-trigger for the exposure \"Stolen credentials / weak RBAC on the SIEM\" — fires when shared_admin_accounts is true, losing individual accountability so a leaked shared credential grants full control with no attribution.",
+    "security_impact": "The exposure \"Stolen credentials / weak RBAC on the SIEM\" fires when this is true. This loses individual accountability so a leaked shared credential grants full control with no attribution.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -410,7 +419,7 @@
   {
     "option_name": "default_accounts_removed_or_changed",
     "option_description": "Whether the default SIEM admin account has been removed or its default password (e.g. admin/changeme) replaced.",
-    "security_impact": "One of the OR-triggers for the exposure \"Stolen credentials / weak RBAC on the SIEM\" — fires when default_accounts_removed_or_changed is false, giving any adversary trivial valid-account access via a known default credential (T1078).",
+    "security_impact": "The exposure \"Stolen credentials / weak RBAC on the SIEM\" fires when this is false. This gives any adversary trivial valid-account access via a known default credential (T1078).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -423,11 +432,11 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Attempt (with authorization) a login with the vendor default credential to prove it no longer works.",
+        "instruction": "Ask the owner when the shipped password of the default admin account was changed, and ask for the record. Do not try it.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Default credential login is rejected (secure) vs default credential still grants access (insecure)",
+        "expected_output": "It was changed, and a record says when (secure) vs it was never changed, or nobody can tell (insecure)",
         "source": "general-knowledge"
       }
     ],
@@ -440,15 +449,15 @@
   {
     "option_name": "audit_management_restricted_to_privileged_subset",
     "option_description": "Whether the SIEM records its own administrative/access activity (config changes, role changes, feed enable/disable, audit-log access) and restricts access to that self-audit trail to a privileged subset (AU-9 / PCI DSS 10.2.x).",
-    "security_impact": "An OR-trigger for the exposure \"Stolen credentials / weak RBAC on the SIEM\" — fires when audit_management_restricted_to_privileged_subset is false, so an insider can disable feeds or delete rules without the action being recorded (silent blinding).",
+    "security_impact": "The exposure \"Stolen credentials / weak RBAC on the SIEM\" fires when this is false, so an insider can disable feeds or delete rules without the action being recorded (silent blinding).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm the SIEM self-audit index is populated with recent admin/search/auth activity.",
-        "command": "splunk search 'index=_audit action=* | head 20'",
+        "instruction": "Confirm the SIEM self-audit index is populated with recent admin/search/auth activity. The search returns numbers: the events hold what users searched for.",
+        "command": "splunk search 'index=_audit action=* earliest=-24h | stats count by action'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Recent admin/search/auth events present in the _audit index (secure) vs empty or auditing disabled (insecure)",
+        "expected_output": "Recent admin/search/auth events present in the _audit index: this half is in place, and the next step decides on the restricted access. No rows: run it with an account that may read _audit, because without this right the search is empty too. Still no rows: empty or auditing disabled (insecure). An error means the search did not run.",
         "source": "Splunk About securing the Splunk platform (use auditing to track activity)"
       },
       {
@@ -470,16 +479,16 @@
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
     "option_description": "Whether the SIEM web UI and management/search API (Splunk Web 8000, splunkd management 8089, Wazuh dashboard) are bound to an internal/management network or sit behind VPN/ZTNA and are NOT reachable from untrusted/public networks.",
-    "security_impact": "One of the OR-triggers (AND-paired with the patch/CVE triggers) for the exposure \"Internet-exposed SIEM UI/API and unpatched RCE\" — fires when edge_management_interfaces_not_internet_reachable is false, turning the detection backbone into a directly attackable surface (T1190).",
+    "security_impact": "The exposure \"Internet-exposed SIEM UI/API and unpatched RCE\" fires when this is false and either \"Unpatched Known RCE CVE\" is true or \"Edge Appliance Patched Within SLA\" is false. A management or UI port that is reachable from the internet turns the detection backbone into a directly attackable surface (T1190).",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "Scan the SIEM's public IP for management/UI ports from an untrusted network vantage point.",
-        "command": "nmap -p 8000,8089,1514,1515,443 <siem-public-ip>",
+        "type": "process_audit",
+        "instruction": "Ask the SIEM's owner for the dated record of a port test from the internet for the UI and management ports that the SIEM really uses. Do not scan it yourself.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Management/UI ports filtered from untrusted networks (secure) vs 8000/8089/dashboard open to the internet (insecure)",
-        "source": "OWASP Top 10 A05:2021 Security Misconfiguration; MITRE ATT&CK T1190"
+        "expected_output": "A UI or management port was open: false (insecure). All closed or filtered on each public address, in a test that is newer than the last change of the rules, while the SIEM was running: true (secure). No record, or one that doesn't show this: the next step decides.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -487,7 +496,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence the UI/management API is bound to an internal/management network or fronted by VPN/ZTNA; only ingest ports reachable from monitored zones",
+        "expected_output": "Evidence the UI/management API is bound to an internal/management network or fronted by VPN/ZTNA; only ingest ports reachable from monitored zones: true (secure), unless the record in the step before shows an open port. The internet can reach a UI or management port: false (insecure). Nobody can say: leave the question open, unless the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -500,24 +509,24 @@
   {
     "option_name": "control_plane_api_not_publicly_exposed",
     "option_description": "Whether the SIEM control-plane / management+search API is not reachable from the public internet (restricted to the management network or fronted by VPN/ZTNA). Mirrors the UI exposure at API granularity.",
-    "security_impact": "One of the OR-triggers (AND-paired with the patch/CVE triggers) for the exposure \"Internet-exposed SIEM UI/API and unpatched RCE\" — fires when control_plane_api_not_publicly_exposed is false, exposing the control-plane API to direct exploitation of known SIEM CVEs.",
+    "security_impact": "The exposure \"Internet-exposed SIEM UI/API and unpatched RCE\" fires when this is false and \"Unpatched Known RCE CVE\" is true. A control-plane API that answers on a public interface is open to direct exploitation of known SIEM CVEs.",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "Probe the splunkd management API port (8089) and Wazuh API from a public vantage point.",
-        "command": "nmap -p 8089,55000 <siem-public-ip>",
+        "type": "process_audit",
+        "instruction": "Ask the SIEM's owner for the dated record of a port test from the internet for the API port that the SIEM really uses (Splunk 8089, Wazuh 55000 by default). Do not scan it yourself.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Control-plane/API ports filtered from the public internet (secure) vs 8089/API listening on a public interface (insecure)",
-        "source": "OWASP Top 10 A05:2021 Security Misconfiguration; MITRE ATT&CK T1190"
+        "expected_output": "The API port was open: false (insecure). Closed or filtered on each public address, in a test that is newer than the last change of the rules, while the SIEM was running: true (secure). No record, or one that doesn't show this: the next step decides.",
+        "source": "general-knowledge"
       },
       {
-        "type": "config_file",
-        "instruction": "Confirm the management API bind address restricts it to the management network.",
-        "command": "grep -E 'mgmtHostPort|server.socket_host' $SPLUNK_HOME/etc/system/local/server.conf $SPLUNK_HOME/etc/system/local/web.conf",
-        "file_path": "server.conf",
+        "type": "command",
+        "instruction": "On the SIEM host, read the address that the management API listens on. If the API uses another port, put that port in.",
+        "command": "ss -ltnp | grep -E ':(8089|55000)[[:space:]]'",
+        "file_path": null,
         "navigation": null,
-        "expected_output": "Management API bound to an internal/management address (secure) vs bound to 0.0.0.0 / a public interface (insecure)",
+        "expected_output": "Bound to 127.0.0.1 or to an internal/management address that the internet can't reach, also not through a public address or a proxy that leads to it: true (secure), unless the record in the step before shows the port open. Bound to 0.0.0.0, :: or *, or to a public address: ask the owner whether a firewall, VPN or ZTNA in front keeps the internet out. Yes: true, with the same exception. No: false (insecure). Nobody can say: leave the question open, unless the step before decides. No line proves nothing: the API may use another port, or the SIEM is stopped.",
         "source": "general-knowledge"
       }
     ],
@@ -530,25 +539,25 @@
   {
     "option_name": "unpatched_known_rce_cve",
     "option_description": "Whether the SIEM is running a software version below the fixed maintenance release for a known RCE CVE (e.g. Splunk unsafe-deserialization RCE CVE-2024-53247, CVE-2024-45733, CVE-2024-36985). True is the insecure/firing value.",
-    "security_impact": "One of the OR-triggers (AND-paired with the exposure triggers) for the exposure \"Internet-exposed SIEM UI/API and unpatched RCE\" — fires when unpatched_known_rce_cve is true; an exposed instance with an unpatched known RCE is a single-step full compromise of the detection capability.",
+    "security_impact": "The exposure \"Internet-exposed SIEM UI/API and unpatched RCE\" fires when this is true and either \"Edge Management Interfaces Not Internet Reachable\" or \"Control Plane API Not Publicly Exposed\" is false. An exposed instance with an unpatched known RCE is a single-step full compromise of the detection capability.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the running Splunk version and compare it against the vendor advisory fixed releases.",
+        "instruction": "Read the running Splunk version on every server of the SIEM and compare each one against the vendor advisory fixed releases. The owner names the servers.",
         "command": "splunk version",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version at/above the fixed release for all applicable advisories (e.g. >= 9.2.3/9.1.6 for CVE-2024-45733; >= 9.3.2/9.2.4/9.1.7 for CVE-2024-53247) (secure) vs older (insecure)",
-        "source": "Splunk Vulnerability Disclosure advisories (SVD-2024 series)"
+        "expected_output": "Version at/above the fixed release for all applicable advisories (e.g. >= 9.2.3/9.1.6 for CVE-2024-45733; >= 9.3.2/9.2.4/9.1.7 for CVE-2024-53247) on every server supports false, and the next step decides. An older version on one of the servers: true (insecure). No version in the output means that nothing was read. Nobody can name all servers: leave the question open, unless one already means true. The version that runs counts. If the software on a server wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means true is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or the next step, already means true.",
+        "source": "Splunk Vulnerability Disclosure advisories (SVD series, all years)"
       },
       {
         "type": "process_audit",
-        "instruction": "Cross-check the version against the current Splunk advisory list (SVD-2024 series) for any unpatched RCE id.",
+        "instruction": "Cross-check the version against the vendor's current advisory list, all years up to today (for Splunk the SVD series), for any unpatched RCE id. If an advisory names an app with a version of its own, compare that version too.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No applicable RCE advisory left unpatched for the running version (secure) vs at least one fixed-release RCE not yet applied (insecure)",
-        "source": "Splunk Vulnerability Disclosure advisories (SVD-2024 series)"
+        "expected_output": "No applicable RCE advisory left unpatched for the running version (secure) vs at least one fixed-release RCE not yet applied (insecure). If the advisories of some years weren't checked, leave the question open, unless a missing fix already makes the answer true. If the vendor no longer supports the running version, newer advisories may not name it, so an empty result shows nothing: leave the question open, unless the owner shows with the vendor that no known fault of this kind is unfixed, or a missing fix already makes the answer true.",
+        "source": "Splunk Vulnerability Disclosure advisories (SVD series, all years)"
       }
     ],
     "value_type": "boolean",
@@ -559,8 +568,8 @@
   },
   {
     "option_name": "edge_appliance_patched_within_sla",
-    "option_description": "Whether the SIEM software is kept at the current supported version with the latest security maintenance release applied inside the defined patch SLA — the broader patch-hygiene companion to unpatched_known_rce_cve.",
-    "security_impact": "One of the OR-triggers for the exposure \"Internet-exposed SIEM UI/API and unpatched RCE\" — fires when edge_appliance_patched_within_sla is false (behind the fixed release and outside the patch window), even where a specific RCE id is not yet attributed.",
+    "option_description": "Whether the SIEM software is kept at the current supported version with the latest security maintenance release applied inside the defined patch SLA — the broader patch-hygiene companion to \"Unpatched Known RCE CVE\".",
+    "security_impact": "The exposure \"Internet-exposed SIEM UI/API and unpatched RCE\" fires when this is false (the SIEM software is behind the fixed release and outside the patch window) and \"Edge Management Interfaces Not Internet Reachable\" is false. This applies even where a specific RCE id is not yet attributed.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -568,7 +577,7 @@
         "command": "splunk version",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version at the current supported release with the latest security maintenance release (secure) vs behind the latest release and outside SLA (insecure)",
+        "expected_output": "Version at the current supported release with the latest security maintenance release (secure) vs behind the latest release and outside SLA (insecure). The version that runs counts. If the SIEM software wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means false is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or the next step, already means false.",
         "source": "Splunk Vulnerability Disclosure advisories (SVD-2024 series)"
       },
       {
@@ -590,16 +599,16 @@
   {
     "option_name": "log_flood_overflow_protection",
     "option_description": "Whether bounded ingest queues and overflow handling protect the SIEM against log-flood DoS — when a source spikes, queues are capped and excess is shed/throttled rather than silently exhausting index storage/license and dropping real events.",
-    "security_impact": "One of the OR-triggers for the exposure \"Log flood / index-flooding denial of service\" — fires when log_flood_overflow_protection is false (unbounded ingest), so a high-volume injection fills the index and blinds detection by overload.",
+    "security_impact": "The exposure \"Log flood / index-flooding denial of service\" fires when this is false (unbounded ingest), so a high-volume injection fills the index and blinds detection by overload.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect per-source ingest throughput and queue behaviour in the internal metrics log.",
-        "command": "splunk search 'index=_internal source=*metrics.log group=per_source_thruput | timechart sum(kb) by series'",
+        "instruction": "Inspect the size limits and the load of the ingest queues in the internal metrics log.",
+        "command": "splunk search 'index=_internal source=*metrics.log group=queue earliest=-24h | stats max(current_size_kb) as used_kb, max(max_size_kb) as limit_kb, count(eval(blocked=\"true\")) as blocked by host, name'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per-source throughput baselined with bounded queues / controlled shedding under spike (secure) vs unbounded ingest with no shedding (insecure)",
-        "source": "MITRE ATT&CK T1498 Network Denial of Service; CIS Controls v8 Control 8 (8.3 adequate log storage)"
+        "expected_output": "limit_kb shows the size limit of each queue, used_kb its highest load, and blocked how often it was full. What happens to events when a queue is full, the next step decides. No rows prove nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -607,7 +616,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented bounded-queue / overflow-shedding behaviour proven not to drop in-window real events under flood",
+        "expected_output": "Documented bounded-queue / overflow-shedding behaviour proven not to drop in-window real events under flood: true (secure). No limits, or no controlled shedding or throttling: false (insecure). Nobody can say: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -620,7 +629,7 @@
   {
     "option_name": "per_source_volume_baselining",
     "option_description": "Whether per-source ingest volume is baselined and a sudden spike against that baseline raises an alert, so a log flood from a compromised or spoofing source is detected rather than burying real alerts in noise.",
-    "security_impact": "One of the OR-triggers for the exposure \"Log flood / index-flooding denial of service\" — fires when per_source_volume_baselining is false (no per-source spike alerting), so a flood goes undetected.",
+    "security_impact": "The exposure \"Log flood / index-flooding denial of service\" fires when this is false (no per-source spike alerting), so a flood goes undetected.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -650,16 +659,16 @@
   {
     "option_name": "log_storage_sized_for_retention",
     "option_description": "Whether index storage is sized with headroom so events survive the required retention window and a flood cannot exhaust capacity and force early rotation/overwrite of real events.",
-    "security_impact": "One of the OR-triggers for the exposure \"Log flood / index-flooding denial of service\" — fires when log_storage_sized_for_retention is false (no headroom monitoring), so a volume surge ages out events before review and destroys the detection record.",
+    "security_impact": "The exposure \"Log flood / index-flooding denial of service\" fires when this is false (no headroom monitoring), so a volume surge ages out events before review and destroys the detection record.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read indexes.conf retention and size caps to confirm storage is sized so events are not aged out before the retention window.",
-        "command": "grep -E 'frozenTimePeriodInSecs|maxTotalDataSizeMB' $SPLUNK_HOME/etc/system/local/indexes.conf",
+        "instruction": "On an indexer, read the effective retention and size caps to confirm storage is sized so events are not aged out before the retention window.",
+        "command": "splunk btool indexes list | grep -E '^(\\[|(homePath|coldPath|frozenTimePeriodInSecs|maxTotalDataSizeMB|maxVolumeDataSizeMB) )'",
         "file_path": "indexes.conf",
         "navigation": null,
-        "expected_output": "frozenTimePeriodInSecs >= 7776000 (90 days) and storage sized so events are not aged out by maxTotalDataSizeMB before that (secure) vs size-driven early rotation (insecure)",
-        "source": "Splunk indexes.conf retention settings; CIS Controls v8 Control 8 (8.3/8.10)"
+        "expected_output": "Judge every index that holds security events or audit records, _audit included. Splunk's own operating indexes, such as _internal and _introspection, don't count. frozenTimePeriodInSecs >= 7776000 (90 days) and storage sized so events are not aged out by maxTotalDataSizeMB, or by maxVolumeDataSizeMB of a volume that the index uses, before that (secure) vs size-driven early rotation (insecure). homePath and coldPath that start with volume:<name> show the volume, and maxVolumeDataSizeMB stands under [volume:<name>]. No output means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -667,7 +676,16 @@
         "command": "splunk search '| dbinspect index=* | stats sum(sizeOnDiskMB) by index'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Disk usage well below maxTotalDataSizeMB with monitored headroom (secure) vs at/near the cap with no headroom monitoring (insecure)",
+        "expected_output": "Disk usage well below maxTotalDataSizeMB with monitored headroom (secure) vs at/near the cap with no headroom monitoring (insecure). index=* leaves out Splunk's own indexes: run the search for _audit too, with index=_audit.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For Splunk Cloud or for another product than Splunk, ask the owner to show the retention, the storage in use and the alert for storage that runs full.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The storage holds the whole retention time of the security events with room to spare, and an alert watches it: true (secure). Otherwise: false (insecure). Nobody can show it: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -680,7 +698,7 @@
   {
     "option_name": "ddos_protection_in_place",
     "option_description": "Whether network-layer DoS protection (rate limiting / scrubbing / per-source connection and bandwidth controls) shields the SIEM ingest endpoints from high-volume flood traffic.",
-    "security_impact": "One of the OR-triggers for the exposure \"Log flood / index-flooding denial of service\" — fires when ddos_protection_in_place is false (ingest ports accept unbounded inbound volume), allowing a flood to overwhelm ingestion.",
+    "security_impact": "The exposure \"Log flood / index-flooding denial of service\" fires when this is false (ingest ports accept unbounded inbound volume). This allows a flood to overwhelm ingestion.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -710,24 +728,24 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Whether secrets, credentials, and tokens are masked/redacted before or at index time (e.g. Splunk SEDCMD / props.conf anonymization or an ingest-time filter) so the SIEM does not become a high-value plaintext credential store (CWE-532; OWASP ASVS V7).",
-    "security_impact": "One of the OR-triggers for the exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" — fires when secrets_masked_in_logs is false (raw passwords/keys/tokens indexed verbatim).",
+    "security_impact": "The exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" fires when this is false (raw passwords/keys/tokens indexed verbatim).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Grep props.conf for SEDCMD masking rules covering secret/token patterns.",
-        "command": "grep -R 'SEDCMD' $SPLUNK_HOME/etc/apps/*/local/props.conf $SPLUNK_HOME/etc/system/local/props.conf",
+        "command": "grep -rnoE --include=props.conf '^[[:space:]]*SEDCMD[^=]*' $SPLUNK_HOME/etc/apps $SPLUNK_HOME/etc/system/local",
         "file_path": "props.conf",
         "navigation": null,
-        "expected_output": "SEDCMD rules masking known secret/PII patterns at index time (secure) vs none and a search showing plaintext secrets in raw events (insecure)",
+        "expected_output": "SEDCMD rules masking known secret/PII patterns at index time (secure) vs none and a search showing plaintext secrets in raw events (insecure). The command prints the names of the rules: open the file to see what each one does. Commented-out lines are left out. An error means that the folder was not read.",
         "source": "MITRE CWE-532 Insertion of Sensitive Information into Log File; OWASP ASVS V7 Error Handling and Logging"
       },
       {
         "type": "command",
-        "instruction": "Run a targeted search for common secret patterns to prove they are not indexed in cleartext.",
-        "command": "splunk search 'index=* (password=* OR \"api_key\" OR \"Authorization: Bearer\") | head 20'",
+        "instruction": "Count the events that match common secret patterns, by index and source type. The search returns numbers, not the events.",
+        "command": "splunk search 'index=* earliest=-24h (password=* OR \"api_key\" OR \"Authorization: Bearer\") | stats count by index, sourcetype'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No raw secrets returned / values masked (secure) vs plaintext passwords/keys/tokens in raw events (insecure)",
+        "expected_output": "No rows: none of these three patterns in the last day, provided that index=* earliest=-24h | stats count finds events. That alone isn't enough for true. Secure only if the step before, or the owner of the sources, also shows that secrets are masked or left out before or at index time. Nobody can show it: leave the question open. For a row, have the source's owner check whether the value is masked before it is sent: masked is secure, a value as it is means insecure. An error means the search did not run.",
         "source": "general-knowledge"
       }
     ],
@@ -740,24 +758,24 @@
   {
     "option_name": "pii_excluded_from_logs",
     "option_description": "Whether regulated PII (PAN, government IDs, sensitive personal data) is excluded or masked from indexed events, so the index is not a high-value plaintext PII store and GDPR/PCI exposure.",
-    "security_impact": "One of the OR-triggers for the exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" — fires when pii_excluded_from_logs is false (regulated PII indexed verbatim).",
+    "security_impact": "The exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" fires when this is false (regulated PII indexed verbatim).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Grep props.conf for SEDCMD/anonymization rules masking PAN, government IDs, and sensitive personal fields.",
-        "command": "grep -R 'SEDCMD' $SPLUNK_HOME/etc/apps/*/local/props.conf $SPLUNK_HOME/etc/system/local/props.conf",
+        "command": "grep -rnoE --include=props.conf '^[[:space:]]*SEDCMD[^=]*' $SPLUNK_HOME/etc/apps $SPLUNK_HOME/etc/system/local",
         "file_path": "props.conf",
         "navigation": null,
-        "expected_output": "SEDCMD rules masking known PII patterns at index time (secure) vs none and a search showing plaintext PII in raw events (insecure)",
+        "expected_output": "SEDCMD rules masking known PII patterns at index time (secure) vs none and a search showing plaintext PII in raw events (insecure). The command prints the names of the rules: open the file to see what each one does. Commented-out lines are left out. An error means that the folder was not read.",
         "source": "MITRE CWE-532 Insertion of Sensitive Information into Log File; OWASP ASVS V7 Error Handling and Logging"
       },
       {
         "type": "command",
-        "instruction": "Search for PAN/government-ID patterns to prove regulated PII is not indexed verbatim.",
-        "command": "splunk search 'index=* | regex _raw=\"\\b(?:\\d[ -]*?){13,16}\\b\" | head 20'",
+        "instruction": "Count the events that match a card-number pattern, by index and source type. The search returns numbers, not the events.",
+        "command": "splunk search 'index=* earliest=-24h | regex _raw=\"\\b(?:\\d[ -]*?){13,16}\\b\" | stats count by index, sourcetype'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No matches / values masked (secure) vs PAN-like or government-ID PII present in raw events (insecure)",
+        "expected_output": "No rows: no card number in the last day, provided that index=* earliest=-24h | stats count finds events. That says nothing about government IDs and other personal data: ask the owners of the sources whether their events hold any, and whether it is masked. All of it excluded or masked: true (secure). Some of it as it is, a card number included: false (insecure). Nobody can say: leave the question open, unless something else already means false. A row can also be a long id or a timestamp: have someone cleared for card data check it at the source. An error means the search did not run.",
         "source": "general-knowledge"
       }
     ],
@@ -770,16 +788,16 @@
   {
     "option_name": "log_retention_days",
     "option_description": "Online retention window in days for indexed events (Splunk frozenTimePeriodInSecs / index sizing). The forensic minimum is 90 days (CIS Control 8.3/8.10).",
-    "security_impact": "An OR-trigger for the exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" — fires when retention is below 90 days, since too-short retention destroys evidence and creates a forensic blind spot.",
+    "security_impact": "The exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" fires when the answer is below 90. Too-short retention destroys evidence and creates a forensic blind spot.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read frozenTimePeriodInSecs (and the size cap) from indexes.conf and convert to days (>= 7776000s = 90 days).",
-        "command": "grep -E 'frozenTimePeriodInSecs|maxTotalDataSizeMB' $SPLUNK_HOME/etc/system/local/indexes.conf",
+        "instruction": "On an indexer, read the effective frozenTimePeriodInSecs (and the size cap) of each index and convert to days (>= 7776000s = 90 days).",
+        "command": "splunk btool indexes list | grep -E '^(\\[|(frozenTimePeriodInSecs|maxTotalDataSizeMB) )'",
         "file_path": "indexes.conf",
         "navigation": null,
-        "expected_output": "frozenTimePeriodInSecs >= 7776000 (90 days) and storage sized so events are not aged out by maxTotalDataSizeMB before that (secure) vs short frozenTimePeriodInSecs or size-driven early rotation (insecure)",
-        "source": "Splunk indexes.conf retention settings; CIS Controls v8 Control 8 (8.3/8.10)"
+        "expected_output": "Divide frozenTimePeriodInSecs by 86400: this is the configured value in days. If the indexes with security events have different values, the shortest one counts. 90 days or more is secure, less is insecure. If an index reaches maxTotalDataSizeMB earlier, its events are aged out before that: the next step shows it. No output means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -787,7 +805,16 @@
         "command": "splunk search '| tstats min(_time) as oldest where index=* by index | eval days_retained=round((now()-oldest)/86400,1)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Oldest events span >= 90 days (secure) vs the index holding less than the configured/required window (insecure)",
+        "expected_output": "The oldest event of each index with security events is as old as the configured value of the step before: enter that value. It is younger: ask the owner since when the index gets events. The oldest event is about as old as the index: nothing was lost, so the configured value counts. The oldest event is clearly younger than the index: it loses events early because of its size, and the days that it really holds count. With several indexes, enter the shortest result. Nobody can say: leave the question open. No rows prove nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For Splunk Cloud or for another product than Splunk, ask the owner to show the retention of the indexes with security events in days, such as the searchable retention in the index settings of Splunk Cloud, the delete phase in the lifecycle policy of the index, or the retention of the workspace. If no policy deletes events, ask how old the oldest events are and what happens when the storage is full.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Enter the retention in days. If a size limit deletes events earlier, enter the days that the index really holds. With several indexes, the shortest one counts. No policy deletes events, but old events are lost when the storage is full: enter the age of the oldest events in days. If they are younger than 90 days only because the product is new, leave the question open. Events are never deleted: enter 3650, with a note that the retention has no end. Nobody can show it: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -801,7 +828,7 @@
   {
     "option_name": "clocks_synced_to_trusted_time_source",
     "option_description": "Whether the SIEM and all log sources synchronize time against a trusted source (NTP, consistent UTC) so correlated events share a coherent timeline (CIS Control 8.4).",
-    "security_impact": "An OR-trigger for the exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" — fires when clocks_synced_to_trusted_time_source is false (clock skew breaks correlation and enables timestomping, T1070.006).",
+    "security_impact": "The exposure \"Unmasked secrets/PII in the index; coverage and retention gaps\" fires when this is false (clock skew breaks correlation and enables timestomping).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -837,7 +864,7 @@
         "command": "lsblk -o NAME,TYPE,MOUNTPOINT,FSTYPE; cryptsetup status <index-volume>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The index mount sits on a LUKS/crypt device: Storage level (disk, TDE, SSE) for each copy in the index. A plain unencrypted volume: None for those copies.",
+        "expected_output": "The index mount sits on a LUKS/crypt device: Storage level (disk, TDE, SSE) for each copy in the index. No LUKS/crypt device under the index mount: for a cloud volume or a storage system, the next step decides, because the host doesn't see that encryption. For a plain local disk: None for those copies.",
         "source": "general-knowledge"
       },
       {

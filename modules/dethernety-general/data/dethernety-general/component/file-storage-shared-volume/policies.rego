@@ -80,7 +80,7 @@ exposures contains _over_broad_world_readable_shares_least_privilege_failure_def
 
 _anonymous_guest_null_session_access_def := {
     "name": "Anonymous / guest / null-session access",
-    "description": "Insecure SMB guest logons (AllowInsecureGuestAuth=1), null sessions, or AUTH_SYS NFS (sec=sys) permit unauthenticated enumeration and access of shares without valid credentials. Guest logons also carry no password and disable signing/encryption, enabling AiTM and malicious-server attacks.",
+    "description": "SMB shares that let a guest in without a password, null sessions, or an NFS export that accepts AUTH_SYS (sec=sys) permit enumeration and access of shares without valid credentials: AUTH_SYS believes whatever user id the client sends, so any client that reaches the export can pose as any user. Guest logons also carry no password and disable signing/encryption, enabling AiTM and malicious-server attacks.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -114,13 +114,17 @@ anonymous_guest_null_session_access[_anonymous_guest_null_session_access_def] if
     input.nfs_auth_sys_only == true
 }
 
+anonymous_guest_null_session_access[_anonymous_guest_null_session_access_def] if {
+    input.nfs_export_security_flavor == "sys"
+}
+
 exposures contains _anonymous_guest_null_session_access_def if {
     count(anonymous_guest_null_session_access) > 0
 }
 
 _smb_relay_signing_downgrade_and_cleartext_interception_aitm_def := {
-    "name": "SMB relay / signing-downgrade and cleartext interception (AiTM)",
-    "description": "Without mandatory SMB signing (RequireSecuritySignature) and SMB3 encryption (EncryptData/RejectUnencryptedAccess), or with NTLM permitted, an adjacent attacker relays credentials, downgrades the session, or sniffs/MITMs SMB and AUTH_SYS NFS traffic to steal credentials and data in transit.",
+    "name": "SMB relay and signing downgrade (AiTM)",
+    "description": "Without mandatory SMB signing, or with NTLM permitted, an adversary on the local network relays a sign-in to the file server or tampers with the session.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -131,14 +135,6 @@ _smb_relay_signing_downgrade_and_cleartext_interception_aitm_def := {
             "property": "attack_id",
             "value": "T1557",
             "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1040",
-            "attributes": {
-                "justification": "Without mandatory SMB signing and encryption, an adjacent adversary can passively capture file-share traffic, including NTLM authentication exchanges and file contents sent in the clear (Network Sniffing, T1040)."
-            }
         }
     ],
     "attack_vector": "ADJACENT"
@@ -149,19 +145,7 @@ smb_relay_signing_downgrade_and_cleartext_interception_aitm[_smb_relay_signing_d
 }
 
 smb_relay_signing_downgrade_and_cleartext_interception_aitm[_smb_relay_signing_downgrade_and_cleartext_interception_aitm_def] if {
-    not input.smb3_encryption_required
-}
-
-smb_relay_signing_downgrade_and_cleartext_interception_aitm[_smb_relay_signing_downgrade_and_cleartext_interception_aitm_def] if {
-    not input.reject_unencrypted_access
-}
-
-smb_relay_signing_downgrade_and_cleartext_interception_aitm[_smb_relay_signing_downgrade_and_cleartext_interception_aitm_def] if {
     not input.smb_ntlm_blocked
-}
-
-smb_relay_signing_downgrade_and_cleartext_interception_aitm[_smb_relay_signing_downgrade_and_cleartext_interception_aitm_def] if {
-    input.nfs_export_security_flavor == "sys"
 }
 
 exposures contains _smb_relay_signing_downgrade_and_cleartext_interception_aitm_def if {
@@ -267,14 +251,24 @@ _internet_exposed_unsegmented_file_sharing_service_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1110",
             "attributes": {}
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1110",
-            "attributes": {}
+            "value": "T1133",
+            "attributes": {
+                "justification": "An adversary can use SMB or NFS reachable from the internet or an untrusted VLAN as a way in to attack the file store directly."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1190",
+            "attributes": {
+                "justification": "A file share that listens on a public interface can be exploited directly from the internet, as ransomware campaigns against storage devices have done."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -321,7 +315,7 @@ exposures contains _unencrypted_data_at_rest_data_remanence_on_decommissioned_me
 
 _bulk_data_exfiltration_without_dlp_or_access_auditing_def := {
     "name": "Bulk data exfiltration without DLP or access auditing",
-    "description": "An attacker or insider with read access copies sensitive files at volume; with no file-access/object-access audit logging (Windows SACL / Linux auditd shipped to SIEM) and no DLP on egress paths, the abnormal bulk read goes undetected and unattributed.",
+    "description": "An attacker or insider with read access copies sensitive files at volume; with no file-access/object-access audit logging (Windows SACL / Linux auditd shipped to SIEM) and no DLP on egress paths that blocks the copy or asks the user first, the abnormal bulk read goes undetected and unattributed.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -364,14 +358,16 @@ _unpatched_nas_appliance_firmware_online_brute_force_surface_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
+            "value": "T1110",
             "attributes": {}
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1110",
-            "attributes": {}
+            "value": "T1210",
+            "attributes": {
+                "justification": "An adversary on the network can exploit known flaws in outdated NAS firmware and bundled apps to run code on the appliance."
+            }
         }
     ],
     "attack_vector": "NETWORK"

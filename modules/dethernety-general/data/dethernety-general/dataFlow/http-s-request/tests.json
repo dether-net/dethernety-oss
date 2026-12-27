@@ -29,8 +29,8 @@
     },
     "expectedExposures": [
       "HTTP request smuggling (CL.TE / TE.CL / H2 desync)",
-      "Missing CSRF protection on state-changing requests",
       "Permissive CORS allowing cross-origin data theft",
+      "Missing CSRF protection on state-changing requests",
       "Session cookies missing HttpOnly / Secure / SameSite",
       "Cleartext connection",
       "Missing/weak Content-Security-Policy enabling XSS",
@@ -107,8 +107,8 @@
     "input": {},
     "expectedExposures": [
       "HTTP request smuggling (CL.TE / TE.CL / H2 desync)",
-      "Missing CSRF protection on state-changing requests",
       "Permissive CORS allowing cross-origin data theft",
+      "Missing CSRF protection on state-changing requests",
       "Session cookies missing HttpOnly / Secure / SameSite",
       "Missing/weak Content-Security-Policy enabling XSS",
       "WAF in detect-only / absent on public web flow",

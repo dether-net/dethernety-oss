@@ -1,0 +1,431 @@
+[
+  {
+    "option_name": "encryption_in_transit",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "The curl, openssl and nmap steps of these questions are for services that speak TLS directly. They do not apply to SMB on port 445 or to NFS, and an error from them says nothing about the share. Use the steps for your file system.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "SMB over QUIC runs inside TLS 1.3, whatever EncryptData says. A flow that uses QUIC only is Required: the clients map the share with the QUIC transport, or TCP port 445 is closed between them and the server. If they can also reach the share over port 445, answer from the SMB steps for that path.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "Microsoft Learn: SMB over QUIC"
+      },
+      {
+        "type": "command",
+        "instruction": "SMB on Windows: read whether the server encrypts, and whether it turns away clients that cannot.",
+        "command": "Get-SmbServerConfiguration | Select EncryptData, RejectUnencryptedAccess",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "EncryptData True with RejectUnencryptedAccess True means Required. EncryptData True with RejectUnencryptedAccess False means Optional (plaintext still accepted). EncryptData False means the server does not ask for encryption: read the share itself next.",
+        "source": "Microsoft Learn: SMB security enhancements"
+      },
+      {
+        "type": "command",
+        "instruction": "SMB on Windows: read whether this share asks for encryption itself.",
+        "command": "Get-SmbShare | Select Name, EncryptData",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "EncryptData True on this share means Required, if the server turns away clients that cannot encrypt (the step above), else Optional (plaintext still accepted). False here and on the server means None over port 445, or Optional if some clients encrypt on their own.",
+        "source": "Microsoft Learn: SMB security enhancements"
+      },
+      {
+        "type": "command",
+        "instruction": "SMB on Samba: read the server's encryption setting, then the share's own. Older versions name it smb encrypt.",
+        "command": "testparm -s --parameter-name=\"server smb encrypt\"; testparm -s --section-name=<share> --parameter-name=\"server smb encrypt\"",
+        "file_path": "/etc/samba/smb.conf",
+        "navigation": null,
+        "expected_output": "required (or mandatory, or force) for the server means Required. For this share alone it means Required too, unless the server is set to off: then the share refuses everyone. desired means Optional (plaintext still accepted): clients that can encrypt do. default, if_required, auto, enabled or yes encrypts only for a client that asks for it: None for ordinary clients, Optional if the clients on this flow ask. off for the server means None. A weaker setting on the share does not weaken desired or required on the server. An error means nothing was read.",
+        "source": "smb.conf(5)"
+      },
+      {
+        "type": "command",
+        "instruction": "NFS: read the security flavour (sec=) and the transport security (xprtsec=) of the export.",
+        "command": "exportfs -v",
+        "file_path": "/etc/exports",
+        "navigation": null,
+        "expected_output": "sec=krb5p alone means Required. xprtsec=tls or mtls alone (NFS over TLS) means Required. krb5p or TLS listed beside a weaker choice means Optional (plaintext still accepted). An export without xprtsec= accepts clients with and without TLS, so it does not enforce TLS: Optional if this flow's client mounts with xprtsec=tls or mtls, and otherwise the sec= flavour decides. sec=sys, krb5 or krb5i without TLS means None: krb5i detects changes, but the files still cross the network readable.",
+        "source": "exports(5)"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "SMB 1 and SMB 2 cannot encrypt. If the server still accepts such clients, the answer is Optional; if no session encrypts, it is None.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "Microsoft Learn: SMB security enhancements"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Lustre can encrypt its own traffic: with the security flavor krb5p or skpi on every network the clients use, the answer is Required. Its other flavors do not encrypt the files: None. Ask the file system's administrator which flavor is set.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "Lustre Operations Manual"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Any other network file system, or a share inside an encrypted network, is Required only if that network covers the whole path and turns away clients that do not encrypt.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Cleartext and Server not authenticated are rated 8.1, high, on this flow: it carries the files themselves and the session's sign-in exchange, so whoever reads the connection, or poses as the server, gets both.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "The server's own rules for every client are asked on the file server: SMB signing, NTLM and SMBv1, guest and null sessions, and exports that trust the client's user ids.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
+    "typical_values": [
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "The nmap step of this question does not apply to SMB on port 445 or to NFS. If it lists no version, that says nothing about the share.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "SMB on Windows: read, on the client, the dialect of the open sessions.",
+        "command": "Get-SmbConnection | Select ServerName, ShareName, Dialect",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Dialect 3.x means Other, current. A 2.x or 1.x session is not encrypted: answer that in Encryption in transit.",
+        "source": "Microsoft Learn: SMB security enhancements"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "SMB with encryption, and NFS with sec=krb5p, are Other, current. NFS over TLS and SMB over QUIC use TLS 1.3. Clients that may still use SMB 1 or SMB 2 make the encryption Optional; do not record them again here as Other, legacy.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
+    "value_type": "enum",
+    "typical_values": [
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "key_exchange",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "The openssl step of this question does not apply to SMB on port 445 or to NFS. Its error says nothing about the share.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "SMB and Kerberos NFS sessions take their keys from the sign-in, not from a TLS handshake. With a password sign-in (Kerberos or NTLM) no public-key exchange takes place: record Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "With a Kerberos sign-in by smart card or certificate (PKINIT), the first step uses public-key cryptography, which a quantum computer could break in recorded traffic: record Ephemeral (ECDHE) for its Diffie-Hellman mode, and Static RSA for its RSA mode.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "IETF RFC 4556"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "NFS over TLS and SMB over QUIC: record what the TLS handshake negotiates.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Kerberos checks the server through the domain's key distribution centre. Record Trusted CA when the session is also signed or encrypted; without either, the check does not protect what follows, so record Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "SMB on Windows: read whether this client refuses NTLM, which does not check the server.",
+        "command": "Get-SmbClientConfiguration | Select BlockNTLM",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "BlockNTLM True means the client signs in with Kerberos only, except to servers on the client's list of exceptions. The list is the policy value BlockNTLMServerExceptionList under HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\LanmanWorkstation; no SMB cmdlet shows it, so read it there with Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\LanmanWorkstation' -Name BlockNTLMServerExceptionList. If that reports that the path or the property does not exist, the policy sets no list; any other error means that the list was not read. The list can name a server by IP address, NetBIOS name or full name: look for all three. If this flow's server is on the list, record Self-signed or not validated. If it is not, Kerberos checks the server: record Trusted CA when the session is also signed or encrypted, else Self-signed or not validated. False means it can fall back to NTLM: record Self-signed or not validated. A blank value means that this Windows version does not have the setting (it came with Windows 11 24H2 and Windows Server 2025), so the client can fall back too, unless its policy \"Restrict NTLM: Outgoing NTLM traffic to remote servers\" denies all and this server is not on that policy's own exception list. An error from the command itself means nothing was read. For SMB over QUIC this setting does not decide: the check of the server's certificate does.",
+        "source": "Microsoft Learn: SMB security hardening"
+      },
+      {
+        "type": "command",
+        "instruction": "Check on the client that Kerberos was used for this server. The list shows ticket names and times, no keys.",
+        "command": "klist",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A ticket for cifs/<server> (SMB) or nfs/<server> (NFS) means Kerberos was used. No such ticket while the share is open means another sign-in, such as NTLM or AUTH_SYS.",
+        "source": "Microsoft Learn: klist"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "A share opened by IP address has no Kerberos service name, so Windows normally falls back to NTLM for it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "Microsoft Learn: SMB security hardening"
+      },
+      {
+        "type": "command",
+        "instruction": "SMB over QUIC on Windows: read whether this client skips the check of the server's certificate.",
+        "command": "Get-SmbClientConfiguration | Select SkipCertificateCheck",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True means the client accepts any certificate: record Self-signed or not validated. False means it checks the certificate, unless the share was mapped with an option that skips the check: look at the command or script that maps it. A blank value or an error answers nothing.",
+        "source": "Microsoft Learn: SMB over QUIC"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "NFS over TLS and SMB over QUIC check the server's certificate, unless the client is set to skip that: answer as for any TLS connection. For NFS, current ktls-utils checks it against x509.truststore in /etc/tlshd.conf, or against the system's CAs if that is not set. If you cannot confirm this for your version, record Unknown. A plain NFS mount with sec=sys checks nothing.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
+    "typical_values": [
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "pitfalls",
+        "instruction": "The nmap step of this question does not apply to SMB on port 445 or to NFS. Its error says nothing about the share.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "SMB on Windows Server 2022 or later: read the encryption ciphers the server accepts.",
+        "command": "Get-SmbServerConfiguration | Select EncryptionCiphers",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "SMB 3 encrypts with AES-CCM and AES-GCM only, 128 or 256 bits: Strong only.",
+        "source": "Microsoft Learn: SMB security enhancements"
+      },
+      {
+        "type": "command",
+        "instruction": "Kerberos NFS: read the encryption types of the tickets in use. The list shows names and types, no keys.",
+        "command": "klist -e",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "aes types mean Strong only, if the server and the key distribution centre allow no other. An arcfour (RC4) or des type means Weak accepted.",
+        "source": "MIT Kerberos: klist"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "IETF RFC 8446"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "The openssl step of this question does not apply to SMB on port 445 or to NFS: their clients sign in through the protocol itself, so record No. An NFS export with xprtsec=mtls alone asks every client for a certificate: Required.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "exports(5)"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
+    ]
+  }
+]

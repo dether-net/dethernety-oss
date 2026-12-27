@@ -2,24 +2,24 @@
   {
     "option_name": "secrets_hardcoded_in_config_or_iac",
     "option_description": "Whether secrets (API keys, passwords, tokens, SSH/private keys, connection strings) are hardcoded in plaintext in source, config files, or IaC manifests committed to version control.",
-    "security_impact": "Primary OR-trigger for the exposure \"Hardcoded plaintext secrets in config/IaC committed to VCS\" — when true, plaintext credentials are recoverable from git history and leak wholesale (ATT&CK T1552.001 Credentials in Files).",
+    "security_impact": "The exposure \"Hardcoded plaintext secrets in config/IaC committed to VCS\" fires when this is true. Plaintext credentials are then recoverable from git history and leak wholesale (ATT&CK T1552.001 Credentials in Files).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Scan the repository (working tree and history) for verified secrets.",
-        "command": "trufflehog git file://. --results=verified,unknown   # or: docker run trufflesecurity/trufflehog github --repo <url>",
+        "instruction": "Scan the repository and its history for committed secrets, with the values hidden.",
+        "command": "gitleaks detect --no-banner --redact --report-path <file-outside-the-repo>.json",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Zero verified secrets (secure). Any verified API keys/tokens/passwords found in tracked files or history = insecure.",
+        "expected_output": "\"no leaks found\" is the secure result. \"leaks found\" with a number means that the scan found what looks like credentials: the report names the file, line and commit of each, with the value hidden. Look at each in an editor, or ask the file's owner: one real credential is insecure (true), a test value is not. If none is real, judge it like \"no leaks found\". \"partial scan\", an error line, or neither message means that the scan stopped, so it answers nothing. The report also names the committers, so do not share it.",
         "source": "OWASP Infrastructure as Code Security Cheat Sheet"
       },
       {
         "type": "command",
-        "instruction": "Scan the full git history with a second secret scanner to confirm no credentials are embedded.",
-        "command": "git secrets --scan-history   # or: detect-secrets scan --all-files",
+        "instruction": "Scan every file of the working tree with a second scanner, and print a number of findings per file, not the findings. With --no-verify it does not try the keys it finds against the service they belong to.",
+        "command": "detect-secrets scan --all-files --no-verify | jq '.results | map_values(length)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No secrets detected across working tree and history (secure); flagged credentials = insecure.",
+        "expected_output": "{} means no finding (secure). A file with a number needs a look in an editor: a real credential is insecure, a test value is not. A jq error or no output means the scan did not run.",
         "source": "OWASP Secrets Management Cheat Sheet"
       }
     ],
@@ -31,25 +31,25 @@
   },
   {
     "option_name": "secret_scanning_enabled",
-    "option_description": "Whether a secret-scanning guard (pre-commit hook and/or CI scan) is installed and enforced to catch secrets before they are committed (shift-left).",
-    "security_impact": "Detective/preventive control whose absence enables the exposure \"Hardcoded plaintext secrets in config/IaC committed to VCS\" — with no scanning guard, secrets can be committed freely; an enabled scanner is the gate that keeps that exposure from firing.",
+    "option_description": "Whether a guard searches for secrets before they get into version control, for every repository with configuration: a pre-commit hook that everybody has to use, a CI scan that blocks the merge, or the platform's own check that refuses the push. One of them is enough.",
+    "security_impact": "The exposure \"Hardcoded plaintext secrets in config/IaC committed to VCS\" fires when this is false and \"Secrets Stored in Dedicated Secret Manager\" is false. Without a scanning guard, secrets can be committed freely. An enabled scanner detects and prevents this.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the pre-commit config to confirm a secret-scanning hook is configured.",
+        "instruction": "Ask the owner for the list of all repositories with configuration. In each of them, inspect the pre-commit config to confirm a secret-scanning hook is configured. The file doesn't show whether everybody has to use the hook: ask the owner what makes it required. If nobody can show that, treat it as not required here and go on with the next step.",
         "command": "cat .pre-commit-config.yaml   # confirm a detect-secrets / gitleaks / git-secrets hook is configured",
         "file_path": ".pre-commit-config.yaml",
         "navigation": null,
-        "expected_output": "A secret-scanning hook (detect-secrets/gitleaks) present and required (secure). Absent (insecure).",
+        "expected_output": "A secret-scanning hook (detect-secrets/gitleaks) is present and required for everybody who commits: this repository has its guard. Absent or not required: the next step decides about this repository. The answer is true only if every repository with configuration has one of the guards of these two steps.",
         "source": "OWASP Secrets Management Cheat Sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the CI pipeline also runs a secret scan that gates merge, not only the local pre-commit hook.",
+        "instruction": "For each repository with configuration that has no such hook, check whether the CI pipeline runs a secret scan that gates merge, or whether the platform itself refuses a push that holds a secret.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A CI job (trufflehog/gitleaks/GitGuardian) runs on every PR and blocks merge on findings (secure). No CI-side scanning (gap).",
+        "expected_output": "A CI job (trufflehog/gitleaks/GitGuardian) runs on every PR and blocks merge on findings: this repository has its guard. A check by the platform that refuses the push counts like it; note who may bypass it. Every repository with configuration has one of the three, the required hook of the step before included: true. One of these repositories has none of them: false. Nobody can say it for one of them: leave the question open, unless another one already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -62,24 +62,24 @@
   {
     "option_name": "secrets_in_env_or_image_layers",
     "option_description": "Whether secrets are present in environment variables / .env files or baked into container image layers (docker ENV/ARG, build args).",
-    "security_impact": "Primary OR-trigger for the exposure \"Secrets in environment variables / .env or baked into image layers\" — when true, secrets are readable by processes, logs, crash dumps, metadata endpoints, and anyone with the image (ATT&CK T1552.001).",
+    "security_impact": "The exposure \"Secrets in environment variables / .env or baked into image layers\" fires when this is true. Secrets are then readable by processes, logs, crash dumps, metadata endpoints, and anyone with the image (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Walk the image layers and ENV for secret strings.",
-        "command": "docker history --no-trunc <image>   # and inspect image layers / env for secret strings",
+        "instruction": "Scan the image's layers and settings, to confirm that secrets are mounted at runtime and not built in. The first command names the file, the rule and the line of each finding. Its rules know the common key formats, not an ordinary password, so the second command lists the names of ENV settings and build arguments that point to a credential. Neither shows a value.",
+        "command": "trivy image --quiet --scanners secret --image-config-scanners secret --format json <image> | jq '{image: .ArtifactName, findings: [.Results[]? | .Target as $t | .Secrets[]? | {file: $t, rule: .RuleID, line: .StartLine}]}'\ndocker history --no-trunc --format '{{.CreatedBy}}' <image> | grep -oiE '(^|[[:space:]])[A-Z0-9_]*(PASS|PWD|TOKEN|SECRET|KEY|CREDENTIAL|_URL|_URI|_DSN|CONNECTION_?STRING)[A-Z0-9_]*=' | sort -u",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No secret values present in any image layer or ENV (secure). 'Mounts must be mounted in by the orchestrator and never built-in, as this will leak the secret with the container definition.'",
+        "expected_output": "Empty findings next to the image's name, and no output from the second command, is the secure result. A finding, or a name with a real credential behind it, is a secret built into the image (insecure): ask the image's owner what a listed name holds, because it can also be a path or an empty default. No image name in the first output, or an error, means that nothing was read.",
         "source": "OWASP Secrets Management Cheat Sheet"
       },
       {
         "type": "command",
-        "instruction": "Check for world-readable .env files in the repo/working tree.",
-        "command": "ls -l .env   # and: grep -rIl -E '(API_KEY|SECRET|PASSWORD|TOKEN)=' .",
+        "instruction": "List the variables in the .env files whose names point to a secret. Ask the owner also whether a compose file, a deployment manifest or a task definition sets a secret as a plain-text variable.",
+        "command": "grep -rIoiE --include='.env*' --include='*.env' '^[[:space:]]*(export[[:space:]]+)?[A-Z0-9_]*(PASS|PWD|TOKEN|SECRET|KEY|CREDENTIAL|_URL|_URI|_DSN|CONNECTION_?STRING)[A-Z0-9_]*[[:space:]]*=' .",
         "file_path": ".env",
         "navigation": null,
-        "expected_output": "No tracked .env carrying live secrets (secure). Plaintext credentials in .env / env files (insecure).",
+        "expected_output": "The command prints the file and the variable's name, not the value. Ask the owner whether a real secret stands behind a name: if so, true (insecure), also if the file is not tracked. A secret set as a plain-text variable in a compose file, a manifest or a task definition: true as well. No output with no error means only that no .env file here has such a name. No real secret in any of these places: false, if step 1 found none in the image either.",
         "source": "general-knowledge"
       }
     ],
@@ -92,15 +92,15 @@
   {
     "option_name": "secrets_injected_at_runtime_not_baked_in",
     "option_description": "Whether secrets are injected at runtime by the orchestrator (sidecar, in-memory mounted volume, env-from-secret-ref) rather than built into container images or shipped in the artifact.",
-    "security_impact": "Protective property whose absence (false) is an OR-trigger for \"Secrets in environment variables / .env or baked into image layers\" — runtime injection keeps secrets out of image layers; baked-in secrets leak with the container definition (ATT&CK T1552.001).",
+    "security_impact": "The exposure \"Secrets in environment variables / .env or baked into image layers\" fires when this is false. Runtime injection keeps secrets out of image layers. Baked-in secrets leak with the container definition (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect image layers/ENV to confirm secrets are mounted at runtime, not built in.",
-        "command": "docker history --no-trunc <image>   # and inspect image layers / env for secret strings",
+        "instruction": "Scan the image's layers and settings, to confirm that secrets are mounted at runtime and not built in. The first command names the file, the rule and the line of each finding. Its rules know the common key formats, not an ordinary password, so the second command lists the names of ENV settings and build arguments that point to a credential. Neither shows a value.",
+        "command": "trivy image --quiet --scanners secret --image-config-scanners secret --format json <image> | jq '{image: .ArtifactName, findings: [.Results[]? | .Target as $t | .Secrets[]? | {file: $t, rule: .RuleID, line: .StartLine}]}'\ndocker history --no-trunc --format '{{.CreatedBy}}' <image> | grep -oiE '(^|[[:space:]])[A-Z0-9_]*(PASS|PWD|TOKEN|SECRET|KEY|CREDENTIAL|_URL|_URI|_DSN|CONNECTION_?STRING)[A-Z0-9_]*=' | sort -u",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No secret values present in any image layer or ENV (secure). 'Mounts must be mounted in by the orchestrator and never built-in, as this will leak the secret with the container definition.'",
+        "expected_output": "Empty findings next to the image's name, and no output from the second command, is the secure result. A finding, or a name with a real credential behind it, is a secret built into the image (insecure): ask the image's owner what a listed name holds, because it can also be a path or an empty default. No image name in the first output, or an error, means that nothing was read.",
         "source": "OWASP Secrets Management Cheat Sheet"
       },
       {
@@ -122,7 +122,7 @@
   {
     "option_name": "secrets_stored_in_dedicated_secret_manager",
     "option_description": "Whether secrets live in a centralized vault / secret manager (HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, GCP Secret Manager, CyberArk Conjur) with fine-grained per-secret access rather than in flat config files.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Secrets in environment variables / .env or baked into image layers\" — a managed store with per-secret access is the alternative to secrets kept in flat config / .env (ATT&CK T1552.001).",
+    "security_impact": "The exposure \"Hardcoded plaintext secrets in config/IaC committed to VCS\" fires when this is false and \"Secret Scanning Enabled\" is false. The exposure \"Secrets in environment variables / .env or baked into image layers\" fires when this is false. A managed store with per-secret access is the alternative to secrets kept in flat config / .env (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -152,16 +152,25 @@
   {
     "option_name": "iac_version_controlled_with_required_review",
     "option_description": "Whether all infrastructure-as-code and configuration is tracked in version control with mandatory peer-reviewed pull requests (branch protection) before merge.",
-    "security_impact": "Protective change-control property; its absence (false) is an OR-trigger for \"Configuration / IaC tampering with no change detection or change control\" — without required review, config changes reach production with no approval or provenance (ATT&CK T1565.001 / T1195.001, NIST CM-3).",
+    "security_impact": "The exposure \"Configuration / IaC tampering with no change detection or change control\" fires when this is false. Without required review, config changes reach production with no approval or provenance (ATT&CK T1565.001, NIST CM-3).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Query branch protection for the required approving-review count on the default branch.",
-        "command": "gh api repos/<owner>/<repo>/branches/main/protection --jq '.required_pull_request_reviews.required_approving_review_count'",
+        "instruction": "Query branch protection for the required approving-review count on the default branch, and whether it also binds administrators. If a ruleset asks for the review, have the owner show its bypass list.",
+        "command": "gh api repos/<owner>/<repo>/branches/<default-branch>/protection --jq '{reviews: .required_pull_request_reviews.required_approving_review_count, admins_included: .enforce_admins.enabled, may_bypass: ([(.required_pull_request_reviews.bypass_pull_request_allowances // {}) | .users, .teams, .apps | length] | add)}'\ngh api repos/<owner>/<repo>/rules/branches/<default-branch> --jq '.[] | select(.type==\"pull_request\") | .parameters.required_approving_review_count'",
         "file_path": null,
         "navigation": null,
-        "expected_output": ">= 1 required approving review with protection enabled (secure). No branch protection / direct pushes allowed (insecure).",
-        "source": "OWASP Infrastructure as Code Security Cheat Sheet"
+        "expected_output": "The first command reads the branch protection, the second the rulesets. 1 or more from one of them, for the first in reviews: supports true. \"Branch not protected\", or reviews null or 0, from the first, and no output or only 0 from the second: insecure. If admins_included is false, may_bypass is above 0, or the ruleset has a bypass list, ask who can push without a review. If anybody does so as a routine, insecure; otherwise note who can. \"Not Found\" or another error means a wrong name or no access, so it answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the owner which infrastructure and configuration is not in version control, and which repositories hold the rest.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "All of it is in repositories, and each one passes the step before: true. A part is kept only on servers or in a console, or one repository needs no review: false.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -173,16 +182,16 @@
   {
     "option_name": "commits_signed",
     "option_description": "Whether config/IaC changes carry verified provenance via signed commits and signature-verified artifacts/components (NIST CM-14).",
-    "security_impact": "Protective integrity property; its absence (false) is an OR-trigger for \"Configuration / IaC tampering with no change detection or change control\" — unsigned commits/artifacts let unverified infrastructure changes reach production (ATT&CK T1195.001, NIST CM-14).",
+    "security_impact": "The exposure \"Configuration / IaC tampering with no change detection or change control\" fires when this is false. Unsigned commits/artifacts let unverified infrastructure changes reach production (NIST CM-14).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm required signatures on the default branch and that commits verify.",
-        "command": "gh api repos/<owner>/<repo>/branches/main/protection --jq '.required_signatures.enabled'   # and 'git log --show-signature'",
+        "instruction": "Confirm required signatures on the default branch and that commits verify. The first command reads the branch protection, the second the rulesets. Ask also how the pipeline verifies the signature of the artifacts it deploys.",
+        "command": "gh api repos/<owner>/<repo>/branches/<default-branch>/protection --jq '.required_signatures.enabled'\ngh api repos/<owner>/<repo>/rules/branches/<default-branch> --jq '.[] | select(.type==\"required_signatures\") | .type'\ngit log -20 --show-signature <default-branch>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Required signatures enabled / commits show 'Good signature' (secure). Unsigned commits accepted (insecure).",
-        "source": "NIST SP 800-53 Rev 5 CM family"
+        "expected_output": "true from the first command, or required_signatures from the second: signatures are required. \"Branch not protected\" or false from the first, and no output from the second: they are not. \"Not Found\" or another error answers nothing. Signatures are required, the commits show a good signature, and the pipeline verifies the signature of the artifacts it deploys: true. If its owner shows that it deploys no artifacts, only the code itself, the first two are enough: note that, and who showed it. Signed commits without the requirement, or artifacts that nobody verifies: false. A signature that git can't check, because the public key is missing, is not a bad one: import the key and repeat. For commits signed with an SSH key, git needs a list of allowed signers (gpg.ssh.allowedSignersFile). Without it, git can't check them and may say \"No signature\" also for a signed commit, so this answers nothing: set the list and repeat.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -193,25 +202,25 @@
   },
   {
     "option_name": "config_change_detection_enabled",
-    "option_description": "Whether integrity monitoring / change detection is in place so unauthorized modification of config/IaC is detected (includes IaC misconfiguration scanning in CI on every change).",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Configuration / IaC tampering with no change detection or change control\" — with no integrity monitoring an attacker can weaken controls silently (ATT&CK T1565.001).",
+    "option_description": "Whether integrity monitoring / change detection is in place: the running configuration is continuously compared with the baseline, so unauthorized modification of config/IaC is detected and raises an alert.",
+    "security_impact": "The exposure \"Configuration / IaC tampering with no change detection or change control\" fires when this is false. With no integrity monitoring, an attacker can weaken controls silently (ATT&CK T1565.001).",
     "how_to_obtain": [
       {
-        "type": "command",
-        "instruction": "Confirm an IaC misconfiguration/integrity scanner runs and gates CI on every change.",
-        "command": "checkov -d .   # or: tflint ; tfsec . ; snyk iac test .",
+        "type": "process_audit",
+        "instruction": "Ask for the scheduled job or service that compares the running configuration with the baseline (a scheduled terraform plan -detailed-exitcode, AWS Config, driftctl), its last runs, and who gets the alert.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Scanner runs in CI with no unresolved high/critical misconfigurations (secure). Scanner absent or findings ignored (insecure).",
-        "source": "OWASP Infrastructure as Code Security Cheat Sheet"
+        "expected_output": "It runs on a schedule or continuously, and a deviation alerts somebody who handles it: true. No such comparison, or nobody gets an alert: false. A scan of the code in CI alone (such as checkov) doesn't see the running configuration: false.",
+        "source": "general-knowledge"
       },
       {
         "type": "log_analysis",
-        "instruction": "Confirm config-change events are recorded so tampering is detectable after the fact.",
-        "command": "vault audit list   # AWS: confirm CloudTrail captures secretsmanager:GetSecretValue events",
+        "instruction": "Confirm that changes of the running configuration are recorded, so tampering is detectable after the fact (in AWS, the write events in CloudTrail, or AWS Config).",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "At least one enabled audit device / CloudTrail data events for secret reads (secure). None (insecure).",
+        "expected_output": "Changes are recorded: supports true, but a record without a comparison and an alert is not enough, so step 1 decides. A log of secret reads doesn't count here.",
         "source": "OWASP Logging Cheat Sheet"
       }
     ],
@@ -224,16 +233,16 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether read/write access to secret stores and config is least-privilege and per-principal — engineers and services do not have blanket access to all secrets.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Over-broad write access to config and secret stores\" — wildcard IAM/Vault policies let one compromised principal read or rewrite everything (ATT&CK T1098, NIST CM-5).",
+    "security_impact": "The exposure \"Over-broad write access to config and secret stores\" fires when this is false. Wildcard IAM/Vault policies let one compromised principal read or rewrite everything (NIST CM-5).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Review IAM/Vault policies for wildcard access to secret stores.",
-        "command": "aws iam simulate-principal-policy / review IAM policies for secretsmanager:* on Resource '*'   # Vault: review policy paths",
+        "instruction": "Check with the policy simulator of IAM whether a principal reaches a secret that it doesn't need. The simulator only evaluates the policies and reads no secret. Name only one ARN in each run: with several, one denied ARN hides an allowed one. For Vault, review the paths in the policies.",
+        "command": "aws iam simulate-principal-policy --policy-source-arn <role-or-user-arn> --action-names secretsmanager:GetSecretValue secretsmanager:PutSecretValue --resource-arns <arn-of-a-secret-it-does-not-need> --query 'EvaluationResults[].{action: EvalActionName, decision: EvalDecision, missing: [MissingContextValues, ResourceSpecificResults[].MissingContextValues[]][]}' --output json",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Policies scope each principal to specific secret ARNs/paths (secure). Wildcard secretsmanager:* on '*' or all-vault-paths (insecure).",
-        "source": "OWASP Secrets Management Cheat Sheet"
+        "expected_output": "allowed: this principal reaches a secret that it doesn't need (insecure). implicitDeny or explicitDeny: supports true. Both count only when no key that matters is missing. A key in missing: look in the principal's policies and in its permissions boundary for the statement that uses it. If that statement isn't about this action or this resource, the key doesn't matter. Otherwise the decision depends on a condition whose value the simulation did not know, such as MFA, so it is no answer yet. Run it again with the value that a real call carries; the owner names it: --context-entries ContextKeyName=<key>,ContextKeyValues=<value>,ContextKeyType=string (or boolean, numeric, date, ip or stringList). If the owner shows that a real call doesn't carry the key at all, for example the MFA key when an IAM user calls with long-lived access keys, don't add it. It then stays in missing, and the policy text decides in place of allowed or denied: check whether each statement that uses the key also applies without it. Some do, for example those whose condition has an operator that ends in IfExists, a negated operator such as StringNotEquals, ForAllValues, or Null with the value true. The action then counts as allowed only if an allow statement still applies, the permissions boundary, if there is one, still allows it too, and no deny statement applies; otherwise it counts as denied. Use this result wherever this text says allowed or denied, implicitDeny or explicitDeny, although the run still names the key. If nobody can say whether a statement applies, leave the question open. If the caller sets the key in the request, use a value that meets the condition of the allow statement and not that of a deny statement: allowed then means that the caller can do it. missing doesn't show a missing key of a service control policy (SCP). Ask the owner of the organisation whether an attached SCP has a condition for these actions. If so, add its keys in the same way; where the caller sets such a key, use a value that the SCP doesn't forbid. Until then, neither allowed nor a denial is an answer. The simulator doesn't read resource control policies. For a secret, ask the owner of the organisation whether one of them forbids the action for this principal: if so, the action is denied, also if the result is allowed. Until then, allowed is no answer for a secret. In December 2026, these policies don't cover Parameter Store. Repeat the simulation for each principal that reaches the secret and config stores, for each secret that this principal doesn't need, and for the config store's own actions (such as ssm:GetParameter and ssm:PutParameter) in runs of their own, each with the ARN of one parameter that this principal doesn't need. A secret's own resource policy can also give or refuse access, and this command doesn't read it: check it too. Vault: a policy on all paths is insecure. True only if no principal reaches more than it needs. An empty list or an error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -244,17 +253,17 @@
   },
   {
     "option_name": "per_secret_access_scoping",
-    "option_description": "Whether IAM roles/policies are scoped to specific secrets/paths per principal rather than granting access to an entire secret namespace.",
-    "security_impact": "Protective granularity property; its absence (false) is an OR-trigger for \"Over-broad write access to config and secret stores\" — broad wildcard access to all secrets/config widens blast radius on one compromised principal (ATT&CK T1098).",
+    "option_description": "Whether IAM roles/policies are scoped to individual secrets, or to a path that holds only the secrets of this one application in this one environment, rather than to an entire store or to a prefix with secrets of others.",
+    "security_impact": "The exposure \"Over-broad write access to config and secret stores\" fires when this is false. Broad wildcard access to all secrets/config widens the blast radius of one compromised principal.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm policies bind principals to specific secret ARNs/paths, not wildcards.",
-        "command": "aws iam simulate-principal-policy / review IAM policies for secretsmanager:* on Resource '*'   # Vault: review policy paths",
+        "instruction": "Confirm policies bind principals to specific secret ARNs, or to a path that holds only the secrets of this one application in this one environment. If a policy names a path, ask the owner which secrets stand below it: only their names and what they belong to, never a value. Read each policy that gives access to secrets: the first two commands show a managed policy, the third an inline policy of a role. For Vault, read the paths in the policies.",
+        "command": "aws iam get-policy --policy-arn <policy-arn> --query Policy.DefaultVersionId --output text\naws iam get-policy-version --policy-arn <policy-arn> --version-id <default-version> --query PolicyVersion.Document\naws iam get-role-policy --role-name <role> --policy-name <name> --query PolicyDocument",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Policies scope each principal to specific secret ARNs/paths (secure). Wildcard secretsmanager:* on '*' or all-vault-paths (insecure).",
-        "source": "OWASP Secrets Management Cheat Sheet"
+        "expected_output": "Each statement that allows reading or writing secrets names in Resource single secrets, or a path that holds only the secrets of this one application in this one environment: true. A wildcard at the end of such a path is fine. '*', or a prefix that also holds secrets of another application or environment, such as secret:prod/* for all applications, together with an action that reads or writes secrets, with secretsmanager:* or with Action '*': false. A wildcard only for the six random characters at the end of a secret's ARN is not a prefix. Any other wildcard: false. Vault: the policy names single secrets or such a path of this application (true), not secret/* (false). Nobody can say what stands below a path: leave the question open, unless something else already means false. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -266,15 +275,15 @@
   {
     "option_name": "secret_access_audited",
     "option_description": "Whether who/what accessed which secret or changed which config, and when, is recorded in an audit trail to enable detection and incident response.",
-    "security_impact": "Detective property; its absence (false) is an OR-trigger for \"Over-broad write access to config and secret stores\" (no audit trail means over-broad access goes unobserved) and supports detection of \"Configuration / IaC tampering with no change detection or change control\" (ATT&CK T1098 / T1565.001).",
+    "security_impact": "The exposure \"Over-broad write access to config and secret stores\" fires when this is false. Without an audit trail, over-broad access goes unobserved. An audit trail also helps to detect tampering with configuration and IaC (ATT&CK T1565).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Confirm audit logging is enabled on the secret store / config-change events.",
+        "instruction": "Confirm audit logging is enabled on the secret store and for changes of the configuration. AWS: read in the settings of the CloudTrail trail whether it records management events, reads included, and whether its selector filters GetSecretValue out.",
         "command": "vault audit list   # AWS: confirm CloudTrail captures secretsmanager:GetSecretValue events",
         "file_path": null,
         "navigation": null,
-        "expected_output": "At least one enabled audit device / CloudTrail data events for secret reads (secure). None (insecure).",
+        "expected_output": "Vault: at least one audit device is enabled. AWS: a trail records management events, reads included; GetSecretValue is one of them, so no data events are needed. If the trail's selector filters GetSecretValue out, the access to secrets isn't recorded. Changes of the configuration are recorded too, with who, what and when. Both parts: true. One of them isn't recorded: false. An error answers nothing. If you can't see the settings, or nobody can show one of the parts, leave the question open, unless the other part already means false.",
         "source": "OWASP Logging Cheat Sheet"
       }
     ],
@@ -287,7 +296,7 @@
   {
     "option_name": "hardened_baseline_documented",
     "option_description": "Whether a current, documented, version-controlled baseline configuration exists reflecting the most restrictive mode consistent with operations (NIST CM-2/CM-6).",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Insecure default settings shipped to production\" — with no defined baseline there is nothing to harden against and configuration is ad-hoc (OWASP A05).",
+    "security_impact": "The exposure \"Insecure default settings shipped to production\" fires when this is false. With no defined baseline, there is nothing to harden against, and configuration is ad-hoc (OWASP A05).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -295,7 +304,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "An approved baseline spec exists, is reviewed at a defined frequency, and deviations are documented/approved (secure). No baseline (insecure).",
+        "expected_output": "An approved, version-controlled baseline exists, it sets the most restrictive mode that operations allow (for example from a CIS benchmark), it is reviewed at a defined frequency, and deviations are documented and approved (secure). No baseline, or one that only repeats the vendor's defaults (insecure).",
         "source": "NIST SP 800-53 Rev 5 CM family"
       }
     ],
@@ -308,15 +317,15 @@
   {
     "option_name": "default_accounts_removed_or_changed",
     "option_description": "Whether shipped default accounts and default passwords have been removed or changed before production.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Insecure default settings shipped to production\" — default credentials left live are trivially exploitable (OWASP A05, ATT&CK T1078.001).",
+    "security_impact": "The exposure \"Insecure default settings shipped to production\" fires when this is false. Default credentials left live are trivially exploitable (OWASP A05, ATT&CK T1078.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm no default accounts/passwords remain in the production configuration.",
+        "instruction": "Confirm no default accounts with their default passwords remain in the production configuration.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No default accounts/passwords, no sample/debug endpoints, error handling does not leak stack traces, unnecessary features disabled (secure). Any present (insecure).",
+        "expected_output": "Each default account is removed or disabled, or its default password is changed (secure). A default account that still works with its default password (insecure).",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -329,7 +338,7 @@
   {
     "option_name": "unnecessary_services_disabled",
     "option_description": "Whether the configuration enables only mission-essential functions, with unnecessary ports, protocols, services, and software prohibited or removed (least functionality, NIST CM-7).",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Insecure default settings shipped to production\" — unused/legacy services, ports, and protocols left enabled widen the attack surface (OWASP A05, CIS Control 4).",
+    "security_impact": "The exposure \"Insecure default settings shipped to production\" fires when this is false. Unused/legacy services, ports, and protocols left enabled widen the attack surface (OWASP A05, CIS Control 4).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -350,7 +359,7 @@
   {
     "option_name": "debug_and_verbose_errors_disabled_in_prod",
     "option_description": "Whether debug mode and verbose error messages (stack traces, exposed admin/debug endpoints) are disabled in production.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Insecure default settings shipped to production\" — verbose errors and debug endpoints leak internal detail attackers reuse (OWASP A05).",
+    "security_impact": "The exposure \"Insecure default settings shipped to production\" fires when this is false. Verbose errors and debug endpoints leak internal detail that attackers reuse (OWASP A05).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -358,7 +367,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No default accounts/passwords, no sample/debug endpoints, error handling does not leak stack traces, unnecessary features disabled (secure). Any present (insecure).",
+        "expected_output": "Production returns generic errors without stack traces, and no debug endpoint or console is reachable (secure). A stack trace in an answer, or a reachable debug endpoint (insecure).",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -371,7 +380,7 @@
   {
     "option_name": "sample_apps_and_default_content_removed",
     "option_description": "Whether sample applications, default content, and unnecessary pre-installed features have been removed from the production deployment.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Insecure default settings shipped to production\" — sample apps and default content are well-known, frequently vulnerable footholds (OWASP A05).",
+    "security_impact": "The exposure \"Insecure default settings shipped to production\" fires when this is false. Sample apps and default content are well-known, frequently vulnerable footholds (OWASP A05).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -379,7 +388,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No default accounts/passwords, no sample/debug endpoints, error handling does not leak stack traces, unnecessary features disabled (secure). Any present (insecure).",
+        "expected_output": "No sample application, demo content or default install page is left in production (secure). Any present (insecure).",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -392,15 +401,15 @@
   {
     "option_name": "drift_detection_enabled",
     "option_description": "Whether running configuration is continuously compared against the reviewed baseline and unmanaged drift is detected and alerted (NIST CM-6 monitoring).",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Configuration drift from the reviewed baseline undetected\" — without drift detection the running config silently diverges from the hardened baseline (ATT&CK T1562.001).",
+    "security_impact": "The exposure \"Configuration drift from the reviewed baseline undetected\" fires when this is false. Without drift detection, the running config silently diverges from the hardened baseline.",
     "how_to_obtain": [
       {
-        "type": "command",
-        "instruction": "Run a drift check against the baseline and confirm deviations are surfaced.",
-        "command": "terraform plan -detailed-exitcode   # exit 2 = drift; or AWS Config / driftctl scan",
+        "type": "process_audit",
+        "instruction": "Ask for the scheduled job or service that compares the running configuration with the baseline (scheduled terraform plan, AWS Config, driftctl), its last runs, and who gets the alert.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Plan exit code 0 (no drift) or drift surfaced and triaged via tooling (secure). No drift detection in place (insecure).",
+        "expected_output": "It runs on a schedule or continuously, and deviations raise an alert: true. No scheduled comparison, or no alert: false. A plan run by hand shows only the state of this moment, whatever its exit code, so it doesn't answer this question.",
         "source": "NIST SP 800-53 Rev 5 CM family"
       }
     ],
@@ -413,15 +422,15 @@
   {
     "option_name": "running_config_matches_baseline",
     "option_description": "Whether the live running configuration currently matches the reviewed, hardened baseline with no unmanaged deviations.",
-    "security_impact": "State property; a false value is an OR-trigger for \"Configuration drift from the reviewed baseline undetected\" — running config diverging from the baseline reintroduces vulnerabilities the baseline removed (ATT&CK T1562.001).",
+    "security_impact": "The exposure \"Configuration drift from the reviewed baseline undetected\" fires when this is false. A running config that diverges from the baseline reintroduces vulnerabilities that the baseline removed.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Compare running config against the baseline via a plan/scan; any drift indicates a mismatch.",
-        "command": "terraform plan -detailed-exitcode   # exit 2 = drift; or AWS Config / driftctl scan",
+        "instruction": "Compare running config against the baseline via a plan/scan. Run it from the reviewed version of the code, for each root module and each workspace. The command prints the exit code only, because a plan can show passwords in changed settings.",
+        "command": "terraform plan -input=false -lock=false -detailed-exitcode >/dev/null; echo $?",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Plan exit code 0 (no drift) or drift surfaced and triaged via tooling (secure). No drift detection in place (insecure).",
+        "expected_output": "Exit code 0 everywhere: no difference in what Terraform manages. A resource created by hand doesn't show here, so it is secure only if the owner also shows that nothing in the baseline's scope was created or changed outside the code, or that every such deviation is documented and approved. If the owner can't show it, leave the question open. 2: there is a difference; its owner says whether every deviation is documented and approved: if so, it counts like 0, otherwise insecure, and one such difference is enough. 1: the plan failed, so it answers nothing.",
         "source": "NIST SP 800-53 Rev 5 CM family"
       }
     ],
@@ -434,7 +443,7 @@
   {
     "option_name": "out_of_band_changes_controlled",
     "option_description": "Whether manual / out-of-band configuration changes are prohibited or controlled, so changes flow through the reviewed change-control workflow rather than ad-hoc hotfixes.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Configuration drift from the reviewed baseline undetected\" — manual hotfixes and out-of-band changes are the primary source of silent drift (ATT&CK T1562.001, NIST CM-3).",
+    "security_impact": "The exposure \"Configuration drift from the reviewed baseline undetected\" fires when this is false. Manual hotfixes and out-of-band changes are the primary source of silent drift (NIST CM-3).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -447,11 +456,11 @@
       },
       {
         "type": "command",
-        "instruction": "Cross-check for unmanaged changes by running a drift scan.",
-        "command": "terraform plan -detailed-exitcode   # exit 2 = drift; or AWS Config / driftctl scan",
+        "instruction": "Cross-check for unmanaged changes by running a drift scan. The command prints the exit code only, because a plan can show passwords in changed settings.",
+        "command": "terraform plan -input=false -lock=false -detailed-exitcode >/dev/null; echo $?",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Plan exit code 0 (no drift) or drift surfaced and triaged via tooling (secure). Unmanaged out-of-band changes show as drift (insecure).",
+        "expected_output": "Exit code 0: no difference in what Terraform manages. It supports true, but step 1 decides, because a resource created by hand doesn't show here. 2: there is a difference; ask where it comes from: a manual change that nobody brings back into the code is insecure, code that is not applied yet is not. 1: the plan failed, so it answers nothing.",
         "source": "NIST SP 800-53 Rev 5 CM family"
       }
     ],
@@ -464,15 +473,15 @@
   {
     "option_name": "config_repo_private",
     "option_description": "Whether the repository holding config/IaC is private rather than a public git repo.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Publicly exposed config / IaC and embedded secrets\" — a public repo discloses configuration and any embedded secrets to unauthenticated attackers (ATT&CK T1530).",
+    "security_impact": "The exposure \"Publicly exposed config / IaC and embedded secrets\" fires when this is false. A public repo discloses configuration and any embedded secrets to unauthenticated attackers.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm the repo is private and check for any public exposure of config artifacts.",
-        "command": "aws s3api get-bucket-policy-status --bucket <b> --query PolicyStatus.IsPublic   # and: curl -s https://<host>/.env ; ls -l .env",
-        "file_path": ".env",
+        "instruction": "Read the visibility of the repository that holds the configuration.",
+        "command": "gh api repos/<owner>/<repo> --jq '.visibility'",
+        "file_path": null,
         "navigation": null,
-        "expected_output": "Bucket IsPublic=false, .env returns 404/403 from web and has 0600 perms, repo private (secure). Any public exposure (insecure).",
+        "expected_output": "private or internal (secure). public (insecure). \"Not Found\" means a wrong name or no access, so it answers nothing.",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -485,15 +494,15 @@
   {
     "option_name": "config_files_not_world_readable",
     "option_description": "Whether config files (e.g. .env) have restrictive filesystem permissions and are not world-readable or web-served.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Publicly exposed config / IaC and embedded secrets\" — world-readable .env / config files disclose embedded secrets locally and over the web (ATT&CK T1530).",
+    "security_impact": "The exposure \"Publicly exposed config / IaC and embedded secrets\" fires when this is false. World-readable .env / config files disclose embedded secrets locally and over the web.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check config file permissions and that .env is not served over the web.",
-        "command": "aws s3api get-bucket-policy-status --bucket <b> --query PolicyStatus.IsPublic   # and: curl -s https://<host>/.env ; ls -l .env",
-        "file_path": ".env",
+        "instruction": "Have the owner list the config and secret files (.env, application settings, key files), and check each one. Read the file's mode with the first command. For the web, ask the owner for the dated record of a test with the second command, which shows whether the web server serves the file. Don't make this test yourself. If there is no record that is newer than the last change of the file's place or of the web server's settings, the owner can make the test now. The path on the site is not the path on the disk: /var/www/app/.env can be /.env there. Ask the owner which folder the web server serves. The test uses the path that the file would have below it. The second command prints the status, the response's type after type=, and the target of a redirect after to=, not the file.",
+        "command": "stat -Lc '%a %U %n' <config-file>; curl -sS -o /dev/null -w '%{http_code} type=%{content_type} to=%{redirect_url}\\n' https://<host>/<path-on-the-site>",
+        "file_path": "config and secret files, such as .env",
         "navigation": null,
-        "expected_output": "Bucket IsPublic=false, .env returns 404/403 from web and has 0600 perms, repo private (secure). Any public exposure (insecure).",
+        "expected_output": "For every file, the last digit of the mode is below 4 (such as in 600, 640 or 400), so others can't read it, and the web answers 403 or 404 (secure). 401, or a redirect to the sign-in page, counts like 403. After another redirect, check the address it leads to in the same way. If the owner shows that no web server serves files from this host, or that the file lies outside every folder that the web server serves, the mode alone decides; note who showed it. A last digit of 4 or more, or 200 with the file's content, is insecure, and one such file is enough; a site that answers 200 to every address needs a look at the response's type. A curl error means the site was not reached, and a server error such as 500 or 503 shows nothing either. No record, only an older one, or one that shows nothing: the owner shows in the web server's settings whether it serves the file. It does: insecure. It doesn't: the mode alone decides. Nobody can show it: leave the question open, unless the mode of a file already means insecure. A stat error means that this file was not read: check the path.",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -506,15 +515,15 @@
   {
     "option_name": "config_object_storage_not_publicly_accessible",
     "option_description": "Whether object-storage buckets holding config/IaC are private and not publicly accessible.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Publicly exposed config / IaC and embedded secrets\" — an open S3/object-storage bucket discloses configuration and embedded secrets (ATT&CK T1530).",
+    "security_impact": "The exposure \"Publicly exposed config / IaC and embedded secrets\" fires when this is false. An open S3/object-storage bucket discloses configuration and embedded secrets.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Confirm the bucket policy status reports the bucket is not public.",
-        "command": "aws s3api get-bucket-policy-status --bucket <b> --query PolicyStatus.IsPublic   # and: curl -s https://<host>/.env ; ls -l .env",
-        "file_path": ".env",
+        "command": "aws s3api get-bucket-policy-status --bucket <b> --query PolicyStatus.IsPublic",
+        "file_path": null,
         "navigation": null,
-        "expected_output": "Bucket IsPublic=false, .env returns 404/403 from web and has 0600 perms, repo private (secure). Any public exposure (insecure).",
+        "expected_output": "true: public (insecure). false, or NoSuchBucketPolicy: no policy makes the bucket public, but an ACL still can. Read them as well: aws s3api get-public-access-block --bucket <b>, and aws s3api get-bucket-acl --bucket <b>. Secure: the block has all four settings true. If it does not, or the answer is NoSuchPublicAccessBlockConfiguration (no block is set): no grant names AllUsers or AuthenticatedUsers, and aws s3api get-bucket-ownership-controls --bucket <b> shows BucketOwnerEnforced, because otherwise a single object can still be public. OwnershipControlsNotFoundError means that ACLs are in force, so a single object can be public. Any other error means nothing was read.",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
       }
     ],
@@ -526,25 +535,25 @@
   },
   {
     "option_name": "metadata_endpoint_access_restricted",
-    "option_description": "Whether the cloud instance metadata endpoint is restricted (e.g. IMDSv2 / hop-limit / no SSRF reachability) so config and credentials it exposes cannot be harvested.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Publicly exposed config / IaC and embedded secrets\" — an exposed metadata endpoint discloses configuration and instance credentials (ATT&CK T1530).",
+    "option_description": "Whether the cloud instance metadata endpoint is restricted (e.g. IMDSv2 / hop-limit / no SSRF reachability) so config and credentials it exposes cannot be harvested. On Azure and Google Cloud, the header that the endpoint demands is enough, if nothing forwards requests to it.",
+    "security_impact": "The exposure \"Publicly exposed config / IaC and embedded secrets\" fires when this is false. An exposed metadata endpoint discloses configuration and instance credentials.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Probe the instance metadata endpoint to confirm IMDSv2 is required and credentials are not freely reachable.",
-        "command": "curl -s http://169.254.169.254/latest/meta-data/   # then confirm IMDSv2 token is required (HttpTokens=required)",
+        "instruction": "Ask the owner on which cloud the instances run. On AWS, ask also for the dated record, newer than the last change of the settings in the next step, of their own test with this command on the instance itself, which shows whether IMDSv2 is required. The command prints the status only. Don't send the request yourself. The settings come first wherever they can decide, but a 200 in a fresh record counts, whatever they say.",
+        "command": "curl -sS -m 5 --noproxy '*' -o /dev/null -w '%{http_code}\\n' http://169.254.169.254/latest/meta-data/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "IMDSv1 unauthenticated access blocked; token required (secure). Credentials retrievable without a token (insecure).",
+        "expected_output": "In the record, 401: a token is required (secure). 403: the endpoint is switched off or refuses the request (secure). 200: readable without a token (insecure). 000 or a curl error: not reached, so it answers nothing. The next step has to be secure as well. No record, or only an older one, or another cloud than AWS: the next step decides alone. If the owner shows that the system runs on no cloud instance, so that there is no metadata endpoint: secure (true), and the next step isn't needed. Note that there is none and who showed it.",
         "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm instance metadata options enforce required tokens and a low hop limit across the fleet.",
+        "instruction": "On AWS, confirm instance metadata options enforce required tokens and a low hop limit across the fleet. On every cloud, let the owner show that nothing on the instances forwards requests to the metadata address.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Instances set HttpTokens=required and HttpPutResponseHopLimit=1 (secure). Optional/v1-allowed metadata (insecure).",
+        "expected_output": "AWS: instances set HttpTokens=required and HttpPutResponseHopLimit=1, and the owner shows that no proxy or application on them forwards a request to 169.254.169.254 (secure). An instance with HttpEndpoint=disabled is secure, whatever the other two values are. A hop limit above 1 is secure only if the owner shows why containers on the instance need it, and that no container can get credentials of the instance that it doesn't need; otherwise it is insecure. Optional/v1-allowed metadata on an instance whose endpoint is on, or such a forward (insecure). Azure and Google Cloud: the header that the endpoint demands is enough, if the owner shows that nothing forwards requests to it (secure). Something forwards them (insecure). Another cloud: secure if the owner shows that the endpoint gives nothing to a plain request and that nothing forwards requests to it; insecure if one of the two isn't so. Nobody can show it: leave the question open, unless something else already means insecure.",
         "source": "general-knowledge"
       }
     ],
@@ -556,17 +565,17 @@
   },
   {
     "option_name": "iac_state_not_publicly_exposed",
-    "option_description": "Whether IaC state files (which can hold plaintext secrets) are not committed to a public repo or stored in a publicly accessible backend.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"Publicly exposed config / IaC and embedded secrets\" — publicly exposed state leaks the plaintext credentials it contains (ATT&CK T1530 / T1552.001).",
+    "option_description": "Whether IaC state files (which can hold plaintext secrets) stay out of version control and in a private backend. True also when a state file was committed once, but has been removed and all its secrets have been replaced. In a repository that outsiders can read, it must also be gone from the history.",
+    "security_impact": "The exposure \"Publicly exposed config / IaC and embedded secrets\" fires when this is false. A state file in version control or in a public backend gives the plaintext credentials it contains to everybody who can read it there (ATT&CK T1552.001).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm state is not tracked in VCS and the backend is not publicly accessible.",
-        "command": "git ls-files | grep -E 'terraform\\.tfstate'   # confirm state not tracked; verify backend encryption/access on the bucket",
+        "instruction": "Confirm that no state file is or was committed to version control. Run it in a full clone of each repository that holds IaC, because a shallow one holds only a part of the history. The command prints file names only. Don't open or print a state file, also not an old version of it, because it can hold secrets. Ask the owner of each repository also whether a state file was ever removed from its history.",
+        "command": "git log --all --full-history --name-only --format= -- '*.tfstate' '*.tfstate.*' | sort -u",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No state file tracked in VCS; backend encrypted + access-controlled (secure). State committed / unencrypted (insecure).",
-        "source": "OWASP Infrastructure as Code Security Cheat Sheet"
+        "expected_output": "A file name: a state file is or was committed, and the last step decides about it. No output with no error: none in this repository's history. If the owner knows of none that was removed from the history, this repository is fine, and the next step decides about the backend. If one was removed from the history, the last step decides about it. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -574,8 +583,17 @@
         "command": "aws s3api get-bucket-policy-status --bucket <state-bucket> --query PolicyStatus.IsPublic",
         "file_path": null,
         "navigation": null,
-        "expected_output": "IsPublic=false on the state backend bucket (secure). Public state backend (insecure).",
+        "expected_output": "true: public (insecure). false, or NoSuchBucketPolicy: no policy makes the bucket public, but an ACL still can. Read them as well: aws s3api get-public-access-block --bucket <state-bucket>, and aws s3api get-bucket-acl --bucket <state-bucket>. Secure, if the other steps find nothing that means insecure or leaves the question open: the block has all four settings true. If it does not, or the answer is NoSuchPublicAccessBlockConfiguration (no block is set): no grant names AllUsers or AuthenticatedUsers, and aws s3api get-bucket-ownership-controls --bucket <state-bucket> shows BucketOwnerEnforced, because otherwise the state file itself can still be public. OwnershipControlsNotFoundError, or another value than BucketOwnerEnforced, means that ACLs are in force: read the ACL of each state file with aws s3api get-object-acl --bucket <state-bucket> --key <state-file>. A grant to AllUsers or AuthenticatedUsers is insecure. If neither the bucket nor any state file has such a grant, secure, on the same condition. Any other error means nothing was read. Another kind of backend: read its access settings. If outsiders can't read the state there, it counts like a bucket that isn't public. If they can, insecure. Nobody can show it: leave the question open, unless something else already means insecure.",
         "source": "OWASP Top 10 A05:2021 Security Misconfiguration"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Only if a state file is or was in a repository: have the owner of the repository show four things for each of these files. Nobody opens or prints the file for this; its name and the ids of the commits are enough. First, whether the file is gone from the current files of every branch. Second, which secrets stood in any version of it, by their names only, never their values. The owner takes the names from the IaC code of that time: which resources and variables hold a secret. Third, when each of these secrets was replaced, and that the old one no longer works. Fourth, whether outsiders can read the repository, for example because it is public. If they can, the owner runs the command of the first step again in a new full clone, to show that the file is gone from the history too.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A file passes if it is gone from the current files of every branch, and each secret that stood in any version of it was replaced, and the old one no longer works. If outsiders can read the repository, the file must also be gone from its history: the command no longer prints its name. If the owner shows that the file never held a secret, there is nothing to replace, but the rest still counts. Every file passes: true, if the step before shows that the backend is private. False: a file is still in a branch, or one of its secrets wasn't replaced or still works, or outsiders can read the repository and the file is still in its history. Nobody can say which secrets stood in a file, show that all of them were replaced, or say whether outsiders can read a repository that still has the file in its history: leave the question open, unless something else already means false.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -587,7 +605,7 @@
   {
     "option_name": "config_backed_up_to_known_good",
     "option_description": "Whether configuration is recoverable to a known-good state via VCS history and a documented restore path.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"No config backup or rollback to a known-good state\" — without a known-good copy, tampering, deletion, or ransomware leaves nothing to restore (ATT&CK T1485).",
+    "security_impact": "The exposure \"No config backup or rollback to a known-good state\" fires when this is false. Without a known-good copy, tampering, deletion, or ransomware leaves nothing to restore.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -608,7 +626,7 @@
   {
     "option_name": "secret_store_and_state_backed_up",
     "option_description": "Whether the secret store and IaC state are backed up and restorable, complementing VCS history for full configuration recovery.",
-    "security_impact": "Protective property; its absence (false) is an OR-trigger for \"No config backup or rollback to a known-good state\" — VCS history alone cannot restore secret-store/state contents after loss (ATT&CK T1485).",
+    "security_impact": "The exposure \"No config backup or rollback to a known-good state\" fires when this is false. VCS history alone cannot restore secret-store/state contents after loss.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -629,7 +647,7 @@
   {
     "option_name": "rollback_tested",
     "option_description": "Whether the rollback / restore-to-known-good procedure has been actually tested, not just documented.",
-    "security_impact": "Assurance property; its absence (false) is an OR-trigger for \"No config backup or rollback to a known-good state\" — an untested rollback path may fail when needed, leaving the system unrecoverable after tampering or loss (ATT&CK T1485).",
+    "security_impact": "The exposure \"No config backup or rollback to a known-good state\" fires when this is false. An untested rollback path may fail when needed, leaving the system unrecoverable after tampering or loss.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -658,8 +676,8 @@
       {
         "type": "command",
         "instruction": "A state file committed to a repository is a copy at the repository, with no encryption: link the repository too.",
-        "command": "git ls-files | grep -E 'terraform\\.tfstate'",
-        "expected_output": "No state file tracked in version control."
+        "command": "git log --all --full-history --name-only --format= -- '*.tfstate' '*.tfstate.*' | sort -u",
+        "expected_output": "A file name: the repository holds a copy, at least in its history, so link it. No output with no error, in a full clone: no state file in this repository. An error answers nothing."
       }
     ]
   }

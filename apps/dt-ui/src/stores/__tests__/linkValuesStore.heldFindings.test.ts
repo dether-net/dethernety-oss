@@ -96,6 +96,19 @@ describe('class guides for the fields\' guides', () => {
     expect(m.getComponentClass).not.toHaveBeenCalled()
   })
 
+  it('says that a holder\'s class could not be read, until a later read succeeds', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.getComponentClass.mockRejectedValueOnce(new Error('down')).mockResolvedValue(klass('C-db', 'Database'))
+    expect(store.holderGuideFailed('S1')).toBe(false)
+    await store.readHolderGuide('S1')
+    expect(store.holderGuideFailed('S1')).toBe(true)
+    expect(store.holderGuideOf('S1')).toBeUndefined()
+    await store.readHolderGuide('S1')
+    expect(store.holderGuideFailed('S1')).toBe(false)
+    expect(store.holderGuideOf('S1')?.name).toBe('Database')
+    expect(store.holderGuideFailed('S9')).toBe(false)
+  })
+
   it('reads again after an error, and forgets every guide with the model', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     m.getDataClass.mockRejectedValueOnce(new Error('down')).mockResolvedValue(klass('DC', 'Card data'))

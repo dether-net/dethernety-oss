@@ -4,56 +4,56 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Sweep the syslog and OTLP ports of the collector to see which plaintext and TLS ingress ports answer.",
-        "command": "nmap -p 514,601,6514,4317,4318 --script ssl-enum-ciphers <collector_host>",
+        "instruction": "Ask the owner of the collector for every port on which it takes logs, and which of them take plaintext. Ask also for the dated record, newer than the last change of the listeners, of their own scan of the syslog and OTLP ports with these commands, which shows the plaintext and TLS ingress ports that answer. The scan comes from the network of the systems that send the logs, and the record names this place. A port that isn't in the command belongs in it too. Don't scan them yourself. The listener settings come first wherever they can decide, but a plaintext port that answered in a fresh record counts, whatever they show.",
+        "command": "nmap -p 514,601,6514,4317,4318 --script +ssl-enum-ciphers <collector_host>\nsudo nmap -sU -p 514 <collector_host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only TLS-wrapped ingress open (6514 syslog over TLS, 4317/4318 OTLP answering a TLS handshake) means Required. Plaintext syslog (514 UDP/TCP, 601) or OTLP without TLS open beside the TLS ports means Optional (plaintext still accepted); plaintext ports only means None.",
-        "source": "RFC 5425 + OpenTelemetry Collector security config best practices"
+        "expected_output": "The settings open only TLS-wrapped ingress (6514 syslog over TLS, 4317/4318 OTLP with TLS): Required, unless a fresh record shows a plaintext port that answered. If nobody can show the settings, only TLS-wrapped ingress open in the record (4317/4318 answering a TLS handshake) means Required, if the scan covered every port on which the collector takes logs and came from the network of the senders. From another place, a port that didn't answer proves nothing. Plaintext syslog (514 UDP/TCP, 601) or OTLP without TLS open beside the TLS ports means Optional (plaintext still accepted); plaintext ports only means None. The second scan is for syslog over UDP on port 514, which is plaintext: \"open\" means that it is accepted, \"closed\" that it is not. \"open|filtered\" does not decide it: the collector's listener settings do. No open port in either scan answers nothing. No record, or only an older one: the listener settings decide.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
-        "instruction": "Read the tls blocks of the OpenTelemetry Collector receivers and exporters that carry this flow.",
-        "command": "yq '.receivers.*.protocols.*.tls' otelcol-config.yaml; yq '.exporters.*.tls' otelcol-config.yaml",
+        "instruction": "Read the tls blocks of the OpenTelemetry Collector receivers and exporters that carry this flow. The command prints the section names, the file paths and the insecure settings, not a key written into the file.",
+        "command": "grep -noE '^[[:space:]]*([A-Za-z0-9_./-]+:[[:space:]]*$|endpoint:[[:space:]]*\"?https?://|insecure(_skip_verify)?:[[:space:]]*[a-z]+|(cert|key|ca|client_ca)_file:[[:space:]]*[^[:space:]#]+)' otelcol-config.yaml",
         "file_path": "otelcol-config.yaml",
         "navigation": null,
-        "expected_output": "A tls block with cert_file/key_file (receiver) or ca_file (exporter) on every hop of the flow means Required. An exporter with insecure: true, or a receiver without a tls block, sends or takes the flow in plaintext: None, or Optional if a TLS path is also open.",
+        "expected_output": "A tls block with cert_file/key_file (receiver) or ca_file (exporter) on every hop of the flow means Required. An exporter with insecure: true, or a receiver without a tls block, sends or takes the flow in plaintext: None, or Optional if a TLS path is also open. Commented-out lines are left out. An error means that nothing was read. An exporter without a tls block still uses TLS with the system's CAs, unless its endpoint starts with http://, which is plaintext.",
         "source": "OpenTelemetry Collector — Security Configuration Best Practices"
       },
       {
         "type": "config_file",
-        "instruction": "Fluentd as the sender or receiver: look for a <transport tls> block in each forward <source> or <match> of this flow.",
-        "command": "grep -RniE 'transport[[:space:]]+tls|@type forward' /etc/fluent*/ /etc/td-agent/",
+        "instruction": "Fluentd as the sender or receiver: look for a <transport tls> block in each forward <source>, and for the line transport tls in each forward <match> of this flow.",
+        "command": "grep -RnoiE '^[[:space:]]*(</?(source|match|transport)[^>]*>|@type[[:space:]]+forward|transport[[:space:]]+[a-z]+|tls_(insecure_mode|verify_hostname|allow_self_signed_cert)[[:space:]]+[a-z]+|(tls_)?(cert|client_cert|private_key|client_private_key|ca|ca_cert)_path[[:space:]]+[^[:space:]#]+)' /etc/fluent /etc/fluentd /etc/td-agent",
         "file_path": "/etc/fluent/fluentd.conf (or /etc/td-agent/td-agent.conf)",
         "navigation": null,
-        "expected_output": "Every forward block of this flow has <transport tls> with cert_path/private_key_path, and the receiver has no plaintext forward input left: Required. A TLS input beside a plaintext one: Optional (plaintext still accepted). No transport tls: None.",
+        "expected_output": "Every forward <source> of this flow has <transport tls> with cert_path and private_key_path, every forward <match> has transport tls, and the receiver has no plaintext forward input left: Required. A TLS input beside a plaintext one: Optional (plaintext still accepted). No transport tls: None. Commented-out lines are left out. An error for a folder you do not have is expected; errors for all of them mean that nothing was read.",
         "source": "Fluentd forward input plugin (security & transport tls)"
       },
       {
         "type": "config_file",
         "instruction": "Filebeat as the sender: read the output hosts and the ssl block.",
-        "command": "grep -nE 'hosts:|protocol:|ssl' /etc/filebeat/filebeat.yml",
+        "command": "grep -vE '^[[:space:]]*#' /etc/filebeat/filebeat.yml | grep -oE '^output\\.[a-z]+|^[[:space:]]*hosts:|https?://|protocol:[[:space:]]*\"?https?|(ssl\\.)?enabled:[[:space:]]*(true|false)|ssl(\\.[a-z_]+)?:'",
         "file_path": "/etc/filebeat/filebeat.yml",
         "navigation": null,
-        "expected_output": "output hosts all https://: Required, unless the receiver still accepts plain HTTP from other clients (then Optional (plaintext still accepted)). Any http:// host: None.",
+        "expected_output": "output hosts all https://: Required, unless the receiver still accepts plain HTTP from other clients (then Optional (plaintext still accepted)). Any http:// host: None. The command prints the scheme and the setting names, not the hosts or keys. Under output.elasticsearch, a host with no scheme takes the one of protocol:, or http when that is not set. Under output.logstash, output.kafka or output.redis there is no scheme: ssl settings without enabled: false mean TLS, and no ssl setting means None.",
         "source": "Filebeat Configure SSL / Elasticsearch output"
       },
       {
@@ -81,20 +81,20 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "config_file",
-        "instruction": "Read the min_version field on every Collector receiver and exporter tls block of this flow.",
-        "command": "yq '.receivers.*.protocols.*.tls.min_version, .exporters.*.tls.min_version' otelcol-config.yaml",
+        "instruction": "Read the min_version field in the tls block of every Collector receiver that takes this flow. Read the file of the collector that receives the flow.",
+        "command": "yq '.receivers.*.protocols.*.tls.min_version' otelcol-config.yaml",
         "file_path": "otelcol-config.yaml",
         "navigation": null,
-        "expected_output": "min_version: \"1.3\" means TLS 1.3; \"1.2\" means TLS 1.2; \"1.0\" or \"1.1\" means Below TLS 1.2. Where it is unset, check the collector's port with the handshake test.",
+        "expected_output": "The receiver's value is the answer: \"1.3\" means TLS 1.3; \"1.2\" means TLS 1.2; \"1.0\" or \"1.1\" means Below TLS 1.2. null means unset: list the versions of the collector's port with nmap. With several lines, the lowest value among the receivers of this flow counts. The exporters in the same file send to the next hop: they don't count here. An error answers nothing.",
         "source": "OpenTelemetry Collector configtls README"
       }
     ],
@@ -115,11 +115,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -148,11 +148,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -175,20 +175,20 @@
       },
       {
         "type": "config_file",
-        "instruction": "Filebeat as the sender: read Filebeat's ssl.verification_mode.",
-        "command": "grep -nE 'ssl.verification_mode' /etc/filebeat/filebeat.yml",
+        "instruction": "Filebeat as the sender: read Filebeat's ssl.verification_mode. It can also stand as verification_mode: under ssl:.",
+        "command": "grep -nE '^[^#]*verification_mode:' /etc/filebeat/filebeat.yml",
         "file_path": "/etc/filebeat/filebeat.yml",
         "navigation": null,
-        "expected_output": "ssl.verification_mode: full, or the key absent (full is the default): Trusted CA (public or your own). ssl.verification_mode: none: Self-signed or not validated.",
+        "expected_output": "Read the line that belongs to this flow's output. full or strict, or no line and no error (full is the default): Trusted CA (public or your own). none: Self-signed or not validated. certificate checks the chain but not the server's name: record Self-signed or not validated. An error means that nothing was read.",
         "source": "Filebeat Configure SSL / Elasticsearch output"
       },
       {
         "type": "command",
-        "instruction": "Splunk as the receiver: connect to the receiving port and look at the certificate it presents.",
-        "command": "openssl s_client -connect <indexer>:9997 -tls1_2",
+        "instruction": "Splunk as the receiver: ask its owner which certificate the receiving port presents, by its setting in inputs.conf and server.conf, and ask the owner of the forwarders whether they check its chain and its name. Ask also for the dated record, newer than the last change of the certificate, of the owner's own connection to that port with this command, which shows the certificate. Don't connect yourself.",
+        "command": "openssl s_client -connect <indexer>:9997 -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The bundled demo certificate (SplunkServerDefaultCert) is still presented: the forwarders are not checking a certificate of your own: Self-signed or not validated. An operator-supplied certificate that the forwarders check: Trusted CA (public or your own).",
+        "expected_output": "The peer certificate names SplunkServerDefaultCert: the bundled demo certificate is still in use, and the forwarders are not checking a certificate of your own: Self-signed or not validated. An operator-supplied certificate whose chain and name the forwarders check: Trusted CA (public or your own). A timeout or a refused connection answers nothing. \"wrong version number\" means that this port takes plaintext. An alert means that the receiver refused this client: its certificate setting in inputs.conf and server.conf decides. So it does without a record, or with only an older one. Nobody can show whether the forwarders check the chain and the name: Unknown, unless the bundled demo certificate is in use.",
         "source": "general-knowledge"
       }
     ],
@@ -207,16 +207,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -239,11 +239,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       },
       {
@@ -258,10 +258,10 @@
       {
         "type": "config_file",
         "instruction": "Fluentd as the receiver: look for client_cert_auth and ca_path in the forward input's <transport tls>. On a Filebeat sender, ssl.certificate and ssl.key only show that the agent can present a certificate; whether one is required is read on the receiver.",
-        "command": "grep -niE 'client_cert_auth|ca_path|ssl.certificate:|ssl.key:' /etc/fluent*/ /etc/filebeat/filebeat.yml -r",
+        "command": "grep -rnoiE '^[[:space:]]*(client_cert_auth +(true|false)|ca_path|(output\\.[a-z]+\\.)?ssl\\.(certificate|key):)' /etc/fluent/ /etc/td-agent/ /etc/filebeat/filebeat.yml",
         "file_path": "/etc/fluent/fluentd.conf, /etc/filebeat/filebeat.yml",
         "navigation": null,
-        "expected_output": "client_cert_auth true with a ca_path on the receiver: Required. Absent: No.",
+        "expected_output": "client_cert_auth true with a ca_path on the receiver: Required. Absent: No. The command prints a setting's name, not a key. An error for the product you do not run is expected; an error for the one you do run means nothing was read.",
         "source": "Fluentd forward input plugin (security & transport tls)"
       }
     ],
@@ -278,7 +278,7 @@
   {
     "option_name": "log_pipeline_integrity_protected",
     "option_description": "Attestation that events crossing this flow carry per-event or per-batch integrity protection (HMAC, signed envelope, hash-chained batch, or equivalent) and the SIEM verifies it.",
-    "security_impact": "Sole trigger of \"MITM modification of events in transit\" — fires when log_pipeline_integrity_protected is false, mapping to ATT&CK T1565.002. NIST AU-9 explicitly requires audit information be protected from unauthorized modification (defence-in-depth beyond TLS, so a stripped/terminated session cannot silently rewrite events).",
+    "security_impact": "The exposure \"MITM modification of events in transit\" fires when this is false (T1565.002). NIST AU-9 explicitly requires audit information be protected from unauthorized modification (defence-in-depth beyond TLS, so a stripped/terminated session cannot silently rewrite events).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -291,8 +291,8 @@
       },
       {
         "type": "log_analysis",
-        "instruction": "Inject a synthetic event into the queue/wire and confirm the SIEM rejects or flags it on the integrity check.",
-        "command": "Inject a synthetic event into the queue/wire and confirm the SIEM rejects or flags it on integrity check.",
+        "instruction": "Put a made-up event with no signature into the queue of a test pipeline, and see whether the SIEM flags it. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "Injected event flagged as unsigned/unauthenticated; alert raised.",
@@ -308,12 +308,12 @@
   {
     "option_name": "identity_propagated_cryptographically",
     "option_description": "Attestation that each emitting workload presents its own cryptographic identity (SPIFFE SVID, per-pod client cert, or unique API key) — not a shared cluster-wide secret.",
-    "security_impact": "Sole trigger of \"Forwarder masquerade / spoofed log source\" — fires when identity_propagated_cryptographically is false, mapping to ATT&CK T1565.001. A shared/static credential destroys non-repudiation (OWASP ASVS V7) — a compromised pod can impersonate any other workload's logs at the SIEM.",
+    "security_impact": "The exposure \"Forwarder masquerade / spoofed log source\" fires when this is false (T1565). A shared/static credential destroys non-repudiation (OWASP ASVS V7) — a compromised pod can impersonate any other workload's logs at the SIEM.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review forwarder bootstrap and inventory the distinct identities seen at the collector over a 24h window, mapping each back to one workload.",
-        "command": "Review forwarder bootstrap: list distinct client certs / SPIFFE SVIDs / API keys seen at the collector over a 24h window and map each back to one workload.",
+        "instruction": "Review forwarder bootstrap and inventory the distinct identities seen at the collector over a 24h window (client certificate subjects, SPIFFE IDs, or the names or ids of API keys, never the keys), mapping each back to one workload.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "Distinct identity per workload (1:1 mapping); no single credential observed from more than one source workload/host.",
@@ -338,24 +338,24 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Attestation that the forwarder/source masks or redacts secrets (API tokens, passwords, JWTs, session identifiers, private-key material) BEFORE events enter the pipeline — not at the central SIEM after exposure.",
-    "security_impact": "One OR-trigger of \"Secrets and PII leakage into log bodies (CWE-532)\" — fires when secrets_masked_in_logs is false, mapping to ATT&CK T1552.001 (Credentials In Files). CWE-532 (Insertion of Sensitive Information into Log File), OWASP ASVS V7, and OWASP Logging Cheat Sheet all forbid credentials in logs; PCI DSS Req 10 forbids storing authentication data in audit logs.",
+    "security_impact": "The exposure \"Secrets and PII leakage into log bodies (CWE-532)\" fires when this is false (T1552.001, Credentials In Files). CWE-532 (Insertion of Sensitive Information into Log File), OWASP ASVS V7, and OWASP Logging Cheat Sheet all forbid credentials in logs; PCI DSS Req 10 forbids storing authentication data in audit logs.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Confirm a redaction processor is wired into the Collector pipeline with explicit blocked_values regex covering token/secret patterns.",
-        "command": "yq '.processors.redaction' otelcol-config.yaml   # or fluentd/vector equivalent",
+        "command": "yq '((.processors // {}) | to_entries | .[] | select(.key | test(\"^redaction\"))), .service.pipelines' otelcol-config.yaml   # or fluentd/vector equivalent",
         "file_path": "otelcol-config.yaml",
         "navigation": null,
-        "expected_output": "redaction processor wired with allow_all_keys: false, blocked_values covering card/token/secret patterns (e.g. '4[0-9]{12}', 'Bearer [A-Za-z0-9_-]+').",
+        "expected_output": "The command prints the redaction processors, then the pipelines. Secure: a redaction processor with allow_all_keys: false and blocked_values covering card/token/secret patterns (e.g. '4[0-9]{12}', 'Bearer [A-Za-z0-9_-]+'), and its name stands in the processors list of every pipeline that carries this flow. Defined but not listed there, it does nothing (insecure). No redaction processor: insecure, unless the forwarder masks secrets in another way before it sends. An error means that nothing was read.",
         "source": "OpenTelemetry redaction processor + CWE-532 + OWASP Logging Cheat Sheet"
       },
       {
         "type": "log_analysis",
-        "instruction": "Sample recent events in the SIEM and grep for known credential patterns; any hit is a P0 incident.",
-        "command": "Sample 10k recent events in the SIEM and grep for regex patterns: PAN, JWT, 'password=', private-key headers.",
+        "instruction": "In the SIEM, search a day of events for credential patterns (JWTs, 'password=', private-key headers), and have the search return a count per source, not the events.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Zero hits; any hit is a P0 incident and triggers the redaction-failure runbook.",
+        "expected_output": "Zero hits, from a search that also covers the sources' events. Any hit is a P0 incident and triggers the redaction-failure runbook.",
         "source": "CWE-532 + PCI DSS Req 10"
       }
     ],
@@ -368,24 +368,24 @@
   {
     "option_name": "pii_excluded_from_logs",
     "option_description": "Attestation that personally identifiable information and regulated data (PAN/card numbers, government IDs, full email/phone where not required, health identifiers) are excluded or tokenized at the source before they enter the log pipeline.",
-    "security_impact": "One OR-trigger of \"Secrets and PII leakage into log bodies (CWE-532)\" — fires when pii_excluded_from_logs is false, mapping to ATT&CK T1552.001. CWE-532 explicitly forbids sensitive data in logs; OWASP ASVS V7 requires no PAN/payment data in logs; PCI DSS Req 10 forbids storing cardholder data in audit trails.",
+    "security_impact": "The exposure \"Secrets and PII leakage into log bodies (CWE-532)\" fires when this is false (T1552.001). CWE-532 explicitly forbids sensitive data in logs; OWASP ASVS V7 requires no PAN/payment data in logs; PCI DSS Req 10 forbids storing cardholder data in audit trails.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "SIEM-grep recent events for PAN and national-ID regex patterns to confirm zero hits.",
-        "command": "Sample 10k recent events in the SIEM and grep for regex patterns: PAN, JWT, 'password=', private-key headers.",
+        "instruction": "In the SIEM, search a day of events for card-number and national-ID patterns, and have the search return a count per source, not the events. Have someone cleared for the data check a hit, because a long id can match too.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Zero hits; any hit is a P0 incident and triggers the redaction-failure runbook.",
+        "expected_output": "Zero hits, from a search that also covers the sources' events. Any confirmed hit is a P0 incident and triggers the redaction-failure runbook.",
         "source": "CWE-532 + PCI DSS Req 10"
       },
       {
         "type": "config_file",
         "instruction": "Confirm the redaction processor's blocked_values include the PII patterns specific to the data domain (PAN, national ID, etc.).",
-        "command": "yq '.processors.redaction' otelcol-config.yaml",
+        "command": "yq '((.processors // {}) | to_entries | .[] | select(.key | test(\"^redaction\"))), .service.pipelines' otelcol-config.yaml",
         "file_path": "otelcol-config.yaml",
         "navigation": null,
-        "expected_output": "blocked_values regex covers PAN (e.g. '4[0-9]{12}'), national-ID patterns, and any domain-specific PII; allow_all_keys: false.",
+        "expected_output": "The command prints the redaction processors, then the pipelines. Secure: the blocked_values regex covers PAN (e.g. '4[0-9]{12}'), national-ID patterns, and any domain-specific PII, with allow_all_keys: false, and the processor's name stands in the processors list of every pipeline that carries this flow. Defined but not listed there, it does nothing (insecure). No redaction processor: insecure, unless the source excludes or tokenizes this data in another way before it sends. An error means that nothing was read.",
         "source": "OpenTelemetry redaction processor + CWE-532 + OWASP Logging Cheat Sheet"
       }
     ],
@@ -397,26 +397,35 @@
   },
   {
     "option_name": "audit_log_tamper_evident",
-    "option_description": "Attestation that the log archive / SIEM destination is tamper-evident — WORM, S3 Object Lock (Compliance/Governance), Azure Immutable Blob, GCS Bucket Lock, or append-only indices.",
-    "security_impact": "Sole OR-trigger of \"Indicator removal at destination — mutable log archive\" — fires when audit_log_tamper_evident is false, mapping to ATT&CK T1070 (Indicator Removal). NIST AU-9 requires audit information be protected from unauthorized modification/deletion; PCI DSS Req 10.5 requires audit-trail integrity at rest.",
+    "option_description": "Attestation that the log archive / SIEM destination is tamper-evident — WORM, S3 Object Lock in Compliance mode, or in Governance mode if nobody but the account's root user may bypass it and every use of that user raises an alert, Azure immutable storage with a locked policy, a locked retention policy on Google Cloud, or append-only indices that no administrator can delete.",
+    "security_impact": "The exposure \"Indicator removal at destination — mutable log archive\" fires when this is false (T1070, Indicator Removal). NIST AU-9 requires audit information be protected from unauthorized modification/deletion; PCI DSS Req 10.5 requires audit-trail integrity at rest.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Query the archive bucket's Object Lock configuration to confirm immutability is enabled with a retention period.",
+        "instruction": "Query the archive bucket's Object Lock configuration to confirm immutability is enabled with a retention period. If the logs are kept in a SIEM, in a cloud's log service such as CloudWatch Logs, or on a storage outside AWS, Azure and Google Cloud, leave the command out: the owner shows its setting for write-once or append-only, and who can change it, delete the logs or shorten their retention.",
         "command": "aws s3api get-object-lock-configuration --bucket <log-archive-bucket>   # or equivalent in Azure Immutable Blob / GCS Bucket Lock",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ObjectLockEnabled: Enabled with Compliance or Governance mode and a retention period set.",
+        "expected_output": "ObjectLockEnabled: Enabled with Compliance or Governance mode and a retention period set. This supports true, together with the next step: Governance mode counts only if no operator can bypass it. Enabled without a mode and a retention period: the bucket doesn't lock new logs by itself. Insecure, unless the owner shows that every log gets its own lock when it is written. Azure: a time-based retention policy counts only in the state Locked. Google Cloud: the bucket's retention policy counts only if isLocked is true. An administrator can remove an unlocked one: insecure. ObjectLockConfigurationNotFoundError means that the bucket has no Object Lock: insecure, unless another write-once setting protects the archive. Any other error answers nothing. For a SIEM, a cloud's log service or a storage outside the three clouds, this step decides alone: true if write-once or append-only is on and no operator can turn it off, delete the logs or shorten their retention, otherwise false. If nobody can show it, leave the question open.",
         "source": "NIST AU-9 + MITRE ATT&CK T1070 (Indicator Removal on Host)"
       },
       {
         "type": "process_audit",
-        "instruction": "As a privileged operator, attempt to delete a recent archived log object and confirm the deletion is denied and itself logged.",
-        "command": "Attempt to delete a recent archived log object as a privileged operator.",
+        "instruction": "Run each line on its own. Ask the policy simulator whether a privileged operator's role may delete archived logs. Unless the bucket has Object Lock in Compliance mode, repeat this for every role and user with administrator rights in the account: one that can delete the logs is enough for false. Ask the account's owner for the list. It evaluates the policies and deletes nothing. If the bucket is in Governance mode, ask the owner of the account which roles and users may bypass it or could have this right, administrators included, and run the lines for each of them. The account's root user can get round this mode, and the simulation doesn't show it: ask the owner also whether every use of the root user raises an alert. For Azure or Google Cloud, leave this step out: the state of the policy in the step before decides.",
+        "command": "aws iam simulate-principal-policy --policy-source-arn <role-arn> --action-names s3:DeleteObject s3:DeleteObjectVersion s3:PutObject s3:PutObjectRetention s3:BypassGovernanceRetention --resource-arns 'arn:aws:s3:::<log-bucket>/*' --query 'EvaluationResults[].[EvalActionName,EvalResourceName,EvalDecision]'\naws iam simulate-principal-policy --policy-source-arn <role-arn> --action-names s3:PutLifecycleConfiguration s3:PutBucketPolicy s3:DeleteBucketPolicy --resource-arns 'arn:aws:s3:::<log-bucket>' --query 'EvaluationResults[].[EvalActionName,EvalResourceName,EvalDecision]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Delete is denied by Object Lock / immutability policy; attempt is itself logged.",
-        "source": "NIST AU-9"
+        "expected_output": "explicitDeny for every action: this role cannot delete or change the logs. That alone does not make the archive tamper-evident, because another role still can: Object Lock or another write-once setting must be on as well. implicitDeny: the role's own policies do not allow it, but a bucket policy in the same account still can, so read that policy too. allowed: only the bucket's policy or Object Lock can still stop it, so read those. The simulation does not look at them. In Compliance mode, Object Lock stops every role from deleting locked logs or shortening their retention. So does a retention policy that is Locked on Azure, or has isLocked true on Google Cloud: a role that may delete doesn't change the answer then. In Governance mode it does not stop a role for which s3:BypassGovernanceRetention is allowed: insecure, unless the bucket's policy denies that action and the role can neither replace nor delete this policy (s3:PutBucketPolicy, s3:DeleteBucketPolicy). An error means nothing was read. Governance mode counts only if nobody but the account's root user may bypass it, and every use of that user raises an alert. One other role or user that may bypass it, or that can give itself this right, is enough for insecure, and so is a root user without such an alert. If nobody can say who has this right, or whether there is an alert, leave the question open, unless something else already means insecure.",
+        "source": "AWS CLI reference, iam simulate-principal-policy"
+      },
+      {
+        "type": "config_review",
+        "instruction": "This step shows a good practice that isn't needed for true. See whether refused deletes on the archive are logged. On AWS, look for a CloudTrail trail that records S3 data events for this bucket, write events included. For Azure or Google Cloud, look for the log of data access to the storage container or bucket. Do not try a delete.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "This step doesn't change the answer. The steps before decide it: true if the archive is write-once and no operator may delete the logs or shorten their retention. Delete requests on the archive are recorded, the refused ones too: good. No such record: tell the owner that it is missing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -428,7 +437,7 @@
   {
     "option_name": "logging_failure_alerting_enabled",
     "option_description": "Attestation that a dead-man-switch fires when a source falls silent or the ingest pipeline drops — heartbeat-missing / source-silent-> N min / ingest-rate-collapse rules per critical source class with a documented SLO.",
-    "security_impact": "Sole OR-trigger of \"Silent collection failure — no dead-man-switch alarm\" — fires when logging_failure_alerting_enabled is false, mapping to ATT&CK T1562.006 (Indicator Blocking). NIST AU-5 explicitly requires response to audit-processing failures; OWASP ASVS V7 requires alerting when logging stops.",
+    "security_impact": "The exposure \"Silent collection failure — no dead-man-switch alarm\" fires when this is false. No other answer raises it. Without this alert, nobody is warned when a source falls silent or the log pipeline stops, also when an attacker blocks the logs. NIST AU-5 explicitly requires a response to audit-processing failures, and OWASP ASVS V7 requires alerting when logging stops.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -436,16 +445,16 @@
         "command": "Inspect SIEM detection rules for 'heartbeat missing' / 'source silent > N minutes' / 'ingest rate dropped > X%'.",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Dead-man-switch rules exist per critical source class with a defined SLO (e.g. silence > 15 min => page).",
-        "source": "NIST AU-5 + MITRE T1562.006 (Indicator Blocking)"
+        "expected_output": "Dead-man-switch rules exist for every critical source class, with a documented SLO (e.g. silence > 15 min => page): true (secure), unless a drill in the next step shows that the page doesn't come in time. One critical source class without such a rule, or no documented SLO: false (insecure). Nobody can show the rules or the SLO, or say which source classes are critical: leave the question open, unless one class or the next step already means false.",
+        "source": "NIST AU-5 + MITRE T1685 (Disable or Modify Tools)"
       },
       {
         "type": "process_audit",
-        "instruction": "Drill: stop a non-prod log forwarder and measure time-to-page against the documented SLO.",
-        "command": "Stop a non-prod log forwarder and time how long until the on-call is paged.",
+        "instruction": "Stop a log forwarder and measure how long it takes until the on-call is paged. Do this only on a test system that has the production settings, with its owner's agreement. A dated record of the last such drill counts as well, but only for the source that was stopped in it.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Page within the documented SLO (e.g. <= 15 min); not 'we noticed the next day'.",
+        "expected_output": "Page within the documented SLO (e.g. <= 15 min), not 'we noticed the next day': this supports true, but one drill shows only the one source that was stopped. For the other critical source classes, the step before decides. No page, or a page later than the SLO, with the rules as they are today: false (insecure). A drill on a system with other settings, or one made before the last change of the rules, proves nothing. No drill, or one that proves nothing: the step before decides. If it can't decide, leave the question open.",
         "source": "NIST AU-5"
       }
     ],
@@ -458,7 +467,7 @@
   {
     "option_name": "clocks_synced_to_trusted_time_source",
     "option_description": "Attestation that every log source keeps its clock synchronized to a trusted time source (NTP/Chrony, stratum <=4) within bounded skew (e.g. < 1s RMS offset).",
-    "security_impact": "One OR-trigger of \"Backdated / clock-skewed events break correlation\" — fires when clocks_synced_to_trusted_time_source is false, mapping to ATT&CK T1070.006 (Timestomp-adjacent). NIST SP 800-92 §4.4 mandates time synchronization across log sources so cross-source correlation holds.",
+    "security_impact": "The exposure \"Backdated / clock-skewed events break correlation\" fires when this is false. Unsynced clocks let an attacker backdate events, which is close to timestomping. NIST SP 800-92 §4.4 mandates time synchronization across log sources so cross-source correlation holds.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -466,7 +475,7 @@
         "command": "chronyc tracking   # or: timedatectl status; ntpq -p",
         "file_path": null,
         "navigation": null,
-        "expected_output": "System clock synchronized: yes; Last offset / RMS offset < 1 second; Stratum <=4.",
+        "expected_output": "chronyc tracking: Leap status Normal, Stratum 1 to 4, and Last offset and RMS offset below 1 second (secure). Leap status \"Not synchronised\", or Stratum 0, means no synchronization (insecure), even with offsets of 0. ntpq -p: the source in use has a * in front; its st is 4 or less and its offset, which is in milliseconds, below 1000 (secure). No * means no synchronization (insecure). timedatectl must say \"System clock synchronized: yes\", but shows no stratum or offset: on a host with systemd-timesyncd, timedatectl timesync-status shows them. One log source outside these limits: insecure. An error answers nothing.",
         "source": "NIST SP 800-92 §4.4 (Time Synchronization)"
       },
       {
@@ -475,7 +484,7 @@
         "command": "In the SIEM, plot the distribution of (event_received_at - event_timestamp) per source; alert on outliers.",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Skew per source within +/- 1s; no source emitting non-UTC timestamps.",
+        "expected_output": "Every source within +/- 1 second: supports true. The difference includes the delivery delay, so a steady positive value of some seconds can come from sending in batches: then the step before decides. Negative values below -1 second (events from the future), or a source that is far off the others with the same forwarder, point to a wrong clock: check that source with the step before.",
         "source": "NIST SP 800-92"
       }
     ],
@@ -488,15 +497,15 @@
   {
     "option_name": "timestamps_in_utc",
     "option_description": "Attestation that all sources emit event timestamps in UTC with sub-second resolution (not local timezone, not a zone-naive wall clock).",
-    "security_impact": "One OR-trigger of \"Backdated / clock-skewed events break correlation\" — fires when timestamps_in_utc is false, mapping to ATT&CK T1070.006. NIST SP 800-92 and OWASP ASVS V7 require unambiguous timestamps so cross-source correlation works and no timezone-shift evasion window exists.",
+    "security_impact": "The exposure \"Backdated / clock-skewed events break correlation\" fires when this is false. NIST SP 800-92 and OWASP ASVS V7 require unambiguous timestamps so cross-source correlation works and no timezone-shift evasion window exists.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
         "instruction": "Sample raw events at the collector and confirm they carry RFC 3339 / ISO 8601 UTC timestamps with sub-second precision.",
-        "command": "In the SIEM, plot the distribution of (event_received_at - event_timestamp) per source; alert on outliers.",
+        "command": "At the collector, read only the timestamp field of a few raw events from every source.",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Skew per source within +/- 1s; no source emitting non-UTC timestamps.",
+        "expected_output": "Every source writes UTC (Z or +00:00) with fractions of a second (secure). A Unix time in milliseconds or finer is UTC too. A local offset, a time without a zone, or whole seconds only, in one source (insecure). A source with no events in the sample answers nothing.",
         "source": "NIST SP 800-92"
       },
       {
@@ -518,15 +527,15 @@
   {
     "option_name": "log_flood_overflow_protection",
     "option_description": "Attestation that the log/telemetry pipeline enforces per-source rate limits AND bounded queues / backpressure (OpenTelemetry memory_limiter, sending_queue, max_recv_msg_size_mib) so a noisy or compromised source cannot exhaust the SIEM.",
-    "security_impact": "Sole OR-trigger of \"Telemetry flood — DoS of SIEM ingest\" — fires when log_flood_overflow_protection is false, mapping to ATT&CK T1499.003 (Application Exhaustion Flood). Doubles as evasion cover: a flood from one source can drown another's signal. NIST SP 800-92 calls out volume management as a logging-infrastructure design concern.",
+    "security_impact": "The exposure \"Telemetry flood — DoS of SIEM ingest\" fires when this is false (T1499.002). A flood doubles as evasion cover: a flood from one source can drown another's signal. NIST SP 800-92 calls out volume management as a logging-infrastructure design concern.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep the Collector config for memory_limiter, sending_queue size, and per-receiver max message size caps.",
-        "command": "yq '.processors.memory_limiter, .exporters.*.sending_queue, .receivers.*.protocols.*.max_recv_msg_size_mib' otelcol-config.yaml",
+        "instruction": "Read the Collector config for memory_limiter and the pipelines that use it, the sending_queue size, and per-receiver max message size caps.",
+        "command": "yq '((.processors // {}) | to_entries | .[] | select(.key | test(\"^memory_limiter\"))), .service.pipelines, .exporters.*.sending_queue, .receivers.*.protocols.*.max_recv_msg_size_mib' otelcol-config.yaml",
         "file_path": "otelcol-config.yaml",
         "navigation": null,
-        "expected_output": "memory_limiter configured (check_interval, limit_mib); sending_queue.queue_size bounded; max recv message size capped.",
+        "expected_output": "The command prints the memory limiters, the pipelines, the exporters' sending queues and the receivers' size caps, in this order. Good: memory_limiter configured (check_interval, limit_mib), and its name stands in the processors list of every pipeline that carries this flow; sending_queue.queue_size bounded; max recv message size capped. A memory_limiter that is defined but not listed there does nothing. null for a sending queue means that the exporter's default applies: the owner shows with the documentation of the installed version whether that queue is on and what its size is. An error means that nothing was read. Another collector or forwarder, such as Fluent Bit or Logstash: its owner shows with its settings that its buffer or queue has a fixed upper limit, and what happens when it is full. That counts like a bounded sending_queue. A buffer or queue without a limit: false (insecure). Nobody can show it: leave the question open, unless the last step already means false.",
         "source": "OpenTelemetry Collector — Security Configuration Best Practices"
       },
       {
@@ -535,8 +544,17 @@
         "command": "Plot per-source EPS in the SIEM over 30 days; alert on >3x baseline.",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per-source rate cap exists; spikes trigger alert without dropping other sources' data.",
+        "expected_output": "Spikes trigger an alert and the other sources lose no data: supports true. This does not show a rate limit per source: the next step does.",
         "source": "OpenTelemetry exporterhelper + NIST SP 800-92"
+      },
+      {
+        "type": "config_review",
+        "instruction": "Find the setting that limits the rate of each source: at the forwarder, at the gateway in front of the collector, or at the SIEM's input.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A rate limit per source is set, and the first step shows bounded queues: true (secure). Only an alert, only memory_limiter, or no limit per source: false (insecure).",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",

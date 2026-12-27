@@ -394,12 +394,6 @@ _server_side_request_forgery_via_outbound_flow_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
             "value": "T1552.005",
             "attributes": {
                 "justification": "Unrestricted outbound fetch reaches 169.254.169.254 to steal IAM role credentials from the cloud instance metadata API."

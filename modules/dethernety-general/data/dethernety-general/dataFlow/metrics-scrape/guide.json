@@ -4,47 +4,47 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "config_file",
-        "instruction": "Inspect prometheus.yml scrape_configs[].scheme for this job; it defaults to http.",
-        "command": "grep -E 'scheme:' prometheus.yml",
+        "instruction": "Inspect prometheus.yml scrape_configs[].scheme for this job; it defaults to http. Look also for a relabelling rule with __scheme__.",
+        "command": "grep -nE '^[[:space:]-]*(job_name|scheme):|^[^#]*__scheme__' prometheus.yml",
         "file_path": "prometheus.yml (scrape_configs[].scheme)",
         "navigation": null,
-        "expected_output": "scheme: https means the scrape uses TLS. scheme: http, or the key absent (the default, http), means the scrape runs in plaintext: None.",
-        "source": "Prometheus scrape_config configuration reference"
+        "expected_output": "Read only the lines between this job's job_name and the next one. If the job has a rule with __scheme__, the rule can change the scheme for each target: the page Status > Targets (Target health) of Prometheus shows the address with http or https that is really used, and this decides. Without such a rule: scheme: https means the scrape uses TLS. scheme: http, or the key absent (the default, http), means the scrape runs in plaintext: None. Commented-out lines are left out. An error, or no line with this job's name, means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "Check whether the exporter serves /metrics under TLS: look in web.config.yml for a tls_server_config block.",
-        "command": "grep -A4 'tls_server_config' web.config.yml",
+        "command": "grep -nE 'tls_server_config|cert_file|key_file|min_version' web.config.yml",
         "file_path": "web.config.yml",
         "navigation": null,
-        "expected_output": "tls_server_config with cert_file and key_file present means the exporter serves TLS. The block absent means the exporter serves plaintext only: None.",
+        "expected_output": "tls_server_config with cert_file and key_file present means the exporter serves TLS. The block absent means the exporter serves plaintext only: None. An error message means nothing was read, so it answers nothing.",
         "source": "Prometheus exporter-toolkit web configuration"
       },
       {
         "type": "network_test",
-        "instruction": "Request /metrics over plain http on the scrape port and see whether a readable metrics body comes back.",
-        "command": "curl -s http://<target>:9100/metrics | head",
+        "instruction": "Ask the exporter's owner for the dated record, newer than the last change of its settings, of their own request with this command for /metrics over plain http on the scrape port, with the status only. If the exporter uses another port than 9100, the owner puts that one in its place. Don't send the request yourself.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<target>:9100/metrics",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Refused or empty means plaintext is not served. A readable metrics body means the exporter still answers in plaintext: None if the scrape uses http, Optional if the scrape uses https while this plaintext listener stays open.",
+        "expected_output": "In the record, a 200, 401, 403 or 404 means the exporter still answers in plaintext: None if the scrape uses http, Optional if the scrape uses https while this plaintext listener stays open. 400 can come from a TLS port that refuses plain http, so it does not show plaintext. 000 with an error means that no answer came: it answers nothing. No record, or only an older one: the steps before decide.",
         "source": "general-knowledge"
       }
     ],
@@ -63,20 +63,20 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "config_file",
         "instruction": "Inspect web.config.yml tls_server_config.min_version (exporter) and the scrape tls_config (client) for the configured floor.",
-        "command": "grep -A4 'tls_server_config' web.config.yml",
+        "command": "grep -nE 'tls_server_config|cert_file|key_file|min_version' web.config.yml",
         "file_path": "web.config.yml",
         "navigation": null,
-        "expected_output": "min_version: TLS12 means TLS 1.2; TLS13 means TLS 1.3; a lower min_version means Below TLS 1.2.",
+        "expected_output": "min_version: TLS12 means TLS 1.2; TLS13 means TLS 1.3; a lower min_version means Below TLS 1.2. An error message means nothing was read, so it answers nothing.",
         "source": "Prometheus exporter-toolkit web configuration"
       }
     ],
@@ -97,11 +97,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -130,11 +130,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -149,10 +149,10 @@
       {
         "type": "config_file",
         "instruction": "Inspect prometheus.yml scrape_configs[].tls_config for insecure_skip_verify and ca_file.",
-        "command": "grep -E 'insecure_skip_verify|ca_file' prometheus.yml",
+        "command": "grep -nE '^[[:space:]-]*(job_name|insecure_skip_verify|ca_file):' prometheus.yml",
         "file_path": "prometheus.yml (scrape_configs[].tls_config)",
         "navigation": null,
-        "expected_output": "insecure_skip_verify: false (or absent, its default) with a ca_file naming the CA that issues the target certificates means Trusted CA (public or your own). insecure_skip_verify: true means Self-signed or not validated.",
+        "expected_output": "Read only the lines between this job's job_name and the next one. insecure_skip_verify: false (or absent, its default) with a ca_file naming the CA that issues the target certificates means Trusted CA (public or your own). insecure_skip_verify: true means Self-signed or not validated. No insecure_skip_verify: true and no ca_file: Prometheus checks with the CA store of its host. That is Trusted CA (public or your own), if the scrape over https works. Commented-out lines are left out. An error, or no line with this job's name, means that nothing was read.",
         "source": "Prometheus scrape_config configuration reference"
       }
     ],
@@ -171,16 +171,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -203,11 +203,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -224,24 +224,24 @@
   {
     "option_name": "exporter_endpoint_authenticated",
     "option_description": "Whether the scrape target's /metrics endpoint requires authentication. node_exporter and most exporters serve /metrics with NO auth by default; the exporter-toolkit --web.config.file adds basic_auth_users (bcrypt) and/or tls_server_config so the endpoint is not anonymously readable.",
-    "security_impact": "One of the OR-triggers for \"Unauthenticated /metrics endpoint exposure\" — firing when this is false (anonymous /metrics) — and contributes to \"/metrics not network-restricted to the monitoring segment\": an open endpoint that is also network-reachable is the full anonymous-exposure condition. Also frames the severity of \"Sensitive data leaked in metric labels\".",
+    "security_impact": "The exposure \"Unauthenticated /metrics endpoint exposure\" fires when this is false and \"Exporter /metrics Endpoint Network-Restricted\" is false. An endpoint that answers anonymous requests and is also reachable over the network is fully exposed to anonymous readers. Whether /metrics is open to anonymous readers also bears on how serious sensitive data in the metric labels is.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the exporter's web.config.yml (path passed via --web.config.file) for an auth/TLS block.",
-        "command": "grep -E 'basic_auth_users|tls_server_config' web.config.yml",
+        "command": "grep -nE '^[[:space:]]*(basic_auth_users|tls_server_config|client_auth_type|client_ca_file):' web.config.yml",
         "file_path": "web.config.yml (path passed to exporter via --web.config.file)",
         "navigation": null,
-        "expected_output": "basic_auth_users: and/or tls_server_config: blocks present (secure); file absent or no auth block (insecure = open /metrics)",
+        "expected_output": "basic_auth_users, or client_auth_type RequireAndVerifyClientCert, present (secure). tls_server_config without that client_auth_type only encrypts: with no basic_auth_users it is insecure. Neither setting in the file, or an exporter that runs without --web.config.file: open /metrics (insecure), with two exceptions. The target has a sign-in of its own for /metrics, as the kubelet can have. Or its owner shows that the exporter listens only on localhost and that a proxy in front of it asks for a sign-in. In both cases the setting of that sign-in decides, which the owner shows, or a fresh record in the next step, against the address that Prometheus scrapes. An error means that the file was not read. Nobody can show the settings: a fresh record in the next step decides; without one, leave the question open.",
         "source": "Prometheus exporter-toolkit web configuration"
       },
       {
         "type": "network_test",
-        "instruction": "Curl the /metrics endpoint with no credentials and observe the HTTP status.",
-        "command": "curl -sS -o /dev/null -w '%{http_code}' http://<target>:9100/metrics",
+        "instruction": "Ask the exporter's owner for the dated record, newer than the last change of its settings, of their own request with this command: the /metrics endpoint with no credentials, and only the HTTP status. Don't send the request yourself. The settings come first wherever they can decide, but a 200 in a fresh record counts, whatever they show.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<target>:9100/metrics",
         "file_path": null,
         "navigation": null,
-        "expected_output": "401 (auth required, secure) vs 200 with metrics body returned to an unauthenticated request (insecure)",
+        "expected_output": "In the record, 401: a sign-in is required (secure, unless the file in the step before shows no sign-in and nobody can explain the 401). 200: the metrics are served to an unauthenticated request (insecure). 403 can come from an address filter, which is no sign-in: it answers nothing. 400 can come from a TLS port: the owner repeats with https:// and --cacert <ca-file>. 000 with a connection error or a timeout means that the exporter was not reached. 000 with a certificate problem means that curl does not trust the exporter's certificate: the owner gives the right CA file. 000 with an alert, such as \"certificate required\" or \"handshake failure\", can mean that the exporter asks for a client certificate: the step before decides. So it does without a record, or with only an older one.",
         "source": "general-knowledge"
       }
     ],
@@ -254,15 +254,15 @@
   {
     "option_name": "exporter_endpoint_network_restricted",
     "option_description": "Whether the target /metrics endpoint is reachable only from the Prometheus monitoring segment (firewall/security-group/network-policy limiting ingress on the exporter port, e.g. 9100, to the monitoring server source). The Prometheus security model warns /metrics of instrumented binaries must not be exposed to public networks.",
-    "security_impact": "Primary mitigation and OR-trigger interplay for \"/metrics not network-restricted to the monitoring segment\" and \"Unauthenticated /metrics endpoint exposure\" — firing when this is false (0.0.0.0 bind, no ingress filtering, internet-reachable). Also bounds the leak scope of \"Sensitive data leaked in metric labels\".",
+    "security_impact": "The exposure \"Unauthenticated /metrics endpoint exposure\" fires when this is false and \"Exporter /metrics Endpoint Authenticated\" is false. The exposure \"/metrics not network-restricted to the monitoring segment\" fires when this is false. False means a 0.0.0.0 bind without ingress filtering, reachable from the internet. Restricting the network access to the endpoint is the primary mitigation for both exposures. It also limits how far sensitive data in the metric labels can leak.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From OUTSIDE the monitoring segment, attempt to fetch the exporter port and confirm it is unreachable.",
-        "command": "curl -sS -m5 http://<target>:9100/metrics  # run from OUTSIDE the monitoring segment",
+        "instruction": "Ask the exporter's owner for the dated record, newer than the last change of the rules, of their own test with this command from OUTSIDE the monitoring segment: the exporter port should be unreachable. Don't send the request yourself. The rules in the next step come first wherever they can decide, but a status code in a fresh record counts, whatever they show.",
+        "command": "curl -sS -m5 --noproxy '*' -o /dev/null -w '%{http_code}\\n' http://<target>:9100/metrics  # run from OUTSIDE the monitoring segment",
         "file_path": null,
         "navigation": null,
-        "expected_output": "connection refused/timeout from outside the monitoring segment (secure); metrics returned from an arbitrary host (insecure exposure)",
+        "expected_output": "The command prints the status code only. In the record, any status code, also 400, 401 or 403, means that the port can be reached from outside the monitoring segment (insecure). 000 because the connection was refused or timed out: this supports secure for the place that the test came from, but only if the same command gets a status code from the Prometheus server: otherwise the exporter may be stopped or the port wrong. Any other error answers nothing. No record, or only an older one: the next step decides.",
         "source": "Prometheus security model"
       },
       {
@@ -271,7 +271,7 @@
         "command": "Review firewall / security-group / network-policy rules governing the exporter port (e.g. 9100)",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ingress to the exporter port limited to the Prometheus server source (secure); open/any-source ingress (insecure)",
+        "expected_output": "ingress to the exporter port limited to the Prometheus server source (secure); open/any-source ingress (insecure). Nobody can show the rules: leave the question open, unless a fresh record in the step before already means insecure",
         "source": "Prometheus security model"
       }
     ],
@@ -284,15 +284,15 @@
   {
     "option_name": "metric_labels_free_of_sensitive_data",
     "option_description": "Whether the metric label values emitted on this scrape carry no secrets, credentials, internal hostnames/IPs, build/version, process/environment data, or accidentally-labelled tokens. The Prometheus security model assumes /metrics readers are untrusted.",
-    "security_impact": "Primary OR-trigger for \"Sensitive data leaked in metric labels\" — firing when this is false, i.e. sensitive data IS present in labels on a reachable /metrics endpoint, a direct confidentiality breach. Also frames the severity of \"Unauthenticated /metrics endpoint exposure\".",
+    "security_impact": "The exposure \"Sensitive data leaked in metric labels\" fires when this is false: sensitive data is present in labels on a reachable /metrics endpoint, a direct confidentiality breach. Sensitive data in the labels also makes an openly reachable endpoint more serious.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Curl /metrics and grep label values for secret-bearing or internal-address patterns.",
-        "command": "curl -s http://<target>:9100/metrics | grep -iE 'token|secret|password|key=|internal|10\\.|192\\.168'",
+        "instruction": "Count the series whose label values look like a secret or an internal address, and those that name the host or the build. Do not print them.",
+        "command": "curl -sSf http://<target>:9100/metrics | grep -ciE '(nodename|hostname)=\"|_build_info\\{|=\"[^\"]*(token|secret|password|key=|internal|10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "no secret-bearing or internal-address labels returned (secure); credentials/internal IPs/hostnames present in labels (insecure exposure)",
+        "expected_output": "0 with no curl error: no such label value (secure). Above 0: list the label names (the question about sensitive-data masking has a command for it) and have the exporter's owner check them; credentials, internal IPs, hostnames or build versions in labels are insecure. Most exporters publish a build_info series by default, so a count above 0 is common. A curl error means nothing was read.",
         "source": "Prometheus security model"
       }
     ],
@@ -305,24 +305,24 @@
   {
     "option_name": "sensitive_data_masking_enabled",
     "option_description": "Whether a label-scrubbing / masking control (metric_relabel_configs labeldrop/labelkeep, exporter-side redaction, or instrumentation that excludes secret/host fields) is applied so sensitive values cannot reach exported labels.",
-    "security_impact": "Secondary OR-trigger reinforcing \"Sensitive data leaked in metric labels\" — firing when this is false (no scrubbing in place, so sensitive label values flow to readers).",
+    "security_impact": "The exposure \"Sensitive data leaked in metric labels\" fires when this is false (no scrubbing is in place). Sensitive label values then flow to the readers.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Review metric_relabel_configs for labeldrop/labelkeep rules and any exporter-side redaction.",
-        "command": "grep -nE 'metric_relabel_configs|labeldrop|labelkeep' prometheus.yml",
+        "command": "grep -noE '^[[:space:]-]*(job_name:[[:space:]]*[^#]+|(metric_|write_)?relabel_configs:|action:[[:space:]]*(labeldrop|labelkeep)|regex:[[:space:]]*[^#]+)' prometheus.yml",
         "file_path": "prometheus.yml (scrape_configs[].metric_relabel_configs)",
         "navigation": null,
-        "expected_output": "labeldrop/labelkeep (or exporter redaction) dropping secret/host label keys before ingest (secure); no scrubbing rules present (insecure)",
+        "expected_output": "Only the rules between this job's job_name and the next one count for this flow. labeldrop/labelkeep (or exporter redaction) dropping secret/host label keys before ingest (secure); no scrubbing rules present (insecure). Commented-out lines are left out. An error means that nothing was read. A labeldrop under relabel_configs changes the target's labels, not those of the metrics it returns.",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "After confirming masking config, curl /metrics and verify the targeted secret/host label keys are absent from the emitted series.",
-        "command": "curl -s http://<target>:9100/metrics | grep -iE 'secret|password|token|hostname'",
+        "instruction": "After confirming the masking configuration, ask the exporter's owner for the dated output of this command, newer than the last change of the masking. It lists the label names the exporter still sends, and prints names, not values. Don't fetch the metrics yourself. Relabelling in Prometheus happens after the scrape: then ask the owner of Prometheus instead which label names the series have that were stored after the last change of the masking. The rules in the step before come first wherever they can decide, but a label name that should be masked and is still stored after that change counts, whatever they show.",
+        "command": "curl -sSf http://<target>:9100/metrics | grep -v '^#' | grep -oE '[{,][A-Za-z_][A-Za-z0-9_]*=\"' | sort -u",
         "file_path": null,
         "navigation": null,
-        "expected_output": "the intended-to-be-masked label keys do not appear (masking effective); they still appear (masking absent/ineffective)",
+        "expected_output": "The label names that should be masked are not in the list: this supports masking effective. It decides if the owner shows that the exporter or its instrumentation leaves them out, also without a rule in Prometheus, or if nobody can show the rules. They still are in the list: masking absent or ineffective, unless a rule in Prometheus drops them after the scrape. Then the stored series decide: the names aren't there (masking effective), or they are (masking ineffective). Nobody can show the stored series: the rule in the step before decides. A curl error, or no output at all, means nothing was read. No output, or only an older one: the step before decides. Nobody can show the rules, and there is no fresh list of the label names: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -335,15 +335,15 @@
   {
     "option_name": "data_minimization_enforced",
     "option_description": "Whether data-minimization is enforced for what this flow exports — only operationally necessary metrics/labels are emitted, reducing the surface for accidental sensitive-value inclusion. Supporting context, not itself a trigger.",
-    "security_impact": "Supporting context for \"Sensitive data leaked in metric labels\" — it is not itself a condition trigger, but a minimized export set reduces the surface that the leak trigger evaluates.",
+    "security_impact": "This answer raises no finding by itself. Exporting only a minimized set of metrics and labels leaves less room for sensitive data to leak in metric labels.",
     "how_to_obtain": [
       {
         "type": "network_test",
         "instruction": "Curl /metrics and review the emitted metric/label set against operational need.",
-        "command": "curl -s http://<target>:9100/metrics | grep -vE '^#' | cut -d'{' -f1 | sort -u",
+        "command": "curl -sSf http://<target>:9100/metrics | grep -vE '^#' | cut -d'{' -f1 | cut -d' ' -f1 | sort -u\ncurl -sSf http://<target>:9100/metrics | grep -v '^#' | grep -oE '[{,][A-Za-z_][A-Za-z0-9_]*=\"' | sort -u",
         "file_path": null,
         "navigation": null,
-        "expected_output": "only operationally necessary counters/gauges emitted; high-cardinality or descriptive labels carrying environment data are NOT exported (secure)",
+        "expected_output": "The first line lists the metric names, the second the label names, without values. Only operationally necessary counters/gauges emitted; high-cardinality or descriptive labels carrying environment data are NOT exported (secure). Metrics or labels that nobody needs, or labels that carry environment data (insecure). A curl error, or no output from the first line, means that nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -365,15 +365,15 @@
   {
     "option_name": "scrape_sample_and_label_limits_set",
     "option_description": "Whether the scrape config bounds per-target ingest volume: sample_limit, label_limit, label_name_length_limit, label_value_length_limit and target_limit set to finite non-zero values. These all default to 0/unset, meaning Prometheus trusts whatever cardinality and label volume the target returns.",
-    "security_impact": "Primary OR-trigger for \"Cardinality bomb / TSDB resource exhaustion\" — firing when this is false: a malicious target ships millions of high-cardinality series or oversized labels and exhausts/OOMs the TSDB.",
+    "security_impact": "The exposure \"Cardinality bomb / TSDB resource exhaustion\" fires when this is false: a malicious target ships millions of high-cardinality series or oversized labels and exhausts/OOMs the TSDB.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect prometheus.yml scrape_configs[] for the cardinality/label limit keys set to finite non-zero values.",
-        "command": "grep -E 'sample_limit|label_limit|label_name_length_limit|label_value_length_limit|target_limit|body_size_limit' prometheus.yml",
+        "command": "grep -nE '^[[:space:]-]*(global|job_name|sample_limit|label_limit|label_name_length_limit|label_value_length_limit|target_limit):' prometheus.yml",
         "file_path": "prometheus.yml (scrape_configs[])",
         "navigation": null,
-        "expected_output": "finite non-zero values present (secure); keys absent / 0 = unbounded, target-trusted (insecure)",
+        "expected_output": "Read the lines between this job's job_name and the next one, and those under global. All five limits have a finite non-zero value, under this job or under global (secure). One of them is missing or 0 in both places: unbounded, target-trusted (insecure). An error, or no line with this job's name, means that nothing was read.",
         "source": "Prometheus scrape_config configuration reference"
       }
     ],
@@ -386,15 +386,15 @@
   {
     "option_name": "scrape_body_size_limit_set",
     "option_description": "Whether scrape_config.body_size_limit is set to a finite non-zero value capping the size of the response body Prometheus will read from a target. It defaults to 0 (no limit), so a malicious target can return an arbitrarily large /metrics body and exhaust scraper memory before any per-sample limit applies.",
-    "security_impact": "Primary OR-trigger for \"Cardinality bomb / TSDB resource exhaustion\" — firing when this is false (unbounded body accepted from an untrusted target), exhausting scraper memory ahead of any per-sample limit.",
+    "security_impact": "The exposure \"Cardinality bomb / TSDB resource exhaustion\" fires when this is false (a body of unlimited size is accepted from an untrusted target). Such a body exhausts the scraper's memory before any per-sample limit applies.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect prometheus.yml scrape_configs[].body_size_limit for a finite non-zero value (e.g. 10MB).",
-        "command": "grep -E 'body_size_limit' prometheus.yml",
+        "command": "grep -nE '^[[:space:]-]*(global|job_name|body_size_limit):' prometheus.yml",
         "file_path": "prometheus.yml (scrape_configs[])",
         "navigation": null,
-        "expected_output": "body_size_limit set to a finite non-zero value such as 10MB (secure); key absent / 0 = unbounded body accepted (insecure)",
+        "expected_output": "Read the lines between this job's job_name and the next one, and those under global. body_size_limit has a finite non-zero value such as 10MB, under this job or under global (secure). It is missing or 0 in both places: unbounded body accepted (insecure). An error, or no line with this job's name, means that nothing was read.",
         "source": "Prometheus scrape_config configuration reference"
       }
     ],
@@ -407,7 +407,7 @@
   {
     "option_name": "scrape_config_edit_restricted",
     "option_description": "Whether write access to scrape_config (prometheus.yml), file_sd target files, and relabel_configs that build target addresses is limited to trusted operators, and SD-derived targets are validated/allowlisted. When unrestricted, any party able to edit scrape config or relabel rules can point Prometheus at arbitrary internal URLs.",
-    "security_impact": "OR-trigger for \"SSRF via editable scrape config / service discovery\" — firing on the insecure (unrestricted) state, where editable config/relabel rules let an attacker steer Prometheus at internal targets.",
+    "security_impact": "The exposure \"SSRF via editable scrape config / service discovery\" fires when this is false (write access is unrestricted). Editable config/relabel rules let an attacker steer Prometheus at internal targets.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -428,7 +428,7 @@
   {
     "option_name": "service_discovery_source_trusted",
     "option_description": "Whether the service-discovery backends feeding scrape targets (http_sd endpoint, file_sd files, Consul, etc.) are trusted and write-restricted so untrusted parties cannot inject arbitrary target addresses. When untrusted, an attacker who can mutate SD data controls what Prometheus fetches.",
-    "security_impact": "OR-trigger for \"SSRF via editable scrape config / service discovery\" — firing on the insecure (untrusted SD) state, where an attacker mutating SD data dictates Prometheus's fetch targets.",
+    "security_impact": "The exposure \"SSRF via editable scrape config / service discovery\" fires when this is false (the service-discovery source is untrusted). An attacker who changes the service-discovery data dictates which targets Prometheus fetches.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -445,7 +445,7 @@
         "command": "grep -nE 'http_sd_configs|file_sd_configs|consul_sd_configs|_sd_configs' prometheus.yml",
         "file_path": "prometheus.yml (scrape_configs[])",
         "navigation": null,
-        "expected_output": "the set of SD backends feeding targets, each then checked for write-restriction/allowlisting",
+        "expected_output": "the set of SD backends feeding targets, each then checked for write-restriction/allowlisting. No output and no error, and this job has only static_configs: no service discovery feeds it, so nobody can inject targets that way (secure). Note that there is none, and who showed the file. If scrape_config_files names more files, read those too. Who can edit prometheus.yml belongs to \"Scrape Config Edit-Restricted\". An error means that nothing was read.",
         "source": "Prometheus scrape_config configuration reference"
       }
     ],
@@ -458,15 +458,15 @@
   {
     "option_name": "proxying_exporter_target_allowlisted",
     "option_description": "Whether proxying exporters (Blackbox/SNMP) restrict the targets they will probe to a validated allowlist, so they cannot be coerced into requesting arbitrary internal endpoints and leaking client-side basic_auth secrets. When absent, the proxying exporter is an open SSRF relay.",
-    "security_impact": "OR-trigger for \"SSRF via editable scrape config / service discovery\" — firing on the insecure (no allowlist) state, where a Blackbox/SNMP proxy can be aimed at arbitrary internal endpoints and leak presented credentials.",
+    "security_impact": "The exposure \"SSRF via editable scrape config / service discovery\" fires when this is false (there is no allowlist). A Blackbox/SNMP proxy can then be aimed at arbitrary internal endpoints and leak the credentials that it presents.",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "If Blackbox/SNMP or other proxying exporters are in use, confirm the target parameter is constrained to a validated allowlist rather than accepting any caller-supplied address.",
-        "command": "Review who can write prometheus.yml, file_sd target files, and http_sd backing service; review relabel_configs that build target addresses from SD labels",
+        "command": "Ask the exporter's owner to show what limits the target parameter: a proxy with a list of targets in front of it, or a network rule that limits where the exporter can connect",
         "file_path": null,
         "navigation": null,
-        "expected_output": "proxying-exporter target constrained to a validated allowlist (secure); any caller-supplied address accepted = open SSRF relay (insecure)",
+        "expected_output": "Only listed targets can be probed (secure). Any address that a caller gives is probed: open SSRF relay (insecure). This flow scrapes no proxying exporter, and its owner shows that: nothing can be relayed (secure); note that there is none, and who showed it. Nobody can show a limit: leave the question open.",
         "source": "Prometheus security model"
       }
     ],

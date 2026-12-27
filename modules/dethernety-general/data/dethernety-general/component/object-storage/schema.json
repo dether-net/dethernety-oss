@@ -5,7 +5,7 @@
       "block_public_access_enabled": {
         "type": "boolean",
         "title": "Block Public Access Enforced",
-        "description": "True when the account-/bucket-level public-access override is fully in force: AWS S3 all four Block Public Access flags (BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy, RestrictPublicBuckets) = true; GCS publicAccessPrevention = enforced; Azure allowBlobPublicAccess = false. The assessor interprets the per-cloud override into this single boolean. Secure value is true; this exposure fires when it is false (any flag off / PAP not enforced / Azure public access allowed), meaning ACLs or policies can grant the bucket public access. THE primary defence against the canonical accidental-public-bucket breach.",
+        "description": "True when the account-/bucket-level public-access override is fully in force: AWS S3 all four Block Public Access flags (BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy, RestrictPublicBuckets) = true; GCS publicAccessPrevention = enforced; Azure allowBlobPublicAccess = false. For MinIO, answer true if no bucket or prefix allows anonymous access and only administrators can change the bucket policies. The assessor interprets the per-cloud override into this single boolean. Secure value is true; this exposure fires when it is false (any flag off / PAP not enforced / Azure public access allowed), meaning ACLs or policies can grant the bucket public access. THE primary defence against the canonical accidental-public-bucket breach.",
         "default": false
       },
       "public_bucket_acl_disabled": {
@@ -17,7 +17,7 @@
       "bucket_policy_no_wildcard_principal": {
         "type": "boolean",
         "title": "Bucket Policy Has No Wildcard Principal",
-        "description": "True when the bucket/resource policy grants no anonymous access via a wildcard principal: no Principal:\"*\" (or Action:\"*\") statement lacking a limiting condition (e.g. aws:SourceVpce/aws:SourceArn/aws:PrincipalOrgID), i.e. AWS get-bucket-policy-status PolicyStatus.IsPublic = false. The assessor interprets the policy document into this boolean. Secure value is true; fires when false, i.e. an effectively-public bucket policy grants anyone access.",
+        "description": "True when the bucket/resource policy grants no anonymous access via a wildcard principal: no Principal:\"*\" (or Action:\"*\") statement lacking a limiting condition (e.g. aws:SourceVpce/aws:SourceArn/aws:PrincipalOrgID), i.e. AWS get-bucket-policy-status PolicyStatus.IsPublic = false. Read from the policy document. Secure value is true; the exposure fires when the answer is false, i.e. an effectively-public bucket policy grants anyone access.",
         "default": false
       },
       "anonymous_access_disabled": {
@@ -34,30 +34,30 @@
       "acls_disabled_bucket_owner_enforced": {
         "type": "boolean",
         "title": "ACLs Disabled (Bucket-Owner-Enforced)",
-        "description": "True when ACLs are disabled so IAM/bucket policy is the single access-control plane — AWS S3 ObjectOwnership=BucketOwnerEnforced, GCS uniformBucketLevelAccess=enabled, or the equivalent on the platform (this guarantees no object is public if the bucket is not, removing the independent object-ACL public-grant path). False when ACLs remain active (ObjectOwnership=ObjectWriter/BucketOwnerPreferred, or GCS fine-grained ACLs), leaving ACL-based public/over-broad grant paths open. Verified via aws s3api get-bucket-ownership-controls / gcloud storage buckets describe per dossier.",
+        "description": "True when ACLs are disabled so IAM/bucket policy is the single access-control plane — AWS S3 ObjectOwnership=BucketOwnerEnforced, GCS uniformBucketLevelAccess=enabled, or the equivalent on the platform (this guarantees no object is public if the bucket is not, removing the independent object-ACL public-grant path). False when ACLs remain active (ObjectOwnership=ObjectWriter/BucketOwnerPreferred, or GCS fine-grained ACLs), leaving ACL-based public/over-broad grant paths open. Verified via aws s3api get-bucket-ownership-controls / gcloud storage buckets describe.",
         "default": false
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "Least-Privilege Access Enforced",
-        "description": "Canonical workspace attribute: true when access to the object store follows least privilege — identities are granted only the specific actions and specific bucket/object ARNs they need, with no broad admin grants (no MinIO consoleAdmin/readwrite-on-all attached to app identities, no AWS managed AdministratorAccess on app roles). False when broad/admin grants are handed to routine app identities, enabling lateral data access and privilege escalation. Assessor interprets the attached IAM/PBAC policy documents per the dossier (mc admin policy info / IAM policy review).",
+        "description": "True when access to the object store follows least privilege — identities are granted only the specific actions and specific bucket/object ARNs they need, with no broad admin grants (no MinIO consoleAdmin/readwrite-on-all attached to app identities, no AWS managed AdministratorAccess on app roles). False when broad/admin grants are handed to routine app identities, enabling lateral data access and privilege escalation. Read the attached IAM/PBAC policy documents (mc admin policy info / IAM policy review).",
         "default": false
       },
       "iam_policy_no_wildcard_actions": {
         "type": "boolean",
         "title": "IAM Policy Has No Wildcard Actions",
-        "description": "True when no IAM/bucket/PBAC policy attached to app identities uses a wildcard Action (s3:*) on a wildcard Resource (arn:aws:s3:::*) — i.e. actions and resources are explicitly enumerated. False when a wildcard Action s3:* on Resource arn:aws:s3:::* (or equivalent broad MinIO PBAC grant) is present, which is the privilege-escalation / mass-exfil path. Interpreted from the policy JSON rather than substring-matched, so the trigger is polarity-safe (fires on the insecure wildcard, silent on a scoped policy).",
+        "description": "True when no IAM/bucket/PBAC policy attached to app identities uses a wildcard Action (s3:*) on a wildcard Resource (arn:aws:s3:::*) — i.e. actions and resources are explicitly enumerated. False when a wildcard Action s3:* on Resource arn:aws:s3:::* (or equivalent broad MinIO PBAC grant) is present, which is the privilege-escalation / mass-exfil path. Read from the policy JSON. The exposure fires when this is false.",
         "default": false
       },
       "presigned_url_short_expiry_enforced": {
         "type": "boolean",
         "title": "Presigned URL Short Expiry Enforced",
-        "description": "True when presigned-URL generation enforces a short, bounded expiry (minutes/hours, not multi-day/multi-year) — code/config calling generate_presigned_url / mc share uses a small ExpiresIn. False when URLs are minted with long-lived expiry, turning a single signed URL into a durable public download/exfil channel. Assessed via process audit of the signing code/config per the dossier presigned_url entry."
+        "description": "True when presigned-URL generation enforces a short, bounded expiry (minutes/hours, not multi-day/multi-year) — code/config calling generate_presigned_url / mc share uses a small ExpiresIn. False when URLs are minted with long-lived expiry, turning a single signed URL into a durable public download/exfil channel. Assessed via process audit of the signing code/config."
       },
       "presigned_url_scope_limited": {
         "type": "boolean",
         "title": "Presigned URL Scope Limited",
-        "description": "True when presigned URLs are narrowly scoped — single object, single HTTP method, and generated by a least-privileged signer identity. False when the signer holds broad credentials or URLs are over-scoped, so a leaked URL exposes more than one intended object/operation. Assessed via process audit of the signer identity and generate_presigned_url / mc share scope per the dossier presigned_url entry."
+        "description": "True when presigned URLs are narrowly scoped — single object, single HTTP method, and generated by a least-privileged signer identity. False when the signer holds broad credentials or URLs are over-scoped, so a leaked URL exposes more than one intended object/operation. Assessed via process audit of the signer identity and generate_presigned_url / mc share scope."
       },
       "key_control": {
         "type": "string",
@@ -96,29 +96,29 @@
       "object_versioning_enabled": {
         "type": "boolean",
         "title": "Object Versioning Enabled",
-        "description": "Interpreted secure-polarity boolean: TRUE when object versioning is enabled on the bucket/container so prior versions are preserved for recovery from overwrite or delete (S3 get-bucket-versioning Status=Enabled; GCS object versioning; Azure blob versioning). FALSE when versioning is suspended or absent, leaving overwritten/deleted objects irrecoverable. The exposure fires on FALSE.",
+        "description": "True (secure) when object versioning is enabled on the bucket/container so prior versions are preserved for recovery from overwrite or delete (S3 get-bucket-versioning Status=Enabled; GCS object versioning; Azure blob versioning). FALSE when versioning is suspended or absent, leaving overwritten/deleted objects irrecoverable. The exposure fires on FALSE.",
         "default": false
       },
       "object_lock_worm_enabled": {
         "type": "boolean",
         "title": "Object Lock / WORM Immutability Enabled",
-        "description": "Interpreted secure-polarity boolean: TRUE when WORM immutability is in force with a retention rule (S3 Object Lock ObjectLockEnabled=Enabled, COMPLIANCE mode preferred; GCS bucket retention/lock; Azure immutable blob policy) so objects cannot be deleted or overwritten for the retention period — even by a compromised credential or root. FALSE when no Object Lock/WORM retention is configured (objects mutable/deletable). The exposure fires on FALSE.",
+        "description": "True (secure) when WORM immutability is in force with a retention rule (S3 Object Lock ObjectLockEnabled=Enabled, COMPLIANCE mode preferred; GCS bucket retention/lock; Azure immutable blob policy) so objects cannot be deleted or overwritten for the retention period — even by a compromised credential or root. FALSE when no Object Lock/WORM retention is configured (objects mutable/deletable). The exposure fires on FALSE.",
         "default": false
       },
       "mfa_delete_enabled": {
         "type": "boolean",
         "title": "MFA-Delete Enabled",
-        "description": "Interpreted secure-polarity boolean: TRUE when MFA-Delete is enabled (S3 get-bucket-versioning MFADelete=Enabled) so permanently deleting object versions or suspending versioning requires an MFA token, raising the bar for a single stolen credential. FALSE when MFA-Delete is Disabled/absent (or the platform equivalent step-up control is missing). The exposure fires on FALSE."
+        "description": "True (secure) when MFA-Delete is enabled (S3 get-bucket-versioning MFADelete=Enabled) so permanently deleting object versions or suspending versioning requires an MFA token, raising the bar for a single stolen credential. FALSE when MFA-Delete is Disabled/absent (or the platform equivalent step-up control is missing). The exposure fires on FALSE."
       },
       "backup_or_replication_configured": {
         "type": "boolean",
         "title": "Backup or Replication Configured",
-        "description": "Interpreted secure-polarity boolean: TRUE when an independent recovery copy exists — cross-region/cross-account replication or a separate backup target with its own versioning/retention (S3 CRR to a versioned destination, GCS replication/transfer, Azure object replication) — so mass-destruction in the primary store does not destroy the only copy. FALSE when no backup or replication recovery path is configured. The exposure fires on FALSE."
+        "description": "True (secure) when an independent recovery copy exists — cross-region/cross-account replication or a separate backup target with its own versioning/retention (S3 CRR to a versioned destination, GCS replication/transfer, Azure object replication) — so mass-destruction in the primary store does not destroy the only copy. FALSE when no backup or replication recovery path is configured. The exposure fires on FALSE."
       },
       "default_accounts_removed_or_changed": {
         "type": "boolean",
         "title": "Default Accounts Removed or Changed",
-        "description": "True when all default/shipped storage credentials have been removed or changed to strong unique values — specifically the MinIO root account is no longer the historical default minioadmin/minioadmin and no other default/bootstrap account remains with its shipped password. False (default creds still in place) fires this exposure: anyone knowing the well-known default owns the all-powerful root account. Verify via env | grep -i MINIO_ROOT_ (values must be strong unique secrets, not literal defaults). Canonical reusable attribute.",
+        "description": "True when all default/shipped storage credentials have been removed or changed to strong unique values — specifically the MinIO root account is no longer the historical default minioadmin/minioadmin and no other default/bootstrap account remains with its shipped password. False (default creds still in place) fires this exposure: anyone knowing the well-known default owns the all-powerful root account. Compare MINIO_ROOT_USER and MINIO_ROOT_PASSWORD with the shipped default only, without printing them; when neither the server's environment nor a file it names sets them, MinIO uses the default. Canonical reusable attribute.",
         "default": false
       },
       "root_credentials_not_used_for_routine_access": {
@@ -158,35 +158,35 @@
       "unpatched_known_rce_cve": {
         "type": "boolean",
         "title": "Unpatched Known RCE/Info-Disclosure CVE Present",
-        "description": "Interpreted boolean: the deployed object-storage build carries a known, publicly-exploitable CVE (e.g. MinIO CVE-2023-28432 unauthenticated Bootstrap-API info disclosure leaking MINIO_ROOT_USER/MINIO_ROOT_PASSWORD, chainable with CVE-2023-28434 to admin takeover) for which a fix exists but has not been applied. Secure state is FALSE (no unpatched known RCE/info-disclosure CVE); this exposure fires when TRUE. Assessor confirms the running version against the vendor advisory / CVE fixed-version.",
+        "description": "True when the deployed object-storage build carries a known, publicly-exploitable CVE (e.g. MinIO CVE-2023-28432 unauthenticated Bootstrap-API info disclosure leaking MINIO_ROOT_USER/MINIO_ROOT_PASSWORD, chainable with CVE-2023-28434 to admin takeover) for which a fix exists but has not been applied. Secure state is FALSE (no unpatched known RCE/info-disclosure CVE); this exposure fires when TRUE. Assessor confirms the running version against the vendor advisory / CVE fixed-version.",
         "default": false
       },
       "edge_appliance_patched_within_sla": {
         "type": "boolean",
         "title": "Patched Within SLA",
-        "description": "Interpreted boolean: security patches / version upgrades for the object-storage service are applied within the organisation's patch SLA, so newly-disclosed CVEs do not linger on the deployed build. Secure state is TRUE; this exposure fires when FALSE (patch backlog leaves known vulnerabilities exploitable). Assessor verifies patch cadence and current version against latest fixed release."
+        "description": "True when security patches / version upgrades for the object-storage service are applied within the organisation's patch SLA, so newly-disclosed CVEs do not linger on the deployed build. Secure state is TRUE; this exposure fires when FALSE (patch backlog leaves known vulnerabilities exploitable). Assessor verifies patch cadence and current version against latest fixed release. For a cloud provider's own service, such as S3, where only the provider installs updates and names no version, answer true and note who showed it. Storage software that a provider runs for you, such as MinIO, doesn't count: ask the provider for the version. Software that gets no more security updates: false, also at its latest release."
       },
       "private_endpoint_only": {
         "type": "boolean",
         "title": "Private Endpoint Only",
-        "description": "Interpreted boolean: the object-storage data/API surface is reachable only via a private/VPC endpoint (e.g. S3 aws:SourceVpce/aws:SourceVpc condition, GCS/Azure private endpoint, MinIO bound to a private network) with no public-internet ingress path. Secure state is TRUE; this exposure fires when FALSE (bucket/endpoint reachable from any internet source), which widens the exploit surface for the unpatched CVE and the data-exfil path. Derived from the dossier 's3 vpc_endpoint / network exposure (private access)' surface.",
+        "description": "Whether the object-storage data/API surface is reachable only via a private/VPC endpoint (e.g. S3 aws:SourceVpce/aws:SourceVpc condition, GCS/Azure private endpoint, MinIO bound to a private network) with no public-internet ingress path. Secure state is TRUE; this exposure fires when FALSE (bucket/endpoint reachable from any internet source), which widens the exploit surface for the unpatched CVE and the data-exfil path.",
         "default": false
       },
       "control_plane_api_not_publicly_exposed": {
         "type": "boolean",
         "title": "Control-Plane API Not Publicly Exposed",
-        "description": "Interpreted boolean: the storage control-plane / admin API (e.g. MinIO admin & Bootstrap APIs, console) is NOT reachable from the public internet. Secure state is TRUE; this exposure fires when FALSE — a publicly-exposed control-plane API is exactly what makes the unauthenticated CVE-2023-28432 Bootstrap-API info disclosure remotely exploitable. Assessor confirms the admin/console endpoints are network-restricted.",
+        "description": "True when the storage control-plane / admin API (e.g. MinIO admin & Bootstrap APIs, console) is NOT reachable from the public internet. Secure state is TRUE; this exposure fires when FALSE — a publicly-exposed control-plane API is exactly what makes the unauthenticated CVE-2023-28432 Bootstrap-API info disclosure remotely exploitable. Assessor confirms the admin/console endpoints are network-restricted.",
         "default": false
       },
       "edge_management_interfaces_not_internet_reachable": {
         "type": "boolean",
         "title": "Management Interfaces Not Internet-Reachable",
-        "description": "Interpreted boolean: management/operator interfaces fronting the object store (web console, management ports) are not reachable from the public internet. Secure state is TRUE; this exposure fires when FALSE. Reduces the attack surface available to chain the info-disclosure CVE into admin takeover (CVE-2023-28434)."
+        "description": "True when management/operator interfaces fronting the object store (web console, management ports) are not reachable from the public internet. Secure state is TRUE; this exposure fires when FALSE. Reduces the attack surface available to chain the info-disclosure CVE into admin takeover (CVE-2023-28434)."
       },
       "data_residency_region_pinned": {
         "type": "boolean",
         "title": "Data Residency Region Pinned",
-        "description": "Interpreted boolean: stored objects (and any cross-region replication targets) are pinned to an approved Region / sovereignty boundary, so regulated PII/backups stay within permitted jurisdiction. Secure state is TRUE; this exposure fires when FALSE (data resident in or replicated to a non-approved Region — residency/sovereignty drift). Derived from the dossier 's3 cross_region_replication (CRR) / region pinning (data residency)' surface (get-bucket-location / get-bucket-replication).",
+        "description": "Whether stored objects (and any cross-region replication targets) are pinned to an approved Region / sovereignty boundary, so regulated PII/backups stay within permitted jurisdiction. Secure state is TRUE; this exposure fires when FALSE (data resident in or replicated to a non-approved Region — residency/sovereignty drift). Read it with get-bucket-location / get-bucket-replication.",
         "default": false
       }
     },

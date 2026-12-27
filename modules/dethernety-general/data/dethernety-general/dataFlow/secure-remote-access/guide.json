@@ -4,21 +4,30 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "SSH, WireGuard and IPsec: the two steps before answer nothing, this one decides. WireGuard always encrypts: Required. SSH: Required, unless the server's cipher list also allows none: then Optional. IPsec: Required if the gateway's settings allow only ESP proposals with encryption for this tunnel. A proposal with NULL encryption, or AH alone, makes a tunnel without encryption possible: Optional, or None if there is no other proposal.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
       }
     ],
     "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
@@ -36,11 +45,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -54,30 +63,39 @@
       },
       {
         "type": "network_test",
-        "instruction": "From an internet-side host, scan the VPN edge's TCP and UDP VPN ports and see whether legacy protocols answer.",
+        "instruction": "Ask the owner of the VPN for the dated record, newer than the last change of the gateway's configuration, of their own scan with this command: from an internet-side host, the VPN edge's TCP and UDP VPN ports, and whether legacy protocols answer. Don't scan it yourself. The configuration in the step before comes first wherever it can decide, but a legacy protocol that answered in a fresh record counts, whatever it shows.",
         "command": "sudo nmap -sS -sU -sV -p U:500,4500,1701,T:443,1723 <vpn_edge>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "1723/tcp (PPTP) open, or 1701/udp (L2TP) answering outside IPsec, means Other, legacy. Only sanctioned service ports answering, such as 500/udp and 4500/udp for IKEv2/IPsec and 443/tcp for an SSL VPN, rules those out. UDP ports often show open|filtered, so confirm the IPsec result with the next step.",
+        "expected_output": "In the record, 1723/tcp (PPTP) open, or 1701/udp (L2TP) answering outside IPsec, means Other, legacy. Only sanctioned service ports answering, such as 500/udp and 4500/udp for IKEv2/IPsec and 443/tcp for an SSL VPN, rules those out. UDP ports often show open|filtered, which answers nothing: the configuration decides on IPsec. So it does without a record, or with only an older one.",
         "source": "NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions"
       },
       {
         "type": "network_test",
-        "instruction": "Send an IKEv1 aggressive-mode probe to the IPsec edge to see whether aggressive mode is offered. Some gateways answer only for a known group name; add --id=<group-name> when one is configured.",
+        "instruction": "Ask the owner of the VPN to show in the gateway's settings whether aggressive mode is off. If they have a dated record of their own IKEv1 aggressive-mode probe with this command, newer than the last change of these settings, take it in. Don't send the probe yourself: with a pre-shared key, the answer holds a hash that can be cracked offline. Some gateways answer only for a known group name; the owner adds --id=<group-name> when one is configured. The record says only whether a handshake came back, not the hash.",
         "command": "ike-scan -M -A <vpn_edge>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No aggressive-mode handshake returned (no response, or a Notify message such as NO-PROPOSAL-CHOSEN) rules aggressive mode out. An aggressive-mode handshake returned: answer No on the VPN gateway's IKEv1 Aggressive Mode Disabled question, where it is judged; with a pre-shared key, the returned hash can be cracked offline. It does not decide this flow's minimum version.",
+        "expected_output": "In the record, no aggressive-mode handshake returned (no response, or a Notify message such as NO-PROPOSAL-CHOSEN) rules nothing out: the gateway may need the group name or other proposals, or the probe did not arrive. The gateway's settings decide. Aggressive mode is on in the settings, or an aggressive-mode handshake returned: answer No on the VPN gateway's IKEv1 Aggressive Mode Disabled question, where it is judged; with a pre-shared key, the returned hash can be cracked offline. It does not decide this flow's minimum version.",
         "source": "NIST SP 800-77 Rev. 1 Guide to IPsec VPNs"
       },
       {
         "type": "network_test",
-        "instruction": "On the SSL-VPN portal, read which protocols are offered.",
+        "instruction": "For an SSL VPN, ask its owner for the dated record, newer than the last change of its TLS settings, of their own scan of the portal with this command, which shows the protocols that are offered. Don't scan it yourself. The configuration in the second step comes first wherever it can decide, but an older version in a fresh record counts, whatever it shows.",
         "command": "testssl.sh https://<vpn-portal-host>:443",
         "file_path": null,
         "navigation": null,
-        "expected_output": "TLS 1.3 offered and TLS 1.2 'not offered' means TLS 1.3; TLS 1.2 offered and older protocols 'not offered' means TLS 1.2; SSLv3, TLS 1.0 or TLS 1.1 offered means Below TLS 1.2.",
+        "expected_output": "In the record, TLS 1.3 offered and TLS 1.2 'not offered' means TLS 1.3; TLS 1.2 offered and older protocols 'not offered' means TLS 1.2; SSLv3, TLS 1.0 or TLS 1.1 offered means Below TLS 1.2. No record, or only an older one: the configuration in the second step decides.",
         "source": "testssl.sh — Testing TLS/SSL encryption anywhere on any port"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "SSH to a bastion: read the version in the server's greeting. SSH-2.0 means that it accepts protocol version 2 only: Other, current. SSH-1.99 or SSH-1.5 means that it still accepts version 1: Other, legacy.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
       }
     ],
     "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
@@ -97,11 +115,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -111,6 +129,15 @@
         "file_path": null,
         "navigation": null,
         "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_review",
+        "instruction": "SSH, WireGuard and IKE: ask the owner for the settings. For SSH, the owner reads kexalgorithms in the output of sudo sshd -T on the bastion, and shows which key exchanges the clients of this flow offer: the line kexalgorithms in the output of ssh -G <bastion>, run on the client. Ask also for the dated record of a connection with ssh -v, with its line 'kex: algorithm'. Don't connect yourself. Only a record that is newer than the last change of these settings counts; the owner can make one now.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "WireGuard and IKE with certificates: Ephemeral (ECDHE), like IKE with a pre-shared key. The exception is IKE whose settings show an ML-KEM group in every proposal: Post-quantum or hybrid. SSH: the bastion offers only names with mlkem, such as mlkem768x25519-sha256, or the owner shows that every client of this flow gets one: Post-quantum or hybrid. Otherwise: Ephemeral (ECDHE). In a fresh record, a name without mlkem from a client of this flow means Ephemeral (ECDHE), whatever the settings say. From another client, it shows only that the bastion still accepts key exchanges without mlkem. A name with mlkem holds for that one client only. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "general-knowledge"
       }
     ],
@@ -130,16 +157,25 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
         "type": "what_counts",
         "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "SSH: a host key that was put into known_hosts beforehand, or compared with the administrator's fingerprint, is Pinned. A host certificate whose CA stands in known_hosts with @cert-authority is Trusted CA. A host key accepted at the first connection without a comparison, or StrictHostKeyChecking no, is Self-signed or not validated. WireGuard: the peer's public key stands in the settings, so it is Pinned.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -162,16 +198,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -184,53 +220,53 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only approved suites (ECDH P-256 or stronger or X25519, AES-GCM, SHA-256 or stronger) means Strong only. DES, 3DES, MD5, SHA-1, RC4 or export-grade suites left in any proposal or cipher list mean Weak accepted; anonymous DH or a NULL cipher left in means Null or anonymous accepted.",
+        "expected_output": "Only approved suites means Strong only: ECDH P-256 or stronger, X25519 or a Diffie-Hellman group of 2048 bits or more, with AES-GCM or ChaCha20-Poly1305, or for IPsec also AES-CBC with SHA-256 or stronger. WireGuard has one fixed strong suite: Strong only. DES, 3DES, MD5, SHA-1, RC4 or export-grade suites left in any proposal or cipher list mean Weak accepted; anonymous DH or a NULL cipher left in means Null or anonymous accepted.",
         "source": "NIST SP 800-77r1 Guide to IPsec VPNs"
       },
       {
         "type": "network_test",
-        "instruction": "Enumerate every cipher suite the SSL VPN edge accepts, per TLS protocol version.",
+        "instruction": "For an SSL VPN, ask its owner for the dated record, newer than the last change of its TLS settings, of their own scan with this command, which lists every cipher suite the edge accepts, per TLS protocol version. Don't scan it yourself. The cipher settings in steps 1 and 3 come first wherever they can decide, but a weaker suite in a fresh record counts, whatever they show.",
         "command": "testssl.sh -E <ssl_vpn_edge>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only TLS 1.2/1.3 suites with ECDHE key exchange, AES-GCM encryption and SHA-256 or stronger means Strong only. An accepted suite with RC4, 3DES, DES, EXPORT or MD5 means Weak accepted; one with NULL encryption or anonymous DH means Null or anonymous accepted.",
+        "expected_output": "In the record, only TLS 1.2/1.3 suites with AES-GCM or ChaCha20-Poly1305 means Strong only, if every DHE group has 2048 bits or more; a smaller one means Weak accepted. A suite without ECDHE or DHE doesn't change this answer: the question about the key exchange judges it (Static RSA). An accepted suite with CBC, RC4, 3DES, DES, EXPORT or MD5 means Weak accepted; one with NULL encryption or anonymous DH means Null or anonymous accepted. No record, or only an older one: the cipher settings in steps 1 and 3 decide.",
         "source": "NIST SP 800-52 Rev. 2 Guidelines for the Selection, Configuration, and Use of TLS Implementations"
       },
       {
         "type": "network_test",
-        "instruction": "Probe the IPsec edge with a legacy IKEv1 transform (3DES, SHA-1, pre-shared key, DH group 2) to see whether it is refused; repeat with other legacy transforms as needed. This probes IKEv1 only; read IKEv2 proposals from the configuration (first step).",
+        "instruction": "The proposals in the configuration decide (steps 3, 7 and 8), so no test is needed here. If the owner of the VPN has a dated record of their own probe of the IPsec edge with this command, newer than the last change of the configuration, take it in: it offers a legacy IKEv1 transform (3DES, SHA-1, pre-shared key, DH group 2), which should be refused; other legacy transforms can be tried in the same way. Don't send the probe yourself. It covers IKEv1 only.",
         "command": "ike-scan -M --trans=5,2,1,2 <vpn_edge>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No handshake returned (no response, or a Notify message such as NO-PROPOSAL-CHOSEN) means the transform is refused. A handshake returned means the edge accepts 3DES, SHA-1 and DH group 2: Weak accepted.",
+        "expected_output": "In the record, NO-PROPOSAL-CHOSEN means that this transform is refused. No response answers nothing. In both cases, and without a record, the proposals in the configuration decide (steps 3, 7 and 8). A handshake returned means the edge accepts 3DES, SHA-1 and DH group 2: Weak accepted, even if the configuration shows only strong proposals.",
         "source": "NIST SP 800-77 Rev. 1 Guide to IPsec VPNs"
       },
       {
         "type": "command",
         "instruction": "If a bastion is in scope, print the SSH key exchange, cipher, MAC and host key algorithms it offers. Run on the bastion.",
-        "command": "sudo sshd -T | grep -Ei 'ciphers|macs|kexalgorithms|hostkeyalgorithms'",
+        "command": "sudo sshd -T | grep -Ei '^(ciphers|macs|kexalgorithms|hostkeyalgorithms) '",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only modern algorithms (chacha20-poly1305, aes256-gcm, curve25519-sha256, ssh-ed25519) means Strong only. Any CBC cipher, hmac-md5, SHA-1 MAC or key exchange, or deprecated DH group listed means Weak accepted.",
+        "expected_output": "Only modern algorithms (such as chacha20-poly1305, aes-gcm, aes-ctr with a SHA-2 MAC, curve25519-sha256, ssh-ed25519, rsa-sha2-256) means Strong only. Any CBC cipher, hmac-md5, SHA-1 MAC or key exchange, or deprecated DH group listed means Weak accepted.",
         "source": "OpenSSH sshd(8) manual page (-T) and sshd_config(5) manual page (Ciphers, MACs, KexAlgorithms)"
       },
       {
         "type": "command",
-        "instruction": "For IPsec, read the accepted phase-1 and phase-2 encryption and integrity proposals.",
-        "command": "show running-config of phase1/phase2 proposals (e.g. FortiGate 'show vpn ipsec phase1-interface' -> proposal field; Cisco ASA 'show run crypto ipsec ikev2 ipsec-proposal')",
+        "instruction": "Run each line on its own. For IPsec, read the accepted phase-1 and phase-2 encryption and integrity proposals. FortiGate: the command below; the filter leaves out the pre-shared key. Cisco ASA: show running-config crypto ipsec, show running-config crypto ikev1 and show running-config crypto ikev2.",
+        "command": "show vpn ipsec phase1-interface | grep 'edit\\|proposal'\nshow vpn ipsec phase2-interface | grep 'edit\\|proposal'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only proposals such as aes256-sha256 or aes128gcm means Strong only; des-md5, 3des-sha1 or any DES, 3DES, MD5 or SHA-1 proposal means Weak accepted.",
+        "expected_output": "Only proposals such as aes256-sha256 or aes128gcm means Strong only; des-md5, 3des-sha1 or any DES, 3DES, MD5 or SHA-1 proposal means Weak accepted. A tunnel with no proposal line uses the device's default: read it with get. No output means no tunnel, or nothing was read.",
         "source": "NIST SP 800-77r1 Guide to IPsec VPNs"
       },
       {
         "type": "command",
-        "instruction": "For IPsec, read the Diffie-Hellman groups accepted on phase 1 and phase 2.",
-        "command": "show dhgrp settings (FortiGate 'show vpn ipsec phase2-interface' -> 'set dhgrp 14 19 20'; Cisco 'show run crypto ipsec ... pfs group14')",
+        "instruction": "Run each line on its own. For IPsec, read the Diffie-Hellman groups accepted on phase 1 and phase 2. FortiGate: the command below; it also shows the values that are left at their default, and the filter leaves out the pre-shared key. Cisco ASA: show running-config crypto ikev1 and show running-config crypto ikev2 for phase 1, show running-config crypto map | include pfs for phase 2.",
+        "command": "show full-configuration vpn ipsec phase1-interface | grep 'edit\\|dhgrp'\nshow full-configuration vpn ipsec phase2-interface | grep 'edit\\|dhgrp'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only group 14 or higher (2048-bit) or ECP group 19, 20 or 21 adds nothing to the answer; group 1, 2 or 5 (768, 1024 or 1536-bit) offered means Weak accepted.",
-        "source": "NIST SP 800-77r1 Guide to IPsec VPNs"
+        "expected_output": "Only group 14 or higher (2048-bit) or ECP group 19, 20 or 21 adds nothing to the answer; group 1, 2 or 5 (768, 1024 or 1536-bit) offered means Weak accepted. A pfs line without a group uses the default of that device version: look it up. No output, or an error, on phase 1 answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
@@ -248,11 +284,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -282,20 +318,20 @@
       },
       {
         "type": "network_test",
-        "instruction": "Attempt VPN/bastion login with only username and password from an unenrolled client; observe whether the session is refused before tunnel establishment.",
+        "instruction": "Attempt VPN/bastion login with only username and password from an unenrolled client; observe whether the session is refused before tunnel establishment. Use a test account that the same policy covers, with its right password. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: authentication fails or a second factor is demanded before any tunnel or session is granted. Insecure: a session is granted on username and password alone.",
+        "expected_output": "A second factor is demanded, or the sign-in is refused because it is missing, before any tunnel or session is granted: supports true. This doesn't make up for an exception in the policy. A session is granted on username and password alone: false. A failure for another reason, such as a locked account, is no answer. Without such a test, the policy decides, with the break-glass accounts (steps 1 and 3).",
         "source": "NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions"
       },
       {
         "type": "process_audit",
-        "instruction": "Interview the IAM/remote-access team for the documented break-glass procedure and verify break-glass accounts still require a phishing-resistant factor (or are tightly monitored, time-bound, and alarmed) rather than being a hidden password-only path.",
+        "instruction": "Interview the IAM/remote-access team for the documented break-glass procedure and verify that break-glass accounts need multi-factor authentication too. Monitoring, a time limit or an alarm doesn't replace it.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Break-glass accounts documented, tied to a strong factor, monitored with alerting on use; no quiet password-only side door.",
+        "expected_output": "Every break-glass account needs a second factor, or there are none: supports true. One of them gets in with a single factor, such as a password alone: false, also if its use is documented and raises an alarm. Nobody can say: leave the question open, unless step 1 or 2 already means false. Good practice besides: the accounts are documented, and each use raises an alarm.",
         "source": "NIST SP 800-46r2 Telework / Remote / BYOD"
       }
     ],
@@ -321,16 +357,16 @@
       },
       {
         "type": "network_test",
-        "instruction": "From a controlled test, attempt sign-in to a look-alike phishing origin proxying the real VPN portal and observe whether the FIDO2 authenticator refuses to assert.",
+        "instruction": "From a controlled test, attempt sign-in to a look-alike phishing origin proxying the real VPN portal and observe whether the FIDO2 authenticator refuses to assert. Use a test account. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: the authenticator returns no assertion and the browser reports an origin mismatch; no credential leaves the device. Insecure: the sign-in completes through the look-alike origin.",
+        "expected_output": "The authenticator returns no assertion: this shows only that the key works, not that other methods are disabled, so the policy (step 1) decides. The sign-in completes through the look-alike origin, with this or another method: false.",
         "source": "CISA Implementing Phishing-Resistant MFA fact sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Attempt to enrol a phishable factor (SMS, voice OTP, push-only) against the VPN/bastion app and confirm the IdP refuses the enrolment for this boundary.",
+        "instruction": "Attempt to enrol a phishable factor (SMS, voice OTP, push-only) against the VPN/bastion app and confirm the IdP refuses the enrolment for this boundary. Use a test account. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -390,21 +426,21 @@
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the VPN client profile / connection profile and inspect the routes and DNS directives pushed to clients.",
+        "instruction": "Read the VPN client profile / connection profile and inspect the routes and DNS directives pushed to clients, and whether access to the local network is allowed.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: default routes (0.0.0.0/0 and ::/0) and DNS servers are pushed; no split-include or split-exclude routes for internet ranges. Insecure: only internal ranges are pushed, internet ranges are excluded, or local DNS stays in use.",
+        "expected_output": "Secure: default routes (0.0.0.0/0 and ::/0) and DNS servers are pushed; no split-include or split-exclude routes for internet ranges, and no local-network exception that leaves an open way out. Insecure: only internal ranges are pushed, internet ranges are excluded, local DNS stays in use, or a local-network exception leaves such a way out. Nobody can show the profile: the routing tables in the last three steps and a fresh record in the next step decide together. One of them that shows a way around the tunnel means false. One of them is missing, and the other one shows no such way: leave the question open.",
         "source": "NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions"
       },
       {
         "type": "network_test",
-        "instruction": "From a connected client, prove every hop traverses the VPN gateway and DNS resolution uses the corporate resolver, not the local ISP.",
-        "command": "traceroute 1.1.1.1 ; dig +short whoami.akamai.net @resolver1.opendns.com",
+        "instruction": "Ask the owner of the VPN for the dated record, newer than the last change of the client profile, of their own test with these commands from a connected client: every hop should traverse the VPN gateway, and DNS resolution should use the corporate resolver, not the local ISP. Don't make the test yourself. The profile in the step before comes first wherever it can decide, but traffic or a DNS query that went around the tunnel in a fresh record counts, whatever it shows. So does a routing table in the last three steps that shows such a way.",
+        "command": "traceroute 1.1.1.1 ; dig +short whoami.akamai.net",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All hops traverse VPN gateway; resolver address belongs to the corporate VPN, not the local ISP.",
-        "source": "CISA Telework Reference Materials / Capacity Considerations"
+        "expected_output": "In the record, all hops traverse VPN gateway: supports true. Hops that leave through the local network instead: false. The second command prints the address of the resolver that asked on the internet: it belongs to the corporate resolver, or to the service that this one forwards to, and not to the local ISP. An address of the local ISP means that DNS stays outside the tunnel: false. No address answers nothing. No record, or only an older one: the other steps decide.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -417,11 +453,11 @@
       },
       {
         "type": "command",
-        "instruction": "On a connected Linux client, print the main routing table and check which interface carries the default route.",
-        "command": "ip route",
+        "instruction": "On a connected Linux client, print the main routing tables for IPv4 and IPv6 and check which interface carries the default route.",
+        "command": "ip route; ip -6 route",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: default dev <tunnel interface> (for example tun0), or the half-routes 0.0.0.0/1 and 128.0.0.0/1 through the tunnel. WireGuard set up with wg-quick overrides the default with a routing rule, so the main table can still show the physical default; in that case ip route get 1.1.1.1 must show the tunnel interface. Insecure: internet traffic leaves through the physical interface while the VPN is connected.",
+        "expected_output": "Secure: default dev <tunnel interface> (for example tun0), or the half-routes 0.0.0.0/1 and 128.0.0.0/1 through the tunnel. For IPv6 the same: the default route, or part routes such as ::/1 and 8000::/1, or 2000::/4 and 3000::/4, go through the tunnel, or there is no IPv6 route to the internet. If a physical default route is still shown, ip route get 1.1.1.1 and ip -6 route get 2606:4700:4700::1111 decide: they must show the tunnel interface, or for IPv6 that the network is unreachable. WireGuard set up with wg-quick is such a case, because it overrides the default with a routing rule. Insecure: internet traffic, IPv4 or IPv6, leaves through the physical interface while the VPN is connected.",
         "source": "ip-route(8) manual page (iproute2)"
       },
       {
@@ -443,7 +479,7 @@
   {
     "option_name": "admin_endpoint_health_attested_at_elevation",
     "option_description": "Attestation that before the remote-access session is established, the policy enforcement point evaluates endpoint health signals — patch level, EDR/AV running and healthy, disk encryption on, OS within supported baseline — as a hard precondition; non-compliant devices are denied or quarantined.",
-    "security_impact": "False fires \"No device posture / endpoint health attestation\" (T1133 External Remote Services); managed_device_enrollment_enforced false fires it too. Without a posture verdict, a malware-infected or unmanaged endpoint terminates the tunnel and pivots into the trusted zone.",
+    "security_impact": "The exposure \"No device posture / endpoint health attestation\" fires when this is false. It also fires when \"Managed Device Enrollment Enforced\" is false. Without a posture verdict, the tunnel ends on a malware-infected or unmanaged endpoint, which pivots into the trusted zone (T1133 External Remote Services).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -451,16 +487,16 @@
         "command": null,
         "file_path": null,
         "navigation": "ZTNA / Conditional-Access admin console -> Policy for VPN/bastion app -> Device conditions",
-        "expected_output": "Policy references a device-trust signal (managed cert, MDM compliance, EDR health) as a hard precondition; non-compliant devices are denied or quarantined.",
+        "expected_output": "True: the policy requires the patch level, a running EDR/AV, disk encryption and a supported OS as a hard precondition, directly or through an MDM compliance rule that checks all of them, and non-compliant devices are denied or quarantined. One of these signals isn't checked, or a device that fails one of them still gets in, for example because the policy only reports: false. A managed certificate alone says which device it is, not how healthy it is: false.",
         "source": "NIST SP 800-207 Zero Trust Architecture"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt connection from a deliberately non-compliant test device (out-of-date OS, EDR stopped, FDE off) with valid user MFA and observe whether admission is denied or quarantined.",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the policy, of their own test: with a test account and valid user MFA, they tried to connect from a test device that deliberately doesn't comply (out-of-date OS, EDR stopped, FDE off), and noted whether admission was denied or quarantined. Don't make this test yourself. The policy in step 1 comes first wherever it can decide, but a device that didn't comply and got in counts in a fresh record, whatever the policy says.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: the session is denied or routed to remediation; trusted-zone resources are unreachable. Insecure: the non-compliant device is admitted with full access.",
+        "expected_output": "In the record, the session was denied or routed to remediation because of the device's state, and trusted-zone resources were unreachable: at least one of the signals is checked. Which ones, the policy (step 1) says, or a test with one fault at a time. The non-compliant device was admitted: false. A refusal for another reason, such as a wrong password, answers nothing. No record, or only an older one: step 1 decides. Nobody can show the policy: true if a fresh record shows a refusal for each of the four faults alone. Otherwise, leave the question open, unless the record already means false.",
         "source": "NIST SP 800-46r2 Telework / Remote / BYOD"
       }
     ],
@@ -473,24 +509,24 @@
   {
     "option_name": "managed_device_enrollment_enforced",
     "option_description": "Attestation that the remote-access boundary requires a managed-device claim (MDM/UEM enrollment, corporate device certificate, or equivalent attested device identity) before granting the tunnel/session; unenrolled or BYOD devices without a verified managed identity are refused.",
-    "security_impact": "False fires \"No device posture / endpoint health attestation\" (T1133 External Remote Services); admin_endpoint_health_attested_at_elevation false fires it too. Without a managed-device claim, any device with valid user credentials is admitted, turning a compromised personal device into a trusted-zone foothold.",
+    "security_impact": "The exposure \"No device posture / endpoint health attestation\" fires when this is false. It also fires when \"Admin Endpoint Health Attested at Elevation\" is false. Without a managed-device claim, any device with valid user credentials is admitted. This turns a compromised personal device into a foothold in the trusted zone (T1133 External Remote Services).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the conditional-access / VPN-client policy and confirm a managed-device claim (Intune/Jamf/UEM compliance, or a corporate device certificate) is required and unenrolled devices are refused.",
+        "instruction": "Review the conditional-access / VPN-client policy and confirm a managed-device claim (Intune/Jamf/UEM compliance, or a corporate device certificate) is required and unenrolled devices are refused. Check also that no user, group or platform is excluded from the policy.",
         "command": null,
         "file_path": null,
         "navigation": "Conditional-access policy bound to VPN/bastion app -> Device claim required",
-        "expected_output": "Policy references a managed-device claim or device certificate as a hard precondition; unenrolled devices denied.",
+        "expected_output": "Policy references a managed-device claim or device certificate as a hard precondition; unenrolled devices denied. An exclusion that lets an unenrolled device in: false.",
         "source": "NIST SP 800-207 Zero Trust Architecture"
       },
       {
         "type": "network_test",
-        "instruction": "From an unmanaged device with valid user credentials and MFA, attempt to establish the tunnel and confirm admission is denied for lack of a managed-device claim.",
+        "instruction": "From an unmanaged device with valid user credentials and MFA, attempt to establish the tunnel and confirm admission is denied for lack of a managed-device claim. Use a test account. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: authentication may succeed, but the session is denied for the missing device claim; no trusted-zone reachability. Insecure: the unmanaged device is admitted.",
+        "expected_output": "Authentication may succeed, but the session is denied for the missing device claim, with no trusted-zone reachability: supports true. This doesn't make up for an exception in the policy (step 1). The unmanaged device is admitted: false. A refusal for another reason answers nothing.",
         "source": "NIST SP 800-46r2 Telework / Remote / BYOD"
       }
     ],
@@ -502,25 +538,25 @@
   },
   {
     "option_name": "bastion_mediates_all_admin_access",
-    "option_description": "Attestation that administrative SSH/RDP into the trusted zone is mediated exclusively through the bastion / jump host — production hosts reject management connections from any non-bastion source via host firewall and network ACL, with no direct admin path that bypasses recording / JIT / mediation controls.",
+    "option_description": "Attestation that administrative SSH/RDP into the trusted zone is mediated exclusively through the bastion / jump host — production hosts reject management connections from any non-bastion source at the host itself, by its own firewall or by a security group on its network interface, with no direct admin path that bypasses recording / JIT / mediation controls. A rule only at the edge of the network isn't enough.",
     "security_impact": "False fires \"Bastion bypass via direct admin path to backend\" (T1021 Remote Services). Direct SSH or RDP to production hosts skips the bastion's mediation, session recording, and JIT controls.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From a non-bastion source on the user network, attempt ssh and rdp directly to a production host's management interface and observe filtering.",
+        "instruction": "Ask the owner for the dated record of a test that tries ssh and rdp directly to a production host's management interface, made from a non-bastion source on the user network. Don't make the test yourself. If there is no record that is newer than the last change of the host's firewall, the security groups or the network rules, the owner can make the test now. Step 2 comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows. The record says whether the connections were refused or got no answer, and whether the same host answered the bastion at that moment.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: connections are refused or filtered by the host firewall and the network ACL; only the bastion's source identity is permitted. Insecure: an SSH or RDP session, or a login prompt, is reachable from the non-bastion source.",
+        "expected_output": "Connections were refused or got no answer: supports true, but only if the same host answered the bastion at that moment. It covers this source and this host only, so step 2 decides for all. An SSH or RDP session, or a login prompt, is reachable from the non-bastion source: false. No record, or only an older one: no answer from this step, and step 2 decides.",
         "source": "NIST SP 800-115 Technical Guide to Information Security Testing and Assessment"
       },
       {
         "type": "process_audit",
-        "instruction": "Review network ACLs / security groups for management ports (22, 3389, equivalents) on trusted-zone hosts and confirm the inbound allow-list resolves to the bastion identity only.",
+        "instruction": "Review network ACLs / security groups and the hosts' own firewalls for management ports (22, 3389, equivalents) on trusted-zone hosts and confirm that, at each host itself, the inbound allow-list resolves to the bastion identity only.",
         "command": null,
         "file_path": null,
         "navigation": "Cloud console -> VPC / Security Groups -> Production tier -> Inbound rules for 22/3389",
-        "expected_output": "Secure: inbound 22/3389 (and equivalent management ports) restricted to the bastion's source identity. Insecure: any broader allow-list, such as a user-network or VPN CIDR, or 0.0.0.0/0.",
+        "expected_output": "Secure: inbound 22/3389 (and equivalent management ports) restricted to the bastion's source identity at each host itself, in its own firewall, or in the security groups on its network interface, all of them taken together. One of the two, firewall or security groups, is enough. Insecure: on one host, neither of them is that narrow, for example because the allow-list also has a user-network or VPN CIDR, or 0.0.0.0/0. Also insecure: only a rule at the edge of the network limits the access, while the host itself accepts others. If nobody can show the rules of every production host, leave the question open, unless one host already means insecure.",
         "source": "NIST SP 800-41 Rev. 1 Guidelines on Firewalls and Firewall Policy"
       },
       {
@@ -529,7 +565,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No standing exceptions remain; any historical break-glass rules are removed or scoped to bastion identity.",
+        "expected_output": "No standing exceptions remain; any historical break-glass rules are removed or scoped to bastion identity. A rule that still lets another source reach a management port of a host: false.",
         "source": "general-knowledge"
       }
     ],
@@ -541,26 +577,26 @@
   },
   {
     "option_name": "no_standing_admin_privileges_jit_required",
-    "option_description": "Attests that administrative privilege on production is granted just in time (time-bound, approval-gated) and that no permanent/standing admin entitlements exist on production hosts or control-plane roles.",
-    "security_impact": "False fires \"Standing admin privilege with no JIT and no session recording\" (T1078 Valid Accounts); privileged_access_via_pam_with_session_recording false fires it too. Standing admin lets an attacker who phishes a user inherit durable admin power without passing through a recorded, gated path.",
+    "option_description": "Attests that administrative privilege on production is granted just in time (time-bound, approval-gated) and that no permanent/standing admin entitlements exist on production hosts or control-plane roles. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. A permanent sudo right of a person, or of an account that a person can use at any time, still counts as a permanent right.",
+    "security_impact": "The exposure \"Standing admin privilege with no JIT and no session recording\" fires when this is false. It also fires when \"Privileged Access via PAM with Session Recording\" is false. Standing admin privileges let an attacker who phishes a user inherit durable admin power without passing through a recorded path with approval (T1078 Valid Accounts).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review PAM/IdP role memberships for production admin: confirm memberships are time-bound (TTL / approval workflow) and that no permanent human accounts hold admin.",
+        "instruction": "Review PAM/IdP role memberships for production admin: confirm memberships are time-bound (TTL / approval workflow) and that no permanent human accounts hold admin, except for documented emergency accounts and built-in accounts that can't be removed. Also list in the cloud account who holds an admin role or policy directly, outside the PAM or IdP groups.",
         "command": null,
         "file_path": null,
         "navigation": "PAM / IdP console -> Role assignments -> Production admin roles -> TTL & approval requirement",
-        "expected_output": "Admin role memberships are time-bound; enumeration of production-host local admin groups returns no permanent user accounts.",
+        "expected_output": "Admin role memberships are time-bound; enumeration of production-host local admin groups returns no permanent user accounts, apart from the accounts named at the end of this step. Anybody else who permanently holds an admin role or policy, also one attached directly in the cloud account: false. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. If hosts belong to this system, ask the owner to show who can sign in to such an account directly, for example with its password or an SSH key, who has a sudo right, and for how long. If a person can sign in to such an account at any time, or has a permanent sudo right, also through an account that the person can use at any time, such as the default account of a cloud image: false. The only exception is a documented emergency account, or a built-in account that can't be removed, that nobody uses for daily work and where every use raises an alert. A password or key that people get from a vault only for a limited time isn't a sign-in at any time, if it stops working after that time, for example because the vault changes it, or if people never see it. If it goes on working, it is one. If nobody can show this, leave the question open, unless something else already means false. Ask the owner to show which emergency accounts are documented, and for each emergency or built-in account with a permanent right what it was used for in the last months, or that it wasn't used, and that every use raises an alert. A host's root, built-in administrator or default account that nobody can sign in to, or that people may use only for a limited time, needs none of this. For the others: false if one of them is an emergency account that isn't documented or a built-in account that could be removed, if somebody uses one for daily work, or if a use raises no alert. If nobody can show this, leave the question open, unless something else already means false.",
         "source": "BeyondTrust ZSP Zero Standing Privilege"
       },
       {
         "type": "command",
-        "instruction": "On a sample Linux production host, list the members of the admin groups (wheel and sudo).",
-        "command": "getent group wheel sudo",
+        "instruction": "On a sample Linux production host, list the members of the admin groups (wheel and sudo), and the sudo rules that give admin rights to a person or another group.",
+        "command": "getent group wheel sudo; sudo grep -rhE '^[[:space:]]*[^#[:space:]].*ALL' /etc/sudoers /etc/sudoers.d",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: no permanent human members; only break-glass accounts and principals added by the JIT system, which the JIT grant log shows as time-bound. Insecure: named user accounts hold permanent membership.",
-        "source": "getent(1) manual page (Linux man-pages)"
+        "expected_output": "Secure: no permanent human members; only emergency (break-glass) accounts, and built-in or default accounts of the host, that meet the conditions in the first step, and principals added by the JIT system, which the JIT grant log shows as time-bound. Insecure: named user accounts hold permanent membership. A sudo rule that allows all commands counts like a membership: if it names a person, that person holds admin; if it names another group (%name), list that group's members with getent too. If it names a shared or technical account, ask who can sign in with it: a person who can do so at any time holds admin. If nobody can say, leave the question open, unless something else already means false. The rules for root, wheel and sudo add nobody. An error means that this part was not read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -568,7 +604,7 @@
         "command": "Get-ADGroupMember -Identity 'Domain Admins' -Recursive",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: no permanent human members; only break-glass accounts and principals added by the JIT system, which the JIT grant log shows as time-bound. Insecure: named user accounts hold permanent membership.",
+        "expected_output": "Secure: no permanent human members; only emergency (break-glass) and built-in accounts that meet the conditions in the first step, and principals added by the JIT system, which the JIT grant log shows as time-bound. Insecure: named user accounts hold permanent membership. An error means that this part was not read.",
         "source": "Microsoft Learn Get-ADGroupMember (ActiveDirectory module)"
       },
       {
@@ -577,7 +613,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Grant log shows bounded TTLs and clean expirations; no chronic re-grants approximating standing privilege.",
+        "expected_output": "Grant log shows bounded TTLs and clean expirations; no chronic re-grants approximating standing privilege. Grants without an end, without an approval, or renewed again and again so that somebody always has the right: false. If nobody can show the log, leave the question open, unless something else already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -590,7 +626,7 @@
   {
     "option_name": "privileged_access_via_pam_with_session_recording",
     "option_description": "Attests that all interactive administrative sessions traverse a PAM/bastion that records the session (keystroke, command transcript, or video) to tamper-evident storage.",
-    "security_impact": "False fires \"Standing admin privilege with no JIT and no session recording\" (T1078 Valid Accounts); no_standing_admin_privileges_jit_required false fires it too. Without mediation and recording, admin actions are unattributable and forensically opaque, removing the deterrent and detection value of the crossing.",
+    "security_impact": "The exposure \"Standing admin privilege with no JIT and no session recording\" fires when this is false. It also fires when \"No Standing Admin Privileges — JIT Required\" is false. Without mediation and recording, admin actions can't be attributed or investigated afterwards. This removes the deterrent and detection value of the crossing when a valid account is abused (T1078 Valid Accounts).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -620,7 +656,7 @@
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "Attests the VPN/bastion edge appliance is on a vendor-supported version and current on security patches within the organisation's SLA, with no open KEV-listed CVE applicable to the running version (e.g. CVE-2023-27997 FortiOS, CVE-2024-3400 PAN-OS, CVE-2023-46805 Ivanti Connect Secure).",
-    "security_impact": "False fires \"Unpatched / management-exposed VPN edge appliance\" (T1190 Exploit Public-Facing Application); edge_management_interfaces_not_internet_reachable false fires it too. Unpatched edges with KEV-listed CVEs are the canonical target for pre-auth RCE or session-token theft against the boundary itself.",
+    "security_impact": "The exposure \"Unpatched / management-exposed VPN edge appliance\" fires when this is false. It also fires when \"Edge Management Interfaces Not Internet-Reachable\" is false. Unpatched edge appliances with KEV-listed CVEs are the canonical target for pre-auth RCE or session-token theft against the boundary itself (T1190 Exploit Public-Facing Application).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -649,17 +685,17 @@
   },
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
-    "option_description": "Attests the VPN/bastion edge appliance's administrative / management interfaces (web-admin, SSH-admin, API console on ports such as 8443/4443/22) are not reachable from untrusted internet sources — only the VPN service ports answer on the public interface; the management plane is bound to an internal interface or jump-host network.",
-    "security_impact": "False fires \"Unpatched / management-exposed VPN edge appliance\" (T1190 Exploit Public-Facing Application); edge_appliance_patched_within_sla false fires it too. Internet-exposed management planes magnify the blast radius of any edge CVE.",
+    "option_description": "Attests the VPN/bastion edge appliance's administrative / management interfaces (web-admin, SSH-admin, API console on ports such as 8443/4443/22) are not reachable from untrusted internet sources — only the service ports answer on the public interface; the management plane is bound to an internal interface or jump-host network. On an SSH bastion, the port on which users sign in is its service port, if no account with administrator rights on the bastion itself can sign in there.",
+    "security_impact": "The exposure \"Unpatched / management-exposed VPN edge appliance\" fires when this is false. It also fires when \"Edge Appliance Patched Within SLA\" is false. Management planes that are exposed to the internet magnify the blast radius of any CVE in the edge appliance (T1190 Exploit Public-Facing Application).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From an internet-side host, port-scan the appliance's public IP for admin/web-admin ports (8443, 4443, 22 admin) and confirm only sanctioned VPN service ports answer.",
-        "command": "nmap -Pn -p 22,443,500,4500,4443,8443,51820 <vpn_edge_public_ip>",
+        "instruction": "Ask the owner of the appliance for the dated record, newer than the last change of the appliance or of the rules in front of it, of their own scan with this command: from an internet-side host, all TCP ports and the usual UDP ports of the appliance's public IP. Don't scan it yourself. The administrator's page can stand on any port, not only on 8443 or 4443. For an SSH bastion, ask also which accounts can sign in on the port for users, and by which path the accounts with administrator rights on the bastion itself sign in. The settings in the next two steps come first wherever they can decide, but a management interface that answered in a fresh record counts, whatever they show.",
+        "command": "sudo nmap -Pn -sS -sU -p T:1-65535,U:161,500,4500,51820 <vpn_edge_public_ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only sanctioned VPN service ports respond (e.g. UDP 500/4500 IPsec, UDP 51820 WireGuard, TCP 443 SSL VPN); admin/management interfaces unreachable from untrusted networks.",
-        "source": "NSA/CISA Selecting and Hardening Standards-based Remote Access VPN Solutions"
+        "expected_output": "In the record, only sanctioned service ports respond (e.g. UDP 500/4500 IPsec, UDP 51820 WireGuard, TCP 443 SSL VPN); admin/management interfaces unreachable from untrusted networks: supports true. If 443 answers, let the owner show that the administrator's login isn't served there too. An administrator's page, SSH or an API console that answers: false. One exception: on an SSH bastion, the port on which users sign in is its service port and may answer, if the owner shows that no account with administrator rights on the bastion itself can sign in there, and that the internet can't reach the path that such accounts use. If one can sign in there: false. Nobody can show it: leave the question open, unless something else already means false. open|filtered on a UDP port answers nothing. If no port answers at all, the owner first checks that this is the address that the users connect to. No record, or only an older one: the next two steps decide.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
@@ -667,7 +703,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Edge appliance admin console -> System -> Management access -> Interface bindings",
-        "expected_output": "Management/admin services bound to internal/management interface only; public WAN interface exposes only VPN service ports.",
+        "expected_output": "Management/admin services bound to internal/management interface only; public WAN interface exposes only service ports. A management service that the internet can reach on the public interface: false. On an SSH bastion, the port on which users sign in is one of them, under the condition in step 1. Nobody can show the bindings: leave the question open, unless something else already means false.",
         "source": "CISA Enterprise VPN Security (AA20-073A)"
       },
       {
@@ -676,7 +712,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No SG rule or NAT mapping exposes admin ports to 0.0.0.0/0; any management access is via VPN/ZTNA or jump network.",
+        "expected_output": "No SG rule or NAT mapping exposes admin ports to 0.0.0.0/0; any management access is via VPN/ZTNA or jump network. A rule or mapping that exposes an admin port: false. On an SSH bastion, the port on which users sign in doesn't count as an admin port, under the condition in step 1. Nobody can show these rules: leave the question open, unless something else already means false.",
         "source": "general-knowledge"
       }
     ],

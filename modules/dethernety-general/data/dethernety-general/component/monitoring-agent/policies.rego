@@ -169,7 +169,7 @@ exposures contains _agent_root_host_privilege_escalation_def if {
 
 _agent_parser_embedded_http_rce_patch_currency_def := {
     "name": "Agent parser / embedded-HTTP RCE (patch currency)",
-    "description": "CVE-2024-4323 ('Linguistic Lumberjack', Fluent Bit 2.0.7-3.0.3, CVSS 9.8): a memory-corruption in the embedded HTTP server's /api/v1/traces parser enabling DoS, information disclosure and potentially RCE. A reachable embedded HTTP/monitoring endpoint on an unpatched agent is directly exploitable; fixed in 3.0.4 / backported 2.2.3. Disable/loopback-bind HTTP_Server and keep the agent patched.",
+    "description": "CVE-2024-4323 ('Linguistic Lumberjack', Fluent Bit 2.0.7-3.0.3, CVSS 9.8): a memory-corruption in the embedded HTTP server's /api/v1/traces parser enabling DoS, information disclosure and potentially RCE. A reachable embedded HTTP/monitoring endpoint on an unpatched agent is directly exploitable; fixed in 3.0.4 / backported 2.2.3. Later critical flaws in a parser, an input or the built-in web server count too, such as those of November 2025, fixed in 4.0.13, 4.1.2 and 4.2.0. Disable/loopback-bind HTTP_Server and keep the agent patched. The finding also shows while nobody has answered whether the agent has the fixes. A patched agent raises it too, unless it is confirmed that its web server is off or reachable only from the host itself, or that it asks for a sign-in.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -215,7 +215,24 @@ _sensitive_data_pii_over_collection_no_masking_def := {
     "category": "",
     "criticality": "medium",
     "score": 5.3,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1654",
+            "attributes": {
+                "justification": "The agent forwards personal data unmasked, so whoever can read the monitoring system finds it in the collected logs (Log Enumeration, T1654)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552",
+            "attributes": {
+                "justification": "Credentials and tokens arrive in the monitoring system as they were written, and whoever reads it can take them (Unsecured Credentials, T1552)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 

@@ -5,5 +5,5 @@
   "type": "data",
   "description": "Customer and personal data — also called PII, customer records, personal information, GDPR/CCPA-regulated data, or subscriber data — records identifying or describing customers, carrying regulatory and breach-disclosure weight. A crown-jewel asset driving impact and compliance. The place to look for PII, customer/personal data, regulated personal information, or the sensitive records about people the system holds.",
   "category": "Sensitive Information",
-  "status": "draft"
+  "status": "reviewed"
 }

@@ -28,7 +28,7 @@
       "api_keys_stored_in_secret_manager": {
         "type": "boolean",
         "title": "API Keys Stored in Secret Manager",
-        "description": "Attestation that the third-party API credential resolves at runtime from a secrets manager / injected environment, never hard-coded in source or committed to the repository. Secure value is true; fires on false because a hard-coded or committed key is directly exfiltratable and replayable (e.g. git grep for sk_live_/api_key/bearer returns a hit).",
+        "description": "Attestation that the third-party API credential resolves at runtime from a secrets manager / injected environment, never hard-coded in source or committed to the repository. Secure value is true; fires on false because a hard-coded or committed key is directly exfiltratable and replayable (e.g. a secret scan with redacted output reports a hit).",
         "default": false
       },
       "api_keys_rotated_regularly": {
@@ -58,7 +58,7 @@
           "full_access"
         ],
         "title": "Outbound Token Scope Breadth",
-        "description": "Classification of the breadth of scopes/permissions granted to the third-party token. Secure values (least_privilege / read_only / scoped) reflect minimized grants; insecure values (write_all / full_access) reflect broad or write-all OAuth scopes / key permissions granted by default that exceed the integration's need. Positive condition fires on the insecure complement so the recommended least-privilege baseline stays silent."
+        "description": "Classification of the breadth of scopes/permissions granted to the third-party token. Secure values (least_privilege / read_only / scoped) reflect minimized grants; insecure values (write_all / full_access) reflect broad or write-all OAuth scopes / key permissions granted by default that exceed the integration's need."
       },
       "api_credential_age_days": {
         "type": "integer",
@@ -107,7 +107,7 @@
       "webhook_source_ip_allowlisted": {
         "type": "boolean",
         "title": "Webhook Source IP Allowlisted",
-        "description": "Whether the callback endpoint restricts source traffic to the provider's published IP egress ranges as defense-in-depth alongside (not instead of) signature verification. Secure value is true. Supporting context for the forged/replayed inbound exposure; the cryptographic verification facets are the load-bearing triggers."
+        "description": "Whether the callback endpoint restricts source traffic to the provider's published IP egress ranges as defense-in-depth alongside (not instead of) signature verification. Secure value is true. Supporting context for the exposure on forged/replayed inbound callbacks, which the questions on cryptographic verification raise. This question raises no finding by itself."
       },
       "pii_minimized_to_purpose": {
         "type": "boolean",
@@ -128,7 +128,7 @@
           "unrestricted"
         ],
         "title": "Data Residency Restriction",
-        "description": "Whether the provider's processing/storage/service location is constrained per requirement (NIST SA-9(5) location restriction). Secure value restricted_documented; fires on the insecure value 'unrestricted' where data may leave the required jurisdiction, creating regulatory (GDPR/PII residency) exposure outside the org's control."
+        "description": "Whether the provider's processing/storage/service location is constrained per requirement (NIST SA-9(5) location restriction). Secure value restricted_documented; fires on the insecure value 'unrestricted' where data may leave the required jurisdiction, creating regulatory (GDPR/PII residency) exposure outside the org's control. If the owner shows that no law, contract or rule of your own limits where this data may be, and that the place doesn't matter for it, for example because it is public, leave the question unanswered and note why."
       },
       "request_timeout_configured": {
         "type": "boolean",
@@ -139,7 +139,7 @@
       "circuit_breaker_enabled": {
         "type": "boolean",
         "title": "Circuit Breaker Enabled",
-        "description": "Whether calls to the third-party provider are wrapped in a circuit breaker (failure-rate threshold, sliding window, open-state wait) that trips to fail fast on sustained provider failure. Secure value is true; fires when false — a hard single-vendor dependency with no breaker lets a provider outage or rate-limit cascade into the dependent system.",
+        "description": "Whether calls to the third-party provider are wrapped in a circuit breaker that opens on sustained failure of the provider, by a failure rate or after a set number of failures in a row, and then fails fast for a set time. Secure value is true; fires when false — a hard single-vendor dependency with no breaker lets a provider outage or rate-limit cascade into the dependent system.",
         "default": false
       },
       "graceful_degradation_enabled": {

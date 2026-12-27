@@ -2,7 +2,7 @@
   {
     "option_name": "log_retention_days",
     "option_description": "Number of days audit/security logs are preserved in hot, queryable storage. >= 90 days is the CIS 8.10 hot-retention floor.",
-    "security_impact": "Satisfies the policy exposure \"Adequate retention period enforced\" — one of its AND-conditions (log_retention_days >= 90 together with retention_schedule_enforced) — confirming a >=90-day window survives so a later-discovered intrusion still has evidence. Mitigates insufficient-retention evidence destruction (ATT&CK mitigation M1047, Audit).",
+    "security_impact": "The control \"Adequate retention period enforced\" counts when the answer is 90 or more and \"Retention Schedule Enforced\" is true. With logs kept this long, there is still evidence of an intrusion that is discovered later. This mitigates the loss of evidence through insufficient retention (ATT&CK mitigation M1047, Audit).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -10,7 +10,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A documented audit-log-management process states a defined retention period >=90 days for hot logs (and an explicit archival period for compliance). Absent or sub-90-day = insecure.",
+        "expected_output": "A documented audit-log-management process states a defined retention period >=90 days for hot logs (and an explicit archival period for compliance). Absent or sub-90-day = insecure. If the same logs are in several stores, the longest retention of a store that holds all of them and can be searched counts. If different logs have different retention, enter the shortest. If the logs never expire, enter 3650 and note that their retention has no end.",
         "source": "CIS Controls v8 Control 8 (8.1, 8.10)"
       },
       {
@@ -33,7 +33,7 @@
   {
     "option_name": "retention_schedule_enforced",
     "option_description": "Whether an automated, auditable retention schedule (ILM / lifecycle policy / retention-lock) enforces the retention window rather than relying on manual cleanup.",
-    "security_impact": "Satisfies the policy exposure \"Adequate retention period enforced\" — the second AND-condition alongside log_retention_days >= 90 — firing when retention_schedule_enforced is true, so the window is upheld automatically and logs are neither deleted early nor kept past lawful disposal.",
+    "security_impact": "The control \"Adequate retention period enforced\" counts when this is true and \"Log Retention Period (Days)\" is 90 or more, so the window is upheld automatically and logs are neither deleted early nor kept past lawful disposal.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -56,50 +56,52 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether audit records are forwarded to and retained on a physically/logically separate system in a distinct trust domain, so a host compromise cannot erase its own only copy (NIST AU-9(2)).",
-    "security_impact": "Satisfies the policy exposure \"Off-box centralized aggregation enforced\" — one of its AND-conditions (with centralized_log_aggregation) — firing when logs_stored_on_separate_system is true. Mitigates host-log clearing/deletion (ATT&CK T1070.001/.002) by preserving an off-box copy the compromised host cannot reach.",
+    "security_impact": "The control \"Off-box centralized aggregation enforced\" counts when this is true and \"Centralized Log Aggregation\" is true. This mitigates host-log clearing/deletion (ATT&CK T1070) by preserving an off-box copy the compromised host cannot reach.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the architecture to confirm audit records are stored on a system separate from the audited host.",
+        "instruction": "Review the architecture to confirm audit records are stored on a system separate from the audited host and in a different trust domain.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Architecture review shows audit records are stored in a repository on a physically different system or component than the audited system, at a defined frequency. Logs only on the originating host = insecure.",
+        "expected_output": "Audit records are forwarded to a different system in a different trust domain: a system or account that the credentials used on the audited host cannot change. Logs only on the originating host, or on a system that the same credentials can change = insecure.",
         "source": "NIST SP 800-53 AU-9(2) Store on Separate Physical Systems or Components"
       },
       {
         "type": "log_analysis",
-        "instruction": "Verify a representative host's logs exist off-box and survive local deletion.",
+        "instruction": "Pick recent records on a representative host and find the same records in the off-box store. Then read in the store's permissions what the host's identity may do. Do not delete any log.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Confirm a representative host's logs are present in the off-box store and that deleting them locally does not lose the off-box copy.",
+        "expected_output": "The host's records are present in the off-box store, and the host's identity can only add records there, not change or delete them (secure). Records missing from the store, or a host identity that can change or delete them = insecure.",
         "source": "NIST SP 800-92 (transmit/store lifecycle)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "centralized_log_aggregation",
     "option_description": "Whether all log sources are aggregated centrally (SIEM / central log platform) under one governed retention policy across enterprise assets (CIS 8.9).",
-    "security_impact": "Satisfies the policy exposure \"Off-box centralized aggregation enforced\" — the second AND-condition alongside logs_stored_on_separate_system — firing when centralized_log_aggregation is true, so all sources retain under one policy and no single host holds the only copy.",
+    "security_impact": "The control \"Off-box centralized aggregation enforced\" counts when this is true and \"Logs Stored on Separate System\" is true, so all sources retain under one policy and no single host holds the only copy.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the documented process centralizes audit-log collection and retention (typically a SIEM).",
+        "instruction": "Confirm the documented process centralizes audit-log collection (typically in a SIEM) and that one retention policy governs all sources.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Audit-log collection and retention are centralized to the extent possible per the documented process (typically a SIEM). Per-host-only logging with no central collector = insecure.",
+        "expected_output": "All in-scope sources are collected centrally (typically in a SIEM), and one retention policy governs all of them. Per-host-only logging with no central collector, or sources that each keep logs under their own independent retention = insecure.",
         "source": "CIS Controls v8 Control 8 (8.9)"
       },
       {
@@ -108,48 +110,50 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Enumerate logging-capable assets and confirm each forwards to the central platform; gaps in coverage = partial.",
+        "expected_output": "Every in-scope logging-capable asset forwards to the central platform (secure). Any in-scope asset that does not = insecure.",
         "source": "CIS Controls v8 Control 8 (8.2, 8.9)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "audit_log_tamper_evident",
     "option_description": "Whether stored audit data uses WORM/immutable retention-lock plus cryptographic integrity protection (hash chaining/signing), so tampering or deletion is prevented or detectable (NIST AU-9(1)/(3)).",
-    "security_impact": "Satisfies the policy exposure \"Log integrity / tamper-evidence enforced\" — one of its OR-triggers (the other being log_pipeline_integrity_protected) — firing when audit_log_tamper_evident is true. Mitigates stored-log manipulation (ATT&CK T1565.001).",
+    "security_impact": "The control \"Log integrity / tamper-evidence enforced\" counts when this is true. This mitigates stored-log manipulation (ATT&CK T1565.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm audit trails use write-once media and/or cryptographic integrity protection.",
+        "instruction": "Confirm audit trails use write-once or retention-locked storage and also cryptographic integrity protection.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Audit trails are written to hardware-enforced write-once media (AU-9(1)) and/or cryptographic mechanisms protect the integrity of audit information and tools (AU-9(3)). Freely-mutable in-place logs = insecure.",
+        "expected_output": "Audit trails are on write-once or retention-locked storage (AU-9(1)), and cryptographic mechanisms such as hash chaining or signing protect their integrity (AU-9(3)). Only one of the two, or freely-mutable in-place logs = insecure.",
         "source": "NIST SP 800-53 AU-9(1) Hardware Write-Once Media; AU-9(3) Cryptographic Protection"
       },
       {
         "type": "gui",
-        "instruction": "On the log store, confirm WORM/retention-lock is enabled and that deleting a within-retention record is rejected.",
+        "instruction": "On the log store, read whether WORM or retention lock is enabled, its mode and its period. Read also whether hash chaining or signing of the logs is on. Do not try to delete a real record.",
         "command": null,
         "file_path": null,
-        "navigation": "On the log store (e.g. object store with object-lock/compliance mode, or SIEM immutable index), confirm a retention-lock/WORM mode is enabled and that an attempt to delete/modify a retained record within the window is rejected.",
-        "expected_output": "Delete/modify of a within-retention record is denied (secure) vs succeeds (insecure).",
+        "navigation": "On the log store (e.g. object store with object-lock/compliance mode, or SIEM immutable index), read the retention-lock/WORM mode and its period. On the log store or the service that writes the logs, read the setting for hash chaining, signing or integrity validation.",
+        "expected_output": "WORM or retention lock is on for the whole retention period, in a mode that administrators cannot lift, and hash chaining or signing of the logs is on (secure) vs one of the two missing, or a lock that administrators can lift (insecure).",
         "source": "NIST SP 800-92 (integrity protection of stored logs)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "log_pipeline_integrity_protected",
     "option_description": "Whether the log pipeline is integrity-protected end to end — across collection, transport, and at-rest storage — with no unprotected hop where records can be altered.",
-    "security_impact": "An OR-trigger of the policy exposure \"Log integrity / tamper-evidence enforced\" (alongside audit_log_tamper_evident), AND a required AND-condition of \"Authenticated, encrypted log forwarding enforced\" (with authenticated_log_forwarders_required). Both fire when log_pipeline_integrity_protected is true, confirming records cannot be altered in transit or at rest (ATT&CK T1565.001/.002).",
+    "security_impact": "The control \"Log integrity / tamper-evidence enforced\" counts when this is true. The control \"Authenticated, encrypted log forwarding enforced\" counts when this is true and \"Authenticated Log Forwarders Required\" is true. In a pipeline with integrity protection, records cannot be altered in transit or at rest (ATT&CK T1565.001/.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -161,24 +165,25 @@
         "source": "NIST SP 800-92 (transmit and store phase integrity protection)"
       },
       {
-        "type": "network_test",
-        "instruction": "Capture a forwarding hop and confirm transport carries integrity protection (TLS/authenticated channel), corroborating the at-rest WORM/integrity check.",
+        "type": "process_audit",
+        "instruction": "In the configuration of each forwarder and collector, read whether TLS is on for the hop and whether the collector requires sender authentication (for example a client certificate).",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Capture/inspect a forwarding session and confirm it is TLS-protected and the collector rejects unauthenticated senders.",
+        "expected_output": "Every network hop uses TLS, and every collector requires sender authentication. Any hop without one of the two = insecure. This covers transport only: the protection at rest comes from the first step.",
         "source": "NIST SP 800-92 (transmit phase)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "audit_management_restricted_to_privileged_subset",
     "option_description": "Whether read access to audit data and the ability to configure/clear/manage logging are limited to a small, explicitly authorized privileged subset (NIST AU-9(4)/(6)).",
-    "security_impact": "Satisfies the policy exposure \"Audit-data access and management restricted\" — its sole trigger — firing when audit_management_restricted_to_privileged_subset is true. Mitigates adversaries disabling/modifying cloud logging (ATT&CK T1562.008) by denying unauthorized principals the rights to reconfigure or clear logs.",
+    "security_impact": "The control \"Audit-data access and management restricted\" counts when this is true. This mitigates adversaries disabling/modifying cloud logging by denying unauthorized principals the rights to reconfigure or clear logs.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -186,7 +191,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Access to management of audit-logging functionality is authorized to only a defined subset of privileged users/roles (AU-9(4)); read access to audit information is similarly scoped (AU-9(6)); detection of unauthorized access/modification/deletion raises an alert (AU-9).",
+        "expected_output": "Access to management of audit-logging functionality is authorized to only a defined subset of privileged users/roles (AU-9(4)); read access to audit information is similarly scoped (AU-9(6)) (secure). One of the two open to more people = insecure. Alerts on unauthorized access are the question \"Log Access Monitored\".",
         "source": "NIST SP 800-53 AU-9, AU-9(4) Access by Subset of Privileged Users, AU-9(6) Read-Only Access"
       },
       {
@@ -201,13 +206,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "log_access_monitored",
     "option_description": "Whether unauthorized access, modification, or deletion of logs generates an alert — supporting detection that strengthens the access-restriction control.",
-    "security_impact": "Supporting (CONTEXTUAL_EVIDENCE) context for the policy exposure \"Audit-data access and management restricted\" (AU-9 alerting facet); it is not itself an OR-trigger of that rule's condition (audit_management_restricted_to_privileged_subset is), but alerting on unauthorized access/modification/deletion strengthens the same control and helps detect ATT&CK T1562.008 attempts.",
+    "security_impact": "This answer doesn't count as protection by itself. It is supporting context for \"Audit Data & Management Access Restricted\" and covers the alerting side of AU-9. Alerting on unauthorized access/modification/deletion strengthens that protection and helps to detect attempts to disable or modify cloud logs.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -230,42 +236,44 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "authenticated_log_forwarders_required",
-    "option_description": "Whether log forwarders mutually authenticate and transmit over a TLS-protected channel rather than emitting cleartext/unauthenticated UDP syslog.",
-    "security_impact": "Satisfies the policy exposure \"Authenticated, encrypted log forwarding enforced\" — one of its AND-conditions (with log_pipeline_integrity_protected) — firing when authenticated_log_forwarders_required is true. Mitigates log transit interception/spoofing (ATT&CK T1565.002).",
+    "option_description": "Whether log forwarders mutually authenticate and transmit over a TLS-protected channel rather than emitting cleartext/unauthenticated UDP syslog. The forwarder checks the collector's certificate, and the collector accepts only known forwarders, by a client certificate, a token, a key, or a user name with a password. Everything goes over TLS.",
+    "security_impact": "The control \"Authenticated, encrypted log forwarding enforced\" counts when this is true and \"Log Pipeline Integrity Protected\" is true. This mitigates log transit interception/spoofing (ATT&CK T1565.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm log transmission uses an authenticated, encrypted channel with forwarders presenting validated credentials/certs.",
+        "instruction": "Confirm log transmission uses an authenticated, encrypted channel with forwarders presenting validated credentials/certs and checking the collector's certificate themselves.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Log transmission uses an authenticated, encrypted channel; forwarders present credentials/certs the collector validates. Plain cleartext syslog over UDP without authentication = insecure.",
+        "expected_output": "Log transmission uses an authenticated, encrypted channel; forwarders present a client certificate, a token, a key, or a user name with a password that the collector validates, and they check the collector's certificate: secure, if the next step shows it too. Plain cleartext syslog over UDP without authentication = insecure. Only one of the two sides checks the other = insecure too. Nobody can say it: the next step decides.",
         "source": "NIST SP 800-92 (protect confidentiality and integrity of logs in transit)"
       },
       {
-        "type": "network_test",
-        "instruction": "Capture a forwarding session and confirm it is TLS-protected and the collector rejects unauthenticated senders.",
+        "type": "process_audit",
+        "instruction": "In the collector's input settings, read which log inputs are open and whether each of them requires sender authentication: a client certificate, a token, a key, or a user name with a password. In the forwarders' settings, read whether they verify the collector's certificate. Have the owners of the collector and the forwarders tell you these settings, but never the value of a token, a key or a password.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Capture/inspect a forwarding session and confirm it is TLS-protected and the collector rejects unauthenticated senders.",
+        "expected_output": "Only TLS inputs are open, the collector requires sender authentication on each of them by a client certificate, a token, a key, or a user name with a password, and all forwarders verify the collector's certificate (secure). An open plain UDP or TCP log input, or one of the two checks missing = insecure, also if only one input or one forwarder fails. A list of allowed addresses alone is no sender authentication. Nobody can show one of the two checks: leave the question open, unless something else already means insecure.",
         "source": "NIST SP 800-92 (transmit phase)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "log_storage_sized_for_retention",
     "option_description": "Whether logging destinations are provisioned (and monitored) to hold the full retention window so logs are not silently rotated/evicted before the retention period elapses (CIS 8.3 / AU-4).",
-    "security_impact": "Satisfies the policy exposure \"Storage sized for the retention window\" — one of its OR-triggers (the other being log_flood_overflow_protection) — firing when log_storage_sized_for_retention is true, ensuring logs are not truncated before the configured window completes.",
+    "security_impact": "The control \"Storage sized for the retention window\" counts when this is true. This ensures logs are not truncated before the configured window completes.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -288,13 +296,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "log_flood_overflow_protection",
     "option_description": "Whether capacity is monitored and alerted with log-flood/overflow protection, so a burst of events does not cause rotation to silently drop records.",
-    "security_impact": "Satisfies the policy exposure \"Storage sized for the retention window\" — one of its OR-triggers (the other being log_storage_sized_for_retention) — firing when log_flood_overflow_protection is true, preventing silent loss of records under load.",
+    "security_impact": "No control depends on this answer: \"Storage Sized for Retention Window\" decides. Flood protection prevents silent loss of records under load.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -302,7 +311,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Logging destinations maintain adequate storage to comply with the audit-log-management process; capacity is monitored so rotation never truncates within the retention window.",
+        "expected_output": "Capacity is monitored with an alert, and the documented flood or overflow handling (buffering, queueing, back-pressure) keeps the records in a burst. Enough storage without overflow handling, or monitoring without an alert = insecure.",
         "source": "CIS Controls v8 Control 8 (8.3)"
       },
       {
@@ -317,42 +326,44 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "clocks_synced_to_trusted_time_source",
-    "option_description": "Whether logging assets synchronize to >= 2 approved/authenticated time sources so cross-source timelines are accurate and trustworthy (CIS 8.4 / AU-8).",
-    "security_impact": "Satisfies the policy exposure \"Trusted time synchronization and secure end-of-retention disposal\" — one of its AND-conditions (with secure_disposal_at_end_of_retention) — firing when clocks_synced_to_trusted_time_source is true, so a correlated forensic timeline across sources can be reconstructed and trusted.",
+    "option_description": "Whether logging assets synchronize to >= 2 approved/authenticated time sources so cross-source timelines are accurate and trustworthy (CIS 8.4 / AU-8). A host with only one source is fine too, if that is the cloud provider's own time service, which counts by itself, or an internal time server or a domain controller that itself follows at least two trusted sources or the provider's service.",
+    "security_impact": "The control \"Trusted time synchronization and secure end-of-retention disposal\" counts when this is true and \"Secure Disposal at End of Retention\" is true. With synchronized clocks, a correlated forensic timeline across sources can be reconstructed and trusted.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm at least two synchronized approved time sources are configured across logging-capable assets.",
+        "instruction": "Confirm at least two synchronized approved time sources are configured across logging-capable assets. Where a host has only one source, follow the chain up to the cloud provider's time service, or to the first server that has several sources, and judge that one.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "At least two synchronized time sources are configured across enterprise assets where supported. Unsynchronized clocks or a single NTP source = weaker.",
+        "expected_output": "At least two synchronized time sources are configured across enterprise assets where supported. A host with a single source is fine too, if the chain leads to the cloud provider's own time service or to an internal time server or a domain controller with at least two trusted sources. Unsynchronized clocks, or a chain that ends at any other single source = insecure. Nobody can show where the chain ends: leave the question open.",
         "source": "CIS Controls v8 Control 8 (8.4)"
       },
       {
         "type": "command",
-        "instruction": "On a representative logging host, check clock-sync status and the number of reachable upstream sources.",
-        "command": "timedatectl status   # or: chronyc sources",
+        "instruction": "On a representative logging host, check clock-sync status and the number of reachable upstream sources. If the host runs ntpd in place of chrony, use `ntpq -p` for the sources. With systemd-timesyncd, use `timedatectl show-timesync`, where the fallback servers do not count as configured sources. On Windows, use `w32tm /query /status` and `w32tm /query /peers`.",
+        "command": "timedatectl status ; chronyc sources",
         "file_path": null,
         "navigation": null,
-        "expected_output": "System clock synchronized: yes, with two or more reachable upstream sources (secure).",
-        "source": "CIS Controls v8 Control 8 (8.4)"
+        "expected_output": "\"System clock synchronized: yes\", and two or more approved sources whose Reach value is not 0 (secure). Where the output has no Reach value, the approved sources count without it. On Windows, the clock is synchronized if the source in the status is a time server or the cloud provider's own time service, not the local clock; with the local clock = insecure. \"synchronized: no\" or no such source = insecure. Only one source on a synchronized clock: secure if it is the cloud provider's own time service (the list can show it as an address or as a clock of the virtual machine's host: look up in the provider's documentation how it appears); if it is an internal time server or a domain controller, judge that server's own sources in the same way; any other single source is insecure. Nobody can show that server's sources: leave the question open. timedatectl alone does not show the number of sources. A command error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "secure_disposal_at_end_of_retention",
     "option_description": "Whether logs are securely sanitized (Clear/Purge/Destroy per NIST SP 800-88r2) at end of retention rather than left recoverable in backups/snapshots.",
-    "security_impact": "Satisfies the policy exposure \"Trusted time synchronization and secure end-of-retention disposal\" — one of its AND-conditions (with clocks_synced_to_trusted_time_source) — firing when secure_disposal_at_end_of_retention is true, so retained audit data containing sensitive information is not recoverable after lawful disposal.",
+    "security_impact": "The control \"Trusted time synchronization and secure end-of-retention disposal\" counts when this is true and \"Clocks Synced to Trusted Time Source\" is true. With secure disposal, retained audit data containing sensitive information is not recoverable after lawful disposal.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -375,7 +386,8 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   }
 ]

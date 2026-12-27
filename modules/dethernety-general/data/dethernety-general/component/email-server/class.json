@@ -5,5 +5,5 @@
   "type": "PROCESS",
   "description": "An email server — also called a mail server, SMTP/IMAP gateway, mail relay, Exchange, or mail transfer agent (MTA) — that sends, receives, and relays mail for the organization. The primary external messaging channel and notification path. The place to look for the email/mail server, SMTP relay, mail gateway, or the system handling inbound and outbound email.",
   "category": "Communication Services",
-  "status": "draft"
+  "status": "reviewed"
 }

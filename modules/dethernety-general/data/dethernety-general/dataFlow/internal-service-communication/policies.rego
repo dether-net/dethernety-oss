@@ -8,7 +8,7 @@ _connection_cleartext_def := {
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
-    "score": 7.5,
+    "score": 8.1,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
@@ -181,7 +181,7 @@ _connection_server_not_authenticated_def := {
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
-    "score": 7.4,
+    "score": 8.1,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",

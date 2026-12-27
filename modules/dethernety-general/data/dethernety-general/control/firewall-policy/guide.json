@@ -2,7 +2,7 @@
   {
     "option_name": "ingress_default_deny_enforced",
     "option_description": "Whether the inbound ruleset terminates in a deny-all so only an explicit, scoped allow-list permits inbound traffic (allow-list, not block-list).",
-    "security_impact": "Satisfies the countermeasure \"Ingress default-deny enforced\" — fires when ingress_default_deny_enforced is true — providing inbound traffic filtering (D3FEND D3-ITF) that mitigates exposed/unneeded public-facing services (ATT&CK T1190, M1037 Filter Network Traffic). With this protection present, anything not explicitly permitted is dropped at the boundary.",
+    "security_impact": "The control \"Ingress default-deny enforced\" counts when this is true. This provides inbound traffic filtering (D3FEND D3-ITF) that mitigates exposed/unneeded public-facing services (ATT&CK T1190, M1037 Filter Network Traffic). With this protection present, anything not explicitly permitted is dropped at the boundary.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -15,23 +15,24 @@
       },
       {
         "type": "gui",
-        "instruction": "On PAN-OS, inspect the security policy for an explicit interzone deny and absence of any/any allow rules on internet-facing zones.",
+        "instruction": "On PAN-OS, read in the security policy what happens to inbound traffic that no rule allows.",
         "command": null,
         "file_path": null,
-        "navigation": "On PAN-OS: Policies > Security; confirm an explicit intrazone/interzone deny and that no Allow rule uses 'any' for source/application/service on internet-facing zones.",
-        "expected_output": "A final deny rule is present and the predefined interzone-default (deny) is logged. Insecure: any/any Allow rules above the deny.",
+        "navigation": "On PAN-OS: Policies > Security; read the last rules for the internet-facing zones and the action of the predefined rule interzone-default.",
+        "expected_output": "Traffic that no rule allows is denied, by an explicit last rule or by the firewall's own default (secure). Insecure: a last rule or a default that allows it, or a rule that allows any source to any destination with any service. An allow rule with the source any for a published service does not change this. The logging is the question \"Implicit Deny Logged\".",
         "source": "CIS Palo Alto Networks Firewall Benchmark"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "egress_default_deny_enforced",
     "option_description": "Whether outbound traffic defaults to deny with a scoped egress allow-list (named destinations/ports/protocols) rather than permit-any.",
-    "security_impact": "Satisfies the countermeasure \"Egress default-deny enforced\" — fires when egress_default_deny_enforced is true — providing outbound traffic filtering (D3FEND D3-OTF, ATT&CK M1037) that severs C2 callbacks and exfiltration to unapproved destinations (T1048, T1071). With this protection present, compromised internal hosts cannot reach arbitrary internet destinations.",
+    "security_impact": "The control \"Egress default-deny enforced\" counts when this is true. This provides outbound traffic filtering (D3FEND D3-OTF, ATT&CK M1037) that severs C2 callbacks and exfiltration to unapproved destinations (T1048.003). With this protection present, compromised internal hosts cannot reach arbitrary internet destinations.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -39,36 +40,37 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ruleset shows scoped egress permits (e.g. proxy/DNS forwarders, named SaaS endpoints) terminating in deny-all outbound. Insecure: a blanket outbound allow letting any internal host reach any internet IP/port.",
+        "expected_output": "Ruleset shows scoped egress permits (e.g. proxy/DNS forwarders, named SaaS endpoints) terminating in deny-all outbound. Insecure: a blanket outbound allow letting any internal host reach any internet IP/port. Nobody can show the ruleset: leave the question open, unless a fresh record in the next step already means insecure.",
         "source": "MITRE ATT&CK Mitigation M1037 Filter Network Traffic"
       },
       {
         "type": "network_test",
-        "instruction": "From an internal host, attempt outbound to a non-approved destination/port and confirm the firewall blocks it.",
-        "command": "from an internal host, attempt outbound to a non-approved destination/port, e.g. 'curl -m 5 http://203.0.113.10:4444' or 'nc -vz 203.0.113.10 4444'",
+        "instruction": "Ask the owner of the firewall for the dated record, newer than the last change of the ruleset, of their own test: from an internal host, an outbound connection to a host of their own on the internet, on a port that is not approved and on which that host listens, which the firewall should block. Don't make the test yourself. The ruleset in the step before comes first wherever it can decide, but a connection that succeeded in a fresh record counts, whatever it shows.",
+        "command": "from an internal host: 'nc -vz -w 5 <your-external-host> <unapproved-port>'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection times out / is refused at the firewall (egress denied). Insecure: connection succeeds, proving any/any egress.",
-        "source": "MITRE ATT&CK Mitigation M1037 Filter Network Traffic"
+        "expected_output": "In the record, no connection, and the firewall log shows a deny for it: this supports secure (egress denied). Insecure: the connection succeeds, so egress is not limited to the allow-list. A timeout or a refusal without a deny entry in the firewall log answers nothing. No record, or only an older one: the step before decides.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "least_privilege_rules_scoped",
     "option_description": "Whether each allow rule names a specific source/destination/port/protocol tied to a documented business need, with no overly broad address or service ranges.",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Least-privilege rules scoped\" — fires when least_privilege_rules_scoped is true (alongside no_any_any_permit_rules) — implementing least privilege (NIST AC-6) that shrinks exposed attack surface (T1190) and constrains lateral movement (T1021).",
+    "security_impact": "The control \"Least-privilege rules scoped\" counts when this is true and \"No Any/Any Permit Rules\" is true. Scoped rules implement least privilege (NIST AC-6): they shrink the exposed attack surface and constrain lateral movement.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Audit the rule base: confirm zero permits use 'any' across source AND destination AND service, and each maps to a documented business need.",
+        "instruction": "Audit the rule base: confirm each allow rule names a specific source, destination, port and protocol, and maps to a documented business need.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rule-base audit: zero permits with 'any' in source AND destination AND service. Each rule maps to a documented business need. Insecure: presence of any/any or any-service permits.",
+        "expected_output": "Every allow rule names a specific source, destination, port and protocol, maps to a documented business need, and has no address or service range broader than that need (secure). Insecure: 'any' or a range broader than the need in one of these fields. Where the need itself is public, such as any source to a public web server on port 443, 'any' in that field is no fault.",
         "source": "NIST SP 800-53 Rev 5 AC-6 Least Privilege"
       },
       {
@@ -83,13 +85,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "no_any_any_permit_rules",
     "option_description": "Whether the ruleset is free of any/any (or any-service) permit rules.",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Least-privilege rules scoped\" — fires when no_any_any_permit_rules is true (alongside least_privilege_rules_scoped) — implementing least privilege (NIST AC-6); absence of any/any permits denies broad attack surface (T1190) and lateral movement (T1021).",
+    "security_impact": "The control \"Least-privilege rules scoped\" counts when this is true and \"Least-Privilege Rules Scoped\" is true. A ruleset without any/any permits implements least privilege (NIST AC-6): it denies an attacker a broad attack surface and lateral movement.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -97,28 +100,29 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rule-base audit: zero permits with 'any' in source AND destination AND service. Insecure: presence of any/any or any-service permits.",
+        "expected_output": "No permit rule has 'any' as both source and destination, and none has 'any' as service (secure). One such rule is enough for insecure.",
         "source": "NIST SP 800-53 Rev 5 AC-6 Least Privilege"
       },
       {
         "type": "command",
-        "instruction": "On Cisco IOS/ASA, inspect access-lists specifically for any-any permit lines.",
-        "command": "On Cisco IOS/ASA: 'show running-config | include access-list' / 'show access-lists' and inspect for 'permit ip any any' or 'permit tcp any any'",
+        "instruction": "On Cisco IOS/ASA, inspect the access lists that filter traffic for any-any permit lines and for permit lines that allow every service.",
+        "command": "On Cisco IOS/ASA: 'show running-config | include access-list' / 'show access-lists' and inspect for 'permit ... any any' and for every 'permit ip'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No 'permit ... any any' lines on edge/inter-segment ACLs. Insecure: broad any-any permits present.",
-        "source": "CIS Cisco IOS Benchmark v2.2"
+        "expected_output": "No permit line on edge/inter-segment ACLs has any as both source and destination, and none allows every service (secure). Insecure: one such line. 'permit ip' allows every service, also between two named networks. Access lists that filter no traffic, such as those that only select it for NAT or a VPN, do not count. No access list shown, or an error, answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "interface_acls_enforce_segmentation",
     "option_description": "Whether interface/zone ACLs separate distinct trust zones (internet/DMZ/internal/management) at every path split rather than allowing unfiltered inter-zone flow.",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Trust-zone segmentation and east-west filtering enforced\" — fires when interface_acls_enforce_segmentation is true (alongside east_west_microsegmentation_enforced) — providing network segmentation (ATT&CK M1030, NIST SP 800-125B) that isolates DMZ-facing services from the internal network and constrains lateral movement (T1021).",
+    "security_impact": "The control \"Trust-zone segmentation and east-west filtering enforced\" counts when this is true and \"East-West Microsegmentation Enforced\" is true. This provides network segmentation (ATT&CK M1030, NIST SP 800-125B) that isolates DMZ-facing services from the internal network and constrains lateral movement (T1021.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -135,27 +139,28 @@
         "command": "from a DMZ host, attempt to reach an internal-only service, e.g. 'nc -vz <internal-db-ip> 5432'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection blocked at the inter-zone firewall. Insecure: DMZ host reaches internal service, proving missing segmentation.",
+        "expected_output": "The connection fails, the same service answers from an internal host that is allowed to use it, and the firewall log shows a deny for the attempt: blocked at the inter-zone firewall. Insecure: the DMZ host reaches the internal service, proving missing segmentation. A failure without a deny in the log answers nothing.",
         "source": "MITRE ATT&CK Mitigation M1030 Network Segmentation"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "east_west_microsegmentation_enforced",
     "option_description": "Whether inter-segment (east-west) traffic is filtered and lateral-movement protocols (SMB/RDP/WinRM/VNC) are blocked between segments without a documented business need.",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Trust-zone segmentation and east-west filtering enforced\" — fires when east_west_microsegmentation_enforced is true (alongside interface_acls_enforce_segmentation) — providing east-west filtering (ATT&CK M1030/M1037) that blocks remote-services lateral movement (T1021).",
+    "security_impact": "The control \"Trust-zone segmentation and east-west filtering enforced\" counts when this is true and \"Interface ACLs Enforce Segmentation\" is true. This provides east-west filtering (ATT&CK M1030) that blocks remote-services lateral movement (T1021.002).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From a host in one segment, probe a host in another segment on lateral-movement ports and confirm they are blocked where no business need exists.",
+        "instruction": "Ask the owner of the firewall for the dated record, newer than the last change of the rules, of their own test: from a host in one segment, they try a host in another segment on lateral-movement ports, which should be blocked where no business need exists. For each port, they use a target that listens on it. Don't make the test yourself. The rules in the next step come first wherever they can decide, but a port that was reached in a fresh record counts, whatever they show.",
         "command": "from a host in segment A, probe a host in segment B on lateral-movement ports: 'nc -vz <segB-host> 445' '... 3389' '... 5985'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Lateral-movement ports blocked between segments lacking a business need. Insecure: SMB/RDP/WinRM reachable across segments.",
+        "expected_output": "In the record, the connection fails and the firewall log shows a deny for it: the port is blocked between the segments. Insecure: SMB/RDP/WinRM reachable across segments without a documented business need. A failure without a deny in the log answers nothing. The rules (next step) decide then, and also without a record, or with only an older one.",
         "source": "MITRE ATT&CK Mitigation M1030 Network Segmentation"
       },
       {
@@ -164,19 +169,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "East-west rules explicitly block lateral-movement protocols with documented exceptions only. Insecure: internal segments freely reach each other on admin/file-share ports.",
+        "expected_output": "East-west rules explicitly block lateral-movement protocols with documented exceptions only. Insecure: internal segments freely reach each other on admin/file-share ports. Nobody can show the rules: leave the question open, unless a fresh record in the step before already means insecure.",
         "source": "MITRE ATT&CK Mitigation M1030 Network Segmentation"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "security_profiles_on_allow_rules",
     "option_description": "Whether every NGFW allow rule attaches threat-prevention / IPS / AV / URL-filtering profiles so permitted traffic is still inspected.",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Threat-prevention profiles on allow rules\" — fires when security_profiles_on_allow_rules is true (alongside ips_threat_prevention_enabled) — closing the gap where an attack rides inside an allowed flow (T1190 inside permitted traffic, C2 over allowed protocols T1071).",
+    "security_impact": "The control \"Threat-prevention profiles on allow rules\" counts when this is true and \"IPS / Threat-Prevention Enabled\" is true. This closes the gap where an attack rides inside an allowed flow (T1190 inside permitted traffic, C2 over allowed protocols T1071).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -199,21 +205,22 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "ips_threat_prevention_enabled",
     "option_description": "Whether the IPS / threat-prevention engine is licensed, enabled and actively inspecting (not monitor-only or merely installed).",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Threat-prevention profiles on allow rules\" — fires when ips_threat_prevention_enabled is true (alongside security_profiles_on_allow_rules) — providing active inline inspection that detects/blocks exploits inside permitted flows (T1190, T1071).",
+    "security_impact": "The control \"Threat-prevention profiles on allow rules\" counts when this is true and \"Security Profiles on Allow Rules\" is true. This provides active inline inspection that detects/blocks exploits inside permitted flows (T1190, T1071).",
     "how_to_obtain": [
       {
         "type": "gui",
         "instruction": "On the NGFW, confirm the threat-prevention/IPS subscription is licensed and the engine is enabled in prevention (not monitor-only) mode.",
         "command": null,
         "file_path": null,
-        "navigation": "On PAN-OS: Policies > Security — confirm each Allow rule references a Security Profile Group (AV, Anti-Spyware, Vulnerability Protection, URL Filtering, File Blocking), and Device licensing shows Threat Prevention active.",
-        "expected_output": "Threat-prevention/IPS engine licensed, enabled and set to block. Insecure: unlicensed, disabled, or monitor-only.",
+        "navigation": "On PAN-OS: Policies > Security — confirm each Allow rule references a Security Profile Group (AV, Anti-Spyware, Vulnerability Protection, URL Filtering, File Blocking), and Device licensing shows Threat Prevention active. Then Objects > Security Profiles > Vulnerability Protection and Anti-Spyware: open the profiles that the groups use, and read the Action of the rules for critical, high and medium severity.",
+        "expected_output": "Threat-prevention/IPS engine licensed, enabled and set to block: the action is reset or drop (secure). Alert or allow only monitors; default takes the action of each signature, so look at the signatures there. Insecure: unlicensed, disabled, or monitor-only.",
         "source": "CIS Palo Alto Networks Firewall Benchmark"
       },
       {
@@ -228,13 +235,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "denied_traffic_logging_enabled",
     "option_description": "Whether denied traffic and security-relevant allowed traffic are logged and forwarded off-box to a central SIEM/syslog rather than held only locally.",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Denied and security-relevant traffic logged\" — fires when denied_traffic_logging_enabled is true (alongside implicit_deny_logged) — providing boundary visibility of blocked probes and policy violations supporting detection of T1190/T1048 attempts.",
+    "security_impact": "The control \"Denied and security-relevant traffic logged\" counts when this is true and \"Implicit Deny Logged\" is true. The logs make blocked probes and policy violations at the boundary visible. This helps to detect attempts to exploit public-facing applications or to exfiltrate data over alternative protocols.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -247,52 +255,54 @@
       },
       {
         "type": "command",
-        "instruction": "On Cisco IOS, confirm an external logging host and the 'log' keyword on relevant deny ACEs.",
-        "command": "On Cisco IOS: 'show running-config | include logging' and confirm 'logging host <syslog>' plus 'log' keyword on relevant deny ACEs",
+        "instruction": "On Cisco IOS, confirm an external logging host and the 'log' keyword on the deny ACEs and on the permit ACEs for security-relevant traffic.",
+        "command": "On Cisco IOS: 'show running-config | include logging' for the external 'logging host', and 'show access-lists' for the ACEs",
         "file_path": null,
         "navigation": null,
-        "expected_output": "External logging host configured and deny ACEs carry the 'log'/'log-input' keyword. Insecure: no logging host or deny lines unlogged.",
-        "source": "CIS Cisco IOS Benchmark v2.2"
+        "expected_output": "An external logging host is configured, and the deny ACEs and the permit ACEs for security-relevant traffic carry the 'log'/'log-input' keyword (secure). Insecure: no logging host, or such lines without the keyword. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "implicit_deny_logged",
     "option_description": "Whether the terminal implicit deny-all rule has logging enabled so dropped/denied traffic is recorded rather than silently discarded.",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Denied and security-relevant traffic logged\" — fires when implicit_deny_logged is true (alongside denied_traffic_logging_enabled) — ensuring drops at the catch-all rule are recorded, supporting detection of reconnaissance/probing at the boundary (T1190).",
+    "security_impact": "The control \"Denied and security-relevant traffic logged\" counts when this is true and \"Denied Traffic Logging Enabled\" is true. This ensures drops at the catch-all rule are recorded, supporting detection of reconnaissance/probing at the boundary.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm the predefined interzone-default (deny) rule has logging enabled and is forwarded.",
+        "instruction": "On PAN-OS, confirm the predefined interzone-default (deny) rule has logging enabled.",
         "command": null,
         "file_path": null,
-        "navigation": "On PAN-OS: confirm a Log Forwarding profile sends Traffic + Threat logs to external syslog, and that deny/interzone-default logging is enabled.",
-        "expected_output": "The implicit/interzone-default deny is logged and forwarded. Insecure: the terminal deny silently drops with no log.",
+        "navigation": "On PAN-OS: Policies > Security; confirm that deny/interzone-default logging is enabled.",
+        "expected_output": "The implicit/interzone-default deny, or an explicit rule before it that denies everything, is logged (secure). Insecure: the terminal deny silently drops with no log. Whether the logs are forwarded is the question \"Denied Traffic Logging Enabled\".",
         "source": "CIS Palo Alto Networks Firewall Benchmark"
       },
       {
         "type": "command",
-        "instruction": "On Cisco IOS, confirm the terminal deny ACE carries the 'log'/'log-input' keyword.",
-        "command": "On Cisco IOS: 'show running-config | include logging' and confirm 'logging host <syslog>' plus 'log' keyword on relevant deny ACEs",
+        "instruction": "On Cisco IOS, confirm each ACL that filters traffic ends in an explicit deny ACE with the 'log'/'log-input' keyword.",
+        "command": "On Cisco IOS: 'show access-lists'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Terminal deny ACE carries the 'log'/'log-input' keyword. Insecure: implicit deny unlogged.",
-        "source": "CIS Cisco IOS Benchmark v2.2"
+        "expected_output": "The last entry of each ACL that filters traffic is an explicit deny of everything, such as 'deny ip any any', with 'log' or 'log-input' (secure). Insecure: no such entry, because the implicit deny drops traffic without a log, or an entry without the keyword. No ACL listed, or an error, answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "firewall_ruleset_documented_and_owned",
     "option_description": "Whether the ruleset is documented from a risk analysis with each rule traceable to a named owner and business justification.",
-    "security_impact": "One of the three OR-conditions of the countermeasure \"Ruleset governance: documented ownership, recertification and change control\" — fires when firewall_ruleset_documented_and_owned is true — countering rule-base rot that silently re-opens attack surface (T1190).",
+    "security_impact": "The control \"Ruleset governance: documented ownership, recertification and change control\" counts when this is true, \"Rules Recertified on Cadence\" is true and \"Change Control Enforced\" is true. A documented ruleset with owners counters rule-base rot, which silently re-opens attack surface.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -315,13 +325,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "firewall_rules_recertified_on_cadence",
     "option_description": "Whether rules are reviewed on a defined recurring cadence, with stale/shadowed/unused rules pruned.",
-    "security_impact": "One of the three OR-conditions of the countermeasure \"Ruleset governance: documented ownership, recertification and change control\" — fires when firewall_rules_recertified_on_cadence is true — preventing accreted dead/shadowed rules from re-opening attack surface over time (T1190; NIST AC-6).",
+    "security_impact": "The control \"Ruleset governance: documented ownership, recertification and change control\" counts when this is true, \"Ruleset Documented and Owned\" is true and \"Change Control Enforced\" is true. This prevents accreted dead/shadowed rules from re-opening attack surface over time (NIST AC-6).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -344,13 +355,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "firewall_change_control_enforced",
     "option_description": "Whether rule additions/modifications pass an approved change-control workflow with security-impact analysis, rather than ad-hoc out-of-band edits.",
-    "security_impact": "One of the three OR-conditions of the countermeasure \"Ruleset governance: documented ownership, recertification and change control\" — fires when firewall_change_control_enforced is true — ensuring no ad-hoc permit silently widens exposure (NIST CM-3; T1190 rule-base rot).",
+    "security_impact": "The control \"Ruleset governance: documented ownership, recertification and change control\" counts when this is true, \"Ruleset Documented and Owned\" is true and \"Rules Recertified on Cadence\" is true. Change control ensures that no ad-hoc permit silently widens the exposed surface (NIST CM-3; rule-base rot).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -373,42 +385,44 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
     "option_description": "Whether the firewall's admin/management interface is restricted to a permitted-IP set or dedicated management network, with plaintext admin protocols (HTTP/Telnet) disabled.",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Management plane not internet-reachable and patch-current\" — fires when edge_management_interfaces_not_internet_reachable is true (alongside edge_appliance_patched_within_sla) — preventing compromise of the firewall management plane (pre-auth RCE / auth bypass, T1190; cf. CVE-2024-3400, CVE-2024-21762, CVE-2022-40684).",
+    "security_impact": "The control \"Management plane not internet-reachable and patch-current\" counts when this is true and \"Appliance Patched Within SLA\" is true. This prevents compromise of the firewall management plane (pre-auth RCE / auth bypass, T1190; cf. CVE-2024-3400, CVE-2024-21762, CVE-2022-40684).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "On PAN-OS, confirm Permitted IP Addresses on the management interface and that HTTP/Telnet are disabled (HTTPS/SSH only).",
+        "instruction": "On PAN-OS, confirm Permitted IP Addresses on the management interface and that HTTP/Telnet are disabled (HTTPS/SSH only). Check the management profiles on the internet-facing interfaces in the same way. On another firewall, the owner shows the same settings: which interfaces allow administration, over which protocols, and from which addresses, such as allowaccess of each interface and the trusted hosts on FortiGate, or the access list of the management lines on Cisco IOS.",
         "command": null,
         "file_path": null,
-        "navigation": "On PAN-OS: Device > Setup > Management — confirm Permitted IP Addresses on the management interface and that HTTP/Telnet are disabled (HTTPS/SSH only).",
-        "expected_output": "Management restricted to a permitted-IP list; plaintext protocols off. Insecure: open mgmt access or HTTP/Telnet enabled.",
+        "navigation": "On PAN-OS: Device > Setup > Management — confirm Permitted IP Addresses on the management interface and that HTTP/Telnet are disabled (HTTPS/SSH only). Then Network > Network Profiles > Interface Mgmt, with the interfaces that use each profile (Network > Interfaces).",
+        "expected_output": "The management interface has a permitted-IP list or is reachable only from a dedicated management network, and no internet-facing interface has a management profile that allows HTTPS or SSH without a permitted-IP list; HTTP and Telnet are off everywhere (secure). Insecure: management access that is open to any address, or HTTP/Telnet enabled. The same holds on another firewall. If the owner can't show the settings there, this step answers nothing.",
         "source": "CIS Palo Alto Networks Firewall Benchmark"
       },
       {
         "type": "network_test",
-        "instruction": "From an untrusted/internet vantage, probe the firewall management ports and confirm they do not answer.",
-        "command": "from an untrusted/internet vantage: 'nc -vz <fw-mgmt-ip> 443' and 'nc -vz <fw-mgmt-ip> 22'",
+        "instruction": "Ask the owner of the firewall for the dated record, newer than the last change of its management settings, of their own test from an internet vantage that isn't on a permitted-IP list: each public address of the firewall on each admin port in its configuration. No admin login should answer. Don't make the test yourself. The settings in the step before come first wherever they can decide, but an admin login that answered in a fresh record counts, whatever they show.",
+        "command": "from an internet vantage: 'nc -vz -w 5 <fw-public-ip> <admin-port>'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Management ports unreachable from outside the mgmt network. Insecure: admin HTTPS/SSH answers from untrusted source.",
-        "source": "NIST SP 800-53 Rev 5 AC-6 Least Privilege"
+        "expected_output": "In the record, no admin port answers, and the settings of the first step agree (secure). Insecure: an admin login (HTTPS, SSH, HTTP or Telnet) answers. A VPN portal on port 443 is not the admin login. A failed connection alone, without the first step, answers nothing. No record, or only an older one: the first step decides. Nobody can show the settings: leave the question open, unless an admin login answered in a fresh record.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "Whether the firewall firmware/OS is within its patch SLA and free of known-exploited pre-authentication CVEs.",
-    "security_impact": "One of the two OR-conditions of the countermeasure \"Management plane not internet-reachable and patch-current\" — fires when edge_appliance_patched_within_sla is true (alongside edge_management_interfaces_not_internet_reachable) — preventing an attacker from exploiting an unpatched firewall to rewrite the very ruleset that is the control (T1190; CVE-2024-3400, CVE-2024-21762, CVE-2022-40684).",
+    "security_impact": "The control \"Management plane not internet-reachable and patch-current\" counts when this is true and \"Management Plane Not Internet-Reachable\" is true. This prevents an attacker from exploiting an unpatched firewall to rewrite the very ruleset that is the control (T1190; CVE-2024-3400, CVE-2024-21762, CVE-2022-40684).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -416,22 +430,23 @@
         "command": "On PAN-OS: 'show system info | match sw-version' / on FortiOS: 'get system status' / on Cisco IOS: 'show version' — compare against the vendor's fixed-version advisories",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Running version is at or above the fixed release for all applicable advisories (e.g. PAN-OS past 10.2.9-h1/11.0.4-h1, FortiOS past the CVE-2024-21762 fix). Insecure: a version listed as affected by a KEV CVE.",
+        "expected_output": "Running version is at or above the fixed release for all applicable advisories up to today, not only for the CVEs named in this guide (secure). A fix that is still within the patch SLA may be open, unless its CVE is in the KEV catalog. Insecure: a version that the vendor lists as affected by a KEV CVE, or a fix that is overdue.",
         "source": "CVE-2024-3400 — PAN-OS GlobalProtect arbitrary file creation / OS command injection"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the firmware patch cadence meets a defined SLA and cross-check the running version against the CISA KEV catalog.",
+        "instruction": "Confirm the firmware patch cadence meets a defined SLA. Look up the vendor and product in the CISA KEV catalog, and compare the running version with the vendor's advisory for each CVE listed there.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Patching meets the documented SLA and no running version appears in the KEV catalog. Insecure: overdue patches or a KEV-listed affected version in production.",
+        "expected_output": "Patching meets the documented SLA, and for each KEV entry of this vendor and product the vendor's advisory shows that the running version is fixed or not affected (secure). The catalog lists CVEs, not versions, so a search for the version finds nothing and answers nothing. Insecure: overdue patches or an affected version in production.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   }
 ]

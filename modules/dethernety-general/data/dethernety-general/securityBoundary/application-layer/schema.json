@@ -64,7 +64,7 @@
       "cloud_metadata_endpoint_blocked": {
         "type": "boolean",
         "title": "Cloud Metadata Endpoint Blocked",
-        "description": "Attestation: cloud IMDS (169.254.169.254 / GCP / Azure equivalents) is unreachable from app workloads OR only reachable behind IMDSv2-style session-token+hop-limit constraints that an SSRF cannot satisfy.",
+        "description": "Attestation: cloud IMDS (169.254.169.254 / GCP / Azure equivalents) is unreachable from app workloads OR only reachable behind IMDSv2-style session-token+hop-limit constraints that an SSRF cannot satisfy. On Azure and Google Cloud, only a block counts here: the header that the endpoint demands isn't enough.",
         "default": false
       },
       "management_plane_isolated_from_data_plane": {

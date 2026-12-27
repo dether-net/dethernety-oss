@@ -2,7 +2,7 @@
   {
     "option_name": "mfa_enforced_at_boundary_crossing",
     "option_description": "Whether every administrative sign-in that crosses into the management plane is challenged with a phishing-resistant authenticator (FIDO2/WebAuthn or certificate-bound credential), with no SMS/voice/OTP fallback path.",
-    "security_impact": "References \"Admin credential theft and session-token replay\" (MITRE T1078) — one of its OR-conditions — firing when mfa_enforced_at_boundary_crossing is false. Phishing-resistant MFA is the single largest disruptor of admin credential replay; absence of it turns any phished or info-stolen password into a control-plane takeover.",
+    "security_impact": "The exposure \"Admin credential theft and session-token replay\" fires when this is false (T1078). Phishing-resistant MFA is the single largest disruptor of admin credential replay; absence of it turns any phished or info-stolen password into a control-plane takeover.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -18,7 +18,7 @@
         "instruction": "Pull 30 days of IdP sign-in logs filtered to admin-role principals and inspect MFA strength on every successful sign-in.",
         "command": null,
         "file_path": null,
-        "navigation": "Entra ID > Monitoring > Sign-in logs (filter: user-type = Member, authentication requirement = multifactorAuthentication, conditional access status = Success)",
+        "navigation": "Entra ID > Monitoring > Sign-in logs (filter: Status = Success, users = all holders of admin roles, guests included; no filter on authentication requirement or Conditional Access, because it would hide the sign-ins without MFA)",
         "expected_output": "Every successful admin sign-in shows MFA strength = phishing-resistant. Any sign-in where MFA was bypassed, satisfied by SMS/voice, or where the principal is a shared/service account in interactive use is a finding.",
         "source": "OWASP Authentication Cheat Sheet (MFA is the strongest defense; credentials never logged); Microsoft Privileged Access Deployment"
       }
@@ -32,24 +32,24 @@
   {
     "option_name": "session_binding_or_short_session_lifetime",
     "option_description": "Whether admin sessions are sender-constrained to the admin device (DPoP, mTLS, or token-binding) OR are short-lived (idle <1h with Continuous Access Evaluation) so a stolen session cookie cannot be replayed from an attacker host.",
-    "security_impact": "References \"Admin credential theft and session-token replay\" (MITRE T1078) — one of its OR-conditions — firing when session_binding_or_short_session_lifetime is false. AiTM phishing kits harvest post-MFA session cookies; without device-binding or short lifetimes the cookie remains a portable bearer credential.",
+    "security_impact": "The exposure \"Admin credential theft and session-token replay\" fires when this is false (T1078). AiTM phishing kits harvest post-MFA session cookies; without device-binding or short lifetimes the cookie remains a portable bearer credential.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the IdP session control policy for admin roles: confirm either sender-constrained tokens (DPoP/mTLS/token-binding) are enforced on admin APIs, OR sign-in frequency is set to <=1h with Continuous Access Evaluation enabled.",
+        "instruction": "Review the IdP session control policy for admin roles: confirm either sender-constrained tokens (DPoP/mTLS/token-binding) are enforced on admin APIs, OR admin sessions end in less than 1 hour (idle limit or sign-in frequency) with Continuous Access Evaluation enabled.",
         "command": null,
         "file_path": null,
         "navigation": "Entra ID > Conditional Access > Policies > admin-role policy > Session > Sign-in frequency / Continuous Access Evaluation (or equivalent IdP path)",
-        "expected_output": "Either DPoP/mTLS token-binding is enabled on admin APIs, or admin sign-in frequency <=1h with CAE on. Persistent browser sessions disabled for admin roles.",
+        "expected_output": "Either DPoP/mTLS token-binding is enabled on admin APIs, or admin sessions end in less than 1 hour with CAE on. A limit of exactly 1 hour is not enough. Persistent browser sessions disabled for admin roles.",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "From a host outside the admin device population, attempt to replay a captured admin session cookie against the control-plane API.",
+        "instruction": "With a test admin account, use its own session from a second device that is not enrolled, and see whether it is accepted. Never use a real admin's session. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Replay fails: the API rejects the token (DPoP proof missing / mTLS client cert absent) or CAE triggers re-authentication.",
+        "expected_output": "The API rejects the token because the DPoP proof or the mTLS client certificate is missing: the sessions are bound to the device (secure). The session is accepted, or only CAE asks for a new sign-in: the sessions are not bound, and the answer is true only if the first step showed that they end in less than 1 hour with CAE on. A connection error answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -61,25 +61,25 @@
   },
   {
     "option_name": "no_standing_admin_privileges_jit_required",
-    "option_description": "Whether all privileged control-plane roles are 'eligible' rather than 'active' assignments — activation is just-in-time, time-bounded, justification- and approval-gated, MFA-challenged at elevation, and auto-revoked. Zero Standing Privilege (ZSP) is the operational floor.",
-    "security_impact": "References \"Cloud IAM over-permission abuse\" (MITRE T1078.004) — one of its OR-conditions — firing when no_standing_admin_privileges_jit_required is false. Standing admin assignments magnify the blast radius of any single credential compromise; JIT/PIM shrinks the attack window.",
+    "option_description": "Whether all privileged control-plane roles are 'eligible' rather than 'active' assignments — activation is just-in-time, time-bounded, justification- and approval-gated, MFA-challenged at elevation, and auto-revoked. Zero Standing Privilege (ZSP) is the operational floor. This question is about people: the permanent role of a deployment pipeline is judged by \"Per-Environment CI/CD Workload Identity\" and \"IAM Grants Scoped (No Wildcard Actions)\", that of any other service by the second of them. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. A permanent sudo right of a person, or of an account that a person can use at any time, still counts as a permanent right.",
+    "security_impact": "The exposure \"Cloud IAM over-permission abuse\" fires when this is false (T1078.004). Standing admin assignments magnify the blast radius of any single credential compromise; JIT/PIM shrinks the attack window.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Inspect the PIM/PAM configuration for every Tier-0 / control-plane role. Confirm assignments are 'eligible' (not 'active'), and the activation policy requires justification, MFA-at-activation, an approver-other-than-requester for Tier-0, and a maximum duration (typically <=8h). Dump currently-active role holders and verify none are permanent outside documented break-glass.",
+        "instruction": "Inspect the PIM/PAM configuration for every admin role of the control plane, directory roles and cloud resource roles alike. Confirm assignments are 'eligible' (not 'active'), and the activation policy requires justification, MFA-at-activation, an approver other than the requester, and a maximum duration (typically <=8h). Dump currently-active role holders and verify that no person holds a permanent one, except for documented emergency (break-glass) accounts and built-in accounts that can't be removed.",
         "command": null,
         "file_path": null,
-        "navigation": "Entra ID > Privileged Identity Management > Azure AD roles > Settings (per role); or AWS IAM Identity Center > Permission sets / Okta PAM",
-        "expected_output": "All Tier-0 roles are eligible-only; activation requires justification + MFA + approval (Tier-0) + bounded duration; zero permanent active assignments apart from documented break-glass.",
+        "navigation": "Entra ID > Privileged Identity Management > Microsoft Entra roles > Assignments and Settings (per role), and > Azure resources (each management group and subscription) > Assignments and Settings; or AWS IAM Identity Center > Permission sets / Okta PAM",
+        "expected_output": "All admin roles are eligible-only; activation of each one requires justification + MFA + approval by someone else + bounded duration; zero permanent active assignments apart from the accounts named next. This question is about people. The permanent role of a deployment pipeline doesn't count here: \"Per-Environment CI/CD Workload Identity\" and \"IAM Grants Scoped (No Wildcard Actions)\" judge it, and the second of them judges that of any other service. Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. If hosts belong to this system, ask the owner to show who can sign in to such an account directly, for example with its password or an SSH key, who has a sudo right, and for how long. If a person can sign in to such an account at any time, or has a permanent sudo right, also through an account that the person can use at any time, such as the default account of a cloud image: false. The only exception is a documented emergency account, or a built-in account that can't be removed, that nobody uses for daily work and where every use raises an alert. A password or key that people get from a vault only for a limited time isn't a sign-in at any time, if it stops working after that time, for example because the vault changes it, or if people never see it. If it goes on working, it is one. If nobody can show this, leave the question open, unless something else already means false. Ask the owner to show which emergency accounts are documented, and for each emergency or built-in account with a permanent right what it was used for in the last months, or that it wasn't used, and that every use raises an alert. A host's root, built-in administrator or default account that nobody can sign in to, or that people may use only for a limited time, needs none of this. For the others: false if one of them is an emergency account that isn't documented or a built-in account that could be removed, if somebody uses one for daily work, or if a use raises no alert. If nobody can show this, leave the question open, unless something else already means false. A permanent assignment to a group counts as eligible if all members of the group are only eligible in PIM for Groups, and the activation of the membership has the same requirements. Read the group's assignments and settings there. Any other permanent active assignment of a person or a group of people: false (insecure).",
         "source": "BeyondTrust ZSP / hoop.dev JIT-NIST alignment; NIST SP 800-207 (per-request authorization at the PEP)"
       },
       {
         "type": "log_analysis",
-        "instruction": "Pull the PIM activation log and cross-reference recent admin actions: each should be preceded by an explicit activation event with justification text and (for Tier-0) an approver recorded.",
+        "instruction": "Pull the PIM activation log and cross-reference recent admin actions: each should be preceded by an explicit activation event with justification text and an approver recorded.",
         "command": null,
         "file_path": null,
         "navigation": "Entra ID > PIM > Audit history > Role activations (or cloud-equivalent audit log)",
-        "expected_output": "Every admin action traces to a recent, time-bounded activation with justification populated; no long-lived active assignment events outside break-glass.",
+        "expected_output": "Every admin action traces to a recent, time-bounded activation with justification and approver recorded; no long-lived active assignment events of a person or a group of people, except for the emergency and built-in accounts that meet the conditions in the first step. What these accounts do needs no activation, but each use has raised an alert. The use of a host's root, built-in administrator or default account needs no alert: there it counts whether the person who used it had the right only for a limited time. An admin action of any other account that a person uses, without such an activation: false. What a deployment pipeline or another service does with its own role doesn't count here. For a group that counts as eligible in the first step, the activation of the membership counts. If nobody can show the log, this step answers nothing.",
         "source": "NIST SP 800-53 AU family (AU-2 event selection, AU-12 generation); CyberArk JIT Access guidance"
       }
     ],
@@ -91,25 +91,25 @@
   },
   {
     "option_name": "least_privilege_access_enforced",
-    "option_description": "Whether privileged IAM policies are scoped to specific Actions and Resources (no wildcard Action/Resource pairs) and there are no long-lived admin service-principal access keys.",
-    "security_impact": "References \"Cloud IAM over-permission abuse\" (MITRE T1078.004) — one of its OR-conditions — firing when least_privilege_access_enforced is false. Wildcard '*:*' grants and long-lived service-principal keys are the canonical tenant-wide pivot path documented in T1078.004.",
+    "option_description": "Whether privileged IAM policies are scoped to specific Actions and Resources (no wildcard in Action, and none in Resource, except for actions that accept no narrower one, or where a condition limits it to the application's own resources, or where it stands only for resources that the actions create and whose IDs aren't known before; a star behind a named resource, or one that completes a name of the application's own, isn't a wildcard here; a star in place of the region isn't one, and neither is one in place of the account, if the rest names a resource of the application's own; for sts:AssumeRole, a star in place of the account is one, unless a condition limits it to your own accounts or organization) and there are no long-lived admin service-principal access keys.",
+    "security_impact": "The exposure \"Cloud IAM over-permission abuse\" fires when this is false (T1078.004). Wildcard '*:*' grants and long-lived service-principal keys are the canonical tenant-wide pivot path documented in T1078.004.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate IAM policies attached to admin/Tier-0 principals and search for wildcard Action or Resource fields; list any long-lived access keys on admin-tier IAM users.",
-        "command": "aws iam list-policies --scope Local --query 'Policies[?contains(PolicyName,`Admin`)==`true`].Arn' | xargs -I {} aws iam get-policy-version --policy-arn {} --version-id v1 ; aws iam list-users --query 'Users[].UserName' | xargs -I {} aws iam list-access-keys --user-name {}",
+        "instruction": "List the Allow statements with a star in Action or in Resource, or with NotAction or NotResource, in the account's IAM policies, managed and inline, and see which of them admin/Tier-0 principals hold; list any long-lived access keys on admin-tier IAM users. First check with aws sts get-caller-identity that you read the right account.",
+        "command": "aws iam get-account-authorization-details --output json | jq -r '((.Policies[] | {n: .Arn, d: (.PolicyVersionList[] | select(.IsDefaultVersion) | .Document)}), ((.UserDetailList[] | {h: .UserName, p: (.UserPolicyList[]?)}), (.GroupDetailList[] | {h: .GroupName, p: (.GroupPolicyList[]?)}), (.RoleDetailList[] | {h: .RoleName, p: (.RolePolicyList[]?)}) | {n: (.h + \"/\" + .p.PolicyName), d: .p.PolicyDocument})) | .n as $n | [.d.Statement] | flatten[] | select(.Effect == \"Allow\") | select(has(\"NotAction\") or has(\"NotResource\") or ([.Action] | flatten | any(tostring | contains(\"*\"))) or ([.Resource] | flatten | any(tostring | contains(\"*\")))) | [$n, (.Action | tostring), (.Resource | tostring), (.Condition | tostring)] | @tsv' ; aws iam list-users --query 'Users[].UserName' --output text | tr '\\t' '\\n' | xargs -I {} aws iam list-access-keys --user-name {}",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No policy document contains Action: '*' with Resource: '*' on admin principals; no admin-tier IAM users hold long-lived AccessKey ids. Equivalent inspection in Azure (az role definition list) / GCP (gcloud iam roles describe) shows no over-broad custom roles.",
+        "expected_output": "Each line of the first command shows a policy with its Action and Resource: the ARN of a managed policy, or the holder and the name of an inline one. aws iam list-entities-for-policy --policy-arn <arn> shows who holds a managed policy. Secure: no privileged policy has a wildcard in Action ('*', a whole service such as iam:*, or a star in a part of the name) or a star in Resource that counts, and no admin-tier IAM users hold long-lived AccessKey ids. In Resource, a star in place of the whole name counts, such as '*' alone, arn:aws:s3:::* or arn:aws:iam::<account>:role/*. It doesn't count in three cases. First, none of the statement's actions accepts a narrower resource. AWS's Service Authorization Reference shows which actions these are: in its table of actions, the column \"Resource types\" is empty. Second, the owner shows that the statement's condition limits it to the application's own resources, for example by a tag. The last column of the output shows the condition, or null if there is none. A condition that limits something else, such as the time, isn't enough. Third, it stands only for resources that the statement's actions create and whose IDs aren't known before, such as stream-key/* for CreateStreamKey. An action on resources that exist already, such as iam:CreateAccessKey on all users, isn't such a case. A star in place of the region doesn't count, and neither does one in place of the account, if the rest names a resource of the application's own, such as arn:aws:logs:*:*:log-group:/aws/lambda/my-app:*. For sts:AssumeRole, a star in place of the account counts, because a role with that name in a foreign account could be assumed too. It doesn't count there only if the owner shows that the statement's condition limits it to your own accounts or organization. A star behind a named resource, such as arn:aws:s3:::my-bucket/*, doesn't count. A star that completes a name, such as arn:aws:s3:::my-app-*, doesn't count if the owner shows that everything with this beginning belongs to the application. If something else has this beginning too: insecure. A star at the beginning or in the middle of a name is judged in the same way: the owner shows that every name that fits belongs to the application. The word null in place of the Action or the Resource means that the statement uses NotAction or NotResource: it allows everything except what is named there. This counts as a wildcard; for NotResource, the same three cases are the exceptions. Nobody can say: leave the question open, unless another statement or an access key already means insecure. An error message means that the list is not complete, so it answers nothing. Equivalent inspection in Azure (az role definition list) / GCP (gcloud iam roles describe) shows no over-broad custom roles.",
         "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Review IaC source (Terraform/Bicep/CloudFormation) for admin IAM grants and confirm policies are scoped to named Actions and concrete ARNs, with no wildcards.",
+        "instruction": "Review IaC source (Terraform/Bicep/CloudFormation) for admin IAM grants and confirm policies are scoped to named Actions and concrete ARNs, with no wildcard in Action, and in Resource only the stars that step 1 accepts. If the grants aren't kept as IaC, leave this step out: step 1 decides.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "IaC review shows scoped Actions (e.g. s3:GetObject, not s3:*) and concrete Resources (specific ARNs, not arn:aws:*:*:*); admin service principals use OIDC federation rather than static keys.",
+        "expected_output": "IaC review shows scoped Actions (e.g. s3:GetObject, not s3:*) and concrete Resources (specific ARNs, not arn:aws:*:*:*; a star in Resource is judged as in step 1); admin service principals use no long-lived keys, but for example OIDC federation or a role.",
         "source": "general-knowledge"
       }
     ],
@@ -122,7 +122,7 @@
   {
     "option_name": "cicd_pipeline_identity_per_environment_no_long_lived_keys",
     "option_description": "Whether each CI/CD pipeline authenticates to the control plane via per-environment workload identity (OIDC federation / SPIFFE / per-env service principal) with no shared, long-lived deploy keys across environments.",
-    "security_impact": "References \"CI/CD pipeline compromise (trusted-relationship abuse)\" (MITRE T1199) — one of its OR-conditions — firing when cicd_pipeline_identity_per_environment_no_long_lived_keys is false. A leaked shared deploy key lets the pipeline identity mint deploys into any environment, bypassing change control.",
+    "security_impact": "The exposure \"CI/CD pipeline compromise (trusted-relationship abuse)\" fires when this is false. A leaked shared deploy key lets the pipeline identity mint deploys into any environment, bypassing change control.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -135,11 +135,11 @@
       },
       {
         "type": "command",
-        "instruction": "List CI org/repo secrets and any IAM access keys belonging to CI users; verify no long-lived prod credentials exist.",
-        "command": "gh secret list --repo <org>/<repo> ; aws iam list-access-keys --user-name <ci-user> 2>/dev/null",
+        "instruction": "List the names of the CI secrets of the repository, of each of its environments and of the organization, and any IAM access keys belonging to CI users; verify no long-lived prod credentials exist. Run the second command for every environment.",
+        "command": "gh secret list --repo <org>/<repo> ; gh secret list --repo <org>/<repo> --env <environment> ; gh secret list --org <org> ; aws iam list-access-keys --user-name <ci-user>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No long-lived AccessKey ids belonging to CI users with prod IAM grants; CI secrets contain only short-lived configuration (region, role ARN) — never static cloud keys. A static prod cloud key in CI secrets is a finding.",
+        "expected_output": "No long-lived AccessKey ids belonging to CI users with prod IAM grants; CI secrets contain only short-lived configuration (region, role ARN) — never static cloud keys. A static prod cloud key in CI secrets is a finding. If the owner shows that there is no IAM user for the pipeline, leave the last command out: that is the good case. An error answers nothing.",
         "source": "OWASP IaC Security Cheat Sheet (secret-scanning, least-privilege on who can mutate infrastructure); OWASP Secrets Management Cheat Sheet"
       }
     ],
@@ -152,15 +152,15 @@
   {
     "option_name": "secrets_stored_in_dedicated_secret_manager",
     "option_description": "Whether CI/CD secrets live in a dedicated secret manager (Vault, AWS Secrets Manager, Azure Key Vault, GCP Secret Manager), scoped per environment, with bounded TTL, audit logging, and mandatory secret scanning preventing plaintext leakage to repo/IaC/logs.",
-    "security_impact": "References \"CI/CD pipeline compromise (trusted-relationship abuse)\" (MITRE T1199) — one of its OR-conditions — firing when secrets_stored_in_dedicated_secret_manager is false. Plaintext secrets in repository or CI logs become the same trusted-relationship pivot as a leaked deploy key.",
+    "security_impact": "The exposure \"CI/CD pipeline compromise (trusted-relationship abuse)\" fires when this is false. Plaintext secrets in repository or CI logs become the same trusted-relationship pivot as a leaked deploy key.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Run repository secret scanners against source and CI build logs, and confirm pipeline config fetches secrets at runtime from the vault rather than embedding static org/repo secrets.",
-        "command": "trufflehog filesystem --no-update --fail . ; gitleaks detect --no-banner --redact",
+        "instruction": "Scan the repository and its history for committed secrets, with the values hidden. Exported CI build logs are not a git repository: for them, add --no-git --source <folder>. Confirm that the pipeline fetches secrets from the vault at runtime rather than using static org/repo secrets. Check also that a secret scan is mandatory: it runs on every change and nobody can skip it (a required check or push protection).",
+        "command": "gitleaks detect --no-banner --redact --report-path <file-outside-the-repo>.json",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Zero verified findings from both scanners; pipeline config shows runtime fetch via OIDC-assumed role rather than static repository/org secrets.",
+        "expected_output": "\"no leaks found\" is the secure result of the scan. Without a mandatory scan on every change, the answer is insecure, also if this scan finds nothing. \"leaks found\" with a number means credentials are committed: the report names the file, line and commit of each, with the value hidden. \"partial scan\", an error line, or neither message means that the scan stopped, so it answers nothing. The pipeline's configuration shows a runtime fetch through an OIDC-assumed role rather than static repository/org secrets. The report also names the committers, so do not share it.",
         "source": "OWASP Secrets Management Cheat Sheet; OWASP IaC Security Cheat Sheet (truffleHog/git-secrets/GitGuardian pre-commit + CI)"
       },
       {
@@ -182,15 +182,15 @@
   {
     "option_name": "artifact_supply_chain_signed_provenance_verified",
     "option_description": "Whether every artifact deployed into the workload plane carries a signed SLSA build provenance attestation (in-toto) and an SBOM, and the deployment admission controller verifies signature, signer identity, and provenance contents before scheduling.",
-    "security_impact": "References \"Artifact supply-chain compromise\" (MITRE T1195) — its sole OR-condition — firing when artifact_supply_chain_signed_provenance_verified is false. Without admission-time provenance verification, a backdoored substitute artifact ships into the workload plane undetected.",
+    "security_impact": "The exposure \"Artifact supply-chain compromise\" fires when this is false (T1195). Without admission-time provenance verification, a backdoored substitute artifact ships into the workload plane undetected.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Verify a representative production image's signature and SLSA provenance attestation using cosign against the expected builder identity and OIDC issuer.",
-        "command": "cosign verify --certificate-identity-regexp='^https://github.com/<org>/<repo>/.+' --certificate-oidc-issuer=https://token.actions.githubusercontent.com <image> ; cosign verify-attestation --type slsaprovenance <image>",
+        "instruction": "Verify a representative production image's signature and SLSA provenance attestation using cosign against the expected builder identity and OIDC issuer. <builder-identity> is the identity that signs the provenance: ask the pipeline's owner for it, and for the issuer if the build doesn't run on GitHub Actions. For SLSA v1 provenance, use --type slsaprovenance1. If the signature or the provenance is made with a key, use --key <public-key-file or KMS-reference> in place of the two certificate options of that command; the pipeline's owner names the builder's key.",
+        "command": "cosign verify --certificate-identity-regexp='^https://github.com/<org>/<repo>/.+' --certificate-oidc-issuer=https://token.actions.githubusercontent.com <image> ; cosign verify-attestation --type slsaprovenance --certificate-identity-regexp='<builder-identity>' --certificate-oidc-issuer=https://token.actions.githubusercontent.com <image>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Both verifications succeed; the signature is valid and signed by the expected builder identity, and the SLSA provenance attestation shows the expected builder, source repo, and source revision. A failure on either is a finding.",
+        "expected_output": "Both verifications succeed; the signature is valid and signed by the expected builder identity or with the builder's key, and the SLSA provenance attestation shows the expected builder, source repo, and source revision. A message that there is no signature or attestation, or that none matches, is a finding, if the identity and the issuer (or the key) and the provenance type are the right ones. If the message says that the signature isn't in the transparency log, and the pipeline's owner shows that signing with the key leaves the log out on purpose, repeat with the option of this cosign version that leaves the log out (cosign verify --help shows it; in version 2 it is --insecure-ignore-tlog=true). That result counts. A registry, sign-in or network error answers nothing.",
         "source": "SLSA v1.0 Build Track Levels (L2 signed provenance, L3 hardened build, in-toto attestation format); SLSA build-provenance spec"
       },
       {
@@ -212,24 +212,24 @@
   {
     "option_name": "control_plane_access_mediated_by_pam_with_recording",
     "option_description": "Whether all interactive administrative sessions to the control plane traverse a PAM/bastion (CyberArk, Teleport, BeyondTrust, AWS SSM Session Manager, Azure Bastion) that brokers the credential, enforces approval/MFA, and records the session — with no direct admin-protocol path from laptops or the data plane.",
-    "security_impact": "References \"Direct admin-protocol exposure\" (MITRE T1190, T1021) — one of its OR-conditions — firing when control_plane_access_mediated_by_pam_with_recording is false. Without the PAM choke point, admins hold long-lived backend credentials and sessions are unrecorded — the canonical T1021 Remote Services exposure.",
+    "security_impact": "The exposure \"Direct admin-protocol exposure\" fires when this is false (T1021). Without the PAM choke point, admins hold long-lived backend credentials and sessions are unrecorded — the canonical T1021 Remote Services exposure.",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "From an admin endpoint, attempt direct connections to representative control-plane targets (Kubernetes API server, database admin endpoint, SSH on a control-plane host) and confirm only the PAM/bastion path succeeds.",
+        "type": "process_audit",
+        "instruction": "Read the firewall and security-group rules in front of the control-plane targets (Kubernetes API server, database admin endpoint, SSH and RDP on control-plane hosts), and see which sources they let in.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Direct connections from admin laptops are dropped at the segmentation firewall; connections via the PAM/bastion endpoint succeed and are mediated.",
+        "expected_output": "For people, only the PAM/bastion addresses are allowed as a source. A rule that lets in admin laptops, the office network or a data-plane subnet is a finding. The connection of a cluster's own nodes to its Kubernetes API server is not an admin session, so a rule for that alone is no finding. The same holds for a rule only for the addresses of the pipeline's runners, as long as people don't sign in from them.",
         "source": "CIS Controls v8 Control 12 (route remote admin via VPN+AAA, centralised AAA, secure mgmt protocols); NIST SP 800-41r1 (default-deny, additional internal firewalls between trust segments)"
       },
       {
         "type": "log_analysis",
-        "instruction": "Inspect the PAM session log for keystroke/video recordings in the audit window, and cross-reference target-system audit logs to confirm admin actions arrive from the PAM service identity rather than end-user IPs.",
+        "instruction": "Inspect the PAM session log for keystroke/video recordings in the audit window, and cross-reference target-system audit logs to confirm admin actions arrive from the PAM service identity rather than end-user IPs. Read also the PAM access policy: does each session need MFA and an approval?",
         "command": null,
         "file_path": null,
-        "navigation": "PAM admin console > Session recordings; target system audit log (CloudTrail, Kubernetes audit, syslog)",
-        "expected_output": "Every interactive admin session has a recording; target audit logs show source = PAM service identity. Any control-plane action attributable to a human IP bypassing the PAM is a finding.",
+        "navigation": "PAM admin console > Session recordings and access policy; target system audit log (CloudTrail, Kubernetes audit, syslog)",
+        "expected_output": "Every interactive admin session has a recording; the access policy requires MFA and an approval for every admin session. If one of these is missing, it is a finding. Target audit logs show source = PAM service identity. Any control-plane action attributable to a human IP bypassing the PAM is a finding.",
         "source": "NIST SP 800-53 AU-2/AU-12 (event selection and generation); OWASP Logging Cheat Sheet (log access to sensitive systems)"
       }
     ],
@@ -242,15 +242,15 @@
   {
     "option_name": "control_plane_api_not_publicly_exposed",
     "option_description": "Whether the cloud/orchestrator control-plane API surface (Kubernetes API server, cloud IAM endpoints, console admin endpoints) is reachable only from the management network or via a ZTNA-restricted path — no 0.0.0.0/0 allow-list, no public IAM endpoint.",
-    "security_impact": "References \"Direct admin-protocol exposure\" (MITRE T1190, T1021) — one of its OR-conditions — firing when control_plane_api_not_publicly_exposed is false. A publicly reachable control-plane API turns any CVE on the admin endpoint into a tenant-wide foothold (T1190).",
+    "security_impact": "The exposure \"Direct admin-protocol exposure\" fires when this is false (T1021). A publicly reachable control-plane API turns any CVE on the admin endpoint into a tenant-wide foothold.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From a public/untrusted source, probe the control-plane API endpoint and confirm the connection times out or is filtered. Repeat from the management network to confirm the legitimate path succeeds.",
+        "instruction": "Ask the owner of the control plane for the dated record, newer than the last change of the rules or the endpoint's access, of their own test with these commands: from a public/untrusted source, whether the connection to the control-plane API endpoint times out or is filtered, and at the same time from the management network, whether the legitimate path succeeds. Don't send the requests yourself. The next step comes first wherever it can decide, but an API that answered from the open internet in a fresh record counts, whatever that step shows.",
         "command": "curl -k --max-time 5 https://<k8s-api-endpoint>/healthz ; nmap -Pn -p 6443,443 <control-plane-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "From the open internet the probe times out, is filtered, or hits a private-endpoint refusal; from the mgmt network the same probe proceeds to authentication. Any test where the API responds with an auth challenge from the open internet is a finding.",
+        "expected_output": "In the record, from the open internet the probe times out, is filtered, or hits a private-endpoint refusal; from the mgmt network the same probe proceeds to authentication: supports true. Any test where the API responds from the open internet, also with an auth challenge, is a finding: false. If the probe from the mgmt network fails too, the test proves nothing. No record, or only an older one: the next step decides.",
         "source": "NIST SP 800-207 (PEP enforces per-request authn/authz near the resource); CIS Controls v8 Control 12 (mgmt-plane network separation); NIST SP 800-41r1 (default-deny, perimeter non-bypassable)"
       },
       {
@@ -259,7 +259,7 @@
         "command": null,
         "file_path": null,
         "navigation": "AWS VPC > Security Groups (or Azure NSG / GCP firewall rules); IaC source (Terraform/Bicep/CloudFormation)",
-        "expected_output": "No 0.0.0.0/0 or ::/0 Allow rule reaches control-plane ports; where the cloud forces a public endpoint, an 'authorized networks' / private-endpoint restriction is in place.",
+        "expected_output": "No 0.0.0.0/0 or ::/0 Allow rule reaches control-plane ports; where the cloud forces a public endpoint, an 'authorized networks' / private-endpoint restriction is in place. Nobody can show the rules for every control-plane API: a good fresh record of each of them in the first step decides; without it, leave the question open, unless something already means false.",
         "source": "MITRE ATT&CK T1190 (exploit public-facing app); MITRE ATT&CK T1078.004 (Cloud Accounts — over-permissive cloud IAM); CIS Controls v8 Control 12"
       }
     ],
@@ -272,15 +272,15 @@
   {
     "option_name": "telemetry_pipeline_isolated_from_workload",
     "option_description": "Whether telemetry collectors run in a separate trust scope from the workloads they observe and forward to a tamper-resistant WORM/immutable store in a different account, with the workload identity holding no write/delete permission on the log store.",
-    "security_impact": "References \"Telemetry tampering and log silencing\" (MITRE T1562, T1070) — one of its OR-conditions — firing when telemetry_pipeline_isolated_from_workload is false. A compromised workload that can reach back into its own log store deletes the only forensic record of the compromise.",
+    "security_impact": "The exposure \"Telemetry tampering and log silencing\" fires when this is false (T1070). A compromised workload that can reach back into its own log store deletes the only forensic record of the compromise.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Walk the telemetry architecture and confirm collectors push to a centralized SIEM / log lake in a separate account, with write-only IAM grants on the workload side and object-lock / WORM / immutable mode on the destination.",
+        "instruction": "Walk the telemetry architecture and confirm collectors push to a centralized SIEM / log lake in a separate account, with write rights only for the collectors' identity and object-lock / WORM / immutable mode on the destination.",
         "command": null,
         "file_path": null,
         "navigation": "Architecture diagrams + IaC source; SIEM tenancy / log-bucket IAM policy",
-        "expected_output": "Collectors push to a destination in a different account/project from the workload; workload identities have write-only (no delete/modify) grants; destination has object-lock / WORM enabled.",
+        "expected_output": "Collectors push to a destination in a different account/project from the workload; only the collectors' identity writes to it, and the workload identities have neither write nor delete rights on it; destination has object-lock / WORM enabled.",
         "source": "NIST SP 800-53 AU-9 (Protection of Audit Information) and AU-9(2) (store on a physically different system); NIST SP 800-92 (logs in storage/transit susceptible to alteration must be protected for integrity); CIS Controls v8 Control 8 §8.9 (centralize log collection so host compromise can't erase the only copy)"
       },
       {
@@ -302,15 +302,15 @@
   {
     "option_name": "audit_log_tamper_evident",
     "option_description": "Whether every control-plane action is logged with who/what/when/from-where into an immutable, file-integrity-validated store, with audit-management privileges restricted (AU-9(4)) to a subset of users disjoint from the actors whose actions they record.",
-    "security_impact": "References \"Telemetry tampering and log silencing\" (MITRE T1562, T1070) — one of its OR-conditions — firing when audit_log_tamper_evident is false. Without AU-9(4) separation and integrity validation, the actor who performs the action can silence its record.",
+    "security_impact": "The exposure \"Telemetry tampering and log silencing\" fires when this is false (T1070). Without AU-9(4) separation and integrity validation, the actor who performs the action can silence its record.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect the cloud control-plane audit trail configuration (multi-region, log-file integrity validation, retention) and the Kubernetes API server audit-policy configuration.",
-        "command": "aws cloudtrail describe-trails --query 'trailList[].{Name:Name,Multi:IsMultiRegionTrail,LogValidation:LogFileValidationEnabled,Mgmt:IncludeGlobalServiceEvents}' ; az monitor activity-log list --max-events 1 ; kubectl get --raw /api/v1/namespaces/kube-system/configmaps/audit-policy 2>/dev/null",
+        "instruction": "Inspect the cloud control-plane audit trail configuration (multi-region, log-file integrity validation, retention) and the audit flags of the Kubernetes API server. Run the second and third command for each trail. The two kubectl commands are for a cluster that you run yourself; for a managed cluster, read the provider's audit-log setting instead, for example aws eks describe-cluster --name <cluster> --query cluster.logging.",
+        "command": "aws cloudtrail describe-trails --query 'trailList[].{Name:Name,Arn:TrailARN,Multi:IsMultiRegionTrail,LogValidation:LogFileValidationEnabled,GlobalServices:IncludeGlobalServiceEvents}' ; aws cloudtrail get-trail-status --name <trail-arn> --query IsLogging ; aws cloudtrail get-event-selectors --trail-name <trail-arn> ; az monitor activity-log list --max-events 1 --query '[].{operation:operationName.value, time:eventTimestamp}' ; kubectl get pods -n kube-system -l component=kube-apiserver -o name ; kubectl get pods -n kube-system -l component=kube-apiserver -o yaml | grep -E 'audit-(policy-file|log-path|webhook-config-file)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Cloud trail is enabled, multi-region, with log-file integrity validation on; logs flow to the immutable destination; K8s API server has --audit-policy-file / --audit-log-path or webhook configured; retention >=12 months with >=3 months immediately available (PCI DSS 10.7) or per policy.",
+        "expected_output": "Cloud trail is enabled (IsLogging is true), multi-region, with log-file integrity validation on, and its event selectors include management events, both read and write; logs flow to the immutable destination; K8s API server has --audit-policy-file, and --audit-log-path or --audit-webhook-config-file, or the managed cluster's audit log is on; retention >=12 months with >=3 months immediately available (PCI DSS 10.7) or per policy. An API server pod without these flags means that Kubernetes auditing is off. An error, or no API server pod in the list, answers nothing.",
         "source": "NIST SP 800-53 AU-2 (event selection), AU-12 (generation), AU-9 (protection), AU-11 (retention); CIS Controls v8 Control 8 (audit-log management, central retention, 90-day floor); PCI DSS v4.0 Req 10"
       },
       {
@@ -331,25 +331,25 @@
   },
   {
     "option_name": "management_plane_isolated_from_data_plane",
-    "option_description": "Whether the management network (PAW subnet, CI runner subnet, PAM bastion subnet, telemetry collector subnet, secret-manager endpoints) is L3-segmented from data-plane subnets by a default-deny firewall, with no flat VPN or over-broad peering/SGs bridging, and workloads cannot initiate connections into the management plane.",
-    "security_impact": "References \"Management-plane network boundary bridging\" (MITRE T1599) — its sole OR-condition — firing when management_plane_isolated_from_data_plane is false. Flat VPNs, over-broad peering, and misconfigured SGs are the canonical T1599 boundary-bridging paths.",
+    "option_description": "Whether the management network (PAW subnet, CI runner subnet, PAM bastion subnet, telemetry collector subnet, secret-manager endpoints) is L3-segmented from data-plane subnets by a default-deny firewall, with no flat VPN or over-broad peering/SGs bridging, and workloads can open connections only to named services there that they need, such as the secret store or the log collector, each by a rule for this service and port. They reach no interface that serves only administration. Where one port serves both, as a secret store's can, the rights of the workload's sign-in exclude administration.",
+    "security_impact": "The exposure \"Management-plane network boundary bridging\" fires when this is false. Flat VPNs, over-broad peering, and misconfigured SGs are the canonical paths that bridge the network boundary.",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "From a representative workload pod/VM, attempt to reach (a) the secret-manager admin API, (b) the SIEM ingestion endpoint with write rights, (c) the CI runner network, (d) the PAM bastion management port. All must be dropped at the segmentation boundary. Verify the reverse direction is permitted only via the bastion's service identity.",
+        "type": "process_audit",
+        "instruction": "Read the routes, the peerings and the firewall or security-group rules between the workload subnets and the management subnets: (a) the secret-manager admin API, (b) the SIEM, (c) the CI runner network, (d) the PAM bastion management port. The question is about connections from the workloads into the management network. Connections in the other direction, such as those of the monitoring or the CI runners, don't change the answer. For every rule that lets a workload in, ask the owner which service it is for, on which port, and whether the workload needs it. If the same port also serves administration, the service's owner shows which rights the workload's sign-in has, without showing a password or token.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "All four workload-initiated probes into the management plane are dropped; admin-direction traffic crosses only via the bastion identity, never directly from admin laptops.",
+        "expected_output": "Secure, if the next step agrees: the default is deny, and workloads can open connections only to named services there that they need, such as the secret store or the log collector, each by a rule for this service and port; the next step judges how administrators come in. Insecure: a rule to a whole management subnet, a rule for a service that the workload doesn't need, a rule to an interface that serves only administration, a rule that opens more ports than the service needs, a port that serves both where the workload's sign-in has rights for administration, or where it asks for no sign-in, or a flat network without such rules. Nobody can say what a rule is for, or show the rights: leave the question open, unless another rule already means insecure.",
         "source": "NIST SP 800-41r1 (additional internal firewalls between segments of differing trust); CIS Controls v8 Control 12 (segmentation, secure architecture); OWASP Network Segmentation Cheat Sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Review network diagrams and IaC source for distinct VPCs/VNets or distinct subnets with NSG/SG default-deny between data plane and mgmt plane. Confirm remote admin uses a ZTNA broker (Cloudflare Access / Tailscale / ZPA / equivalent) rather than a single flat site-to-site VPN.",
+        "instruction": "Review network diagrams and IaC source for distinct VPCs/VNets or distinct subnets with NSG/SG default-deny between data plane and mgmt plane. See how administrators come in from outside: over a ZTNA broker (Cloudflare Access / Tailscale / ZPA / equivalent), or over a VPN, and what this VPN can reach.",
         "command": null,
         "file_path": null,
         "navigation": "Network architecture diagrams + IaC source (Terraform/Bicep/CloudFormation)",
-        "expected_output": "Mgmt and data planes live in distinct VPCs/VNets with default-deny segmentation; remote admin is brokered by ZTNA with per-request authorization, not by a flat shared-trust VPN.",
+        "expected_output": "Secure, if the step before agrees: mgmt and data planes live in distinct VPCs/VNets or distinct subnets with default-deny segmentation; remote admin comes over a ZTNA broker, or over a VPN that reaches only the management entry points that it needs. Insecure: a flat VPN that joins the two networks, or no default deny between them. A ZTNA broker is better, but not needed for true. Nobody can show it: leave the question open, unless the step before already means insecure.",
         "source": "NIST SP 800-207 (remove implicit trust by network location); CIS Controls v8 Control 12 §6 (route remote devices via VPN+AAA — interpreted as per-request ZTNA in cloud-native deployments)"
       }
     ],
@@ -362,24 +362,24 @@
   {
     "option_name": "paw_required_for_control_plane_access",
     "option_description": "Whether all admin actions against the control plane are performed from a dedicated Privileged Access Workstation (PAW) — hardened, MDM-managed, no email/general-web, AppLocker/WDAC enforced — with Conditional Access filtering admin portals to compliant PAW devices only.",
-    "security_impact": "References \"Admin endpoint compromise via productivity device\" (MITRE T1078) — one of its OR-conditions — firing when paw_required_for_control_plane_access is false. An admin who reads email on the same device used for the cloud console is one click from a session-cookie lift (T1566 -> T1078).",
+    "security_impact": "The exposure \"Admin endpoint compromise via productivity device\" fires when this is false. An admin who reads email on the same device used for the cloud console is one click from a session-cookie lift: a phishing mail leads to the abuse of a valid account.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Inspect MDM inventory for a named PAW fleet (e.g. Intune 'Secure Workstation Devices' dynamic group) and verify Autopilot/MDM enrolment, BYOD blocked, local-admin removed, AppLocker/WDAC enforced. Confirm Conditional Access policy on cloud admin portals filters to compliant PAW devices only.",
+        "instruction": "Inspect MDM inventory for a named PAW fleet (e.g. Intune 'Secure Workstation Devices' dynamic group) and verify Autopilot/MDM enrolment, BYOD blocked, local-admin removed, AppLocker/WDAC enforced, and that mail and general web browsing are blocked on these devices. Confirm Conditional Access policy on cloud admin portals filters to compliant PAW devices only.",
         "command": null,
         "file_path": null,
         "navigation": "Intune > Devices > 'Secure Workstation Devices' dynamic group; Conditional Access > admin-portal policy > Conditions > Device platforms / Device filters",
-        "expected_output": "PAW fleet is inventoried and hardened per the Microsoft PAW pattern; CA device filter on cloud admin portals admits only PAW-tagged compliant devices.",
+        "expected_output": "PAW fleet is inventoried and hardened per the Microsoft PAW pattern; CA device filter on cloud admin portals admits only PAW-tagged compliant devices. A PAW on which mail or general web browsing works is a finding.",
         "source": "Microsoft Privileged Access Deployment (Secure Workstation Devices group, BYOD blocked, local-admin removed, Conditional Access device filters); CIS Controls v8 Control 12 (dedicated computing resources for administrative work, physically/logically separated, no internet access)"
       },
       {
         "type": "network_test",
-        "instruction": "From a non-PAW productivity workstation with valid admin credentials and a valid MFA challenge, attempt to reach the cloud control plane (portal.azure.com / console.aws.amazon.com / kubectl API). Repeat from a PAW.",
+        "instruction": "Ask the identity team for the dated record, newer than the last change of the policy, of their own test: from a non-PAW productivity workstation with a test admin account and its MFA, they try to reach the cloud control plane (portal.azure.com / console.aws.amazon.com / kubectl API), and then again from a PAW. A denied sign-in event of a real attempt shows the same. Don't sign in yourself. The first step comes first wherever it can decide, but a sign-in from a non-PAW device that worked in a fresh record counts, whatever that step shows.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The non-PAW attempt is denied (device not compliant / device-filter mismatch) and appears as a denied sign-in event. The same credential from a PAW succeeds.",
+        "expected_output": "In the record, the non-PAW attempt is denied (device not compliant / device-filter mismatch) and appears as a denied sign-in event. The same credential from a PAW succeeds: supports true. The non-PAW attempt reaches the control plane: false. Denied for another reason, such as a wrong password, or denied from the PAW too: this proves nothing. No record, or only an older one: the first step decides. Nobody can show the policy or the PAW fleet there: leave the question open, unless a fresh record already means false.",
         "source": "Microsoft Privileged Access Deployment (Conditional Access only allowing secured workstation to access Azure portal)"
       }
     ],
@@ -392,15 +392,15 @@
   {
     "option_name": "admin_endpoint_health_attested_at_elevation",
     "option_description": "Whether every privileged-role activation is gated on a fresh MDM/EDR device-compliance signal (managed, FDE, EDR healthy, OS patched, risk = low) re-evaluated at elevation — so a compromised or non-compliant device cannot elevate even with valid creds + MFA.",
-    "security_impact": "References \"Admin endpoint compromise via productivity device\" (MITRE T1078) — one of its OR-conditions — firing when admin_endpoint_health_attested_at_elevation is false. Without an EDR/compliance signal at elevation, an implant on the admin device rides the legitimate MFA-passed session into the control plane.",
+    "security_impact": "The exposure \"Admin endpoint compromise via productivity device\" fires when this is false. Without an EDR/compliance signal at elevation, an implant on the admin device rides the legitimate MFA-passed session into the control plane.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Inspect the Conditional Access policy for admin roles and confirm it requires 'device marked as compliant by Intune/MDM' AND 'device risk = low (Defender for Endpoint / EDR signal)'. Review the compliance policy: Secure Boot, BitLocker, firewall on, EDR reporting, OS at supported patch level.",
+        "instruction": "Inspect the Conditional Access policy for admin roles and confirm it requires 'device marked as compliant by Intune/MDM' AND 'device risk = low (Defender for Endpoint / EDR signal)', which comes in through the compliance policy. Confirm that the check runs at each role activation: the role's PIM setting 'On activation, require' names a Conditional Access authentication context, and a policy on that context requires the compliant device and is evaluated again each time, for example with sign-in frequency 'Every time'. Azure resource roles and groups have the same setting of their own in PIM: check it for every privileged role that is activated there. Review the compliance policy: device risk, Secure Boot, BitLocker, firewall on, EDR reporting, OS at supported patch level.",
         "command": null,
         "file_path": null,
-        "navigation": "Entra ID > Conditional Access > admin-role policy > Grant > Require device to be marked as compliant + Require sign-in risk = low; Intune > Devices > Compliance policies",
-        "expected_output": "CA policy requires compliant-device + risk=low for admin elevation; compliance policy enforces Secure Boot / BitLocker / firewall / EDR / patched OS. A test sign-in from a non-compliant device with valid creds + MFA is denied.",
+        "navigation": "Entra ID > Privileged Identity Management > Microsoft Entra roles > Settings > (role) > On activation, require; the same setting under Privileged Identity Management > Azure resources and > Groups; Entra ID > Conditional Access > policy on that authentication context > Grant > Require device to be marked as compliant; Intune > Devices > Compliance policies > (policy) > Microsoft Defender for Endpoint > Require the device to be at or under the machine risk score: Low",
+        "expected_output": "Each role activation, also of Azure resource roles and through groups, requires a compliant device; the compliance policy enforces device risk = low / Secure Boot / BitLocker / firewall / EDR / patched OS. A policy that applies only at sign-in is not enough, and sign-in risk doesn't replace device risk. A test activation from a non-compliant device with valid creds + MFA is denied.",
         "source": "Microsoft Privileged Access Deployment (compliant device required for admin portals; Defender for Endpoint signal); CIS Controls v8 Control 12 (dedicated admin computing resources)"
       },
       {

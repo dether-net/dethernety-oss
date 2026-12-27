@@ -326,7 +326,7 @@ exposures contains _secret_zero_leak_static_approle_secret_id_def if {
 
 _long_lived_over_broad_token_def := {
     "name": "Long-lived / over-broad token",
-    "description": "The login token has no expiry (token_ttl=0 / no max_ttl) and/or carries an over-broad ACL policy (wildcard mounts like secret/*, any sys/ grant, sudo, or the root policy). A single leaked token becomes indefinite, wide-blast-radius access to many secrets rather than time-boxed read on one path.",
+    "description": "The login token lives too long (more than 240 minutes, or nobody knows its maximum) and/or carries an over-broad ACL policy (wildcard mounts like secret/*, any sys/ grant, sudo, or the root policy). A single leaked token becomes indefinite, wide-blast-radius access to many secrets rather than time-boxed read on one path.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -350,6 +350,10 @@ long_lived_over_broad_token[_long_lived_over_broad_token_def] if {
 
 long_lived_over_broad_token[_long_lived_over_broad_token_def] if {
     input.token_max_ttl_minutes > 240
+}
+
+long_lived_over_broad_token[_long_lived_over_broad_token_def] if {
+    input.token_max_ttl_minutes == 0
 }
 
 long_lived_over_broad_token[_long_lived_over_broad_token_def] if {

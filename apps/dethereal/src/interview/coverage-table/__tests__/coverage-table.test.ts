@@ -34,7 +34,7 @@ const partTemplates = new Map<string, Record<string, { type?: string; enum?: unk
 const REMOVED_FIELDS: ReadonlySet<string> = new Set([
   'flow_tls_encrypted', 'tls_only_transport', 'encryption_in_transit_enabled', 'hsts_enforced', 'hsts_enabled', 'data_tier_transit_encrypted',
   'ldap_tls_required', 'scrape_scheme_https', 'service_to_service_mtls_enforced', 'back_end_traffic_reencrypted_after_tls_termination',
-  'connection_encrypted', 'encrypted_at_rest', 'keys_managed_in_hsm_or_kms',
+  'connection_encrypted', 'smb3_encryption_required', 'encrypted_at_rest', 'keys_managed_in_hsm_or_kms',
 ])
 /** Whether a row's field is missing from its class only because this catalogue no longer asks it. */
 const goneHere = (template: Record<string, unknown> | undefined, field: string) => template !== undefined && !(field in template) && REMOVED_FIELDS.has(field)

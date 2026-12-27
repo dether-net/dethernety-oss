@@ -1,232 +1,788 @@
 [
   {
     "attribute_name": "accepts_alg_none",
-    "option_name": "Verifier accepts alg=none (unsigned JWTs)",
+    "option_name": "accepts_alg_none",
     "how_to_obtain": [
-      "Code review for the canonical library-misuse pattern: grep the verifier configuration for any allow-list that includes 'none' or that is absent entirely (no algorithms parameter). RFC 8725 §3.1 'Perform Algorithm Verification' + §3.2 'Use Appropriate Algorithms' require an explicit allow-list excluding 'none'.",
-      "Library API check — confirm the verifier is invoked with an explicit algorithms parameter: node-jsonwebtoken `jwt.verify(token, key, { algorithms: ['RS256'] })`; jjwt `Jwts.parserBuilder().setSigningKey(key).build()` (rejects alg=none by default since 0.10.x); PyJWT `jwt.decode(token, key, algorithms=['RS256'])`. Calls without an algorithms parameter historically accept alg=none.",
-      "Live probe: craft a test JWT with header `{\"alg\":\"none\",\"typ\":\"JWT\"}`, payload of choice, empty signature segment, present it to the protected endpoint. Per OWASP JSON Web Token Cheat Sheet (alg=none section) the verifier MUST return 401; a 200 confirms accepts_alg_none=true. Fires exposure \"JWT signature algorithm confusion\".",
-      "CVE precedent: cross-check the library version against CVE-2015-9235 (node-jsonwebtoken alg=none) and CVE-2018-1000531 (inversoft prime-jwt) — older pinned versions remain vulnerable even when the current API is safe."
+      {
+        "type": "config_review",
+        "instruction": "First ask the owner of the system whether it gives out or accepts a JWT or another signed token at all. If they say no, let them show it. In the code or the settings of every service that checks JWTs, find the call that verifies the token and read its list of allowed algorithms. The list has to be there, and 'none' must not be in it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A list without 'none' at every verifier: false (secure), if the next step finds no affected version. Examples: node-jsonwebtoken jwt.verify(token, key, { algorithms: ['RS256'] }); PyJWT jwt.decode(token, key, algorithms=['RS256']). jjwt Jwts.parserBuilder().setSigningKey(key).build() counts too, if the token is read with parseClaimsJws( or parseSignedClaims(. If it is read with parse(, the test decides, because versions before 0.12 accept a token without a signature there. 'none' in a list: true. No list: older library versions then accept alg=none, so the test decides. Nobody can show the code: the test decides. The owner shows that the system neither gives out nor accepts a JWT or another signed token (an ID token counts too): false, and the other steps aren't needed. Note that there are none and who showed it, and answer again if that changes. If only a part of the system has none, check the rest as usual. If the owner can't show it, the steps decide as usual.",
+        "source": "RFC 8725 §3.1, §3.2"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the developers for the version of the JWT library that is deployed, and compare it with the known CVEs, for example CVE-2015-9235 (node-jsonwebtoken) and CVE-2018-1000531 (inversoft prime-jwt). An old pinned version stays vulnerable even when the current API is safe.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Not affected: the step before counts as it stands. Affected, or nobody knows the version: a good list in the code proves nothing, and the test decides.",
+        "source": "CVE-2015-9235; CVE-2018-1000531"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Test each verifier that the steps before leave open. First ask the owner for a dated record of this test: take the date, the test system and the HTTP status, never the token. Without a record: craft a test JWT with the header {\"alg\":\"none\",\"typ\":\"JWT\"}, the claims of a test account and an empty signature, and send it to a protected endpoint with a test tool. First check that a valid token of the test account is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "200 at one verifier: true, whatever the code says; this raises the exposure \"JWT signature algorithm confusion\". 401, after the valid token was accepted: this verifier is secure. Every verifier is secure, by the steps before or by the test: false. Another status or an error is no answer. If one verifier stays without an answer, leave the question open, unless another one gives true.",
+        "source": "OWASP JSON Web Token Cheat Sheet"
+      }
     ]
   },
   {
     "attribute_name": "access_token_ttl_minutes",
-    "option_name": "Access token lifetime in minutes",
+    "option_name": "access_token_ttl_minutes",
     "how_to_obtain": [
-      "Authorization server config: inspect the token-service configuration for the access-token TTL setting (Keycloak realm 'Access Token Lifespan'; Auth0 API 'Token Expiration'; Okta authorization-server policy 'Access Token Lifetime'; Cognito user-pool client 'AccessTokenValidity').",
-      "Decode an issued token: `echo <jwt> | cut -d. -f2 | base64 -d | jq '.exp - .iat'` returns the lifetime in seconds; divide by 60. The exp/iat pair is the authoritative on-wire value regardless of stated config.",
-      "RFC 9700 §2.2 baseline: 'Authorization servers SHOULD use short-lived access tokens.' OWASP OAuth2 Cheat Sheet — 'Token Lifetime' recommends minutes-scale (typical 5–15 min). Rule \"Excessive token lifetime with no revocation channel\" fires at > 60 min.",
-      "Confirm there is no silent renewal extending an apparent short TTL: check whether the resource server re-stamps tokens server-side or whether refresh is the only renewal channel."
+      {
+        "type": "config_review",
+        "instruction": "Read the lifetime of the access token in the settings of the authorization server. Look at which unit the setting uses: the answer is in minutes. If clients or APIs have different lifetimes, take the longest.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Keycloak: realm, 'Access Token Lifespan'. Auth0: API, 'Token Expiration'. Okta: authorization-server policy, 'Access Token Lifetime'. Cognito: user-pool client, 'AccessTokenValidity'",
+        "expected_output": "The lifetime, as a whole number of minutes; round up. 5 to 15 is typical. Over 60 raises the exposure \"Excessive token lifetime with no revocation channel\". If the setting can't be read, or nobody knows it, the last step gives the number.",
+        "source": "RFC 9700 §2.2; OWASP OAuth2 Cheat Sheet"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the developers whether a server extends a token by itself, so that it stays valid longer than the setting says, or whether refresh is the only way to renew it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Refresh is the only way: the number stands. The server extends the same token: enter the longest time that one token can stay valid. If it has no end, enter a number far above 60, such as 525600 (one year), and note that the token doesn't expire. Nobody can say: keep the number and note that this wasn't confirmed.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "If the setting can't be read, or as a check: have the owner sign in with a test account and read out only expires_in from the token endpoint's response. The response holds the token too, so don't look at it yourself, and don't record it. If the access token is a JWT, the owner can take exp and iat from a local decoder instead. Don't paste a token into a website. Do this with the client that has the longest lifetime; if nobody knows which one that is, with every client.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "expires_in, or exp - iat, is the lifetime in seconds: divide by 60 and round up. Enter the highest number that any of the three steps shows. No expires_in, and no exp in the token: ask the owner whether the token expires at all; if it doesn't, enter the number as in the step before. An error is no answer, and the steps before decide. If a client has neither a setting nor a value, leave the question open, unless another client already gives more than 60.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "audience_claim_validated",
-    "option_name": "Audience (aud) claim enforced against this service",
+    "option_name": "audience_claim_validated",
     "how_to_obtain": [
-      "Verifier configuration: confirm the expected aud value is configured and enforced. node-jsonwebtoken `jwt.verify(token, key, { audience: 'api.example.com' })`; PyJWT `jwt.decode(token, key, audience='api.example.com')`; jjwt `.requireAudience('api.example.com')` on the parser builder. Absence of these calls means aud is decoded but not enforced.",
-      "RFC 8725 §3.7 'Use and Validate Audience' + RFC 7519 §4.1.3: verifier MUST reject tokens whose aud does not name this service.",
-      "Live probe: take a valid token minted by the same issuer for a different audience (a sibling service that shares signing keys) and present it here. A 200 response proves audience_claim_validated=false — the audience-confusion replay path fires exposure \"Missing or permissive token claim validation\".",
-      "Log review: confirm verification-failure logs distinguish 'audience mismatch' from 'signature invalid' — presence of the former in deny logs is positive evidence the check runs."
+      {
+        "type": "config_review",
+        "instruction": "First ask the owner of the system whether it gives out or accepts a JWT or another signed token at all. If they say no, let them show it, and also how this service refuses tokens made for another one. In the code or the settings of every verifier, check that the audience expected by this service is set and enforced. A token whose aud doesn't name this service has to be refused. Ask the developers whether the check is switched off anywhere.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner shows that the system neither gives out nor accepts a JWT or another signed token (an ID token counts too), because each token is only a random value that the server looks up, and that this service refuses tokens made for another service, for example because the look-up shows for which service a token was made, or knows only tokens for this one: true, and the other steps aren't needed. Note that there are no signed tokens and who showed it, and answer again if that changes. It isn't enough that nobody uses signed tokens: the system has to refuse them. If only a part of the system has none, check the rest as usual. If one of these points is missing, or the owner can't show it, this case doesn't count, and the steps decide as usual. This service's own audience is set at every verifier, and the check isn't switched off: true. Examples: node-jsonwebtoken jwt.verify(token, key, { audience: 'api.example.com' }); PyJWT jwt.decode(token, key, audience='api.example.com'); jjwt .requireAudience('api.example.com') on the parser builder. No such setting, and no check of aud in the service's own code: aud is decoded but not enforced, so false. One verifier without it is enough for false. Nobody can show the code: the next steps decide.",
+        "source": "RFC 7519 §4.1.3; RFC 8725 §3.9"
+      },
+      {
+        "type": "log_analysis",
+        "instruction": "Ask the owner of the logs whether refused tokens are logged with their reason, and whether 'audience mismatch' stands there as a reason of its own, apart from 'signature invalid'. Take only the reason, the date and the service that refused the token, not the token.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Refusals for the audience are there: the check runs at the verifier that logged them, and only there. For the other verifiers, the test decides. None: this is no answer, because maybe no such token came, or the reason isn't logged.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Test each verifier that the code and the log leave open. First ask the owner for a dated record of this test: take the date, the test system and the HTTP status, never the token. Without a record: take a test account's token of the same issuer for a different audience (a sibling service that shares the signing keys), and send it to the verifier with a test tool. First check that a token for this service is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "200 at one verifier: false, whatever the code or the log says; this raises the exposure \"Missing or permissive token claim validation\". Refused because of the audience, after the right token was accepted: this verifier is secure. Every verifier is secure, by the code, the log or the test: true. Refused for another reason, or an error: no answer. If one verifier stays without an answer, leave the question open, unless another one gives false.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "cookie_httponly_flag",
-    "option_name": "Session cookie HttpOnly attribute",
+    "option_name": "cookie_httponly_flag",
     "how_to_obtain": [
-      "Capture Set-Cookie on login: `curl -i -X POST https://app.example.com/login -d 'user=...&pass=...' | grep -i '^set-cookie:'` and verify each session cookie line contains `HttpOnly` (case-insensitive).",
-      "Browser DevTools: Application → Cookies pane — the HttpOnly column must be checked for the session cookie.",
-      "OWASP Session Management Cheat Sheet — 'Cookies' section: HttpOnly is mandatory; without it `document.cookie` from injected script reads the token. Missing HttpOnly fires exposure \"Token exfiltration via XSS / JS-accessible storage\".",
-      "Live browser-console test: `document.cookie` must NOT return the session id. If it does, HttpOnly is absent (or set on a different cookie than the session-bearing one)."
+      {
+        "type": "gui",
+        "instruction": "Ask the developers for the names of the cookies that carry the sign-in. If they say that there is none, let them show it. Otherwise ask them to show which flags the app sets for each of these cookies, and for the dated record, newer than the last change of these flags, of their own look with a test account: they opened the cookie table in the browser's developer tools, switched off its Value column, signed in and read the HttpOnly column of these cookies. They click no cookie's row, because that can show its value, and don't read the Set-Cookie header: it shows the session token. The record holds only names and flags. Don't sign in yourself. What the app sets comes first wherever it can decide, but a cookie without HttpOnly in a fresh record counts, whatever they show.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Browser developer tools > Application > Cookies > the app's address",
+        "expected_output": "The developers show that no cookie signs anybody in or keeps anybody signed in, whatever it holds (a session ID, the user's own data, an access, refresh or ID token, or a \"remember me\" token): true, and the next step isn't needed. Note that there is no such cookie and who showed it, and answer again if that changes. Answer \"Token Stored in JS-Accessible Storage\" too, because the token is kept somewhere else. A cookie that the app still accepts counts, even if nobody uses it any more. If only a part of the app has no such cookie, check the rest as usual. If the developers can't show it, this case doesn't count, and the steps decide as usual. For every cookie that carries the sign-in, the developers show that the app sets HttpOnly, or, if they can't show it for a cookie, a fresh record does: true. It is missing for one of them, in what they show or in a fresh record: false, because injected script can read the token with document.cookie; this raises the exposure \"Token exfiltration via XSS / JS-accessible storage\". Nobody can say which cookie carries the sign-in, or the developers say that none does but can't show it: leave the question open, unless a cookie that is known already gives false. For one of them, nobody can show the flag, and no fresh record has it: leave it open too, unless another one already gives false. An empty table without a sign-in is no answer.",
+        "source": "OWASP Session Management Cheat Sheet"
+      },
+      {
+        "type": "command",
+        "instruction": "As a check, the developers can run this in the browser's console on the same page, while their test account is signed in, and add the output to the record. It prints only the names of the cookies that script can read, not their values. Don't sign in yourself.",
+        "command": "document.cookie.split('; ').map(c => c.split('=')[0])",
+        "file_path": null,
+        "navigation": "Browser developer tools > Console",
+        "expected_output": "In a fresh record, a cookie that carries the sign-in is in the list: false. HttpOnly is missing, or it is set on another cookie. It isn't in the list, but it is in the table of the step before, or the developers say that it is set on this page: this supports true. An empty name means that script can read no cookie. An error or no record is no answer, and the step before decides.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "expiry_claim_validated",
-    "option_name": "Expiry (exp/nbf) claim enforcement",
+    "option_name": "expiry_claim_validated",
     "how_to_obtain": [
-      "Verifier code path: confirm the library's default exp/nbf check is not disabled — node-jsonwebtoken default validates exp (disabled only by `ignoreExpiration: true`); PyJWT default validates exp (`options={'verify_exp': False}` disables it); jjwt validates exp by default through the parser.",
-      "RFC 7519 §4.1.4 (exp) + §4.1.5 (nbf) + RFC 8725 §3.8: tokens past exp or before nbf MUST be rejected.",
-      "Live probe: present a token whose exp is in the past (decode an old one or mint a test token with `exp: now-3600`). A 200 proves expiry is not enforced; a 401 with 'token expired' confirms the check. Missing expiry validation fires exposure \"Missing or permissive token claim validation\".",
-      "Inspect any clock-skew tolerance — RFC 7519 allows 'small leeway' (~60s typical, e.g. PyJWT `leeway=60`); leeway beyond a few minutes weakens but does not disable the control."
+      {
+        "type": "config_review",
+        "instruction": "First ask the owner of the system whether it gives out or accepts a JWT or another signed token at all. If they say no, let them show it, and also when each token ends. In the code or the settings of every verifier, check that exp and nbf are checked, and ask the developers whether one of the checks is switched off anywhere. A token after its exp or before its nbf has to be refused.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner shows that the system neither gives out nor accepts a JWT or another signed token (an ID token counts too), because each token is only a random value that the server looks up, that every token has an end date, and that the look-up refuses it after that: true, and the other steps aren't needed. Note that there are no signed tokens and who showed it, and answer again if that changes. It isn't enough that nobody uses signed tokens: the system has to refuse them. If only a part of the system has none, check the rest as usual. If one of these points is missing, or the owner can't show it, this case doesn't count, and the steps decide as usual. Both checks are on at every verifier: true. node-jsonwebtoken, PyJWT and jjwt check exp by default; for nbf, the developers show where it is checked. One of the checks is missing or switched off at one verifier, for example with ignoreExpiration: true in node-jsonwebtoken: false. Nobody can show or say it for exp or for nbf: the test decides.",
+        "source": "RFC 7519 §4.1.4, §4.1.5"
+      },
+      {
+        "type": "config_review",
+        "instruction": "Read how much clock difference the verifier tolerates, for example leeway=60 in PyJWT.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "About 60 seconds is typical. More than a few minutes weakens the check but doesn't switch it off: the answer stays, and you note the value. No such setting, or nobody can say: the answer stays too.",
+        "source": "RFC 7519"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Test each verifier that the code leaves open. First ask the owner for a dated record of this test: take the date, the test system and the HTTP status, never the token. Without a record: with a test tool, send a test account's token whose exp is an hour in the past, then one whose nbf is in the future. First check that a valid token is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "200 for one of the two at one verifier: false, whatever the code says; this raises the exposure \"Missing or permissive token claim validation\". Both are refused because of the time, for example 401 with 'token expired', after the valid token was accepted: this verifier is secure. Every verifier is secure, by the code or by the test: true. Refused for another reason, or an error: no answer. If one verifier stays without an answer, leave the question open, unless another one gives false.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "identifier_entropy_bits",
-    "option_name": "HMAC signing key entropy (bits)",
+    "option_name": "identifier_entropy_bits",
     "how_to_obtain": [
-      "Operator interview / secret-management inspection: locate the HS256/HS384/HS512 shared secret in the secret store (Vault, AWS Secrets Manager, env var) and measure its byte length: entropy_bits = 8 × len(secret) for CSPRNG-generated random bytes, or much lower for human-chosen strings.",
-      "RFC 7518 §3.2 'HMAC with SHA-2 Functions': 'A key of the same size as the hash output (for instance, 256 bits for HS256) or larger MUST be used.' Floor is 256 bits per RFC; rule \"Weak HMAC secret brute-force\" fires below 128 bits.",
-      "Offline attempt as proof: capture a JWT and run `hashcat -m 16500 token.txt rockyou.txt` (or `jwt2john` → john) — a hit within minutes proves entropy is well below the floor.",
-      "If the secret is passphrase-derived, require the KDF to be Argon2/PBKDF2 with documented work factor (OWASP Password Storage Cheat Sheet); otherwise treat the passphrase's own entropy as the bit count."
+      {
+        "type": "process_audit",
+        "instruction": "Ask the owner where the HS256, HS384 or HS512 secret is kept (Vault, AWS Secrets Manager, an environment variable). The owner tells you only its length in bytes and how it was made. Don't open the secret store yourself.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Made by a cryptographic random generator: 8 x the number of random bytes. Count the bytes that the generator made, not the letters of the text they were written as. If the owner knows only the length of the text, a character counts 4 bits in hex and 6 in Base64. A default or example value: 0. Chosen by a person or derived from a passphrase: see the next step. Made by an ordinary random function, such as Math.random(), or nobody knows how it was made: with less than 16 bytes, enter 8 x its bytes, because it can't have more than that. With 16 bytes or more, the length doesn't give the number: leave this question open and answer \"Signing Key Has High Entropy\" and \"Signing Key CSPRNG-Generated\". Nobody knows the length either: leave it open too. With several keys, enter the lowest number. If one of them has no number, leave the question open, unless another one is below 128: then enter that number. Below 128 raises the exposure \"Weak HMAC secret brute-force\". RFC 7518 asks for at least the size of the hash (256 bits for HS256): from 128 up to that size, enter the number and note it. The tokens aren't signed with HMAC, or nobody can say whether they are: leave the question open.",
+        "source": "RFC 7518 §3.2"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "If a person chose the key, or it was derived from a passphrase, ask the owner for the entropy of the chosen text, never for the text. Ask also which key derivation was used, for example Argon2 or PBKDF2, and with which documented work factor.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Enter the entropy of the chosen text in bits, not 8 x the length: it is much lower. A key derivation slows down guessing, but the number stays that of the passphrase; the question \"Signing Key CSPRNG-Generated\" judges the derivation. Nobody can give a number: if the key is shorter than 16 bytes, enter 8 x its bytes; otherwise leave this question open, and answer \"Signing Key Has High Entropy\" and \"Signing Key CSPRNG-Generated\".",
+        "source": "OWASP Password Storage Cheat Sheet"
+      }
     ]
   },
   {
     "attribute_name": "issuer_claim_validated",
-    "option_name": "Issuer (iss) claim enforced against allow-list",
+    "option_name": "issuer_claim_validated",
     "how_to_obtain": [
-      "Verifier configuration: confirm an explicit issuer is configured — node-jsonwebtoken `{ issuer: 'https://idp.example.com' }`; PyJWT `issuer='https://idp.example.com'`; jjwt `.requireIssuer(...)` on the parser builder.",
-      "RFC 7519 §4.1.1 (iss) + RFC 8725 §3.7 ('Use and Validate Issuer'): verifier MUST match iss against a trusted issuer list, rejecting tokens minted by any other authority.",
-      "Live probe: mint or capture a token from a different issuer signed with a key the verifier trusts (e.g. a sibling tenant on the same authorization server) and present it. Acceptance proves iss is not enforced — fires exposure \"Missing or permissive token claim validation\".",
-      "Cross-tenant test: if the deployment is multi-tenant, present tenant-A's token at tenant-B's endpoint — a 200 indicates issuer scoping is missing."
+      {
+        "type": "config_review",
+        "instruction": "First ask the owner of the system whether it gives out or accepts a JWT or another signed token at all. If they say no, let them show it, and also where each token is looked up. In the code or the settings of every verifier, check that iss is compared with a fixed list of trusted issuers, and that tokens of any other issuer are refused. Ask the developers whether the check is switched off anywhere.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner shows that the system neither gives out nor accepts a JWT or another signed token (an ID token counts too), because each token is only a random value that is looked up in the service's own store or at one fixed, trusted issuer: true, and the other steps aren't needed. Note that there are no signed tokens and who showed it, and answer again if that changes. It isn't enough that nobody uses such tokens: the system has to refuse them. If only a part of the system has none, check the rest as usual. If the owner can't show it, this case doesn't count, and the steps decide as usual. A fixed issuer, or a fixed list, at every verifier, and the check isn't switched off: true. Examples: node-jsonwebtoken { issuer: 'https://idp.example.com' }; PyJWT issuer='https://idp.example.com'; jjwt .requireIssuer(...) on the parser builder. No such setting, and no check of iss in the service's own code: false. One verifier without it is enough for false. Nobody can show the code: the tests decide.",
+        "source": "RFC 7519 §4.1.1; RFC 8725 §3.8"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Test each verifier that the code leaves open. First ask the owner for a dated record of this test: take the date, the test system and the HTTP status, never the token. Without a record: mint a test token from a different issuer, signed with a key that the verifier trusts (for example a sibling test tenant on the same authorization server), and send it with a test tool. First check that a token of the right issuer is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Accepted at one verifier: false, whatever the code says; this raises the exposure \"Missing or permissive token claim validation\". Refused because of the issuer, after the right token was accepted: this verifier is secure. Every verifier is secure, by the code or by the test: true, if the next step doesn't show otherwise. Refused because of the signature or for another reason, or an error: no answer. If one verifier stays without an answer, leave the question open, unless another one gives false.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Only if the system has several tenants, each with an issuer of its own: on the same test system, send the token of a test tenant to the endpoint of another test tenant. First check that the token is accepted at its own tenant's endpoint. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Refused because of the issuer: the answer so far stands. 200: the issuer isn't checked for each tenant, so false. Refused for another reason, an error or no test: the answer so far stands.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "jwt_signature_verified",
-    "option_name": "JWT signature actually cryptographically verified",
+    "option_name": "jwt_signature_verified",
     "how_to_obtain": [
-      "Code grep for the library-misuse pattern: search for `jwt.decode(` (node-jsonwebtoken — decode-without-verify), `jwt.get_unverified_claims(` (PyJWT / python-jose), `Jwts.parser().parse(` without `.setSigningKey()`, or any 'unverified' / 'insecure' helper.",
-      "RFC 8725 §2.1 'Perform Algorithm Verification' + OWASP JSON Web Token Cheat Sheet — 'Use a Proper JWT Library': the verify path must include signature verification, not solely claim decoding.",
-      "Live probe: tamper a single byte of an issued JWT payload (re-base64-encode payload with a changed claim, keep original signature) and present it. The verifier MUST return 401 — a 200 conclusively proves jwt_signature_verified=false. Fires exposure \"JWT signature algorithm confusion\".",
-      "Audit-log review: signature failures should produce a distinct error code from 'expired' or 'audience mismatch' — absence of any 'signature invalid' deny events over a sample period is suspicious."
+      {
+        "type": "command",
+        "instruction": "First ask the owner of the system whether it gives out or accepts a JWT or another signed token at all. If they say no, let them show it. Then search the service's own code for calls that decode a token without checking its signature. The command prints only the file, the line number and the name that was found, not the whole line, because a key can stand there.",
+        "command": "grep -rnoiE 'jwt\\.decode\\(|Jwts\\.parser(Builder)?\\(\\)|[a-z_]*(unverified|insecure)[a-z_]*' '<source-folder>'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner shows that the system neither gives out nor accepts a JWT or another signed token (an ID token counts too), because each token is only a random value that the server looks up: true, and the other steps aren't needed. Note that there are no signed tokens and who showed it, and answer again if that changes. It isn't enough that nobody uses such tokens: the system has to refuse them. If only a part of the system has none, check the rest as usual. If the owner can't show it, this case doesn't count, and the steps decide as usual. Each hit is a place to look at in the next step, not an answer. In node-jsonwebtoken, jwt.decode( only decodes. In PyJWT, jwt.decode( with a key and a list of algorithms is the call that checks; ask the developers whether the check is switched off there. get_unverified_claims( doesn't check. In jjwt before 0.12, parse( lets a token without a signature through, even with .setSigningKey(): in the next step, it counts as only decoded, unless the service's own code refuses such a token. parseClaimsJws( refuses it. No output and no error: none of these names is there; the next step decides. An error means that not everything was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_review",
+        "instruction": "With the developers, follow each way on which a token comes in, and check that its signature is verified before the code trusts a claim. Look at each hit of the step before.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every way calls a function that verifies the signature with a key before a claim is used, and the check isn't switched off: true. One way trusts claims that were only decoded: false. Nobody can show the code: the test decides. None of the tokens are JWTs or other signed tokens: the first step says what counts. If the owner can't show it, the test decides.",
+        "source": "RFC 8725; OWASP JSON Web Token Cheat Sheet"
+      },
+      {
+        "type": "log_analysis",
+        "instruction": "Ask the owner of the logs whether a wrong signature has a reason of its own, apart from 'expired' and 'audience mismatch', and whether such refusals were logged in the last weeks. Take only the reason and the date, not the token.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Refusals for the signature are there: a check runs, but this doesn't show that it runs on every way. None at all is suspicious: ask why. Neither is an answer by itself.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Test each way that the code leaves open. First ask the owner for a dated record of this test: take the date, the test system and the HTTP status, never the token. Without a record: in a local test tool, change one claim in the payload of a test account's token, keep the original signature, and send it. First check that the unchanged token is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "200 on one way: false, whatever the code says; this raises the exposure \"JWT signature algorithm confusion\". 401, after the unchanged token was accepted: this way is secure. Every way is secure, by the code or by the test: true. Another status or an error is no answer. If one way stays without an answer, leave the question open, unless another one gives false.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "long_lived_token_in_browser_storage",
-    "option_name": "Multi-day token persisted in browser-side storage",
+    "option_name": "long_lived_token_in_browser_storage",
     "how_to_obtain": [
-      "Browser DevTools: Application → Local Storage / Session Storage — enumerate stored keys; any value that decodes as a JWT with `exp - iat > 86400`, or any opaque token labelled `refresh_token`, is a long-lived browser-stored credential.",
-      "RFC 9700 §4.13 'Browser-Based Apps': refresh tokens stored in browser storage are a primary XSS exfiltration target; the BCP recommends server-side session backends or HttpOnly cookies for long-lived material.",
-      "OWASP JSON Web Token Cheat Sheet — 'Token Storage on Client Side': localStorage / sessionStorage are JS-accessible and unsuitable for long-lived tokens; only short-TTL access tokens may live there, if at all. Fires exposure \"Token exfiltration via XSS / JS-accessible storage\".",
-      "Code grep: `localStorage.setItem('refresh`, `sessionStorage.setItem('refresh`, framework auth-store config (Auth0 SPA SDK `cacheLocation: 'localstorage'`) — these explicitly opt into the insecure pattern."
+      {
+        "type": "command",
+        "instruction": "Search the source of the browser app for code that puts a token into localStorage or sessionStorage. The command prints only the file, the line number and the part that was found.",
+        "command": "grep -rnoiE '(localStorage|sessionStorage)\\.setItem\\(.[a-z_-]*(token|access|refresh|jwt)|cacheLocation[^,}]*' '<source-folder>'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A hit such as localStorage.setItem('refresh, sessionStorage.setItem('refresh or cacheLocation: 'localstorage' (Auth0 SPA SDK): the developers say whether this code is in use, also only for some sign-ins, such as with \"remember me\". If so, the last step decides by the lifetime of these tokens. Nobody can say: leave the question open, unless another step gives true. No output and no error: no such line, but a name in a variable isn't found, so the next step is needed. An error means that not everything was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Ask the developers which entries the app keeps in localStorage and sessionStorage and what each one holds, and for the dated output of this command, newer than the last change of the app's sign-in: they signed in with a test account and ran it in the browser's console on the app's page. It prints only the names of the entries, not their values. Don't sign in yourself, and nobody opens the storage tables: they show the tokens.",
+        "command": "({local: Object.keys(localStorage), session: Object.keys(sessionStorage)})",
+        "file_path": null,
+        "navigation": "Browser developer tools > Console",
+        "expected_output": "In the output, two lists of names. Both are empty while the test account is signed in: supports false, and the next steps decide. Names are there: ask the developers which entries hold a token, also for a general name. No entry holds one: supports false too. One does, for example refresh_token, in the output or by what the developers say, even if the lists are empty: the last step decides by its lifetime. An error, no output or only an older one: what the developers say decides. Nobody can say which entries there are or what an entry holds: leave the question open, unless another entry or another step gives true.",
+        "source": "OWASP JSON Web Token Cheat Sheet"
+      },
+      {
+        "type": "command",
+        "instruction": "Ask the developers which cookies carry a token and whether each has HttpOnly, and for the dated output of this command from the same page. It prints only the names of the cookies that script can read. A cookie without HttpOnly is as open to script as localStorage.",
+        "command": "document.cookie.split('; ').map(c => c.split('=')[0])",
+        "file_path": null,
+        "navigation": "Browser developer tools > Console",
+        "expected_output": "A cookie that carries a token is in the list, or the developers show that it has no HttpOnly: the last step decides by its lifetime. Otherwise, none is in the list, or only an empty name, which means that script can read no cookie: supports false. An error, no output or only an older one: the flags that the developers show decide. If nobody can say which cookies carry a token, or there is no fresh output and nobody can show their flags, leave the question open, unless another step gives true.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the developers whether the app keeps a token in IndexedDB. Don't open the database: it shows the values.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A token is kept there: the last step decides by its lifetime. None is kept there, the first step found no such code in use, and the two steps before both support false: false (secure). Nobody can say: leave the question open, unless another step gives true.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For each token that the steps before found in localStorage, sessionStorage, IndexedDB or a cookie without HttpOnly, also those that the code of the first step stores, take the lifetime from the issuer's settings, or ask the developers for it. Don't decode the token for this.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "One of them lives longer than a day (86400 seconds): true. Injected script can take it; this raises the exposure \"Token exfiltration via XSS / JS-accessible storage\". All live a day or less, and no step before is open: false here; the question \"Token Stored in JS-Accessible Storage\" covers them. Nobody can say: a refresh token counts as long-lived (true); for another token, leave the question open. Long-lived tokens belong on the server or in HttpOnly cookies.",
+        "source": "RFC 9700; OWASP JSON Web Token Cheat Sheet"
+      }
     ]
   },
   {
     "attribute_name": "refresh_token_rotation_enabled",
-    "option_name": "Refresh token rotation on every use",
+    "option_name": "refresh_token_rotation_enabled",
     "how_to_obtain": [
-      "Authorization server config: confirm rotation is enabled (Auth0 application 'Refresh Token Rotation' toggle; Okta 'Rotate token after every use'; Keycloak realm 'Revoke Refresh Token' enabled; Cognito client 'EnableTokenRevocation').",
-      "RFC 9700 §2.2.2 'Refresh Token Protection' + OWASP OAuth2 Cheat Sheet — 'Refresh Token Rotation': single-use rotation is BCP for public clients.",
-      "Live probe: perform a refresh exchange against /token (`curl -X POST .../token -d 'grant_type=refresh_token&refresh_token=<rt>'`); record the new refresh_token returned; immediately replay the ORIGINAL rt — rotation-on-use requires it to be rejected. Replay-acceptance fires exposure \"Refresh-token replay with no rotation or reuse detection\".",
-      "If the same rt remains usable across multiple refreshes, rotation is disabled; if the new rt arrives but the old one is still accepted, that is the worst-of-both case (rotation without invalidation)."
+      {
+        "type": "config_review",
+        "instruction": "First ask the owner whether anybody, the sign-in service included, gives out refresh tokens. If they say no, let them show it, and also that no older one still works and that no other token can be exchanged for a new one. In the settings of the authorization server, check for every client that gets refresh tokens whether each use gives a new refresh token and makes the old one invalid. Look also for a setting that keeps the old one usable for some time or for some more uses.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Auth0: application, 'Refresh Token Rotation'. Okta: 'Rotate token after every use'. Keycloak: realm, 'Revoke Refresh Token'. Cognito: app client, RefreshTokenRotation with the fields Feature (ENABLED or DISABLED) and RetryGracePeriodSeconds. If the app client has no RefreshTokenRotation, ask the owner whether rotation is on",
+        "expected_output": "The owner shows that nobody, the sign-in service included, gives out refresh tokens, that none given out earlier still works, and that no other token can be exchanged for a new one: true, and the test isn't needed. Note that there are no refresh tokens and who showed it, and answer again if that changes. It isn't enough that nobody uses them: they have to be switched off or refused. If only some clients get none, check the others as usual. If one of these points is missing, or the owner can't show it, this case doesn't count, and the steps decide as usual. Rotation is on for every client, and the old token becomes invalid with its use: true. Rotation is off for one client: false. It is on, but the old token stays usable for some time or some more uses: false as well, because a used token has to be refused; note how long it stays usable. The settings don't show whether the old one becomes invalid: the test decides. The settings can't be read: the test decides.",
+        "source": "RFC 9700 §2.2.2; OWASP OAuth2 Cheat Sheet"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Test each client that the settings leave open. First ask the owner for a dated record of this test: take the date, the test system, the time between the two uses and the result, never the token. Without a record: with a test account, use a refresh token once in a test tool, then send the same one again at once. A later second try can hide a grace period in which the old token still works. Keep the tokens out of the command line and out of the record. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The old one is accepted again at one client: false, whether a new one came (rotation without making the old one invalid) or not (no rotation). This also holds if the server accepts it only within a grace period; note its length. False raises the exposure \"Refresh-token replay with no rotation or reuse detection\". The first use gives a new refresh token, and the old one is refused at once: this client is secure. Every client is secure, by the settings or by the test: true. The first use fails, the old one is refused but was only tried later, or there is an error: no answer. If one client stays without an answer, leave the question open, unless another one gives false.",
+        "source": "RFC 9700 §2.2.2; OWASP OAuth2 Cheat Sheet"
+      }
     ]
   },
   {
     "attribute_name": "rs256_to_hs256_confusion_possible",
-    "option_name": "Verifier vulnerable to RS256→HS256 key-confusion / kid injection",
+    "option_name": "rs256_to_hs256_confusion_possible",
     "how_to_obtain": [
-      "Code review: verifier must NOT branch on the token-supplied alg to choose the verification routine — it must pin the algorithm AND pin the key type for that alg. RFC 8725 §3.1 and §2.1 are the authoritative anchors.",
-      "Library API check: node-jsonwebtoken `algorithms: ['RS256']` (mandatory — absence allows HS256 selection against the RSA key); jjwt `Jwts.parserBuilder().setSigningKey(rsaPublicKey).build()` (pre-0.10 versions tolerate HS256 against the same key); PyJWT modern versions reject this, older do not.",
-      "Live probe (canonical exploit): take a valid RS256 token, change header to `{\"alg\":\"HS256\"}`, sign with the issuer's PEM public key as the HMAC secret (jwt_tool / scripted), present it — a 200 proves rs256_to_hs256_confusion_possible=true and fires exposure \"JWT signature algorithm confusion\".",
-      "kid header injection: inspect how the verifier resolves `kid` — it must look up against a trusted JWKS set, never a path/SQL value influenced by the kid string. Path-traversal-style kid values (`../../dev/null`) reaching the filesystem indicate the related kid-injection vulnerability (RFC 8725 §3.11)."
+      {
+        "type": "config_review",
+        "instruction": "First ask the owner of the system whether it gives out or accepts a JWT or another signed token at all. If they say no, let them show it. In the code or the settings of every verifier, check that the algorithm and the type of the key are both fixed. The verifier must not choose how to check a token by the alg that the token names.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only algorithms of the key's own type are allowed, for example algorithms: ['RS256'] with an RSA key: supports false (secure), and the step on kid decides. With node-jsonwebtoken and no list, versions before 4.2.2 let HS256 be chosen against the RSA key: true. Newer versions choose the allowed algorithms by the key, so the test decides. jjwt with an RSA public key, for example Jwts.parserBuilder().setSigningKey(rsaPublicKey).build(): version 0.10 and later support false. For older versions, the test decides. PyJWT: current versions refuse this, older ones don't. No verifier holds a public key, because every token is checked with a shared secret only (HS256, HS384 or HS512): the attack isn't possible, so this supports false without a list too, and the step on kid decides. In all other cases, an old or unknown version, HS256 next to RS256 in one list, or code that nobody can show: the test decides. The owner shows that the system neither gives out nor accepts a JWT or another signed token (an ID token counts too): false, and the other steps aren't needed. Note that there are none and who showed it, and answer again if that changes. If only a part of the system has none, check the rest as usual. If the owner can't show it, the steps decide as usual.",
+        "source": "RFC 8725 §3.1"
+      },
+      {
+        "type": "config_review",
+        "instruction": "In the same code, read how each verifier finds the key for the kid in the token. It has to look it up in a trusted set of keys (JWKS). The kid must never become part of a file path or of the text of an SQL query.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "At every verifier, the kid is only looked up in a trusted set, or isn't used at all, and the step before or the test supports false: false (secure). At one verifier, the kid reaches the file system (a value such as ../../dev/null would be used as a path), is built into the text of a query (a bound parameter in a look-up in the trusted set doesn't count), or leads to an address that the token names: true. Nobody can show the code of a verifier: leave the question open, unless another step gives true.",
+        "source": "RFC 8725"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Test each verifier that the first step leaves open. First ask the owner for a dated record of this test: take the date, the test system and the HTTP status, never the token. Without a record: in a local test tool, take the claims of a test account's RS256 token, set the header to {\"alg\":\"HS256\"}, sign it with the issuer's public key (PEM) as the HMAC secret, and send it. First check that the unchanged token is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "200 at one verifier: true, whatever the code says; this raises the exposure \"JWT signature algorithm confusion\". 401, after the unchanged token was accepted: supports false for this verifier. If the first step or the test supports false for every verifier, the step on kid decides. Another status or an error is no answer. If one verifier stays without an answer, leave the question open, unless another one or the step on kid gives true.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "samesite_attribute_set",
-    "option_name": "SameSite attribute present on session cookie",
+    "option_name": "samesite_attribute_set",
     "how_to_obtain": [
-      "Capture Set-Cookie: `curl -i .../login | grep -i '^set-cookie:'` and check each session cookie line for `SameSite=` (any value).",
-      "Browser DevTools Application → Cookies: the SameSite column shows the policy. Empty / 'Unspecified' (which Chrome currently treats as Lax-by-default) is reported as missing by this attestation — the attribute string must be present.",
-      "RFC 6265bis §4.1.2.7 + OWASP Session Management Cheat Sheet — 'SameSite Attribute': missing SameSite leaves CSRF auto-attachment to legacy browser defaults (Safari does not enforce Lax-by-default) and downgrades CSRF posture. Missing attribute fires exposure \"Session fixation and cross-site request forgery on cookie-borne sessions\".",
-      "Cross-browser test: open an attacker-controlled origin and trigger a state-changing POST to the app — if the session cookie attaches and the request succeeds, the SameSite control is effectively absent."
+      {
+        "type": "gui",
+        "instruction": "Ask the developers for the names of the cookies that carry the session. If they say that there is none, let them show it, and also whether the browser signs in by itself in another way. Otherwise ask them to show which SameSite value the app sets for each of these cookies, and for the dated record, newer than the last change of these settings, of their own look with a test account in Chrome or Edge: for other browsers it isn't confirmed that a missing attribute shows as empty and not as None. They opened the cookie table in the browser's developer tools, switched off its Value column, signed in and read the SameSite column of these cookies. They click no cookie's row, because that can show its value, and don't read the Set-Cookie header: it shows the session token. The record holds only names and flags. Don't sign in yourself. What the app sets comes first wherever it can decide, but a cookie without SameSite in a fresh record counts, whatever they show.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Browser developer tools > Application > Cookies > the app's address",
+        "expected_output": "The developers show that no cookie signs anybody in or keeps anybody signed in, whatever it holds (a session ID, the user's own data, an access, refresh or ID token, or a \"remember me\" token), and that the browser doesn't sign in by itself in another way (Basic sign-in, automatic Windows sign-in or a client certificate): true. Note that there is no such cookie and who showed it, and answer again if that changes. There is no such cookie, but the browser does sign in by itself: leave the question open, because SameSite doesn't protect that. A cookie that the app still accepts counts, even if nobody uses it any more. If only a part of the app has no such cookie, check the rest as usual. If the developers can't show it, this case doesn't count, and the cookies decide as usual. Strict, Lax or None at every session cookie, in what the developers show or, if they can't show it for a cookie, in a fresh record: true. Empty or 'Unspecified' at one of them in a fresh record, or the app sets no SameSite for it: false, also in Chrome, which treats such a cookie as Lax. Not every browser does that (Safari doesn't), so the attribute itself has to be there. False raises the exposure \"Session fixation and cross-site request forgery on cookie-borne sessions\". Nobody can say which cookie carries the session, or the developers say that none does but can't show it: leave the question open, unless a cookie that is known already gives false. For one of them, nobody can show the value, and no fresh record has it: leave it open too, unless another one already gives false. An empty table without a sign-in is no answer.",
+        "source": "RFC 6265bis §4.1.2.7; OWASP Session Management Cheat Sheet"
+      }
     ]
   },
   {
     "attribute_name": "samesite_mode",
-    "option_name": "SameSite policy mode (Strict / Lax / None)",
+    "option_name": "samesite_mode",
     "how_to_obtain": [
-      "Capture Set-Cookie and read the value: `curl -i .../login | grep -i samesite=` returns `SameSite=Strict|Lax|None`. None requires `Secure` to be honoured by modern browsers (RFC 6265bis §5.5).",
-      "OWASP Session Management Cheat Sheet — 'SameSite Attribute': 'Strict' / 'Lax' protect state-changing endpoints from CSRF; 'None' opts back in to cross-site attachment. Rule fires when value equals 'None' — exposure \"Session fixation and cross-site request forgery on cookie-borne sessions\".",
-      "If the value is 'None', require justification (third-party embeds, federated logout) and a complementary CSRF token / Origin-header check on every state-changing endpoint.",
-      "Audit pattern: a session cookie with `SameSite=None` that is also missing `Secure` is rejected by modern Chrome — verify both attributes co-occur."
+      {
+        "type": "gui",
+        "instruction": "Ask the developers for the names of the cookies that carry the session. Ask also for the dated record, newer than the last change of the cookies' settings, of their own look with a test account in Chrome or Edge: for other browsers it isn't confirmed that a missing attribute shows as empty and not as None. They opened the cookie table in the browser's developer tools, switched off its Value column, signed in and read the columns SameSite and Secure of these cookies. They click no cookie's row, because that can show its value, and don't read the Set-Cookie header: it shows the session token. The record holds only names and flags. Don't sign in yourself. The settings in the next step come first wherever they can decide, but a weaker value in a fresh record counts, whatever they show.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Browser developer tools > Application > Cookies > the app's address",
+        "expected_output": "Enter Strict, Lax or None, as the code sets it (next step) or as a fresh record shows it. With several session cookies, enter the weakest: None before Lax, Lax before Strict. Strict and Lax protect against requests from other sites; None raises the exposure \"Session fixation and cross-site request forgery on cookie-borne sessions\". An empty column or 'Unspecified': leave this question open and answer \"Cookie SameSite Attribute Present\" with false. If another session cookie has None, enter None here all the same. No cookie carries the session, or nobody can say which one does: leave the question open. No record, or only an older one: the next step decides.",
+        "source": "OWASP Session Management Cheat Sheet"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the developers to show the SameSite and Secure settings of each session cookie in the code, also of one that isn't in the record although the test account signed in. Current Chrome, for example, refuses a cookie with SameSite=None but without Secure.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Take the value that the code sets. With several session cookies, enter the weakest value of both steps: None before Lax, Lax before Strict. None without Secure: enter None, and note that Secure is missing. The code sets no SameSite: leave this question open and answer \"Cookie SameSite Attribute Present\" with false. If another session cookie has None, enter None here all the same. Nobody can say: a fresh record of the step before decides for the cookies in it. For a session cookie that neither shows, leave the question open, unless another session cookie already gives None.",
+        "source": "RFC 6265bis"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "If the value is None, ask the owner why it is needed (for example third-party embeds or federated logout), and whether every endpoint that changes something also checks a CSRF token or the Origin header.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The answer stays None in every case. Note the reason and the other check, or that one of them is missing or that nobody can say.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "secrets_masked_in_logs",
-    "option_name": "Tokens redacted from logs, traces, and error reports",
+    "option_name": "secrets_masked_in_logs",
     "how_to_obtain": [
-      "Logging pipeline review: confirm a redaction filter for `Authorization`, `Cookie`, `Set-Cookie`, `access_token`, `refresh_token`, `id_token`, `Bearer ` (and JSON-body equivalents) on application logs, access logs, and OpenTelemetry span attributes. CWE-532 + OWASP Logging Cheat Sheet name these patterns.",
-      "OpenTelemetry / APM config: Sentry `beforeSend` scrubs `Authorization` headers; Datadog `processing_rules` strips token-shaped strings; OTel SDK `SpanProcessor` filters span attributes — verify by code/config grep.",
-      "Live test: send a request with a probe-value bearer token (`Authorization: Bearer DEADBEEF-PROBE-<uuid>`); then grep all log/telemetry sinks (application logs, nginx access logs, CDN logs, Sentry events, Datadog traces) for `DEADBEEF-PROBE-`. Any hit proves secrets_masked_in_logs=false and fires exposure \"Token leakage via URL, Referer, or telemetry sinks\".",
-      "MITRE ATT&CK T1552.001 'Credentials in Files' is the threat model — the log store is the file in question."
+      {
+        "type": "config_review",
+        "instruction": "List every place that gets logs or telemetry: application logs, access logs, error reports, traces, APM and outside vendors. For each one, read the setting that masks or leaves out Authorization, Cookie, Set-Cookie, access_token, refresh_token, id_token and 'Bearer ', also in JSON bodies.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every place masks or leaves out all of them: true, if no count below shows a token. One place writes them raw: false. Nobody can show the setting of a place: the counts below can only give false; if they don't, leave the question open.",
+        "source": "CWE-532; OWASP Logging Cheat Sheet"
+      },
+      {
+        "type": "command",
+        "instruction": "Find the filters for error reports and traces in the code and the settings. The command prints only the file, the line number and the name that was found.",
+        "command": "grep -rnoE 'beforeSend|processing_rules|SpanProcessor' '<source-folder>'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Each hit is a place to read, not an answer: Sentry's beforeSend has to remove the Authorization header, Datadog's processing_rules strings that look like a token, and a SpanProcessor of OpenTelemetry the span attributes. No output and no error: there is no such filter here; ask the owner whether tokens are left out in another way. An error means that not everything was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "log_analysis",
+        "instruction": "Have the owner of each log count the lines that hold the start of a JWT. The command prints only the number of lines. Don't print the lines.",
+        "command": "grep -c 'eyJ' '<log-file>'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "1 or more: the log's owner looks and says whether a whole token stands there; if so, false. If nobody can say, leave the question open. 0 alone proves nothing, because the pattern knows only JWTs: the settings in the first step decide. An error means that nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "log_analysis",
+        "instruction": "If the owner agrees to a test: with a test tool, send a request with the made-up header 'Authorization: Bearer DEADBEEF-PROBE-' and a random ending. It is not a real token. Then have the owners of all logs and telemetry (application logs, access logs, CDN logs, error reports, traces) count the lines with it. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": "grep -c 'DEADBEEF-PROBE-' '<log-file>'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "1 or more in one place: the header is written raw, so false; this raises the exposure \"Token leakage via URL, Referer, or telemetry sinks\". Exception: the owner shows a rule that masks tokens by their form, which the made-up value doesn't have, and every token that this system uses has that form. Then this is no answer, and the first step decides. 0 in every place, and the request itself is logged: supports the first step. The request isn't in the log at all, an error or no test: no answer, and the first step decides.",
+        "source": "MITRE ATT&CK T1552.001"
+      }
     ]
   },
   {
     "attribute_name": "sender_constrained",
-    "option_name": "Sender-constrained access tokens (DPoP / mTLS)",
+    "option_name": "sender_constrained",
     "how_to_obtain": [
-      "Authorization-server feature check — DPoP: issuer accepts `DPoP` request header on /token and binds the access token to the proof JWT's `cnf.jkt` thumbprint (RFC 9449 §6); mTLS: issuer accepts client-cert authentication and emits `cnf.x5t#S256` binding (RFC 8705 §3).",
-      "Inspect an issued access token: decode the JWT and look for a `cnf` (confirmation) claim — `cnf.jkt` indicates DPoP binding, `cnf.x5t#S256` indicates mTLS binding. Absence of `cnf` means pure bearer.",
-      "Resource-server check: confirm the API validates the DPoP proof on every request (header `DPoP: <proof-jwt>` with matching htm/htu/jti/ath claims per RFC 9449 §4.3) or terminates client TLS itself and matches the cert thumbprint. RFC 9700 §2.2 is the BCP.",
-      "Live replay test: capture a valid Authorization header and replay it from a different host without the corresponding DPoP proof / client cert — sender-constrained deployments return 401 'invalid_dpop_proof' / TLS handshake failure; pure bearers return 200, firing exposure \"Bearer token theft and replay without sender constraint\"."
+      {
+        "type": "config_review",
+        "instruction": "In the settings of the authorization server, check whether access tokens are bound to the client that asked for them. With DPoP, the server takes the DPoP header at /token and puts the key's thumbprint into the token (cnf.jkt). With mTLS, the client signs in with a certificate, and the token gets the certificate's thumbprint (cnf.x5t#S256). Token binding counts too.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "One of the three is required for every client: the binding is there, and the next step decides whether the APIs check it. None of them is on, or a client can do without the binding: false. Nobody can say: the third step shows whether a token is bound.",
+        "source": "RFC 9449 §6; RFC 8705 §3"
+      },
+      {
+        "type": "config_review",
+        "instruction": "In the code or the settings of every API that takes these tokens, check that the binding is verified on every request. For DPoP: the header DPoP with a proof whose htm, htu, jti and ath fit. For mTLS: the API ends the client's TLS connection itself and compares the certificate's thumbprint with the token. For token binding: have the API's owner show how the API checks that the token belongs to the client that sends it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every API checks it, and the tokens are bound: true. One API takes a token without the check: false. Nobody can say: the test decides. The test doesn't cover token binding: if nobody can show the check for it, leave the question open, unless something else gives false.",
+        "source": "RFC 9449 §4.3; RFC 9700 §2.2"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For each client whose settings at the issuer can't be read: have the owner sign in with a test account and read out only token_type from the token endpoint's response. The response holds the token too, so don't look at it yourself, and don't record it. If the access token is a JWT, the owner checks in a local decoder whether it has a cnf (confirmation) claim and which name stands in it. Don't paste a token into a website.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "token_type DPoP, or a cnf claim with jkt (DPoP) or x5t#S256 (mTLS): the token is bound, and the step before decides whether it is checked. A cnf claim with another name can stand for token binding: the step before decides then too. Bearer and a JWT without cnf: a plain bearer token, so false. Bearer and a token that isn't a JWT: the binding can't be seen, and the test decides. An error is no answer.",
+        "source": "RFC 9449; RFC 8705 §3"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Test each API that the steps before leave open. First ask the owner for a dated record of this test: take the date, the test system, which tries were made, the HTTP status and the reason of each, never the token. A record counts for the good answer only if it shows every try named here, and that the token was accepted from its own client. Without such a record: with a test tool, use a test account's access token from another test client on a different host. With DPoP, send it once without a proof and once with a proof made with the other client's own key. With mTLS, send it once without a certificate and once with the other client's own valid certificate. If nobody knows which of the two is used, try all four. First check that the token is accepted from its own client: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "One try is accepted at one API, for example with 200: false, whatever the settings say; this raises the exposure \"Bearer token theft and replay without sender constraint\". Every try was made, and every one that reaches the API is refused because the proof or the certificate is missing or doesn't belong to the token, for example 401 with invalid_dpop_proof; read the reason in the answer or have the API's owner read it in the log: this API is secure. The TLS connection fails without a certificate: this only shows that some certificate is required, and the try with the other client's certificate decides. The TLS connection fails there too: no answer. One of the tries is missing, or it was refused for another reason, or there is another error: no answer. Every API is secure, by the steps before or by the test, and no client gets plain bearer tokens: true. If one API stays without an answer, leave the question open, unless another one gives false.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "server_side_revocation_supported",
-    "option_name": "Server-side revocation / reuse-detection state",
+    "option_name": "server_side_revocation_supported",
     "how_to_obtain": [
-      "Endpoint discovery: query the authorization server's OIDC discovery document (`GET /.well-known/openid-configuration`) and confirm both `revocation_endpoint` (RFC 7009) and `introspection_endpoint` (RFC 7662) are advertised and reachable.",
-      "Live revocation test: revoke a token via `curl -X POST <revocation_endpoint> -d 'token=<rt>&token_type_hint=refresh_token' -u <client>`; then attempt to use it. RFC 7009 requires immediate invalidation; a 200 on subsequent use proves revocation is non-functional — fires both \"Refresh-token replay with no rotation or reuse detection\" and \"Excessive token lifetime with no revocation channel\".",
-      "Refresh-token reuse-detection probe (Auth0 / Okta family-invalidation guidance): refresh once (rt1 → rt2 + at2), then present rt1 again. The server MUST revoke the entire token family on detected reuse — verify that rt2 is also invalidated after the rt1 replay attempt.",
-      "Store check: for JWT-based deployments confirm a deny-list / token-id (jti) blocklist is consulted on every verification — otherwise self-contained JWTs cannot be pulled back."
+      {
+        "type": "process_audit",
+        "instruction": "First ask the owner of the authorization server whether anybody, the sign-in service included, gives out refresh tokens. If they say no, let them show each point of the first case in the expected result. If refresh tokens are given out, ask the owner to show in the server's settings or its documentation whether it notices that an already used or revoked refresh token comes again, and whether it then revokes the whole family of tokens that came from it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner shows that nobody, the sign-in service included, gives out refresh tokens, that none given out earlier still works, that no other token can be exchanged for a new one, that every access token has an end date, and that there are no sessions, or that the server can end each of them: true, and the other steps aren't needed. Note that there are no refresh tokens and who showed it, and answer again if that changes. Answer \"Access Token TTL (Minutes)\" too, because a long lifetime raises the finding there. It isn't enough that nobody uses refresh tokens: they have to be switched off or refused. If only a part of the system has none, check the rest as usual. If one of these points is missing, or the owner can't show it, this case doesn't count, and the steps decide as usual. If the owner shows that there are no refresh tokens and that no older one still works, but another point is missing, the steps can't decide: leave the question open and note which point is missing. The server gives out refresh tokens and does both: true, if no test below shows otherwise. It gives out refresh tokens but does only one of them, or neither: false. Nobody can say: the tests decide.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "api",
+        "instruction": "Ask the owner of the authorization server whether it has a revocation endpoint and an introspection endpoint, and whether both are in use. As a check, they can give the dated output of this command, newer than the last change of the server's settings: it reads from the server's public discovery document whether it names the two. This needs no sign-in, but don't send the request yourself. For '<issuer>', the owner puts in the issuer's whole address, with https:// and with its path, if it has one, but without a slash at the end.",
+        "command": "curl -sS '<issuer>/.well-known/openid-configuration' | jq '{revocation_endpoint, introspection_endpoint}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Two addresses: there is a way to revoke a token, but this doesn't show that reuse is noticed, so it isn't true by itself. null: the server doesn't name this endpoint, or the address was wrong and the reply only an error message: the owner checks the address first. Then ask them whether there is another way to revoke. No output or an error means that nothing was read: what the owner says counts then. The other steps decide in every case.",
+        "source": "RFC 7009; RFC 7662"
+      },
+      {
+        "type": "config_review",
+        "instruction": "If access tokens are JWTs, check in the code or the settings of the services whether each verification looks up the token's id (jti) in a list of revoked tokens.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Without such a list, an access token that carries everything in itself can't be called back before it expires: note it. This doesn't change the answer, which is about refresh tokens. Nobody can say: note that too.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Only if the owner's answer leaves it open. First ask whether the server has a grace period in which an old refresh token still works, and how long it is. Then ask for a dated record of this test: take the date, the test system, the time between the uses and the result, never the token. Without a record: with a test account and a test tool, refresh once (the first refresh token gives a second one), wait until a grace period is over, if there is one, then send the first one again, then try the second one. Keep the tokens and the client's sign-in out of the command line. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The first token is refused, and after that the second one is refused too: true. A record that says only that the first one was refused doesn't show that the family is revoked: no answer. The first is accepted again, or the second still works: false, unless the first was sent again within a grace period: then this test shows nothing here, and the question \"Refresh-Token Rotation Enabled\" judges the grace period. The first refresh fails, or there is an error: no answer. No record and no test: leave the question open, unless the next step gives false.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "On the same test system, with a new sign-in of the test account: revoke a refresh token at the revocation endpoint in a test tool, then use it. Keep the token and the client's sign-in out of the command line. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Refused: revoking works, and the answer so far stands. It still works: false, because a revoked token has to be invalid at once. False raises two exposures: \"Refresh-token replay with no rotation or reuse detection\" and \"Excessive token lifetime with no revocation channel\". An error, no such endpoint or no test: the answer so far stands.",
+        "source": "RFC 7009"
+      }
     ]
   },
   {
     "attribute_name": "session_absolute_timeout_enforced",
-    "option_name": "Absolute (non-sliding) session timeout enforced",
+    "option_name": "session_absolute_timeout_enforced",
     "how_to_obtain": [
-      "Session-store / authorization-server config: locate the absolute-lifetime parameter (Keycloak realm 'SSO Session Max'; Auth0 tenant 'Absolute Lifetime'; Spring Session `maximumSessions` / `maxLifetime`; express-session does NOT support absolute by default — must be enforced in app code).",
-      "OWASP Session Management Cheat Sheet — 'Session Expiration' section: recommends idle + absolute timers; absolute typically 4–12 h or one working day regardless of activity.",
-      "Live test: authenticate, then continuously refresh / use the session past the documented absolute limit (script a request every 5 min beyond the cap); a session that survives indefinitely proves session_absolute_timeout_enforced=false and fires exposure \"Excessive token lifetime with no revocation channel\".",
-      "Cross-check refresh-chain extensibility: if refresh tokens reissue access tokens without consulting an absolute cap on the underlying session, the absolute timeout is bypassable through the refresh path."
+      {
+        "type": "config_review",
+        "instruction": "First ask the owner whether anybody, the sign-in service included, keeps a session or gives out refresh tokens. If they say no, let them show it, and also that no token can be exchanged for a new one and when each token or key ends. In the settings of the authorization server or the session store, find the longest time that a session can last, no matter how much it is used. If there is none, ask the developers whether the app's own code sets such a limit. An idle timeout is something else: it starts again with each use.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Keycloak: realm, 'SSO Session Max'. Auth0: tenant, 'Absolute Lifetime'",
+        "expected_output": "The owner shows that nobody, the sign-in service included, keeps a session or gives out refresh tokens, that no token can be exchanged for a new one, and that every token or key that gives access has an end date: true, because access ends with it, and the other steps aren't needed. Note that there are no sessions and no refresh tokens and who showed it, and answer again if that changes. Answer \"Access Token TTL (Minutes)\" too, because a long lifetime raises the finding there. It isn't enough that nobody uses sessions or refresh tokens: they have to be switched off or refused. If only a part of the system has none, check the rest as usual. If one of these points is missing, or the owner can't show it, this case doesn't count, and the steps decide as usual. An absolute limit is set, in the settings or in the app's own code: supports true, and the next step decides. 4 to 12 hours, or one working day, is typical; note a much longer limit. Only an idle timeout, or no limit, and none in the app's own code either: false, unless the owner showed the case above. express-session, for example, has no absolute limit by default. Nobody can say: the test decides.",
+        "source": "OWASP Session Management Cheat Sheet"
+      },
+      {
+        "type": "config_review",
+        "instruction": "Check with the developers whether a refresh also respects this limit: a refresh token must not give new access tokens after the session has reached its end.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The limit is set, and either it holds for the refresh too or there are no refresh tokens: true. Without a limit, the answer of the first step stands. The refresh goes on after the limit: false. Nobody can say: the test decides.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Only if the settings leave it open. First ask the owner for a dated record of this test: take the date, the test system and the result, never the token. Without a record: sign in with a test account, then use and refresh the session with a test tool, for example every 5 minutes, until the documented limit has passed. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The session and its refresh end at the limit, although they were in use: true. They go on after it: false; this raises the exposure \"Excessive token lifetime with no revocation channel\". The session ends early, or there is an error: no answer. No documented limit, or no record and no test: leave the question open.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "session_id_regenerated_on_auth",
-    "option_name": "Session id regenerated on authentication / privilege change",
+    "option_name": "session_id_regenerated_on_auth",
     "how_to_obtain": [
-      "Live test: visit the site unauthenticated, record the pre-login session cookie value; submit valid credentials; record the post-login session cookie. Per OWASP Session Management Cheat Sheet — 'Renew the Session ID After Any Privilege Level Change' — they MUST differ. Identical values prove session_id_regenerated_on_auth=false (CWE-384 Session Fixation), firing exposure \"Session fixation and cross-site request forgery on cookie-borne sessions\".",
-      "Code grep for explicit regeneration: PHP `session_regenerate_id(true)`; Django `request.session.cycle_key()`; Spring Security `SessionFixationProtectionStrategy` / `migrateSession`; Express `req.session.regenerate(cb)`.",
-      "Repeat for every privilege transition: MFA step-up, password change, role escalation, account link — each MUST mint a fresh id per OWASP Authentication Cheat Sheet — 'Re-Authentication'.",
-      "Confirm the server REJECTS server-unminted ids (strict, not permissive, session management) — try presenting a freshly-generated random session cookie; the server must not adopt it."
+      {
+        "type": "command",
+        "instruction": "First ask the developers whether there is a session ID at all, in a cookie or in a URL. If they say no, let them show it. Then search the code for a call that gives the session a new id, and check that it runs at every sign-in. The command prints only the file, the line number and the name that was found.",
+        "command": "grep -rnoE 'session_regenerate_id|cycle_key|SessionFixationProtectionStrategy|migrateSession|session\\.regenerate' '<source-folder>'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The developers show that there is no session ID at all, neither in a cookie nor in a URL, because every request carries a token that is made at the sign-in, an API key, a certificate or a password: true, and the other steps aren't needed. Note that there is no session ID and who showed it, and answer again if that changes. It isn't enough that nobody uses session IDs: the app has to refuse them. If only a part of the app has none, check the rest as usual. If the developers can't show it, this case doesn't count, and the steps decide as usual. A hit that runs at every sign-in and also makes the old id invalid: supports true, and the test confirms it. In PHP, read the argument in the code: session_regenerate_id() without true keeps the old session, so this doesn't support true. The test decides then, and without a test the question stays open. The names are from PHP (session_regenerate_id(true)), Django (request.session.cycle_key()), Spring Security and Express (req.session.regenerate(cb)). No output and no error, or a hit elsewhere: this proves nothing, because the framework may do it by itself. Ask the developers to show whether it does, at every sign-in: if so, this supports true as well; if it doesn't, false. If they can't show it, the test decides. An error means that not everything was read.",
+        "source": "OWASP Session Management Cheat Sheet"
+      },
+      {
+        "type": "network_test",
+        "instruction": "First ask the owner for a dated record of this test: take the date, the test system and the result, never a cookie. Without a record: visit the site without signing in, then sign in with a test account, and compare the session cookie before and after in the browser's developer tools. Write down only 'same' or 'different', not the value. Then see in a test tool whether the server still treats the old id as signed in. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Browser developer tools > Application > Cookies > the app's address",
+        "expected_output": "Different, and the old id isn't signed in: true, unless the first step showed a sign-in that gives no new id; then it stays false. Different, but the record doesn't say whether the old id still works: this only supports true, and the first step decides in the same way as without a test. The same, or the old id is signed in too: false (session fixation); this raises the exposure \"Session fixation and cross-site request forgery on cookie-borne sessions\". No session cookie before the sign-in: there is nothing to compare, so the next step decides, and without that test the first step. No session cookie after it either: this alone doesn't show that there is no session ID, because one can stand in a URL. It is true if the developers showed in the first step that there is none at all, or if the first step supports true. Otherwise leave the question open, unless the first step gave false. The sign-in fails, there is an error, or there is no record and no test: the first step decides. It supports true: true. It showed a sign-in that gives no new id: false. Otherwise leave the question open.",
+        "source": "OWASP Session Management Cheat Sheet; CWE-384"
+      },
+      {
+        "type": "network_test",
+        "instruction": "On the same test system, set the session cookie to a random value that the server never gave out, then sign in with the test account and see whether the server keeps this value. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The server still uses the made-up value after the sign-in: false. It gives a new one at the sign-in: supports true, and it is true if there was no session cookie before and the first step showed no sign-in without a new id. If the first step found a call that keeps the old session, this counts only if a test tool shows that the made-up value isn't signed in afterwards; if it is signed in, false. If the server takes the made-up value before the sign-in, note that too: a server should refuse ids that it didn't make. An error or no test: the answer of the steps before stands. If they gave none, leave the question open.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the developers whether the session also gets a new id at a second factor asked for later, a password change, a new role and the linking of an account.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Each of them should give a new id. If one doesn't, or nobody can say, note it. The answer stays, because this question is about the step from not signed in to signed in.",
+        "source": "OWASP Authentication Cheat Sheet"
+      }
     ]
   },
   {
     "attribute_name": "signature_algorithm_pinned_server_side",
-    "option_name": "Signature algorithm pinned server-side (header alg ignored)",
+    "option_name": "signature_algorithm_pinned_server_side",
     "how_to_obtain": [
-      "Library API check (the canonical control): verifier called with an explicit algorithms allow-list — node-jsonwebtoken `jwt.verify(token, key, { algorithms: ['RS256'] })`; PyJWT `jwt.decode(token, key, algorithms=['RS256'])`; jjwt 0.11+ `Jwts.parserBuilder().setSigningKey(key).build()` (pins to the algorithm family of the supplied key); jose-jwt `JWT.Decode(token, key, JwsAlgorithm.RS256)`.",
-      "RFC 8725 §3.1 'Use Appropriate Algorithms' + §2.1 'Perform Algorithm Verification' — the verifier MUST NOT trust the token-supplied alg to choose the verification routine.",
-      "Live probe: take a valid token, rewrite the header alg to a different family (RS256 → HS256, or RS256 → none) without changing the signature segment; the verifier MUST reject. Acceptance proves pinning is absent and fires exposure \"JWT signature algorithm confusion\".",
-      "Configuration review: any verifier API that takes 'algorithm' as input from the token (some legacy wrappers) rather than from configuration is unsafe — call it out by name."
+      {
+        "type": "config_review",
+        "instruction": "First ask the owner of the system whether it gives out or accepts a JWT or another signed token at all. If they say no, let them show it. In the code or the settings of every verifier, check that the allowed algorithms are written there, and that they all fit the type of the key that the verifier uses. The verifier must not take the algorithm from the token's own header, as some old wrappers do.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner shows that the system neither gives out nor accepts a JWT or another signed token (an ID token counts too), because each token is only a random value that the server looks up: true, and the next step isn't needed. Note that there are no signed tokens and who showed it, and answer again if that changes. It isn't enough that nobody uses such tokens: the system has to refuse them. If only a part of the system has none, check the rest as usual. If the owner can't show it, this case doesn't count, and the steps decide as usual. Every verifier has a fixed list with only algorithms of its key's own type, without 'none': true. Examples with an RSA key: node-jsonwebtoken jwt.verify(token, key, { algorithms: ['RS256'] }); PyJWT jwt.decode(token, key, algorithms=['RS256']); jose-jwt JWT.Decode(token, key, JwsAlgorithm.RS256). jjwt 0.11 and later, Jwts.parserBuilder().setSigningKey(key).build(), counts too, if the token is read with parseClaimsJws( or parseSignedClaims(, or with parse( from version 0.12 on: it then allows only the algorithms of the key's family. With parse( in 0.11, a token without a signature gets through: false, unless the service's own code refuses such a token. No list, 'none' in the list, an algorithm of another key type beside the right one (such as HS256 beside RS256), or the algorithm comes from the token: false; note the verifier by name. One such verifier is enough for false. Nobody can show the code of a verifier: leave the question open, unless another verifier or the test gives false.",
+        "source": "RFC 8725 §3.1"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Only for a verifier whose code nobody can show. First ask the owner for a dated record of this test: take the date, the test system and the HTTP status, never the token. Without a record: in a local test tool, take a test account's token, change only the alg in the header to another family (RS256 to HS256, or to none), leave the signature as it is, and send it. First check that the unchanged token is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Accepted: false; this raises the exposure \"JWT signature algorithm confusion\". Refused: this doesn't prove true, because the signature no longer fits the changed header. Leave the question open then, and also after an error or without a test.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "signing_key_csprng_generated",
-    "option_name": "HMAC signing key generated by CSPRNG",
+    "option_name": "signing_key_csprng_generated",
     "how_to_obtain": [
-      "Operator interview / runbook review: confirm key-generation used a CSPRNG — `openssl rand -base64 64`, `/dev/urandom`, `python -c 'import secrets; print(secrets.token_urlsafe(64))'`, AWS KMS `GenerateRandom`, Vault `transit/random` — NOT a human-chosen string, passphrase without strong KDF, or `Math.random()`-class RNG.",
-      "RFC 8725 §3.5 'Use Appropriate Key Length' + RFC 4086 'Randomness Requirements for Security': cryptographic keys MUST be generated by a CSPRNG.",
-      "Audit the key in the secret store for tell-tale weakness: words, repeated patterns, ASCII-only short strings, common defaults ('secret', 'changeme', the project name). Any of these refute CSPRNG provenance regardless of stated procedure and fire exposure \"Weak HMAC secret brute-force\".",
-      "If the key was derived from a passphrase, verify a strong KDF was applied (Argon2id with documented parameters, PBKDF2 with ≥600k iterations per OWASP Password Storage Cheat Sheet) — otherwise the effective entropy is the passphrase's, not the output's."
+      {
+        "type": "process_audit",
+        "instruction": "First ask the owner of the system whether any token, refresh tokens included, is signed with a shared secret (HMAC), and whether any service still accepts such a token. If they say no to both, let them show it. Read the procedure or the runbook by which the HMAC key was made, or have its owner tell you. Ask only how it was made, never for the key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner shows that no token, refresh tokens included, is signed with a shared secret, and that no service still accepts such a token, because all are signed with a key pair (for example RS256, PS256, ES256 or EdDSA) or are only random values that the server looks up: true, and the other steps aren't needed. Note that there is no shared secret and who showed it, and answer again if that changes. It isn't enough that nobody uses such a secret: every service has to refuse tokens signed with one. If only a part of the tokens has none, check the secret of the others as usual. If the owner can't say whether there is a shared secret, or says that there is none but can't show it, this case doesn't count: leave the question open, unless a secret is found after all; then the steps decide as usual. Made by a cryptographic random generator: true, if the next step finds no sign of weakness. Examples: openssl rand -base64 64, /dev/urandom, secrets.token_urlsafe(64) in Python, GenerateRandom of AWS KMS, transit/random of Vault. Chosen by a person, or made with a generator such as Math.random(): false. Derived from a passphrase: the last step decides. There is a secret, but nobody knows how it was made: false, because its origin then guarantees nothing. Keycloak: every realm signs its refresh and action tokens with a shared secret of its own (HS512), and if that secret is deleted, the server makes a new one. So the case without a shared secret never fits a whole realm. A secret that the server made itself is random: true for this secret. If somebody imported a secret of their own, its owner says how it was made. Access and ID tokens use RS256 by default, but each client can choose another algorithm. Look up the keys under Realm settings > Keys, which shows no secret value.",
+        "source": "RFC 8725; RFC 4086"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the owner of the key to look for signs of weakness and to say only whether there are any: words, a repeated pattern, a short string of plain characters, or a common default ('secret', 'changeme', the name of the project). Don't look at the key yourself.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "One sign: false, whatever the procedure says; this raises the exposure \"Weak HMAC secret brute-force\". None: the step before counts as it stands. The owner can't look: the step before counts, and you note it.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "If the key was derived from a passphrase, ask which key derivation was used and with which documented settings.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Argon2id or scrypt with documented settings at least as strong as the OWASP Password Storage Cheat Sheet recommends, or PBKDF2 with at least the iterations that it names for the hash used (600,000 for SHA-256, fewer for SHA-512): true, unless the step before found a sign of weakness; then it stays false. Another or weaker derivation, none, or nobody can say: false, because the key is then only as good as the passphrase.",
+        "source": "OWASP Password Storage Cheat Sheet"
+      }
     ]
   },
   {
     "attribute_name": "signing_key_high_entropy",
-    "option_name": "HMAC signing key has high entropy (resists brute-force)",
+    "option_name": "signing_key_high_entropy",
     "how_to_obtain": [
-      "Measure key length in bytes from the secret store: ≥ 32 bytes (256 bits) for HS256 per RFC 7518 §3.2; ≥ 48 bytes for HS384; ≥ 64 bytes for HS512. Anything shorter than the hash output is the explicit RFC 7518 violation.",
-      "Offline crack attempt as falsification: `hashcat -m 16500 captured.jwt rockyou.txt -O` and `hashcat -m 16500 captured.jwt -a 3 ?a?a?a?a?a?a?a?a` (mask 8-char brute-force). A hit within hours proves signing_key_high_entropy=false and fires exposure \"Weak HMAC secret brute-force\".",
-      "RFC 8725 §3.5 + OWASP JSON Web Token Cheat Sheet — 'Symmetric Key Confidentiality and Strength': mandates long, random, never-reused symmetric secrets; prefers asymmetric (RS256/ES256/EdDSA) so this question becomes moot for verifiers.",
-      "Check default-value provenance: if the secret originated from the framework's example config or a tutorial copy-paste, treat entropy as zero regardless of measured length."
+      {
+        "type": "process_audit",
+        "instruction": "First ask the owner of the system whether any token, refresh tokens included, is signed with a shared secret, and whether any service still accepts such a token. If they say no to both, let them show it. Have the owner of the key tell you only its length in bytes and where it came from: a cryptographic random generator, an ordinary random function, a person, a passphrase, the example configuration of a framework or a tutorial. Don't open the secret store yourself, and don't ask for the key. If the owner can't say how the key was made, ask them to look whether it holds words, a pattern or a known example, and to say only yes or no. Don't try to crack a token.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner shows that no token, refresh tokens included, is signed with a shared secret, and that no service still accepts such a token, because all are signed with a key pair (for example RS256, PS256, ES256 or EdDSA) or are only random values that the server looks up: true. Note that there is no shared secret and who showed it, and answer again if that changes. It isn't enough that nobody uses such a secret: every service has to refuse tokens signed with one. If only a part of the tokens has none, check the secret of the others as usual. If the owner can't show it, this case doesn't count, and what is known about the key decides as usual. Made by a cryptographic random generator, with at least 32 random bytes for HS256, 48 for HS384 or 64 for HS512: true. Made the same way and shorter than that, but at least 16 random bytes (128 bits, the floor in \"HMAC Signing Key Entropy (Bits)\"): true as well, but note that it breaks RFC 7518. Shorter than 16 bytes, or than 32 characters if it is written in hex, or than 22 characters if it is written in Base64: false. Made by an ordinary random function such as Math.random(), chosen by a person, made from words, or taken from an example or a tutorial: false, whatever its length. False raises the exposure \"Weak HMAC secret brute-force\". Derived from a passphrase: true only if a cryptographic random generator made the passphrase and it has at least 128 bits; if a person chose it, false, also when nobody knows how strong it is. With several keys, one weak key is enough for false. Nobody can say how the key was made, but its owner finds words, a pattern or a known example in it: false. The owner finds none of these, or nobody can say how the passphrase was made or how long the key is: leave the question open, unless what is known already gives false. Keycloak: every realm signs its refresh and action tokens with a shared secret of its own (HS512), and if that secret is deleted, the server makes a new one. So the case without a shared secret never fits a whole realm. A secret that the server made itself is random and has 128 bytes since version 24.0.0, 64 before: true for this secret. If somebody imported a secret of their own, its owner says how it was made. Access and ID tokens use RS256 by default, but each client can choose another algorithm. Look up the keys under Realm settings > Keys, which shows no secret value.",
+        "source": "RFC 7518 §3.2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A shared secret has to be long, random and never used for anything else. If the tokens are signed with an asymmetric key (RS256, ES256, EdDSA), which is the better choice, there is no such secret for them: the first step says what counts then. Refresh tokens, and tokens that a service still accepts, count too.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "RFC 8725; OWASP JSON Web Token Cheat Sheet"
+      }
     ]
   },
   {
     "attribute_name": "stored_in_js_accessible_storage",
-    "option_name": "Tokens placed in JavaScript-accessible storage",
+    "option_name": "stored_in_js_accessible_storage",
     "how_to_obtain": [
-      "Browser DevTools — Application → Local Storage and Session Storage: enumerate entries; any access_token / id_token / refresh_token / `Bearer`-shaped value is JS-accessible storage. Application → Cookies: any auth cookie WITHOUT HttpOnly is equivalently JS-accessible.",
-      "Browser console: `Object.keys(localStorage)` and `Object.keys(sessionStorage)` from the authenticated page; `document.cookie` lists non-HttpOnly cookies. Any token-shaped value confirms stored_in_js_accessible_storage=true and fires exposure \"Token exfiltration via XSS / JS-accessible storage\".",
-      "OWASP JSON Web Token Cheat Sheet — 'Token Storage on Client Side' + RFC 9700 §4.13: localStorage / sessionStorage are reachable by injected script and unsuitable; HttpOnly cookies or non-persistent in-memory only is the safe pattern.",
-      "Code grep: `localStorage.setItem('token`, `localStorage.setItem('access`, framework auth library config (Auth0 SPA SDK `cacheLocation: 'localstorage'`, MSAL `cacheLocation: 'localStorage'`) — all opt into the insecure pattern explicitly."
+      {
+        "type": "command",
+        "instruction": "Search the source of the browser app for code that puts a token into localStorage or sessionStorage. The command prints only the file, the line number and the part that was found.",
+        "command": "grep -rnoiE '(localStorage|sessionStorage)\\.setItem\\(.[a-z_-]*(token|access|refresh|jwt)|cacheLocation[^,}]*' '<source-folder>'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A hit such as localStorage.setItem('token, localStorage.setItem('access or cacheLocation: 'localstorage' (Auth0 SPA SDK, MSAL): the developers say whether this code is in use, also only for some sign-ins; if so, true. Nobody can say: leave the question open, unless another step gives true. No output and no error: no such line, but a name in a variable isn't found, so the next steps decide. An error means that not everything was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Ask the developers which entries the app keeps in localStorage and sessionStorage and what each one holds, and for the dated output of this command, newer than the last change of the app's sign-in: they signed in with a test account and ran it in the browser's console on the app's page. It prints only the names of the entries, not their values. Don't sign in yourself, and nobody opens the storage tables: they show the tokens.",
+        "command": "({local: Object.keys(localStorage), session: Object.keys(sessionStorage)})",
+        "file_path": null,
+        "navigation": "Browser developer tools > Console",
+        "expected_output": "In the output or in what the developers say, a name that stands for a token, such as access_token, id_token or refresh_token: true; this raises the exposure \"Token exfiltration via XSS / JS-accessible storage\". A general name: ask the developers what it holds; a token means true. No entry holds a token, or both lists are empty while the test account is signed in: supports false, and the next step decides. An error, no output or only an older one: what the developers say decides. Nobody can say which entries there are or what an entry holds: leave the question open, unless another step gives true.",
+        "source": "OWASP JSON Web Token Cheat Sheet"
+      },
+      {
+        "type": "command",
+        "instruction": "Ask the developers which cookies carry the sign-in and whether each has HttpOnly, and for the dated output of this command from the same page. It prints only the names of the cookies that script can read. A cookie without HttpOnly is as open to script as localStorage.",
+        "command": "document.cookie.split('; ').map(c => c.split('=')[0])",
+        "file_path": null,
+        "navigation": "Browser developer tools > Console",
+        "expected_output": "A cookie that carries the sign-in is in the list, or the developers show that it has no HttpOnly: true. Otherwise, none is in the list, or only an empty name, which means that script can read no cookie: supports false, and the next step decides. An error, no output or only an older one: the flags that the developers show decide. If nobody can say which cookie carries the sign-in, or there is no fresh output and nobody can show its flags, leave the question open, unless another step gives true.",
+        "source": "OWASP JSON Web Token Cheat Sheet; RFC 9700"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the developers whether the app keeps a token in IndexedDB. Don't open the database: it shows the values.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A token is kept there: true, because it is neither in an HttpOnly cookie nor only in memory. None is kept there, the first step found no such code in use, and the two steps before support false: false (secure). Nobody can say: leave the question open, unless another step gives true.",
+        "source": "general-knowledge"
+      }
     ]
   },
   {
     "attribute_name": "transmitted_in_url_or_query",
-    "option_name": "Token appears in URL path / query / fragment",
+    "option_name": "transmitted_in_url_or_query",
     "how_to_obtain": [
-      "Inspect HTTP request shapes: tokens MUST live in `Authorization: Bearer` header or `Cookie:` header — NEVER in `?access_token=`, path segments, or `#access_token=` fragments. RFC 9700 §4.3.2 'Authorization Code in Browser History' + CWE-598 are the authorities.",
-      "Web-server / CDN access logs: `grep -E 'access_token=|token=|jwt=|sid=' /var/log/nginx/access.log` (and CloudFront / Cloudflare / Fastly logs) — any hit confirms tokens hit URLs and were logged. The hit itself is evidence of leakage to log sinks and fires exposure \"Token leakage via URL, Referer, or telemetry sinks\".",
-      "Browser history + Referer test: navigate from an authenticated page to a third-party origin (analytics pixel, embedded widget). Inspect outbound requests' `Referer` header in DevTools — token bytes in Referer prove URL-borne leakage to third parties. Mitigate with `Referrer-Policy: no-referrer` or `strict-origin`.",
-      "Code grep: `window.location.href.includes('token=')`, route handlers reading `req.query.access_token`, OAuth implicit-flow callback handlers reading `window.location.hash` — flag any of these as URL-borne token paths (RFC 9700 deprecates implicit flow precisely because of this)."
+      {
+        "type": "command",
+        "instruction": "Search the code for places that read a token from the address. The command prints only the file, the line number and the part that was found.",
+        "command": "grep -rnoE 'location\\.(href|hash|search)|req\\.query\\.[A-Za-z_]*' '<source-folder>'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Each hit is a place to ask the developers about. It reads a token from the address, for example window.location.href.includes('token='), req.query.access_token, or window.location.hash in the callback of OAuth's implicit flow: true. An ID token at the sign-out (id_token_hint) doesn't count, if no service accepts an ID token as a sign-in. It reads something else: no answer. Nobody can say what it reads: leave the question open, unless another step gives true. No output and no error: no such place, and the next step decides. An error means that not everything was read.",
+        "source": "RFC 9700"
+      },
+      {
+        "type": "gui",
+        "instruction": "Ask the developers to show in the code or the settings how each client sends its tokens, also those that aren't browsers. Ask the owner also for the dated record, newer than the last change of these, of their own look with a test account: they opened the network view of the browser's developer tools and switched on 'Preserve log' (without it, each new page empties the list, and the requests of the sign-in are gone), signed in, used the main functions and signed out. In the addresses of the requests, and in the browser's address bar after each step of the sign-in and the sign-out, they looked whether a token stood in the query, the path or after the #. The record names only the parameter, never the address. Don't sign in yourself. If an ID token goes into the address at the sign-out, ask also whether a service accepts an ID token as a sign-in. The code and the settings come first wherever they can decide, but a token in an address in a fresh record counts, whatever they show.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Browser developer tools > Network",
+        "expected_output": "Tokens only in the Authorization header, the Cookie header or the body, also in the other clients: supports false, and the log decides. A token in an address (?access_token=, a part of the path, #access_token=): true. An ID token in the address at the sign-out (?id_token_hint=) doesn't count, if no service accepts an ID token as a sign-in. If one does: true. Nobody can say it: leave the question open, unless another step gives true. Nobody can say what a value in an address is, or there is neither a fresh record nor somebody who can show how the clients send their tokens: leave the question open, unless another step gives true.",
+        "source": "RFC 9700 §4.3.2; CWE-598"
+      },
+      {
+        "type": "log_analysis",
+        "instruction": "Have the owners of the access logs count the lines with a token in the address, on the web server and on the CDN (CloudFront, Cloudflare, Fastly). The command prints only the number of lines. Don't print the lines.",
+        "command": "grep -ciE '[?&]([a-z_-]*token[a-z_-]*|jwt|sid)=' /var/log/nginx/access.log",
+        "file_path": "/var/log/nginx/access.log",
+        "navigation": null,
+        "expected_output": "1 or more: the log's owner looks and says whether these are authentication tokens. If so, true; this raises the exposure \"Token leakage via URL, Referer, or telemetry sinks\". If they are something else, they don't count, and neither does an ID token from the sign-out (id_token_hint), if no service accepts an ID token as a sign-in. If nobody can say, leave the question open. 0 in every log, or only lines that don't count, the step before supports false, and no hit of the first step is unexplained: false (secure). 0 alone proves nothing, because the pattern knows only these names and only the query. An error, or a log that nobody can read: leave the question open, unless another step gives true. The system writes no access log at all: the two steps before decide.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "If a token stands in an address, see whether it also reaches other sites. With a test account, go from a signed-in page to a page that loads something from another site, such as an analytics pixel or an embedded widget, and look at the Referer header of those requests. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Browser developer tools > Network > the request to the other site > Headers",
+        "expected_output": "A token in the Referer header, other than an ID token that the step before doesn't count: true, and other sites get it. Note it; Referrer-Policy: no-referrer or strict-origin helps against this, but the answer stays true as long as the token is in the address. No token there, an error or no test: the answer so far stands.",
+        "source": "RFC 9700; CWE-598"
+      }
     ]
   }
 ]

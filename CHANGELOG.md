@@ -7,6 +7,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Before you upgrade: this release deletes findings, with the decisions people recorded on them.** The rules of
+`dethernety-general` have changed (see *Changed*). When the platform evaluates your elements again after the upgrade, it
+deletes each finding that no longer applies or has a new name. A finding with a new name starts without a decision.
+
+To keep a record of the decisions, do this **on the version you run now**, for each model where people recorded
+decisions on findings, such as *Risk accepted*:
+
+1. Run a **Threat Report**.
+2. Click **Export HTML** or **Export JSON**, and keep the file. It has each decision with its reason.
+
+The saved report is not enough: a new run after the upgrade replaces it, without these decisions.
+
+`dethernety-general` 3.0.0 asks about the encryption of mail and file share connections on the data flow, and says more
+exactly what counts as an answer. `dethernety-hidden-edges` 0.4.0 follows these changes. In the editor, a data flow's
+questions can now show help from the classes at both ends of the flow.
+
+### Added
+
+- **`dethernety-general`: three data flow classes,** *File Share Access*, *Mail Submission* and *Mail Relay*. They ask
+  how the connection is protected, as most other flows do. Use *Mail Submission* where the sender signs in to the mail
+  server, and *Mail Relay* where one server hands mail to the next without signing in.
+- **Help from both ends of a data flow.** In the expanded view of a flow's attributes, the **Guide** column can show
+  what the classes of the two connected elements say about a question. Under **For this flow's ends**, click **To** or
+  **From** and the element's name. A row appears only when that element's class has help for the question. The classes
+  of `dethernety-general` don't have any yet; other modules can bring it.
+- **Module authors: guide entries for flows.** A component class's `guide.json` can carry entries named
+  `flow.in.<question>`, for a flow that ends at the element, and `flow.out.<question>`, for one that starts there.
+  `<question>` is the flow class's own attribute key. The text is shown as plain text. See the architecture docs,
+  *DTModule Interface*.
+
+### Changed
+
+- **`dethernety-general`: mail and file share encryption is asked on the flow.** *Email Server* loses seven questions
+  and *File Storage / Shared Volume* two. The old answers are not copied to a flow. Without a drawn flow, these elements
+  report nothing about the encryption of their connections.
+  - Two findings on *Email Server* are gone: *Cleartext transport / STARTTLS stripping (MITM)* and *Plaintext SMTP AUTH
+    credential capture*.
+  - On *File Storage / Shared Volume*, *SMB relay / signing-downgrade and cleartext interception (AiTM)* is now *SMB
+    relay and signing downgrade (AiTM)*. An NFS export with the security flavor `sys` now raises *Anonymous / guest /
+    null-session access* instead.
+- **`dethernety-general`: some findings change without a new answer.**
+  - The time since the last update no longer raises the "unpatched" finding on *User Workstation / Endpoint* and *Web
+    Server*. On *VPN Gateway* it does so only until you answer that the firmware is still supported and has no known
+    exploited flaw; then a medium finding takes its place.
+  - *User Workstation / Endpoint* shows *Automatic updates are off, or nobody has looked* (medium, 5.9) until *Automatic
+    Updates Enabled* is answered with yes. On *Load Balancer*, a visible version is now a medium finding of its own.
+  - A stored 0 now means "no limit" and raises a finding: the screen lock on *User Workstation / Endpoint*, the session
+    limits on *VPN Gateway*, the maximum token lifetime on *Secret Retrieval*, and the failed sign-in attempts on *End
+    User* and *User Credentials*.
+  - *Cleartext connection* and *Server not authenticated* are now 8.1 on *HTTP/S Request*, *Internal Service
+    Communication*, *Message Publish/Consume* and *Inter-Broker Replication*. They were 7.5 and 7.4.
+- **`dethernety-general`: eight countermeasures count only when everything they promise is there.** A part used to be
+  enough. One that no longer counts is deleted, with its decision. Three are on *Identity & Access Management*, and one
+  each on *Centralized Patch Management*, *Encryption in Transit*, *Log Retention Policy*, *Multi-Factor
+  Authentication* and *Network Access Control*.
+- **`dethernety-general`: questions and guides say more exactly what counts.** Your stored answers stay, and a finding
+  changes only when somebody answers again. For example, a vendor's current list of flaws now decides whether a version
+  is too old, and an ordinary firewall rule on the host is often no proof that a container's published port is closed.
+- **`dethernety-general`: corrected MITRE ATT&CK links** on many findings and countermeasures. Views and reports by
+  technique change. A decision on such a finding is kept and flagged for review.
+- **`dethernety-hidden-edges`: some paths are new, and some are no longer proposed.** The module reads the three new
+  flow classes and follows the corrected links. For mail and file shares, a credential capture now mostly needs a drawn
+  flow. A hidden edge you accepted stays in the model as a flow.
+
+**What to do after the upgrade:**
+
+1. Draw the mail and file share connections with the new flow classes, and answer their questions.
+2. On *User Workstation / Endpoint*, answer *Automatic Updates Enabled*. Correct a 0 that stands for a limit shorter
+   than one minute or one hour: enter 1.
+3. Check the answers about patches, versions and published container ports against the new texts.
+4. Decide on the new and renamed findings, and review the flagged decisions. Then run the hidden-edge review again.
+
 ## [0.22.0] - 2026-12-22
 
 **Before you upgrade: this release deletes findings, with the decisions people recorded on them.** The

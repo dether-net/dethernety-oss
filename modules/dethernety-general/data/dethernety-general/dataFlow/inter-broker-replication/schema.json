@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -194,98 +194,98 @@
       "unauthenticated_cluster_join_allowed": {
         "type": "boolean",
         "title": "Unauthenticated Cluster Join Allowed",
-        "description": "Attested: the cluster permits anonymous/unauthenticated peers to join or act (MSK ClientAuthentication.Unauthenticated.Enabled=true, or allow.everyone.if.no.acl.found=true; any broker accepting cluster membership without proving identity). Secure value false; fires (is_true) when an unauthenticated node can become a cluster peer / replication participant.",
+        "description": "Attested: the cluster permits anonymous/unauthenticated peers to join or act (MSK ClientAuthentication.Unauthenticated.Enabled=true; any broker accepting cluster membership without proving identity). allow.everyone.if.no.acl.found=true counts here only if at least one listener accepts connections without a sign-in. Secure value false; the exposure fires when an unauthenticated node can become a cluster peer / replication participant.",
         "default": false
       },
       "cluster_route_authorization_enforced": {
         "type": "boolean",
         "title": "Cluster Route / Gateway Authorization Enforced",
-        "description": "Attested: server-to-server cluster routes / gateway connections require route-level authorization (credential or mapped identity) before joining the mesh, independent of transport encryption (NATS cluster{ authorization{} } and gateway{ authorization{} }; Pulsar/Kafka inter-broker principal listed in super.users/ACLs). Secure value true; fires (is_false) when discovered routes accept unauthorized peers, allowing an attacker server to route into the cluster.",
+        "description": "Attested: server-to-server cluster routes / gateway connections are authorized: the peer proves an identity before it joins the mesh, by a credential or by a certificate that the server checks (NATS cluster{ authorization{} } and gateway{ authorization{} }, or a tls block in both; Pulsar/Kafka inter-broker principal listed in super.users/ACLs). Encryption alone, without a certificate from the peer, doesn't count. Secure value true; the exposure fires when discovered routes accept unauthorized peers, allowing an attacker server to route into the cluster. Kafka: false if every client that signs in may act as a broker. That is so without an authorizer, with allow.everyone.if.no.acl.found=true and no ACL on the resource Cluster (ACLs on topics don't count), or with an ACL on it that gives everybody (User:*) the right ClusterAction or All. On MSK with IAM as the only sign-in: true, because IAM decides, and neither the setting nor the ACLs count.",
         "default": false
       },
       "replication_broker_auth_plugin_enabled": {
         "type": "boolean",
         "title": "Replication Broker-Client Auth Plugin Enabled",
-        "description": "Attested: geo-replication / cross-cluster brokers authenticate to remote peers using a broker-client auth plugin (Pulsar brokerClientTlsEnabled + brokerClientAuthenticationPlugin=AuthenticationTls with brokerClientTrustCertsFilePath; Kafka MM2 per-cluster SSL keystore identity). Secure value true; fires (is_false) when replication connects to peer clusters anonymously, letting an unverified/spoofed broker participate in replication."
+        "description": "Attested: geo-replication / cross-cluster brokers authenticate to remote peers using a broker-client auth plugin (Pulsar brokerClientTlsEnabled + brokerClientAuthenticationPlugin=AuthenticationTls with brokerClientTrustCertsFilePath; Kafka MM2 per-cluster SSL keystore identity). Secure value true; the exposure fires when replication connects to peer clusters anonymously, letting an unverified/spoofed broker participate in replication."
       },
       "erlang_cookie_value_non_default": {
         "type": "boolean",
         "title": "Cluster-Membership Secret (Erlang Cookie) Strong & Non-Default",
-        "description": "Attested: the shared secret gating RabbitMQ cluster membership (the Erlang cookie / .erlang.cookie) is a long, high-entropy, randomly-generated value distributed out-of-band — NOT a default, predictable, or weak value. RabbitMQ cluster membership is gated entirely by this shared cookie: any node or process presenting the same value can join the Erlang distribution, run rabbitmqctl, and gain full cluster control plus access to replicated messages. Secure value true; fires (is_false) when the cookie is default/predictable/weak so a rogue node can join. Verify via the value of /var/lib/rabbitmq/.erlang.cookie (high-entropy, not the packaged/default value).",
+        "description": "Attested: the shared secret gating RabbitMQ cluster membership (the Erlang cookie / .erlang.cookie) is a long, high-entropy, randomly-generated value distributed out-of-band — NOT a default, predictable, or weak value. RabbitMQ cluster membership is gated entirely by this shared cookie: any node or process presenting the same value can join the Erlang distribution, run rabbitmqctl, and gain full cluster control plus access to replicated messages. Secure value true; the exposure fires when the cookie is default/predictable/weak so a rogue node can join. Verify how the cookie was generated and distributed; do not print it.",
         "default": false
       },
       "erlang_cookie_file_permissions_restricted": {
         "type": "boolean",
         "title": "Erlang Cookie File Permissions Restricted",
-        "description": "Attested: the on-disk cluster-membership secret file (.erlang.cookie) is protected with restrictive ownership and permissions — mode 0400 (or 0600) owned by the rabbitmq service user, NOT world- or group-readable. A loosely-permissioned cookie lets any local process read the standing credential and join the Erlang distribution / run rabbitmqctl, taking over the cluster and reading replicated messages. Secure value true; fires (is_false) when world/group-readable. Verify via stat -c '%a %U' /var/lib/rabbitmq/.erlang.cookie.",
+        "description": "Attested: the on-disk cluster-membership secret file (.erlang.cookie) is protected with restrictive ownership and permissions — mode 0400 (or 0600) owned by the rabbitmq service user, NOT world- or group-readable. A loosely-permissioned cookie lets any local process read the standing credential and join the Erlang distribution / run rabbitmqctl, taking over the cluster and reading replicated messages. Secure value true; the exposure fires when world/group-readable. Verify via stat -c '%a %U' /var/lib/rabbitmq/.erlang.cookie.",
         "default": false
       },
       "replication_principal_least_privilege": {
         "type": "boolean",
         "title": "Replication/Mirror Principal Least-Privilege",
-        "description": "The replication/mirror principal (Kafka MirrorMaker/MM2 user, RabbitMQ federation/shovel user, NATS account, Pulsar broker-client identity) is scoped to ONLY the operations replication needs — source READ + target WRITE/ClusterAction/IdempotentWrite on the specific mirrored topics/queues/subjects — with no cluster-wide ALL/admin grant beyond the inter-broker identity. Attested true when ACLs are narrow (kafka-acls --list --principal / rabbitmqctl list_user_permissions); fires (is_false) when the mirror principal holds broad Allow ALL / Topic:* / '.*' configure+write+read / cluster admin, so a compromised mirror process can read or write arbitrary topics/queues across both clusters.",
+        "description": "The replication/mirror principal (Kafka MirrorMaker/MM2 user, RabbitMQ federation/shovel user, NATS account, Pulsar broker-client identity) is scoped to ONLY the operations replication needs — source READ + target WRITE/ClusterAction/IdempotentWrite on the specific mirrored topics/queues/subjects — with no cluster-wide ALL/admin grant beyond the inter-broker identity. Attested true when ACLs are narrow (kafka-acls --list --principal / rabbitmqctl list_user_permissions); the exposure fires when the mirror principal holds broad Allow ALL / Topic:* / '.*' configure+write+read / cluster admin, so a compromised mirror process can read or write arbitrary topics/queues across both clusters. The secure answer is true.",
         "default": false
       },
       "replication_credentials_dedicated_not_shared": {
         "type": "boolean",
         "title": "Replication Credentials Dedicated, Not Shared",
-        "description": "The replication/mirror credential is a dedicated identity used solely for the replication path, NOT shared with application/client principals. Attested true when the mirror/federation/shovel principal is distinct from any app principal; fires (is_false) when replication reuses an application or shared admin principal — collapsing the blast radius so a compromise grants both application access and cross-cluster replication read/write."
+        "description": "The replication/mirror credential is a dedicated identity used solely for the replication path, NOT shared with application/client principals. Attested true when the mirror/federation/shovel principal is distinct from any app principal; the exposure fires when replication reuses an application or shared admin principal — collapsing the blast radius so a compromise grants both application access and cross-cluster replication read/write. The secure answer is true."
       },
       "federation_peers_explicitly_allowlisted": {
         "type": "boolean",
         "title": "Federation/Geo-Replication Peers Explicitly Allowlisted",
-        "description": "The set of remote clusters permitted to participate in federation/geo-replication is explicitly enumerated (Kafka MM2 source/target list, Pulsar clusters list, NATS gateways[], RabbitMQ federation upstreams) and matches the intended topology. Secure value true; fires (is_false) on wildcard / unbounded peer acceptance, letting an untrusted or attacker-impersonated cluster join the cross-cluster trust boundary and inject/exfiltrate replicated messages — a data-residency breach.",
+        "description": "The set of remote clusters permitted to participate in federation/geo-replication is explicitly enumerated (Kafka MM2 source/target list, Pulsar clusters list, NATS gateways[], RabbitMQ federation upstreams) and matches the intended topology. Secure value true; the exposure fires on wildcard / unbounded peer acceptance, letting an untrusted or attacker-impersonated cluster join the cross-cluster trust boundary and inject/exfiltrate replicated messages — a data-residency breach.",
         "default": false
       },
       "federation_ca_trust_scoped": {
         "type": "boolean",
         "title": "Federation CA Trust Scoped",
-        "description": "The trust store backing inter-cluster federation/geo-replication is limited to the federation CA(s) only, not a public/wide CA bundle. Secure value true; fires (is_false) on over-broad CA trust, where any cluster bearing a certificate from the broadly-trusted CA can impersonate a legitimate federation peer and cross the data-residency boundary.",
+        "description": "The trust store backing inter-cluster federation/geo-replication is limited to the federation CA(s) only, not a public/wide CA bundle. Secure value true; the exposure fires on over-broad CA trust, where any cluster bearing a certificate from the broadly-trusted CA can impersonate a legitimate federation peer and cross the data-residency boundary.",
         "default": false
       },
       "remote_peer_endpoint_verified": {
         "type": "boolean",
         "title": "Remote Peer Verified as the Named Cluster",
-        "description": "Each registered remote federation/replication peer is verified to be the cluster it is registered as: the identity it presents (certificate subject or SAN, broker-client principal) is bound to that named cluster, not merely to any cluster the trust store accepts. Whether the peer's certificate is validated at all is the connection's server certificate question. Secure value true; fires (is_false) when a remote endpoint is accepted without checking it is the expected named cluster, so a spoofed or wrong cluster can substitute for a legitimate peer and participate in replication."
+        "description": "Each registered remote federation/replication peer is verified to be the cluster it is registered as: the identity it presents (certificate subject or SAN, broker-client principal) is bound to that named cluster, not merely to any cluster the trust store accepts. Whether the peer's certificate is validated at all is the connection's server certificate question. Secure value true; the exposure fires when a remote endpoint is accepted without checking it is the expected named cluster, so a spoofed or wrong cluster can substitute for a legitimate peer and participate in replication."
       },
       "replication_credentials_embedded_in_uri": {
         "type": "boolean",
         "title": "Replication Credentials Embedded In URI",
-        "description": "Whether replication/federation endpoint credentials are embedded inline in connection URIs at rest (e.g. RabbitMQ federation/shovel amqps://user:pass@host URIs). Secure value false; fires (is_true) when standing creds sit in plaintext config and can be read to impersonate the replication path.",
+        "description": "Whether replication/federation endpoint credentials are embedded inline in connection URIs at rest (e.g. RabbitMQ federation/shovel amqps://user:pass@host URIs). Secure value false; the exposure fires when standing creds sit in plaintext config and can be read to impersonate the replication path.",
         "default": false
       },
       "replication_credentials_externalized_from_config": {
         "type": "boolean",
         "title": "Replication Credentials Externalized From Config",
-        "description": "Whether replication credentials (MirrorMaker keystore/truststore passwords, federation/shovel passwords, broker-client auth parameters) are externalized out of plaintext config files rather than written literally into them. Secure value true; fires (is_false) when creds sit in cleartext config at rest.",
+        "description": "Whether replication credentials (MirrorMaker keystore/truststore passwords, federation/shovel passwords, broker-client auth parameters) are externalized out of plaintext config files rather than written literally into them. Secure value true; the exposure fires when creds sit in cleartext config at rest.",
         "default": false
       },
       "secrets_stored_in_secret_manager": {
         "type": "boolean",
         "title": "Replication Secrets Resolved via Secret Manager",
-        "description": "Workspace-shared secrets attestation: replication credentials and keystore passwords are sourced from a managed secret store / secret manager rather than committed to disk in cleartext. Secure value true; fires (is_false) when secrets are stored on disk."
+        "description": "Attestation: replication credentials and keystore passwords are sourced from a managed secret store / secret manager rather than committed to disk in cleartext. Secure value true; the exposure fires when secrets are stored on disk."
       },
       "config_file_permissions_hardened": {
         "type": "boolean",
         "title": "Replication Config File Permissions Hardened",
-        "description": "Whether the on-disk replication config files holding credentials (broker.conf, server.properties, MirrorMaker/connect properties, federation definitions) have restrictive ownership/permissions (not world/group-readable). Aligns with the workspace config_file_permissions_hardened concept for this flow. Secure value true; fires (is_false) when world/group-readable."
+        "description": "Whether the on-disk replication config files holding credentials (broker.conf, server.properties, MirrorMaker/connect properties, federation definitions) have restrictive ownership/permissions (not world/group-readable). Secure value true; the exposure fires when world/group-readable."
       },
       "inter_broker_listener_network_isolated": {
         "type": "boolean",
         "title": "Inter-Broker Listener Network-Isolated",
-        "description": "Attested true when the inter-broker/replication listener is bound to a private/internal interface and firewalled so it is reachable only from peer cluster nodes (e.g. a dedicated INTERNAL listener on a private interface; nmap from the client/public network shows the inter-broker port filtered/closed). Fires (is_false) when the replication port is bound broadly (0.0.0.0) or reachable from client/public networks — exposing the east-west channel to rogue-join and on-path sniffing even when TLS is enabled.",
+        "description": "Attested true when the inter-broker/replication listener is bound to a private/internal interface and firewalled so it is reachable only from peer cluster nodes (e.g. a dedicated INTERNAL listener on a private interface; nmap from the client/public network shows the inter-broker port filtered/closed). The exposure fires when the replication port is bound broadly (0.0.0.0) or reachable from client/public networks — exposing the east-west channel to rogue-join and on-path sniffing even when TLS is enabled. The secure answer is true.",
         "default": false
       },
       "replication_listener_internet_reachable": {
         "type": "boolean",
         "title": "Replication Listener Internet-Reachable",
-        "description": "Attested true when the inter-broker/replication port is reachable from a public/internet-facing or client network position (advertised/bound on 0.0.0.0, no firewall/security-group restriction to the peer subnet, nmap from outside the cluster trust zone shows the port open). A broadly reachable replication port invites rogue broker join and traffic capture from outside the cluster's trust boundary. Secure value false; fires (is_true) on the reachable state.",
+        "description": "Attested true when the inter-broker/replication port is reachable from a public/internet-facing or client network position (advertised/bound on 0.0.0.0, no firewall/security-group restriction to the peer subnet, nmap from outside the cluster trust zone shows the port open). A broadly reachable replication port invites rogue broker join and traffic capture from outside the cluster's trust boundary. Secure value false; the exposure fires on the reachable state.",
         "default": false
       },
       "inter_broker_listener_separate_from_client": {
         "type": "boolean",
         "title": "Inter-Broker Listener Separate From Client Listener",
-        "description": "Attested true when the inter-broker/replication channel uses a distinct listener/interface dedicated to peer-node traffic, separate from the client-facing listener (e.g. inter.broker.listener.name points at a distinct INTERNAL listener, not the shared client listener). Fires (is_false) when a single shared listener serves both clients and replication, removing the segmentation that would let the replication port be firewalled independently to peers only."
+        "description": "Attested true when the inter-broker/replication channel uses a distinct listener/interface dedicated to peer-node traffic, separate from the client-facing listener (e.g. inter.broker.listener.name points at a distinct INTERNAL listener, not the shared client listener). The exposure fires when a single shared listener serves both clients and replication, removing the segmentation that would let the replication port be firewalled independently to peers only. The secure answer is true."
       }
     },
     "required": [

@@ -4,20 +4,20 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -35,7 +35,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Realm Settings > General > Require SSL",
-        "expected_output": "If the server offers no plain-HTTP port at all (the first step), plaintext is not served whatever this setting says. Otherwise: All requests means Required. External requests (the default) lets clients on private and loopback addresses use plain HTTP: Required if every client of this flow is on a public address, otherwise Optional (plaintext still accepted). None means plaintext is accepted from anyone: Optional, or None if TLS is not offered at all.",
+        "expected_output": "If the server offers no plain-HTTP port at all (the first step), plaintext is not served whatever this setting says. Otherwise: All requests means Required. External requests (the default) lets clients on private and loopback addresses use plain HTTP: Required if every client of this flow is on a public address and Keycloak sees that address, otherwise Optional (plaintext still accepted). Behind a proxy, the owner shows that Keycloak doesn't take the proxy's own address for the client's. None means plaintext is accepted from anyone: Optional, or None if TLS is not offered at all.",
         "source": "Keycloak Server Administration Guide"
       }
     ],
@@ -54,11 +54,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       }
     ],
@@ -79,11 +79,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -112,11 +112,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -144,16 +144,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -176,11 +176,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -197,33 +197,33 @@
   {
     "option_name": "pkce_required",
     "option_description": "Attestation that the IdP MANDATES PKCE (S256, with code_challenge bound to code_verifier) on the authorization-code flow for ALL clients — public and confidential — and rejects /authorize requests lacking a code_challenge.",
-    "security_impact": "References \"Authorization code interception and replay\" — one of its OR-conditions — firing when pkce_required is false (a captured authorization code can be exchanged at /token by any party because nothing binds the code to the legitimate client instance).",
+    "security_impact": "The exposure \"Authorization code interception and replay\" fires when this is false: a captured authorization code can be exchanged at /token by any party because nothing binds the code to the legitimate client instance.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Proxy/inspect the /authorize request initiated by the RP and read the query parameters.",
+        "instruction": "First ask the owner whether this sign-in uses the authorization-code flow or the implicit flow. If it uses neither, let them show that, and that both are switched off for this application. Otherwise, ask the application's owner which parameters the RP sends in the /authorize request, from its code or settings, or from the dated record, newer than the last change of the application and of the IdP's settings, of their own look at such a request with a test account. The record names response_type and code_challenge_method, and says whether a code_challenge is there and whether the sign-in worked. Don't sign in or capture a request yourself.",
         "command": "# Proxy/inspect the /authorize request initiated by the RP and read the query parameters",
         "file_path": null,
         "navigation": null,
-        "expected_output": "response_type=code AND code_challenge=<43+ chars> AND code_challenge_method=S256. Absence of code_challenge or method=plain is insecure.",
+        "expected_output": "The owner shows that this sign-in uses neither the authorization-code flow nor the implicit flow, for example because it is SAML only, and that both are switched off for this application: true, and the other steps aren't needed. Note that both flows are missing and who showed it, and answer again if that changes. A flow that is only unused isn't enough: it has to be switched off. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the request, a good result is response_type=code AND code_challenge=<43+ chars> AND code_challenge_method=S256. It shows only what this client sends, so the IdP's settings in the last step decide. Unless the owner showed the case above, a request without code_challenge or with method=plain that led to a sign-in is insecure. Nobody can show the request, or whether it led to a sign-in, or the record is older: the other steps decide.",
         "source": "RFC 7636 §4; RFC 9700 §2.1.1; OAuth 2.1 draft"
       },
       {
         "type": "network_test",
-        "instruction": "Replay the /authorize request omitting code_challenge to prove PKCE is required, not merely accepted.",
-        "command": "# Replay the /authorize request omitting code_challenge",
+        "instruction": "With a test client, open the /authorize address without a code_challenge. First check that the same address with correct values reaches the sign-in page: any other mistake in it is refused too. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "IdP rejects with invalid_request — proves PKCE is required, not merely accepted (defends against PKCE-downgrade).",
+        "expected_output": "invalid_request: PKCE is required for this client. Whether it is required for all clients is in the IdP's settings. The sign-in page opens, or a code is issued: PKCE is not required, so the answer is false, even if the application sends a code_challenge itself.",
         "source": "RFC 9700 §2.1.1; PKCE downgrade-attack analysis"
       },
       {
         "type": "api",
-        "instruction": "Inspect the IdP's OpenID Connect discovery document for code_challenge_methods_supported, and inspect tenant/client policy to confirm PKCE is enforced (not merely advertised) for every registered client.",
+        "instruction": "Ask the IdP's owner to show the tenant/client policy, to confirm PKCE is enforced (not merely advertised) for every registered client. If they want to show also what the IdP advertises, they can give the output of this command, which reads code_challenge_methods_supported from the IdP's OpenID Connect discovery document. Don't send the request yourself.",
         "command": "curl -sS https://<idp_host>/.well-known/openid-configuration | jq '.code_challenge_methods_supported'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "[\"S256\"] (no \"plain\"); a tenant-level setting or per-client flag confirms PKCE is mandatory for all clients.",
+        "expected_output": "The settings decide, not the list: it shows what the IdP can do, not what it requires. So \"plain\" in the list, null, an error or no output is no answer. A tenant-level rule, or the flag on every registered client that uses the authorization-code flow, requires PKCE with S256: true, unless one of the steps before means false. One such client without it: false. If nobody can show the settings, leave the question open, unless one of the steps before means false.",
         "source": "general-knowledge"
       }
     ],
@@ -236,24 +236,24 @@
   {
     "option_name": "code_single_use_enforced",
     "option_description": "Attestation that the IdP's /token endpoint accepts each authorization_code at most once — a second exchange returns invalid_grant and the access/refresh tokens issued from the first exchange are invalidated.",
-    "security_impact": "References \"Authorization code interception and replay\" — one of its OR-conditions — firing when code_single_use_enforced is false (a captured code can be replayed for additional token issuance after the legitimate RP has redeemed it).",
+    "security_impact": "The exposure \"Authorization code interception and replay\" fires when this is false: a captured code can be replayed for additional token issuance after the legitimate RP has redeemed it.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Exchange an authorization_code at /token, then immediately replay the same code and observe the response.",
-        "command": "# Exchange an authorization_code at /token, then immediately replay the same code",
+        "instruction": "First ask the owner whether this sign-in uses the authorization-code flow or the implicit flow. If it uses neither, let them show that, and that both are switched off for this application. Otherwise, with a test client and a test account, exchange an authorization code at /token, make the first call of the next step, then send the same code again. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "First exchange succeeds; second exchange returns invalid_grant. RFC 9700 recommends invalidating tokens issued from the first exchange too.",
+        "expected_output": "The owner shows that this sign-in uses neither the authorization-code flow nor the implicit flow, for example because it is SAML only, and that both are switched off for this application: true, and the other steps aren't needed. Note that both flows are missing and who showed it, and answer again if that changes. A flow that is only unused isn't enough: it has to be switched off. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the test, the first exchange succeeds; second exchange returns invalid_grant. If the second exchange gives tokens too: false, whatever the next step shows. If the first exchange fails, or there is no test: leave the question open. The tokens issued from the first exchange must be invalidated too, as RFC 9700 recommends: the next step shows that.",
         "source": "RFC 6749 §4.1.2; RFC 9700 §2.1.1"
       },
       {
         "type": "api",
-        "instruction": "After replaying the code, attempt to call /userinfo or a protected resource with the access_token issued from the first exchange to confirm RFC 9700 §2.1.1 token-invalidation behaviour.",
-        "command": "curl -sS -H \"Authorization: Bearer <access_token_from_first_exchange>\" https://<idp_host>/userinfo",
+        "instruction": "Call /userinfo with the access token of the first exchange before the second attempt and again after it, and read the status only. Keep the token in a file (a line \"Authorization: Bearer ...\"), so it stays out of the shell history. Use a test account and a test client. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' -H @<header-file> https://<idp_host>/userinfo",
         "file_path": null,
         "navigation": null,
-        "expected_output": "401 invalid_token after the replay attempt — proves derived tokens were invalidated, not merely the second code rejected.",
+        "expected_output": "401 after the second attempt, with 200 before it: the tokens of the first exchange were invalidated, not merely the second code rejected. 200 after it means that they still work: false, even if the second code was rejected. No 200 before it, or another status after it, shows nothing: repeat the test, or leave the question open, unless the step before gave false.",
         "source": "RFC 9700 §2.1.1"
       }
     ],
@@ -266,21 +266,12 @@
   {
     "option_name": "authorization_code_ttl_seconds",
     "option_description": "Lifetime in seconds for which the IdP will accept an authorization_code at /token after issuance. RFC 6749 §4.1.2 and RFC 9700 recommend codes be short-lived (≤60s; up to 120s tolerated).",
-    "security_impact": "References \"Authorization code interception and replay\" — one of its OR-conditions — firing when authorization_code_ttl_seconds is greater than 120 (a lingering code gives an interception-and-replay adversary a wide window to race the legitimate RP to the token endpoint).",
+    "security_impact": "The exposure \"Authorization code interception and replay\" fires when the answer is above 120: a lingering code gives an interception-and-replay adversary a wide window to race the legitimate RP to the token endpoint.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Exchange an authorization_code at /token to confirm single-use behaviour and observe the documented TTL.",
-        "command": "# Exchange an authorization_code at /token, then immediately replay the same code",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "First exchange succeeds; second exchange returns invalid_grant. RFC 9700 recommends invalidating tokens issued from the first exchange too.",
-        "source": "RFC 6749 §4.1.2; RFC 9700 §2.1.1"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Issue an /authorize request to obtain a fresh code, then wait past the documented TTL before attempting to redeem it at /token.",
-        "command": "# Capture code from /authorize, sleep <ttl+10>s, then POST to /token",
+        "instruction": "With a test client and a test account, get an authorization code, wait until the documented lifetime has passed, and only then redeem it at /token. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "/token returns invalid_grant once the TTL is exceeded — measured TTL ≤120s is acceptable; ≤60s is recommended.",
@@ -306,15 +297,15 @@
   {
     "option_name": "pkce_method_s256_required",
     "option_description": "Attestation that the IdP enforces code_challenge_method=S256 on every /authorize request and rejects requests that omit code_challenge or present a non-S256 method.",
-    "security_impact": "References \"PKCE downgrade attack\" — one of its OR-conditions — firing when pkce_method_s256_required is false (an active MITM can coerce the client into omitting PKCE or falling back to plain, turning an eavesdropped code_challenge into a usable code_verifier — RFC 7636 §7.2).",
+    "security_impact": "The exposure \"PKCE downgrade attack\" fires when this is false: an active MITM can coerce the client into omitting PKCE or falling back to plain, turning an eavesdropped code_challenge into a usable code_verifier (RFC 7636 §7.2).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send an /authorize request with code_challenge_method=plain and confirm the IdP rejects it.",
-        "command": "# Send an /authorize request with code_challenge_method=plain",
+        "instruction": "First ask the owner whether this sign-in uses the authorization-code flow or the implicit flow. If it uses neither, let them show that, and that both are switched off for this application. Otherwise, with a test client, open the /authorize address three times: with code_challenge_method=plain, without code_challenge_method, and without code_challenge. See whether the IdP refuses all three. First check that the same address with correct values reaches the sign-in page: any other mistake in it is refused too. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "IdP rejects (invalid_request) — only S256 is honoured.",
+        "expected_output": "The owner shows that this sign-in uses neither the authorization-code flow nor the implicit flow, for example because it is SAML only, and that both are switched off for this application: true, and the other steps aren't needed. Note that both flows are missing and who showed it, and answer again if that changes. A flow that is only unused isn't enough: it has to be switched off. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the test, the IdP rejects every one of these requests (invalid_request) — only S256 is honoured. If it accepts one of them: false.",
         "source": "RFC 7636 §7.2; RFC 9700"
       },
       {
@@ -323,7 +314,7 @@
         "command": "curl -sS https://<idp_host>/.well-known/openid-configuration | jq '.code_challenge_methods_supported'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "[\"S256\"] — \"plain\" must not be advertised or accepted.",
+        "expected_output": "The test in the step before decides, not this list. [\"S256\"] fits true, but doesn't show that a request without code_challenge is refused. If \"plain\" is in the list, note it, and make sure that the test tried it. null, no output or an error shows nothing. Without the test, leave the question open.",
         "source": "RFC 7636 §4.3; OpenID Connect Discovery"
       }
     ],
@@ -336,21 +327,21 @@
   {
     "option_name": "code_challenge_method_plain_accepted",
     "option_description": "Attestation that the IdP accepts code_challenge_method=plain (or silently falls back to plain when S256 verification fails) on the authorization endpoint.",
-    "security_impact": "References \"PKCE downgrade attack\" — one of its OR-conditions — firing when code_challenge_method_plain_accepted is true (an eavesdropper on the front channel can reuse the challenge as the verifier at /token, defeating the PKCE binding between the client instance and the authorization code).",
+    "security_impact": "The exposure \"PKCE downgrade attack\" fires when this is true. An eavesdropper on the front channel can then reuse the challenge as the verifier at /token, defeating the PKCE binding between the client instance and the authorization code.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send an /authorize request with code_challenge_method=plain to determine whether the IdP accepts it.",
-        "command": "# Send an /authorize request with code_challenge_method=plain",
+        "instruction": "With a test client, open the /authorize address with code_challenge_method=plain, and see whether the IdP refuses it. First check that the same address with correct values reaches the sign-in page: any other mistake in it is refused too. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "IdP rejects (invalid_request) — only S256 is honoured. If the IdP issues a code, complete the exchange at /token using the challenge value as the verifier — if /token accepts, plain is silently honoured.",
+        "expected_output": "If the owner shows that the identity provider has no client that can use the authorization-code flow for this application, for example because the sign-in is SAML only: false, and neither the test nor the next step is needed. A flow that is only unused isn't enough: it has to be switched off. Note it and who showed it, and answer again if that changes. In the test: IdP rejects (invalid_request) — only S256 is honoured. If the IdP issues a code, complete the exchange at /token using the challenge value as the verifier — if /token accepts, plain is silently honoured.",
         "source": "RFC 7636 §7.2; RFC 9700"
       },
       {
         "type": "network_test",
-        "instruction": "Probe for silent fallback: send /authorize with a malformed S256 challenge and watch whether the IdP downgrades to plain validation at /token.",
-        "command": "# /authorize with code_challenge=<short> and code_challenge_method=S256, then /token with code_verifier equal to code_challenge",
+        "instruction": "With a test client, send /authorize a made-up code_challenge of exactly 43 letters and digits with code_challenge_method=S256, then send /token a code_verifier equal to that challenge: this shows whether the IdP falls back to plain without saying so. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "/token rejects (invalid_grant) — confirms no silent plain fallback. Acceptance signals a downgrade window.",
@@ -366,24 +357,24 @@
   {
     "option_name": "oidc_nonce_validated",
     "option_description": "Attestation that the RP generates a per-session nonce, includes it in the /authorize request, AND verifies on callback that the same value is echoed in the id_token's nonce claim.",
-    "security_impact": "References \"ID Token replay via missing or unchecked nonce\" — its sole OR-condition — firing when oidc_nonce_validated is false (a captured ID Token can be replayed across user-agent sessions; see GHSA-3gx8-q682-38mx where nonce was generated but never compared).",
+    "security_impact": "The exposure \"ID Token replay via missing or unchecked nonce\" fires when this is false: a captured ID Token can be replayed across user-agent sessions (see GHSA-3gx8-q682-38mx, where nonce was generated but never compared).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Capture an /authorize request then decode the returned id_token and inspect the nonce claim.",
-        "command": "# Capture /authorize then decode the returned id_token and inspect the nonce claim",
+        "instruction": "First ask the owner whether this sign-in uses an id_token. If it uses none, let them show that, and that the application has no callback URL switched on that accepts one. Otherwise, ask the application's owner for the dated record, newer than the last change of the application, of their own check with a test account: they capture an /authorize request, then check in a local decoder whether the nonce in the returned id_token is the same. The record says only whether a nonce was sent, whether the same one came back and whether the sign-in completed. It holds no token. Don't sign in yourself, and nobody pastes a token into a website. The next step comes first wherever it can decide, but a result that means false in a fresh record counts, whatever that step shows.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "id_token.nonce equals the value sent in /authorize. Replaying a previously-used id_token MUST be rejected by the RP.",
+        "expected_output": "The owner shows that this sign-in uses no id_token, for example because it is SAML only, and that the application has no callback URL switched on that accepts one: true. Note that there is no id_token and who showed it, and answer again if that changes. A callback URL that nobody uses isn't enough: it has to be switched off. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the owner's check, id_token.nonce equals the value sent in /authorize. This shows only that a nonce is sent and comes back. The next step shows whether it is compared. Nobody sends a used id_token again. If no nonce is sent, the answer is false, unless the owner showed the case above. If one is sent, but the id_token has none or a different one, and the sign-in still completes: false, because it isn't compared. If the sign-in is refused, if the owner can't see the request or the token, or if there is no record or only an older one, the next step decides.",
         "source": "OpenID Connect Core 1.0 §3.1.2.1, §3.1.3.7; GHSA-3gx8-q682-38mx (roadiz nonce-never-validated advisory)"
       },
       {
         "type": "process_audit",
-        "instruction": "Inspect RP source code or framework configuration to confirm BOTH nonce generation per /authorize AND comparison on id_token receipt are wired up (the common bug is generation without verification).",
-        "command": "grep -RInE '(nonce|id_token)' <rp_codebase>",
+        "instruction": "Inspect RP source code or framework configuration to confirm BOTH nonce generation per /authorize AND comparison on id_token receipt are wired up (the common bug is generation without verification). Ask the owner also for the dated record, newer than the last change of the application, of their own test on a test system that has the production settings, if there is one.",
+        "command": "grep -RInoE '[A-Za-z_]*([Nn]once|id_token)[A-Za-z_]*' <rp_codebase>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Both nonce write (on /authorize build) and nonce read+compare (on /callback id_token parse) are present in the auth handler.",
+        "expected_output": "This step isn't needed if the owner showed in step 1 that there is no id_token and no callback URL that accepts one. False: step 1 already means false, or the code or the configuration lacks one of the two, for example a nonce that is sent but never compared, or the record shows that an id_token with a different nonce was accepted. Otherwise one good proof is enough for true: both nonce write (on /authorize build) and nonce read+compare (on /callback id_token parse) are present in the auth handler, or the record shows that the id_token with the different nonce was rejected while a normal sign-in worked. If nobody can show the code or the configuration, and there is no such record, leave the question open. No match, without an error, doesn't mean false: a library may do both, so look at its configuration or ask the owner. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OpenID Connect Core 1.0 §3.1.3.7"
       }
     ],
@@ -396,21 +387,21 @@
   {
     "option_name": "oauth_state_bound_and_verified",
     "option_description": "Attestation that the RP generates a high-entropy per-request `state` value on /authorize, binds it to the user-agent session (cookie or server-side store), and verifies it byte-for-byte on /callback before accepting the authorization response.",
-    "security_impact": "References \"Login CSRF via missing or unbound state parameter\" — its sole OR-condition — firing when oauth_state_bound_and_verified is false (the authentication-response leg is unbound from the initiating session, enabling login-CSRF and session-fixation as called out in RFC 6749 §10.12).",
+    "security_impact": "The exposure \"Login CSRF via missing or unbound state parameter\" fires when this is false: the authentication-response leg is unbound from the initiating session, enabling login-CSRF and session-fixation as called out in RFC 6749 §10.12.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Capture two consecutive /authorize requests and tamper with the state on /callback to observe the RP's behaviour.",
-        "command": "# Capture two consecutive /authorize requests and the /callback handler behaviour",
+        "instruction": "First ask the owner whether this sign-in uses OAuth or OpenID Connect. If it uses neither, let them show that, and that the application has no callback URL for them switched on. Otherwise, with a test account, start two sign-ins and compare the state in the two /authorize addresses, then change the state on one /callback. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "`state` differs across requests, is >=128 bits of entropy, and tampering with it on /callback causes the RP to reject the response.",
+        "expected_output": "The owner shows that this sign-in doesn't use OAuth or OpenID Connect, for example because it is SAML only, and that the application has no callback URL for them switched on: true, and the other steps aren't needed. Note that there is no OAuth and no OpenID Connect and who showed it, and answer again if that changes. A callback URL that nobody uses isn't enough: it has to be switched off. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the test, `state` differs across requests, is >=128 bits of entropy, and tampering with it on /callback causes the RP to reject the response.",
         "source": "RFC 6749 §10.12; RFC 9700 §4.7; OWASP CSRF Cheat Sheet"
       },
       {
         "type": "network_test",
-        "instruction": "Issue a /callback from a different browser session (no matching session cookie) carrying a valid-for-elsewhere state and confirm the RP rejects it (session binding, not just value comparison).",
-        "command": "# Replay /callback?code=...&state=... in a fresh session with no matching cookie",
+        "instruction": "With a test account, take the /callback address of a sign-in that you stopped before it finished, and open it in another browser that has no session cookie. Do it before the code expires, and read the reason in the application's log: only a missing or wrong state answers this question. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "RP rejects — state is bound to the session-store key, not merely echoed.",
@@ -426,24 +417,24 @@
   {
     "option_name": "redirect_uri_exact_match_enforced",
     "option_description": "Attestation that the IdP matches the inbound redirect_uri against the registered allowlist using exact byte-for-byte string comparison — no wildcards, no regex, no path-prefix, no scheme/host normalisation (localhost ports for native apps excepted).",
-    "security_impact": "References \"redirect_uri pattern-match / open-redirect exploit\" — one of its OR-conditions — firing when redirect_uri_exact_match_enforced is false (pattern matching lets the attacker steer the authorization response to an attacker origin and capture the code or fragment-mode token — RFC 9700 §2.1.3).",
+    "security_impact": "The exposure \"redirect_uri pattern-match / open-redirect exploit\" fires when this is false: pattern matching lets the attacker steer the authorization response to an attacker origin and capture the code or fragment-mode token (RFC 9700 §4.1).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send /authorize with redirect_uri variants (trailing slash, fragment, extra path, attacker-controlled subdomain) and confirm each is rejected.",
-        "command": "# Send /authorize with redirect_uri that differs by a trailing slash, fragment, extra path, or attacker-controlled subdomain",
+        "instruction": "First ask the owner whether this sign-in uses OAuth or OpenID Connect. If it uses neither, let them show that, and that the application isn't registered for them at the identity provider. Otherwise, with a test client, open the /authorize address with a redirect_uri that differs from the registered one: by a trailing slash, an extra path, a fragment, and another host of your own. First check that the same address with correct values reaches the sign-in page: any other mistake in it is refused too. URL-encode the redirect_uri: a # that is not written as %23 never reaches the IdP. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "IdP rejects with invalid_request/invalid_redirect_uri for every variant that is not byte-identical to a registered URI.",
-        "source": "RFC 9700 §2.1.3 (Redirect URI Validation); OAuth 2.1 draft"
+        "expected_output": "The owner shows that this sign-in doesn't use OAuth or OpenID Connect, for example because it is SAML only, and that the application isn't registered for them at the identity provider: true, and the other steps aren't needed. Note that there is no OAuth and no OpenID Connect and who showed it, and answer again if that changes. A registration that nobody uses still counts as one. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the test, the IdP rejects with invalid_request/invalid_redirect_uri for every variant that is not byte-identical to a registered URI.",
+        "source": "RFC 9700 §2.1 and §4.1.3; OAuth 2.1 draft"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the IdP client-registration entry to confirm only exact HTTPS URIs are registered (no `*`, no regex anchors, no path-prefix templates).",
+        "instruction": "Review the IdP client-registration entry to confirm only exact URIs are registered (no `*`, no regex anchors, no path-prefix templates).",
         "command": null,
         "file_path": null,
         "navigation": "IdP admin console -> Clients -> <client_id> -> 'Allowed Callback URLs' / 'Valid Redirect URIs'",
-        "expected_output": "List contains only literal https:// URIs that the RP actually uses; no wildcard or pattern entries.",
+        "expected_output": "List contains only literal URIs that the RP actually uses; no wildcard or pattern entries. One such entry: false, even if the test in the step before refused every variant. A clean list only supports true: if the IdP accepted a variant in the test, the answer stays false, and without the test, leave the question open. A literal address with a native app's own scheme, such as com.example.app:/callback, is exact too. Only the localhost address of a native app may differ from the registered one, and only in its port.",
         "source": "general-knowledge"
       }
     ],
@@ -456,24 +447,24 @@
   {
     "option_name": "post_login_returnto_allowlisted",
     "option_description": "Attestation that the RP validates post-login returnTo / RelayState / continue parameters against a server-side allowlist of internal paths, refusing to redirect off-origin.",
-    "security_impact": "References \"redirect_uri pattern-match / open-redirect exploit\" — one of its OR-conditions — firing when post_login_returnto_allowlisted is false (the authentication response leg is weaponised to phish users or leak codes via Referer — RFC 9700 §4.10).",
+    "security_impact": "The exposure \"redirect_uri pattern-match / open-redirect exploit\" fires when this is false. An attacker can then weaponise the authentication response leg to phish users or leak codes via Referer (RFC 9700 §4.11).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send a login URL with a returnTo pointing at an external origin and observe whether the RP follows it after authentication.",
-        "command": "# Send a login URL with ?returnTo=https://attacker.example/",
+        "instruction": "First ask the developers whether the application takes a target address from the request, whatever the parameter is called, for example returnTo, RelayState, continue or next. If it takes none, let them show that. Otherwise, let them name every such parameter. For each one, open a sign-in address in which this parameter names another site of your own, sign in with a test account, and see where the browser ends up. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "After auth, the RP refuses to redirect off-origin; redirects only to allowlisted internal paths.",
-        "source": "OWASP Unvalidated Redirects Cheat Sheet; RFC 9700 §4.10"
+        "expected_output": "The developers show that the application takes no target address from the request, whatever the parameter is called: true, and the other steps aren't needed. Note that it takes no target address and who showed it, and answer again if that changes. That nobody uses such a parameter isn't enough: the application must not take an address from it. If this fits only a part of the application, check the rest as usual. If the developers say so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the test, after auth, the RP refuses to redirect off-origin; redirects only to allowlisted internal paths.",
+        "source": "OWASP Unvalidated Redirects Cheat Sheet; RFC 9700 §4.11"
       },
       {
         "type": "process_audit",
-        "instruction": "Grep the RP codebase for the returnTo / RelayState / continue handler to confirm it validates against a server-side allowlist (not regex on hostname, which is bypassable).",
-        "command": "grep -RInE '(returnTo|RelayState|continue|next)\\s*=' <rp_codebase>",
+        "instruction": "Grep the RP codebase for the returnTo / RelayState / continue handler, and search also for every other parameter that the developers named in the step before, to confirm it validates against a server-side allowlist (not regex on hostname, which is bypassable).",
+        "command": "grep -RInoiE 'return_?(to|url)|relay_?state|next_url|query\\.(next|continue)|[([][^[:alnum:]_]?(next|continue)[^[:alnum:]_]?[]),]' <rp_codebase>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Handler resolves the supplied value against a static list of internal paths, or rejects any value with a scheme/authority component.",
+        "expected_output": "Handler resolves the supplied value against a static list of internal paths, or rejects any value with a scheme/authority component. A handler that does neither, for example one that only compares the host name with a pattern: false, even if the test in the step before went well. If the browser ended up on the other site in that test, the answer stays false, whatever the code shows. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. No match, without an error, doesn't show by itself that the application takes no target address, because the parameter can have another name: the developers have to show it, as in step 1. An error means that not everything was read.",
         "source": "general-knowledge"
       }
     ],
@@ -486,24 +477,24 @@
   {
     "option_name": "saml_assertion_signature_verified",
     "option_description": "Attestation that the SP verifies the IdP's XML-DSig signature on the SAML Assertion (and ideally the Response) using a pinned IdP certificate, with signature-wrapping defences (canonicalisation + reference validation rejecting wrapped/duplicate Assertions).",
-    "security_impact": "References \"SAML signature wrapping, replay, and audience confusion\" — one of its OR-conditions — firing when saml_assertion_signature_verified is false (full SP impersonation via tampered SAMLResponse — see CVE-2022-23607, CVE-2024-45409).",
+    "security_impact": "The exposure \"SAML signature wrapping, replay, and audience confusion\" fires when this is false. This allows full SP impersonation via a tampered SAMLResponse (see CVE-2020-5390, CVE-2024-45409).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Submit unsigned and signature-wrapping variants of a SAMLResponse to the SP's ACS endpoint and confirm rejection.",
-        "command": "# Submit a SAMLResponse with a tampered Assertion, a stale NotOnOrAfter, a different AudienceRestriction, and a replayed AssertionID",
+        "instruction": "First ask the owner whether this sign-in uses SAML. If it doesn't, let them show that, and that the application has no SAML sign-in address (ACS) switched on. Otherwise, send the service provider's ACS endpoint a response with a changed Assertion, one with the signature removed, and one with a second, unsigned Assertion (signature wrapping). Take a fresh response for each attempt, because one that was used already is refused for that reason. Read in the service provider's log why it refused each of them. Use a SAML test tool and a test account. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SP rejects all four. XML signature-wrapping variants are also rejected.",
+        "expected_output": "The owner shows that this sign-in doesn't use SAML, and that the application has no SAML sign-in address (ACS) switched on: true, and the other steps aren't needed. Note that there is no SAML and who showed it, and answer again if that changes. An address that nobody uses isn't enough: it has to be switched off. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the test, first check that an unchanged response signs in: without that, a refusal proves nothing. One of the three changed responses opens a session: false (insecure), whatever the next step shows. The service provider refuses all three, and its log gives the signature, or for the third one the second Assertion, as the reason: this supports true, and the next step has to confirm it. A refusal for another reason, or without a reason in the log, proves nothing. Without a test, or with one that proves nothing, the next step decides.",
         "source": "OWASP SAML Security Cheat Sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the SAML toolkit version in use carries fixes for XML signature-wrapping CVEs (CVE-2022-23607 python-saml; CVE-2024-45409 ruby-saml) and that the IdP signing certificate is pinned, not 'trust anything signed'.",
+        "instruction": "Read in the SP's code and settings that it checks the signature of every Assertion, and that the IdP signing certificate is pinned, not 'trust anything signed'. Ask the owner also which SAML toolkit the SP uses and in which version, and check in the toolkit's security notices that this version has the fixes for XML signature wrapping, such as those for CVE-2020-5390 (pysaml2 before 5.0.0) and CVE-2024-45409 (ruby-saml).",
         "command": null,
         "file_path": null,
         "navigation": "SP SAML config -> 'IdP Certificate' / 'Signing Cert' — confirm a fingerprint or PEM, not a CA bundle reference",
-        "expected_output": "Toolkit version is on the patched line; signing cert is pinned by fingerprint or PEM.",
+        "expected_output": "The signature is checked, the signing certificate is pinned by fingerprint or PEM, and the toolkit's version has the fixes: true (secure). The check is off, any certificate is accepted, or a fix is missing: false (insecure). If one of the changed responses opened a session in the step before, the answer stays false, whatever the code and the settings say. A test in which all three were refused for the right reason also shows the first point, that the signature is checked. If nobody can show one of the three points, and nothing else already means false, leave the question open.",
         "source": "OWASP SAML Security Cheat Sheet"
       }
     ],
@@ -516,24 +507,24 @@
   {
     "option_name": "saml_audience_restriction_strict",
     "option_description": "Attestation that the SP enforces Conditions/AudienceRestriction by exact match against its own EntityID (no wildcards, no prefix match) and rejects assertions issued for a different audience.",
-    "security_impact": "References \"SAML signature wrapping, replay, and audience confusion\" — one of its OR-conditions — firing when saml_audience_restriction_strict is false (cross-SP assertion confusion: an assertion legitimately issued for SP-A is accepted by SP-B).",
+    "security_impact": "The exposure \"SAML signature wrapping, replay, and audience confusion\" fires when this is false. This permits cross-SP assertion confusion: an assertion legitimately issued for SP-A is accepted by SP-B.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Submit a SAMLResponse whose AudienceRestriction names a different SP's EntityID and confirm rejection.",
-        "command": "# Submit a SAMLResponse with a tampered Assertion, a stale NotOnOrAfter, a different AudienceRestriction, and a replayed AssertionID",
+        "instruction": "First ask the owner whether this sign-in uses SAML. If it doesn't, let them show that, and that the application has no SAML sign-in address (ACS) switched on. Otherwise, send the service provider's ACS endpoint two correctly signed responses in which only the Audience is wrong: in one it is another EntityID, in the other the service provider's own EntityID with some characters added at the end. Recipient, Destination and InResponseTo must be right for this service provider. Take a fresh response for each attempt, because one that was used already is refused for that reason. Read in the service provider's log why it refused each of them. Use a SAML test tool and a test account. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SP rejects all four. XML signature-wrapping variants are also rejected.",
+        "expected_output": "The owner shows that this sign-in doesn't use SAML, and that the application has no SAML sign-in address (ACS) switched on: true, and the other steps aren't needed. Note that there is no SAML and who showed it, and answer again if that changes. An address that nobody uses isn't enough: it has to be switched off. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the test, first check that an unchanged response signs in: without that, a refusal proves nothing. One of the two responses opens a session: false (insecure), whatever the next step shows. The service provider refuses both, and its log gives the Audience as the reason: true (secure), unless the next step shows that it doesn't compare exactly. A refusal for another reason, or without a reason in the log, proves nothing. Without a test, or with one that proves nothing, the next step decides.",
         "source": "OWASP SAML Security Cheat Sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Read the SP's expected Audience / EntityID configuration and confirm it is a literal string the SP compares byte-for-byte (not a regex or prefix).",
+        "instruction": "Read the expected Audience / EntityID in the SP's settings or code and confirm that it is a literal string, the SP's own EntityID, which the SP compares byte-for-byte (not a regex or prefix).",
         "command": null,
         "file_path": null,
         "navigation": "SP SAML config -> 'EntityID' / 'Audience' — compare to the value in incoming Assertions' <AudienceRestriction>",
-        "expected_output": "Single literal EntityID configured; comparison is exact-match.",
+        "expected_output": "The SP compares the Audience exactly with its own EntityID, one literal string: true (secure), also without a test. A regex, a prefix, a wildcard or no check at all: false (insecure). If one of the two responses opened a session in the step before, the answer stays false, whatever the settings and the code say. If neither the test nor the settings or the code can show it, leave the question open.",
         "source": "OWASP SAML Security Cheat Sheet"
       }
     ],
@@ -546,24 +537,24 @@
   {
     "option_name": "saml_recipient_inresponseto_matched",
     "option_description": "Attestation that the SP validates SubjectConfirmationData.Recipient against its own ACS URL and SubjectConfirmationData.InResponseTo against an AuthnRequest ID the SP actually issued.",
-    "security_impact": "References \"SAML signature wrapping, replay, and audience confusion\" — one of its OR-conditions — firing when saml_recipient_inresponseto_matched is false (unsolicited or cross-endpoint assertion injection succeeds).",
+    "security_impact": "The exposure \"SAML signature wrapping, replay, and audience confusion\" fires when this is false. This permits unsolicited or cross-endpoint assertion injection.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Inject an unsolicited assertion (no prior AuthnRequest) and a separate assertion whose Recipient is a different ACS URL; confirm both rejected.",
-        "command": "# Submit a SAMLResponse with a tampered Assertion, a stale NotOnOrAfter, a different AudienceRestriction, and a replayed AssertionID",
+        "instruction": "First ask the owner whether this sign-in uses SAML. If it doesn't, let them show that, and that the application has no SAML sign-in address (ACS) switched on. Otherwise, send the service provider's ACS endpoint a correctly signed response that nobody asked for (no AuthnRequest), and a correctly signed one that answers a real AuthnRequest and in which only the Recipient is changed to another ACS address. Take a fresh response for each attempt, because one that was used already is refused for that reason. Read in the service provider's log why it refused each of them. Use a SAML test tool and a test account. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SP rejects all four. XML signature-wrapping variants are also rejected.",
+        "expected_output": "The owner shows that this sign-in doesn't use SAML, and that the application has no SAML sign-in address (ACS) switched on: true, and the other steps aren't needed. Note that there is no SAML and who showed it, and answer again if that changes. An address that nobody uses isn't enough: it has to be switched off. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the test, first check that an unchanged response signs in: without that, a refusal proves nothing. One of the two responses opens a session: false (insecure), whatever the next step shows. The service provider refuses both, and its log gives the missing AuthnRequest (InResponseTo) and the Recipient as the reasons: true (secure), unless the next step shows a fault. A refusal for another reason, or without a reason in the log, proves nothing. Without a test, or with one that proves nothing, the next step decides.",
         "source": "OWASP SAML Security Cheat Sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the SP records issued AuthnRequest IDs in a server-side store and rejects responses whose InResponseTo is unknown or already-consumed.",
+        "instruction": "Read in the SP's code and settings that both are checked: the SP records issued AuthnRequest IDs in a server-side store and rejects responses whose InResponseTo is unknown or already-consumed, and it rejects responses whose Recipient isn't its own ACS URL.",
         "command": null,
         "file_path": null,
         "navigation": "SP source / config -> 'AuthnRequest cache' / 'InResponseTo store' (e.g. session store or short-lived KV)",
-        "expected_output": "InResponseTo is matched against a stored request ID; unsolicited assertions are either rejected or governed by an explicit IdP-initiated-SSO toggle that is OFF by default.",
+        "expected_output": "InResponseTo is matched against a stored request ID, the Recipient is compared with the SP's own ACS URL, and unsolicited assertions are rejected; if there is an IdP-initiated-SSO toggle, it is OFF on this system: true (secure), also without a test. If one of the checks is missing, or the toggle is on: false (insecure). If one of the two responses opened a session in the step before, the answer stays false, whatever the code and the settings say. If neither the test nor the code and the settings can show it, leave the question open.",
         "source": "OWASP SAML Security Cheat Sheet"
       }
     ],
@@ -576,15 +567,15 @@
   {
     "option_name": "saml_assertion_replay_cache_active",
     "option_description": "Attestation that the SP maintains a seen-AssertionID cache for the validity window (NotBefore..NotOnOrAfter) and rejects any AssertionID it has already consumed.",
-    "security_impact": "References \"SAML signature wrapping, replay, and audience confusion\" — one of its OR-conditions — firing when saml_assertion_replay_cache_active is false (a still-valid Assertion can be replayed within its lifetime).",
+    "security_impact": "The exposure \"SAML signature wrapping, replay, and audience confusion\" fires when this is false: a still-valid Assertion can be replayed within its lifetime.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Consume a SAML Assertion successfully, then resubmit the identical (still-valid) Assertion to the SP's ACS and confirm rejection on the second submission.",
-        "command": "# Submit a SAMLResponse with a tampered Assertion, a stale NotOnOrAfter, a different AudienceRestriction, and a replayed AssertionID",
+        "instruction": "First ask the owner whether this sign-in uses SAML. If it doesn't, let them show that, and that the application has no SAML sign-in address (ACS) switched on. Otherwise, send the service provider's ACS endpoint the same valid response a second time, before it expires. Use a SAML test tool and a test account. Send the second one from a private window, so that the first session does not answer for it. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SP rejects all four. XML signature-wrapping variants are also rejected.",
+        "expected_output": "The owner shows that this sign-in doesn't use SAML, and that the application has no SAML sign-in address (ACS) switched on: true. Note that there is no SAML and who showed it, and answer again if that changes. An address that nobody uses isn't enough: it has to be switched off. If this fits only a part of the sign-in, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. For the test, first check that an unchanged response signs in. The second is refused, and the service provider's log gives a repeated Assertion ID as the reason (secure). A new session (insecure). A refusal for another reason, such as an unknown InResponseTo, does not show a replay cache: read its setting.",
         "source": "OWASP SAML Security Cheat Sheet"
       },
       {
@@ -593,7 +584,7 @@
         "command": null,
         "file_path": null,
         "navigation": "SP SAML config -> 'OneTimeUse' / 'Replay cache' / 'Assertion ID cache TTL'",
-        "expected_output": "Replay cache enabled, TTL ≥ assertion validity window.",
+        "expected_output": "This step isn't needed if the owner showed in step 1 that there is no SAML and no SAML sign-in address. If the second submission in step 1 gave a new session, the answer stays false, whatever the setting says. Otherwise: replay cache enabled, TTL ≥ assertion validity window: true (secure). Off, or a shorter TTL: false (insecure). If nobody can show the setting, leave the question open, unless the test of the step before gave an answer.",
         "source": "OWASP SAML Security Cheat Sheet"
       }
     ],
@@ -606,15 +597,15 @@
   {
     "option_name": "phishing_resistant_authenticator_required",
     "option_description": "Attestation that the IdP enforces a phishing-resistant authenticator (WebAuthn/FIDO2, smartcard) on the authentication handshake — origin-bound credentials an Evilginx-class reverse-proxy phishing kit cannot relay.",
-    "security_impact": "References \"Phishing-driven MFA bypass via AiTM reverse proxy\" — one of its OR-conditions — firing when phishing_resistant_authenticator_required is false (an AiTM proxy can pass password + OTP/push through in real time and harvest the resulting session — NIST SP 800-63B AAL2/AAL3).",
+    "security_impact": "The exposure \"Phishing-driven MFA bypass via AiTM reverse proxy\" fires when this is false: an AiTM proxy can pass password + OTP/push through in real time and harvest the resulting session (NIST SP 800-63B AAL2/AAL3).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Attempt login as a privileged user with only a password and observe the authentication policy enforcement.",
-        "command": "Attempt login as a privileged user with only password",
+        "instruction": "Sign in as a test user who has a privileged role, with the password only, and see whether a second factor is asked for and which ones are accepted. Try the older sign-in addresses too, if there are any. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Login fails / second-factor challenge is mandatory. Bypass via legacy endpoint is also blocked.",
+        "expected_output": "The password alone gets in, at the normal address or at an older one: false. A second factor is asked for: look at all the ones that are offered. An OTP, SMS or push is accepted: false. Only WebAuthn/FIDO2 or a smartcard is accepted, at the older addresses too: this supports true, and the next step decides.",
         "source": "NIST SP 800-63B Rev 4 §4.2-4.3; OWASP Authentication Cheat Sheet"
       },
       {
@@ -635,25 +626,25 @@
   },
   {
     "option_name": "sender_constrained",
-    "option_description": "Attestation that access tokens (and where supported, session cookies) issued on the handshake are sender-constrained — mTLS-bound (RFC 8705, cnf.x5t#S256) or DPoP-bound (RFC 9449, cnf.jkt) — so a token harvested by an AiTM proxy, XSS, log leak, or malicious browser extension cannot be replayed from a different sender.",
-    "security_impact": "References both \"Phishing-driven MFA bypass via AiTM reverse proxy\" (one of its OR-conditions, firing when sender_constrained is false) and \"Bearer access token theft and replay from a different sender\" (one of its OR-conditions, firing when sender_constrained is false) — without proof-of-possession (mTLS x5t#S256 or DPoP jkt cnf claim) plain bearer tokens are usable from any sender once stolen.",
+    "option_description": "Attestation that access tokens (and where supported, session cookies) issued on the handshake are sender-constrained — mTLS-bound (RFC 8705, cnf.x5t#S256) or DPoP-bound (RFC 9449, cnf.jkt) — so a token harvested by an AiTM proxy, XSS, log leak, or malicious browser extension cannot be replayed from a different sender. If the sign-in gives out no access token, as with SAML only, the application's session cookie decides.",
+    "security_impact": "The exposures \"Phishing-driven MFA bypass via AiTM reverse proxy\" and \"Bearer access token theft and replay from a different sender\" fire when this is false. Without proof-of-possession (mTLS x5t#S256 or DPoP jkt cnf claim) plain bearer tokens are usable from any sender once stolen.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Decode an access_token (if JWT) and check for a cnf claim; or read the token-endpoint response for token_type.",
-        "command": "# Decode an access_token (if JWT) and check for cnf claim; or read the token-endpoint response for token_type",
+        "instruction": "First ask the developers whether the sign-in gives out an access token at all. If it doesn't, as with SAML only, let them show whether the application's session cookie can be used from another device, and leave out the rest of this step and the next one. Otherwise, with a test account, read token_type in the token endpoint's response. If the access token is a JWT, check in a local decoder whether it has a cnf claim. Do not paste a token into a website.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "token_type=DPoP or the JWT contains a `cnf` claim (jkt or x5t#S256). Plain `Bearer` with no binding is the insecure case.",
-        "source": "RFC 9449 DPoP; RFC 8705 §3 (vetted in corpus)"
+        "expected_output": "token_type=DPoP, or the JWT contains a cnf claim (jkt or x5t#S256). Plain Bearer without a visible claim: the next step decides, because the claim of an opaque token can't be seen. If that test can't be made, leave the question open. Without an access token, the application's session cookie decides: true only if the developers show that it can't be used from another device; false if it can. Nobody can say it: leave the question open.",
+        "source": "RFC 9449 DPoP; RFC 8705 §3"
       },
       {
         "type": "network_test",
-        "instruction": "Replay a captured access_token from a different client / different DPoP key / different mTLS client cert and confirm rejection.",
-        "command": "curl -sS -H \"Authorization: Bearer <stolen_token>\" https://<rs_host>/api/resource",
+        "instruction": "With a test account, use its access token from another client: with another DPoP key, or without the client certificate. Keep the token in a test tool, not on the command line. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Resource server returns 401 invalid_token (or invalid_dpop_proof) when the proof-of-possession does not match — confirms binding is enforced, not merely advertised.",
+        "expected_output": "First check that the right client can use the token: without that, a refusal proves nothing. Resource server returns 401 invalid_token (or invalid_dpop_proof) when the proof-of-possession does not match — confirms binding is enforced, not merely advertised. If the other client can use the token, the answer is false, also for DPoP.",
         "source": "general-knowledge"
       }
     ],
@@ -666,24 +657,24 @@
   {
     "option_name": "rate_limiting_or_lockout_enabled",
     "option_description": "Attestation that the authentication endpoint enforces per-account AND per-IP throttling with progressive delay, CAPTCHA escalation, or temporary lockout on repeated failures (per-IP alone is defeated by botnets).",
-    "security_impact": "References \"Credential stuffing and online brute force\" — one of its OR-conditions — firing when rate_limiting_or_lockout_enabled is false (mass replay of breached credential pairs or password guessing against privileged accounts becomes feasible — NIST SP 800-63B §5.2.2).",
+    "security_impact": "The exposure \"Credential stuffing and online brute force\" fires when this is false: mass replay of breached credential pairs or password guessing against privileged accounts becomes feasible (NIST SP 800-63B §5.2.2).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Issue many failed login attempts against a test account from a single IP, then from many IPs, to confirm both per-account and per-IP throttling fire.",
-        "command": "# Issue 100+ failed login attempts against a test account from one IP, then from many IPs",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the settings in the next step, of their own test on a test system with the same settings: with a test account that may be locked, they signed in with a wrong password a few times more than the policy allows for one account, from one address, and right after that once or twice from a second address that had made no attempts before. For the limit per address, they signed in from one address with a wrong password for many test accounts, with each account below the limit per account and all together above the limit per address. Don't try failed sign-ins yourself: they can lock a real person's account. The settings come first wherever they can decide, but a limit that didn't kick in although the test went past it counts, whatever they say.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per-account throttling triggers (responses slow / 429 / CAPTCHA / temp-lock) regardless of source IP diversity.",
+        "expected_output": "In the record, per-account throttling triggered (responses slow / 429 / CAPTCHA / temp-lock) and held at once for the first attempts from the second address too: this shows the limit per account. If the second address was stopped only after many attempts of its own, that can be the limit per address and doesn't show the limit per account. It triggered also for one address although no account had reached its own limit: this shows the limit per address. Both are needed. One of the two didn't kick in although the test went past it: false. No record, only an older one, or a record for one of the two limits only: the next step decides about the rest.",
         "source": "NIST SP 800-63B Rev 4 §5.2.2; OWASP Authentication Cheat Sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the IdP brute-force / detection-policy configuration to confirm both per-account and per-IP keys are armed, with thresholds tuned to avoid trivial DoS-by-lockout.",
+        "instruction": "Review the IdP brute-force / detection-policy configuration, and the settings of a gateway or WAF in front, to confirm both per-account and per-IP keys are armed, with thresholds tuned to avoid trivial DoS-by-lockout.",
         "command": null,
         "file_path": null,
         "navigation": "IdP admin console -> Security -> 'Brute Force Protection' / 'Detections' / 'Sign-in risk policy'",
-        "expected_output": "Both per-account and per-IP throttles are enabled; thresholds documented; ~100-attempt ceiling per NIST.",
+        "expected_output": "Both per-account and per-IP throttles are enabled, each in the IdP or in a gateway or WAF in front; ~100-attempt ceiling per NIST: true, unless a fresh record already means false. Thresholds that are only set, but not documented, don't change this. One of the two is missing in all of these places: false. A limit that the settings don't show, because nobody can read them there, can also be shown by a good record for this limit. Nobody can show the settings: a good record for both limits decides; without one, leave the question open, unless something already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -696,15 +687,15 @@
   {
     "option_name": "breached_password_screening_enabled",
     "option_description": "Attestation that the authentication flow screens submitted (and newly chosen) passwords against a known-breached-credentials corpus (e.g. HaveIBeenPwned k-anonymity API, NIST SP 800-63B §5.1.1.2 compromised-credentials check) and rejects or steps-up on a hit.",
-    "security_impact": "References \"Credential stuffing and online brute force\" — one of its OR-conditions — firing when breached_password_screening_enabled is false (previously-leaked credential pairs remain usable, the precise attack credential-stuffing automates).",
+    "security_impact": "The exposure \"Credential stuffing and online brute force\" fires when this is false: previously-leaked credential pairs remain usable, and trying such pairs is precisely what credential stuffing automates.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Attempt to set or log in with a known-pwned password (e.g. 'P@ssw0rd') and observe the response.",
-        "command": "# Attempt to set / log in with a known-pwned password (e.g. 'P@ssw0rd')",
+        "instruction": "With a test account, try to set a password that is in the breach lists and also meets the length and character rules, then a random one of the same length and kind. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rejected at set-time, or step-up challenged / blocked at sign-in.",
+        "expected_output": "The breached one is refused or step-up challenged and the random one accepted: the check works when a password is set. The next step has to show it for signing in too. Both accepted: no screening (false). Both refused: another rule refused them, so it answers nothing.",
         "source": "NIST SP 800-63B Rev 4 §5.1.1.2"
       },
       {
@@ -713,7 +704,7 @@
         "command": null,
         "file_path": null,
         "navigation": "IdP admin console -> Authentication -> Password Policy -> 'Check against breached passwords' / 'Compromised credentials'",
-        "expected_output": "Feature enabled for both set-password and sign-in flows.",
+        "expected_output": "On for both setting a password and signing in, and refusing or stepping up on a hit: true. Off for one of them, or only logging: false. If nobody can show the policy for signing in, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -726,24 +717,24 @@
   {
     "option_name": "transmitted_in_url_or_query",
     "option_description": "Attestation that secrets (passwords, authorization codes, ID/access tokens, SAMLResponse) are carried in URL path or query string on this flow. The secure value is false — secrets MUST be in request bodies or headers.",
-    "security_impact": "References \"Secrets in URL leaking via Referer, logs, and browser history\" — one of its OR-conditions — firing when transmitted_in_url_or_query is true (URL-borne secrets end up in proxy/access logs, Referer headers to third-party origins, and shared browser history — RFC 9700 §4.3).",
+    "security_impact": "The exposure \"Secrets in URL leaking via Referer, logs, and browser history\" fires when this is true: URL-borne secrets end up in proxy/access logs, Referer headers to third-party origins, and shared browser history (RFC 9700 §4.3).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Grep web access logs for secret-bearing query parameters.",
-        "command": "grep -E '(password=|access_token=|id_token=|code=|SAMLResponse=)' <web_access_log>",
+        "instruction": "Count the access log lines with a secret-bearing query parameter. Do not print them: a logged code or token may still work.",
+        "command": "grep -cE '[?&](password|access_token|id_token|code|SAMLResponse)=' <web_access_log>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No hits. Any hit is a sensitive-data-in-URL leak (becomes a Referer leak too).",
+        "expected_output": "0: no such line in this log, so the next step decides. Above 0: the log's owner says whether the counted parameters are secrets of this flow; if they are, true. If nobody can say, or the log can't be read, leave the question open, unless the next step shows a secret in a URL. An error message means nothing was read, so it answers nothing.",
         "source": "OWASP ASVS V9 / Authentication Cheat Sheet; RFC 9700 §4.3"
       },
       {
         "type": "network_test",
-        "instruction": "Capture the handshake traffic (intercepting proxy or tcpdump+TLS-keys) and inspect every URL path/query for token/code/password material.",
-        "command": "# mitmproxy / Burp on the browser <-> IdP and browser <-> RP legs; export URLs and grep",
+        "instruction": "With a test account, capture the browser's legs to the IdP and to the RP in an intercepting proxy (Burp, mitmproxy), and read the names of the parameters in each URL. Do not save or share the capture.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No secret material in any URL — codes/tokens appear only in POST bodies or Authorization headers.",
+        "expected_output": "No secret in any URL (codes and tokens appear only in POST bodies or Authorization headers), and no counted parameter of the step before is a secret of this flow: false (secure). A secret in any URL: true (insecure).",
         "source": "general-knowledge"
       }
     ],
@@ -756,24 +747,24 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Attestation that any secret material that traverses this flow is masked/redacted in proxy, gateway, and application access logs (and excluded from Referer propagation).",
-    "security_impact": "References \"Secrets in URL leaking via Referer, logs, and browser history\" — one of its OR-conditions — firing when secrets_masked_in_logs is false (even header/body-borne secrets leak via log retention and downstream analytics when unmasked).",
+    "security_impact": "The exposure \"Secrets in URL leaking via Referer, logs, and browser history\" fires when this is false: without masking, even header/body-borne secrets leak via log retention and downstream analytics.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review IdP and RP logging config for token-scrubbing on Authorization headers and form bodies.",
-        "command": "# Review IdP and RP logging config for token-scrubbing on Authorization headers and form bodies",
+        "instruction": "Review IdP and RP logging config for token-scrubbing on Authorization headers, form bodies, logged URLs and the logged Referer. Ask also whether the sign-in and callback pages pass a secret on in the Referer.",
+        "command": "# Review IdP and RP logging config for token-scrubbing on Authorization headers, form bodies, logged URLs and the logged Referer",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Authorization headers and password/token form fields are redacted before write.",
+        "expected_output": "Authorization headers, password and token form fields, authorization codes and SAMLResponse are redacted before write, in bodies, in logged URLs and in the logged Referer. The Referer passes no secret on: the URLs of the sign-in and callback pages hold none, or these pages set a Referrer-Policy such as no-referrer, or the owner shows that a page whose URL holds a secret only redirects and that no request leaves it with this URL as the Referer. All of this holds: true, unless the next step finds the marker in plain form. A secret that is logged in plain form or passed on in the Referer: false. If nobody can show one of these points, leave the question open, unless another one already means false.",
         "source": "OWASP Logging Cheat Sheet"
       },
       {
         "type": "log_analysis",
-        "instruction": "Trigger a handshake with a marker token value and grep proxy, gateway, app, and SIEM logs for the marker.",
-        "command": "grep -RIn '<marker_token_value>' <log_directories>",
+        "instruction": "On a test system, start a sign-in with a made-up marker in place of the token, then search the proxy, gateway, app and SIEM logs for that marker. The command prints file names, not the lines.",
+        "command": "grep -RlF '<made-up-marker>' <log_directories>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No hits — the marker appears only as '***' / '[REDACTED]' / a truncated digest. Plain marker presence anywhere in the log chain is a finding.",
+        "expected_output": "No hits — the marker appears only as '***' / '[REDACTED]' / a truncated digest. Plain marker presence anywhere in the log chain is a finding. First check that the request itself is in the logs.",
         "source": "general-knowledge"
       }
     ],
@@ -786,15 +777,15 @@
   {
     "option_name": "access_token_ttl_minutes",
     "option_description": "Time-to-live of access tokens issued on this authentication flow, in minutes. RFC 9700 recommends short-lived access tokens (commonly ≤60 minutes) paired with refresh-token rotation.",
-    "security_impact": "References \"Bearer access token theft and replay from a different sender\" — one of its OR-conditions — firing when access_token_ttl_minutes is greater than 60 (long-lived unbound bearer tokens dramatically widen the replay window after theft).",
+    "security_impact": "The exposure \"Bearer access token theft and replay from a different sender\" fires when the answer is above 60. Long-lived unbound bearer tokens dramatically widen the replay window after theft.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Decode an issued access_token (if JWT) and compute exp − iat in minutes; otherwise read the token-endpoint expires_in field.",
-        "command": "curl -sS -X POST https://<idp_host>/token -d 'grant_type=...' | jq '.expires_in' # then divide by 60",
+        "instruction": "The next step reads the policy, and it comes first. If nobody can show the policy, ask the owner of the sign-in for the dated record, newer than its last change, of their own look: they sign in with a test account, and read expires_in in the token endpoint's response, in the browser's developer tools or an intercepting proxy. For a service without users, the service's owner does this for its own token. The record holds only the number, never a token. Don't sign in yourself. Nobody uses another person's token. If the access token is a JWT, exp - iat in a local decoder gives the same. Both are in seconds: divide by 60. Nobody pastes a token into a website.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "expires_in ≤ 3600 (≤60 minutes). For JWT tokens, (exp − iat)/60 ≤ 60.",
+        "expected_output": "In the record, expires_in ≤ 3600 (≤60 minutes). For JWT tokens, (exp − iat)/60 ≤ 60. Enter the number of minutes; a value above 60 is insecure. If the policy and a fresh record differ, the longer time counts. No record, or only an older one: go on with the next step.",
         "source": "general-knowledge"
       },
       {
@@ -803,7 +794,7 @@
         "command": null,
         "file_path": null,
         "navigation": "IdP admin console -> Token settings (per realm, tenant, or authorization-server) -> 'Access token lifespan'",
-        "expected_output": "Configured access-token lifespan ≤60 minutes; longer-lived needs documented refresh-token rotation justification.",
+        "expected_output": "Configured access-token lifespan ≤60 minutes; longer-lived needs documented refresh-token rotation justification. Enter the number of minutes in any case; the exposure fires above 60. If the clients on this flow have different times, the longest one counts. If nobody can show the policy, a fresh record in the step before decides; without one, leave the question open.",
         "source": "RFC 9700 §4"
       }
     ],

@@ -2,7 +2,7 @@
   {
     "option_name": "automated_backups_configured",
     "option_description": "Whether an authorized backup tool runs scheduled/automated backups of in-scope assets rather than relying on manual initiation (CIS 11.2).",
-    "security_impact": "Satisfies \"Automated backups at adequate frequency (RPO)\" — fires when automated_backups_configured is true (together with backup_rpo_hours <= 168 and data_recovery_process_documented). Providing this protection underpins ATT&CK M1053 Data Backup, removing human-omission as a recovery gap against T1485/T1486/T1490.",
+    "security_impact": "The control \"Automated backups at adequate frequency (RPO)\" counts when this is true, \"Backup Recovery Point Objective (Hours)\" is 168 or less and \"Data Recovery Process Documented\" is true. Automated backups underpin ATT&CK M1053 Data Backup. They remove human omission as a recovery gap against data destruction (T1485), data encryption by an attacker (T1486) and blocked system recovery.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -15,23 +15,24 @@
       },
       {
         "type": "command",
-        "instruction": "For an AWS Backup-managed environment, list configured backup plans to confirm scheduled rules exist and cover the in-scope resources.",
-        "command": "aws backup list-backup-plans && aws backup list-backup-selections --backup-plan-id <plan-id>",
+        "instruction": "For an AWS Backup-managed environment, read the backup plans, their rules and their selections to confirm scheduled rules exist and cover the in-scope resources. The commands show one Region of one account: repeat them for each plan, and for each Region and account with in-scope assets.",
+        "command": "aws backup list-backup-plans\naws backup get-backup-plan --backup-plan-id <plan-id> --query 'BackupPlan.Rules[].[RuleName,ScheduleExpression]'\naws backup list-backup-selections --backup-plan-id <plan-id>\naws backup get-backup-selection --backup-plan-id <plan-id> --selection-id <selection-id>\naws backup list-protected-resources",
         "file_path": null,
         "navigation": null,
-        "expected_output": "One or more backup plans with scheduled rules and resource selections covering in-scope assets (secure) vs no plans / no selections (insecure).",
+        "expected_output": "Rules with a schedule, every in-scope asset covered by a selection, and each of them among the protected resources with a recent LastBackupTime (secure). An in-scope asset that no selection covers (insecure), unless another tool backs it up on a schedule. An error answers nothing.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backup_rpo_hours",
     "option_description": "The recovery point objective in hours — the maximum tolerable data-loss window implied by backup frequency; weekly (168h) or tighter is compliant (CIS 11.2; M1053).",
-    "security_impact": "One of the OR-conditions of \"Automated backups at adequate frequency (RPO)\" — fires when backup_rpo_hours is <= 168 (with automated_backups_configured true and data_recovery_process_documented true). Bounding the data-loss window provides ATT&CK M1053 Data Backup coverage.",
+    "security_impact": "The control \"Automated backups at adequate frequency (RPO)\" counts when the answer is 168 or less, \"Automated Backups Configured\" is true and \"Data Recovery Process Documented\" is true. Bounding the data-loss window provides ATT&CK M1053 Data Backup coverage.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -39,12 +40,12 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Backup schedule shows at least weekly cadence for in-scope assets (more frequent for sensitive data) and a defined RPO (secure) vs sparse/undefined cadence (insecure).",
+        "expected_output": "Backup schedule shows at least weekly cadence for in-scope assets (more frequent for sensitive data) and a defined RPO (secure) vs a cadence longer than a week (insecure). If there is no scheduled backup, do not enter 0: leave the question unanswered and note it.",
         "source": "CIS Controls v8 Control 11 (Data Recovery) — Safeguard 11.2; ATT&CK M1053 Data Backup"
       },
       {
         "type": "command",
-        "instruction": "For AWS Backup, read the schedule expression on each plan rule to compute the backup interval, and convert the tightest cadence to hours for the RPO.",
+        "instruction": "For AWS Backup, read the schedule expression on each rule, for every plan that covers in-scope assets. For each asset, take the most frequent rule of the plans that cover it. The longest of these intervals, in hours, is the answer.",
         "command": "aws backup get-backup-plan --backup-plan-id <plan-id> --query 'BackupPlan.Rules[].ScheduleExpression'",
         "file_path": null,
         "navigation": null,
@@ -62,7 +63,7 @@
   {
     "option_name": "data_recovery_process_documented",
     "option_description": "Whether a written data-recovery / contingency process exists covering scope, recovery prioritization, and backup security, reviewed at least annually (CIS 11.1).",
-    "security_impact": "One of the OR-conditions of \"Automated backups at adequate frequency (RPO)\" — fires when data_recovery_process_documented is true (with automated_backups_configured true and backup_rpo_hours <= 168). It is the governing procedure the rest of the M1053 backup control rests on.",
+    "security_impact": "The control \"Automated backups at adequate frequency (RPO)\" counts when this is true, \"Automated Backups Configured\" is true and \"Backup Recovery Point Objective (Hours)\" is 168 or less. The documented recovery process is the governing procedure that the rest of the backup control (M1053) rests on.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -76,13 +77,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backups_encrypted",
     "option_description": "Whether backup data is encrypted at rest on the backup store (SSE, vault encryption, or equivalent) so a backup copy is not a softer target than primary data (CIS 11.3; NIST SP 800-209).",
-    "security_impact": "Satisfies \"Backups encrypted at rest and in transit\" — fires when backups_encrypted is true (together with backups_encrypted_in_transit and backup_keys_in_separate_trust_domain). Provides recovery-data confidentiality equivalent to source-data controls.",
+    "security_impact": "The control \"Backups encrypted at rest and in transit\" counts when this is true, \"Backups Encrypted in Transit\" is true and \"Backup Keys in Separate Trust Domain\" is true. This provides recovery-data confidentiality equivalent to source-data controls.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -90,7 +92,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Backup tool/storage shows server-side or client-side encryption enabled for backup data with transport encryption for transfers, equivalent to source-data controls (secure) vs unencrypted backups (insecure).",
+        "expected_output": "Every backup is encrypted where it is stored, on the server side or the client side (secure); one that is stored in cleartext (insecure). The transport is the question \"Backups Encrypted in Transit\".",
         "source": "CIS Controls v8 Control 11 (Data Recovery) — Safeguard 11.3"
       },
       {
@@ -105,13 +107,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backups_encrypted_in_transit",
     "option_description": "Whether backup transfers to/from the destination use TLS or an equivalent encrypted channel (CIS 11.3).",
-    "security_impact": "One of the OR-conditions of \"Backups encrypted at rest and in transit\" — fires when backups_encrypted_in_transit is true (with backups_encrypted and backup_keys_in_separate_trust_domain). Protects backup data on the wire so transfers are not a softer target than primary data.",
+    "security_impact": "The control \"Backups encrypted at rest and in transit\" counts when this is true, \"Backups Encrypted at Rest\" is true and \"Backup Keys in Separate Trust Domain\" is true. This protects backup data on the wire so transfers are not a softer target than primary data.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -119,28 +122,29 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Backup tool/storage shows server-side or client-side encryption enabled for backup data with transport encryption for transfers, equivalent to source-data controls (secure) vs unencrypted backups (insecure).",
+        "expected_output": "Every transfer of backup data uses TLS or another encrypted channel (secure); one in cleartext (insecure). The encryption of the stored backups is the question \"Backups Encrypted at Rest\".",
         "source": "CIS Controls v8 Control 11 (Data Recovery) — Safeguard 11.3"
       },
       {
         "type": "command",
-        "instruction": "For an S3-backed destination, confirm a bucket policy denies non-TLS access so all backup transfers are forced over HTTPS.",
-        "command": "aws s3api get-bucket-policy --bucket <backup-bucket> --query 'Policy' | grep -i aws:SecureTransport",
+        "instruction": "For an S3-backed destination, confirm a bucket policy denies non-TLS access so all backup transfers are forced over HTTPS. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <backup-bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A policy statement denying requests where aws:SecureTransport is false (secure) vs no such statement / plaintext transfers permitted (insecure).",
+        "expected_output": "A Deny statement with the Bool condition aws:SecureTransport \"false\": every transfer must use TLS (secure). No such statement: the bucket does not force TLS, so the backup tool's transfer settings in step 1 decide. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backup_keys_in_separate_trust_domain",
     "option_description": "Whether backup encryption keys are held in a KMS/trust domain distinct from production data-tier credentials, so a production compromise cannot decrypt backups (NIST SP 800-209).",
-    "security_impact": "One of the OR-conditions of \"Backups encrypted at rest and in transit\" — fires when backup_keys_in_separate_trust_domain is true (with backups_encrypted and backups_encrypted_in_transit). Separating key custody removes a single point of compromise for backup confidentiality.",
+    "security_impact": "The control \"Backups encrypted at rest and in transit\" counts when this is true, \"Backups Encrypted at Rest\" is true and \"Backups Encrypted in Transit\" is true. Separating key custody removes a single point of compromise for backup confidentiality.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -148,28 +152,29 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Backup-destination IAM/ACL grants show delete/management restricted to a dedicated backup role separate from production identities; restore path authenticates to the control plane independently (secure) vs shared/production credentials able to delete backups (insecure).",
+        "expected_output": "The backup encryption keys are held in a KMS or trust domain separate from production, and no production data-tier identity can use or manage them (secure) vs keys shared with production, or usable with production credentials (insecure).",
         "source": "NIST SP 800-209 Security Guidelines for Storage Infrastructure (restoration path authenticates independently of data-tier credentials)"
       },
       {
         "type": "command",
-        "instruction": "For an AWS KMS-backed backup key, read its key policy and confirm grants are limited to the backup role/account, not production data-tier principals.",
-        "command": "aws kms get-key-policy --key-id <backup-cmk-id> --policy-name default",
+        "instruction": "For an AWS KMS-backed backup key, read its key policy and its grants, and confirm that both are limited to the backup role/account, not production data-tier principals.",
+        "command": "aws kms get-key-policy --key-id <backup-cmk-id> --policy-name default\naws kms list-grants --key-id <backup-cmk-id>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Key policy grants encrypt/decrypt only to the dedicated backup role/account (secure) vs production data-tier principals listed as key users (insecure).",
+        "expected_output": "Key policy and grants name only the dedicated backup role, or an account without production in it (secure). Production data-tier principals in either (insecure). A principal that ends in :root lets the IAM policies of that account give access: if production runs in that account, check there whether a production role may use or manage this key. One that may is insecure. An error answers nothing.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backup_immutability_enabled",
     "option_description": "Whether WORM immutability (S3 Object Lock / vault lock) is enabled on the backup store so backups cannot be overwritten or deleted within the retention window — the core anti-ransomware property (CIS 11.4; M1053).",
-    "security_impact": "Satisfies \"Backup immutability (WORM / Object Lock)\" — fires when backup_immutability_enabled is true (together with object_lock_retention_mode = COMPLIANCE). Mitigates T1490 Inhibit System Recovery, T1485 Data Destruction, and T1486 Data Encrypted for Impact by preventing deletion/overwrite of historical versions.",
+    "security_impact": "The control \"Backup immutability (WORM / Object Lock)\" counts when this is true and \"Object Lock Retention Mode\" is \"COMPLIANCE\". This mitigates T1490 Inhibit System Recovery, T1485 Data Destruction, and T1486 Data Encrypted for Impact by preventing deletion/overwrite of historical versions.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -188,17 +193,27 @@
         "navigation": null,
         "expected_output": "Retention.Mode=COMPLIANCE with a future RetainUntilDate on backup object versions (secure) vs no retention returned (insecure).",
         "source": "AWS S3 documentation — Object Lock considerations (s3:GetObjectRetention to view retention mode/period)"
+      },
+      {
+        "type": "command",
+        "instruction": "For backups in a standard AWS Backup vault, read the vault lock.",
+        "command": "aws backup describe-backup-vault --backup-vault-name <vault> --query '[Locked,LockDate]'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Locked true with a LockDate in the past: nobody can remove the vault lock (secure). Locked true without a LockDate, or before that date: privileged users can still remove it (weaker, insecure). Locked false or null: no vault lock (insecure). An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "object_lock_retention_mode",
     "option_description": "The Object Lock/WORM retention mode: COMPLIANCE (root cannot delete or shorten retention — strong immutable), GOVERNANCE (bypassable by privileged roles), or NONE (no lock). Secure value is COMPLIANCE.",
-    "security_impact": "Satisfies \"Backup immutability (WORM / Object Lock)\" — fires when object_lock_retention_mode is COMPLIANCE (with backup_immutability_enabled true). COMPLIANCE mode is the only value that resists T1490/T1485/T1486 even from a privileged/root attacker; GOVERNANCE is bypassable and NONE provides no protection.",
+    "security_impact": "The control \"Backup immutability (WORM / Object Lock)\" counts when the answer is \"COMPLIANCE\" and \"Backup Immutability Enabled\" is true. COMPLIANCE mode is the only value that resists T1490/T1485/T1486 even from a privileged/root attacker; GOVERNANCE is bypassable and NONE provides no protection.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -217,6 +232,15 @@
         "navigation": null,
         "expected_output": "Retention.Mode=COMPLIANCE with a future RetainUntilDate on backup object versions (secure) vs Mode=GOVERNANCE or no retention (insecure).",
         "source": "AWS S3 documentation — Object Lock considerations (s3:GetObjectRetention to view retention mode/period)"
+      },
+      {
+        "type": "command",
+        "instruction": "For backups in a standard AWS Backup vault, read the mode of the vault lock.",
+        "command": "aws backup describe-backup-vault --backup-vault-name <vault> --query '[Locked,LockDate]'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Locked true with a LockDate in the past: COMPLIANCE (secure). Locked true without a LockDate, or before that date: GOVERNANCE (insecure). Locked false or null: NONE (insecure). An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
@@ -227,36 +251,37 @@
   {
     "option_name": "offline_airgapped_backup_exists",
     "option_description": "Whether at least one recovery copy is offline / air-gapped / off-site and unreachable from production networks or credentials (CIS 11.4; M1053; the 3-2-1 isolation property).",
-    "security_impact": "One of the two OR-groups satisfying \"Isolated / air-gapped copy (3-2-1)\" — fires when offline_airgapped_backup_exists is true (the alternate group is backup_copy_in_separate_account_or_region). An isolated copy mitigates T1490/T1485/T1486 by surviving a full production compromise.",
+    "security_impact": "The control \"Isolated / air-gapped copy (3-2-1)\" counts when this is true. It also counts when \"Backup Copy in Separate Account or Region\" is true. An isolated copy survives a full production compromise. It mitigates blocked system recovery (T1490), data destruction (T1485) and data encryption by an attacker.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Obtain evidence that at least one copy of backups lives offline or air-gapped and is unreachable from production networks/credentials.",
+        "instruction": "Obtain evidence that at least one copy of backups lives offline, air-gapped or off-site and is unreachable from production networks/credentials.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence that a copy of backups lives offline or in an account/region/site separate from production, version-controlled (secure) vs all copies co-located and reachable from production credentials (insecure).",
+        "expected_output": "Evidence that at least one copy is offline, air-gapped or off-site, and that production networks and credentials cannot reach it (secure) vs every copy reachable from production, also when it is in another region or account (insecure). Nobody can show such evidence: leave the question open, unless a fresh record in the next step already means insecure.",
         "source": "CIS Controls v8 Control 11 (Data Recovery) — Safeguard 11.4; ATT&CK M1053 (copy backups to isolated accounts/regions)"
       },
       {
         "type": "network_test",
-        "instruction": "From a production host/credential, attempt to reach the offline/air-gapped backup target to confirm it is genuinely unreachable from the production trust domain.",
+        "instruction": "Ask the owner of the backups for the dated record, newer than the last change of the network rules and access rights, of their own attempt to reach the offline/air-gapped backup target from a production host/credential: it should be genuinely unreachable from the production trust domain. Don't try to reach it yourself. The evidence in the step before comes first wherever it can decide, but a copy that was reached in a fresh record isn't isolated, whatever it shows.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection/authentication to the isolated backup copy fails from production-side networks and credentials (secure) vs reachable/usable from production (insecure).",
+        "expected_output": "In the record, connection/authentication to the isolated backup copy fails from production-side networks and credentials (supports secure) vs reachable/usable from production: this copy isn't isolated (insecure, unless step 1 shows another copy that is). A failure counts only if the same address works from the backup side, and it speaks only for the host and the credential that the owner tried: the network rules and access rights decide for the other production identities. A copy on offline media has no address to try: step 1 decides. So it does without a record, or with only an older one.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backup_copy_in_separate_account_or_region",
     "option_description": "Whether at least one backup copy resides in a separate cloud account/region/trust domain from production, so a single-account compromise cannot destroy all copies (CIS 11.4; M1053).",
-    "security_impact": "The alternate OR-group satisfying \"Isolated / air-gapped copy (3-2-1)\" — fires when backup_copy_in_separate_account_or_region is true (the other group is offline_airgapped_backup_exists). Cross-account/region isolation mitigates T1490/T1485 by removing a single point of destruction.",
+    "security_impact": "The control \"Isolated / air-gapped copy (3-2-1)\" counts when this is true. It also counts when \"Offline / Air-Gapped Backup Exists\" is true. Cross-account/region isolation removes a single point of destruction. It mitigates blocked system recovery (T1490) and data destruction (T1485).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -273,19 +298,20 @@
         "command": "aws backup list-copy-jobs --by-state COMPLETED",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Completed copy jobs whose DestinationBackupVaultArn is in a different account/region from the source (secure) vs no cross-account/region copy jobs (insecure).",
+        "expected_output": "Completed copy jobs whose DestinationBackupVaultArn is in a different account/region from the source (secure). No such job in the list is insecure only if AWS Backup is the only tool that makes copies, and account and Region are right. Otherwise it answers nothing: look at the replication rules of the bucket, or at the copy jobs of the other tool. An error answers nothing.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backup_access_restricted",
     "option_description": "Whether backup storage and the restore path authenticate independently of production data-tier credentials, with delete/management least-privileged to a dedicated backup role (NIST SP 800-209; mitigates T1490).",
-    "security_impact": "Satisfies \"Backup access restricted to a separate trust domain with MFA-delete\" — fires when backup_access_restricted is true (together with mfa_delete_enabled). Independent authentication removes the shared-credential single point of failure exploited in T1490 Inhibit System Recovery.",
+    "security_impact": "The control \"Backup access restricted to a separate trust domain with MFA-delete\" counts when this is true and \"MFA Delete Enabled\" is true. Independent authentication removes the shared-credential single point of failure exploited in T1490 Inhibit System Recovery.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -298,23 +324,24 @@
       },
       {
         "type": "command",
-        "instruction": "For an S3-backed destination, read the bucket policy and confirm delete/management actions are granted only to the dedicated backup principal, not production roles.",
-        "command": "aws s3api get-bucket-policy --bucket <backup-bucket> --query 'Policy'",
+        "instruction": "For an S3-backed destination, read the bucket policy and confirm delete/management actions are granted only to the dedicated backup principal, not production roles. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <backup-bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Policy grants s3:DeleteObject* / management to a dedicated backup role only (secure) vs production/app principals able to delete or manage backups (insecure).",
+        "expected_output": "Production/app principals able to delete (s3:DeleteObject*) or manage backups (insecure). A policy that names only the backup role, or no policy, does not settle it: roles of the bucket's own account can get these rights from their IAM policies. Check these too, unless a Deny statement here excludes everyone but the backup role: no production role with these rights (secure), or one that has them (insecure). A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "mfa_delete_enabled",
-    "option_description": "Whether deleting a backup version or changing the versioning/protection state requires a second authentication factor (S3 MFA Delete or equivalent) — raises the bar against credential theft deleting backups (mitigates T1490/T1485).",
-    "security_impact": "Satisfies \"Backup access restricted to a separate trust domain with MFA-delete\" — fires when mfa_delete_enabled is true (together with backup_access_restricted). A second-factor gate on deletion mitigates T1490/T1485 by defeating stolen credentials alone.",
+    "option_description": "Whether deleting a backup version or changing the versioning/protection state requires a second authentication factor (S3 MFA Delete or equivalent) — raises the bar against credential theft deleting backups (mitigates T1490).",
+    "security_impact": "The control \"Backup access restricted to a separate trust domain with MFA-delete\" counts when this is true and \"Backup Access Restricted to Separate Trust Domain\" is true. When deletion requires a second factor, stolen credentials alone are not enough. This mitigates blocked system recovery (T1490) and data destruction.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -337,13 +364,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "restoration_tested_rto",
     "option_description": "Whether backup recovery is actually exercised on a cadence for a sampling of in-scope assets with recovery time (RTO) measured and recorded — an untested backup is not a recovery capability (CIS 11.5; M1053).",
-    "security_impact": "Satisfies \"Restoration regularly tested (RTO) with integrity verification\" — fires when restoration_tested_rto is true (with restore_test_interval_days <= 90 and backup_integrity_verification true). Validated restores ensure the M1053 backup control is usable against T1486/T1485/T1490 when needed.",
+    "security_impact": "The control \"Restoration regularly tested (RTO) with integrity verification\" counts when this is true, \"Restore Test Interval (Days)\" is 90 or less and \"Backup Integrity Verification\" is true. Validated restores ensure that the backup control (M1053) is usable when needed: against data encryption by an attacker, data destruction and blocked system recovery (T1490).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -357,13 +385,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "restore_test_interval_days",
     "option_description": "Days elapsed since the last documented restore test; quarterly (90 days) or tighter is compliant, >3 months is non-compliant (CIS 11.5).",
-    "security_impact": "One of the OR-conditions of \"Restoration regularly tested (RTO) with integrity verification\" — fires when restore_test_interval_days is <= 90 (with restoration_tested_rto true and backup_integrity_verification true). A recent test window keeps the recovery capability proven against T1486/T1485.",
+    "security_impact": "The control \"Restoration regularly tested (RTO) with integrity verification\" counts when the answer is 90 or less, \"Restoration Tested with RTO Measured\" is true and \"Backup Integrity Verification\" is true. A recent test keeps the recovery capability proven against data encryption by an attacker and data destruction.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -371,7 +400,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Most recent restore-test record dated within the last 90 days (secure) vs last test more than 3 months ago / no records (insecure — CIS treats >3 months as non-compliant).",
+        "expected_output": "Most recent restore-test record dated within the last 90 days (secure) vs last test more than 3 months ago (insecure — CIS treats >3 months as non-compliant). If there is no documented restore test, do not enter 0: leave the question unanswered and note it.",
         "source": "CIS Controls v8 Control 11 (Data Recovery) — Safeguard 11.5"
       }
     ],
@@ -385,7 +414,7 @@
   {
     "option_name": "backup_integrity_verification",
     "option_description": "Whether backups are integrity-checked (checksums on write and/or restore validation) so corruption or tampering is detected before reliance (NIST SP 800-209; supports D3-RD Restore Database).",
-    "security_impact": "One of the OR-conditions of \"Restoration regularly tested (RTO) with integrity verification\" — fires when backup_integrity_verification is true (with restoration_tested_rto and restore_test_interval_days <= 90). Detecting corruption/tamper before reliance underpins D3-RD and mitigates relying on a poisoned backup (T1485/T1486).",
+    "security_impact": "The control \"Restoration regularly tested (RTO) with integrity verification\" counts when this is true, \"Restoration Tested with RTO Measured\" is true and \"Restore Test Interval (Days)\" is 90 or less. Detecting corruption/tamper before reliance underpins D3-RD and mitigates relying on a poisoned backup.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -399,13 +428,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "object_versioning_enabled",
-    "option_description": "Whether version history is enabled on the backup store so a clean pre-incident version can be restored after overwrite or corruption (M1053).",
-    "security_impact": "Satisfies \"Retention, versioning, and point-in-time recovery\" — fires when object_versioning_enabled is true (together with point_in_time_recovery_enabled and backup_retention_days >= 30). Version history mitigates T1486/T1485 by preserving a clean pre-incident copy.",
+    "option_description": "Whether version history is enabled on the backup store so a clean pre-incident version can be restored after overwrite or corruption (M1053). A store that keeps each backup as a recovery point of its own, such as a backup vault or the repository of a backup tool, counts too, if a new backup doesn't overwrite an older one before its retention ends.",
+    "security_impact": "The control \"Retention, versioning, and point-in-time recovery\" counts when this is true, \"Point-in-Time Recovery Enabled\" is true and \"Backup Retention (Days)\" is 30 or more. Version history preserves a clean pre-incident copy. This mitigates data encryption by an attacker and data destruction (T1485).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -413,28 +443,38 @@
         "command": "aws s3api get-bucket-versioning --bucket <backup-bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Status=Enabled (object versions retained, enabling restore to a prior version) (secure) vs Status=Suspended/absent (insecure). For databases, verify PITR/continuous-backup is enabled in the engine's backup config.",
+        "expected_output": "Status=Enabled (object versions retained, enabling restore to a prior version) (secure) vs Status=Suspended/absent (insecure, unless each backup in this bucket is a recovery point of its own, for example from a backup tool or under a name with its date: then the next step decides). An empty output without an error means absent. An error answers nothing. For the backups of a managed database, the next step decides. Point-in-time recovery has its own question, \"Point-in-Time Recovery Enabled\".",
         "source": "ATT&CK M1053 Data Backup (enable cloud versioning); AWS S3 documentation — S3 Versioning"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For an object store of another provider, read its versioning setting: on is true. If it is off, go on as for any other store. For any other store, such as a backup vault, the repository of a backup tool or a file share with dated backups, and for a bucket without versioning, let the owner show the recovery points with their dates, and that ones of different dates can be restored. Ask also whether a new backup can overwrite an older one before the older one's retention ends.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Versioning is on in the object store: true (secure). In every other case: each backup is a recovery point of its own, ones of different dates can be restored, and no new backup overwrites an older one before its retention ends: true (secure). A new backup overwrites an older one before that, or only the newest backup can be restored: false (insecure). If nobody can show it, leave the question open.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "point_in_time_recovery_enabled",
     "option_description": "Whether PITR / continuous backup is enabled so a restore to a precise moment before corruption is possible, rather than being limited to the last full backup.",
-    "security_impact": "One of the OR-conditions of \"Retention, versioning, and point-in-time recovery\" — fires when point_in_time_recovery_enabled is true (with object_versioning_enabled and backup_retention_days >= 30). PITR mitigates T1486/T1485 by enabling restore to a clean moment before corruption/encryption.",
+    "security_impact": "The control \"Retention, versioning, and point-in-time recovery\" counts when this is true, \"Object Versioning Enabled\" is true and \"Backup Retention (Days)\" is 30 or more. PITR enables a restore to a clean moment before corruption/encryption. This mitigates data encryption by an attacker and data destruction (T1485).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm versioning/continuous-backup is enabled for the backup target; for object stores verify versioning status, and for databases verify PITR/continuous-backup in the engine's backup config.",
-        "command": "aws s3api get-bucket-versioning --bucket <backup-bucket>",
+        "instruction": "For AWS Backup, read whether the rules of the plan that covers the asset make continuous backups. For a database that is backed up in another way, verify PITR/continuous-backup in the engine's backup config.",
+        "command": "aws backup get-backup-plan --backup-plan-id <plan-id> --query 'BackupPlan.Rules[].[RuleName,EnableContinuousBackup]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Status=Enabled (object versions retained, enabling restore to a prior version) (secure) vs Status=Suspended/absent (insecure). For databases, verify PITR/continuous-backup is enabled in the engine's backup config.",
-        "source": "ATT&CK M1053 Data Backup (enable cloud versioning); AWS S3 documentation — S3 Versioning"
+        "expected_output": "true: continuous backup, for the resource types that support it (secure). false or null for every rule: AWS Backup makes no continuous backup, so the setting of the database itself decides: PITR/continuous backup on (secure) or off (insecure). Bucket versioning alone does not answer this. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -448,13 +488,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backup_retention_days",
     "option_description": "Number of days the retention/versioning policy keeps recovery points; >= 30 days is compliant so retention spans the realistic incident-detection window (CIS 11; M1053).",
-    "security_impact": "One of the OR-conditions of \"Retention, versioning, and point-in-time recovery\" — fires when backup_retention_days is >= 30 (with object_versioning_enabled and point_in_time_recovery_enabled). Adequate retention mitigates slow-burn corruption / delayed-detonation ransomware (T1486/T1485) by keeping a clean pre-incident point recoverable.",
+    "security_impact": "The control \"Retention, versioning, and point-in-time recovery\" counts when the answer is 30 or more, \"Object Versioning Enabled\" is true and \"Point-in-Time Recovery Enabled\" is true. Adequate retention mitigates slow-burn corruption / delayed-detonation ransomware (T1485) by keeping a clean pre-incident point recoverable.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -468,10 +509,10 @@
       {
         "type": "command",
         "instruction": "For an S3-backed destination, inspect lifecycle rules or Object Lock default retention to confirm versions are retained at least 30 days.",
-        "command": "aws s3api get-bucket-lifecycle-configuration --bucket <backup-bucket>",
+        "command": "aws s3api get-bucket-lifecycle-configuration --bucket <backup-bucket>\naws s3api get-object-lock-configuration --bucket <backup-bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Lifecycle/noncurrent-version expiration retaining versions >= 30 days (secure) vs expiration shorter than the detection window (insecure).",
+        "expected_output": "Lifecycle/noncurrent-version expiration retaining versions >= 30 days (secure) vs expiration shorter than the detection window (insecure). The default retention of Object Lock keeps each new version at least that long. NoSuchLifecycleConfiguration, or no rule that expires versions: the bucket itself deletes nothing, so the backup tool's own retention setting gives the number of days. ObjectLockConfigurationNotFoundError: the bucket has no Object Lock retention. If several rules keep recovery points of the same asset, take the longest retention for this asset. If the assets differ, enter the shortest of these values. If the backups never expire, enter 3650 and note that their retention has no end. Another error answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -485,7 +526,7 @@
   {
     "option_name": "backup_job_monitoring_enabled",
     "option_description": "Whether backup job success/failure and Object Lock/versioning state changes are actively monitored, so a silently-failing backup is caught before it is needed (NIST SP 800-209; CIS 11.1).",
-    "security_impact": "Satisfies \"Backup job monitoring and failure alerting\" — fires when backup_job_monitoring_enabled is true (together with backup_failure_alerting_enabled). Monitoring backup and protection-state events keeps the M1053 control trustworthy against silent failure.",
+    "security_impact": "The control \"Backup job monitoring and failure alerting\" counts when this is true and \"Backup Failure Alerting Enabled\" is true. Monitoring backup and protection-state events keeps the M1053 control trustworthy against silent failure.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -499,13 +540,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "backup_failure_alerting_enabled",
     "option_description": "Whether backup-job failures and protection-state changes raise an actionable alert to operators (CIS 11.1).",
-    "security_impact": "One of the OR-conditions of \"Backup job monitoring and failure alerting\" — fires when backup_failure_alerting_enabled is true (with backup_job_monitoring_enabled). Actionable failure alerting ensures a silently-failing backup is caught before it is needed, sustaining M1053 recovery readiness.",
+    "security_impact": "The control \"Backup job monitoring and failure alerting\" counts when this is true and \"Backup Job Monitoring Enabled\" is true. Actionable failure alerting ensures a silently-failing backup is caught before it is needed, sustaining M1053 recovery readiness.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -518,17 +560,18 @@
       },
       {
         "type": "command",
-        "instruction": "For AWS Backup, confirm a backup vault notification / events configuration exists that delivers BACKUP_JOB_FAILED events to an alerting topic.",
+        "instruction": "For AWS Backup, read which vault events go to an SNS topic, and confirm that a failed backup job raises an alert from there.",
         "command": "aws backup get-backup-vault-notifications --backup-vault-name <vault>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A notification config including BACKUP_JOB_FAILED (and copy/restore failure) events delivered to an SNS topic (secure) vs no notification configuration (insecure).",
+        "expected_output": "Backup-job events go to an SNS topic, and a failed job reaches the operators as an alert: shown by an earlier failure, or by the rule in the topic's receiver (secure so far; step 1 decides whether changes of the protection state, such as Object Lock or versioning, raise an alert too). The names of the events alone do not show this. No notification configuration: alerts can also come from EventBridge or CloudWatch, so check these before you answer false. No alert for a failed job from any of them (insecure).",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   }
 ]

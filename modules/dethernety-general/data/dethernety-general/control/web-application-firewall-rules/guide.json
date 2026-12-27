@@ -2,24 +2,24 @@
   {
     "option_name": "managed_core_ruleset_deployed",
     "option_description": "Whether a maintained managed/core ruleset (OWASP CRS or a vendor baseline such as AWSManagedRulesCommonRuleSet) is attached and active on the live WAF policy.",
-    "security_impact": "Satisfies \"Managed core ruleset deployed and current\" — fires when a managed baseline is present — providing OWASP-Top-10 signature coverage that blunts Exploitation of public-facing application (T1190) before requests reach app logic (M1050 Exploit Protection). The protection is absent when no managed group is attached.",
+    "security_impact": "The control \"Managed core ruleset deployed and current\" counts when this is true, \"Ruleset Covers OWASP Top 10\" is true and \"Core Ruleset Kept Current\" is true. A managed baseline provides OWASP-Top-10 signature coverage that blunts Exploitation of public-facing application (T1190) before requests reach app logic (M1050 Exploit Protection). The protection is absent when no managed group is attached.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "On AWS WAFv2, list the managed rule groups attached to the Web ACL and confirm a baseline group is present.",
-        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[].Statement.ManagedRuleGroupStatement.Name'",
+        "instruction": "On AWS WAFv2, list the managed rule groups attached to the Web ACL, also those that AWS Firewall Manager attaches before and after your own rules, and confirm a baseline group is present. For a web ACL on CloudFront, use --scope CLOUDFRONT --region us-east-1 instead of --scope REGIONAL.",
+        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.{own:Rules[].Statement.ManagedRuleGroupStatement.[VendorName,Name],before:PreProcessFirewallManagerRuleGroups[].FirewallManagerStatement.ManagedRuleGroupStatement.[VendorName,Name],after:PostProcessFirewallManagerRuleGroups[].FirewallManagerStatement.ManagedRuleGroupStatement.[VendorName,Name]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "List includes AWSManagedRulesCommonRuleSet (secure); empty/absent means no managed baseline (insecure)",
-        "source": "AWS WAF — Using managed rule groups / AWS Managed Rules list"
+        "expected_output": "One of the lists has AWSManagedRulesCommonRuleSet or the core rule group of another vendor (secure); none of them has a core group (insecure). An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "On ModSecurity+CRS, confirm the CRS rule files and crs-setup.conf are Included in the engine config.",
-        "command": "grep -RiE 'Include .*REQUEST-9[0-9]{2}|crs-setup.conf' /etc/modsecurity* /etc/nginx/modsec*",
+        "command": "grep -RnoiE '^[[:space:]]*(Include(Optional)?|modsecurity_rules_file)[[:space:]]+[^[:space:]#]*(crs|coreruleset|owasp|modsec|rules/|REQUEST-9)[^[:space:]#]*' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd /usr/share/modsecurity-crs",
         "file_path": "modsecurity.conf / crs-setup.conf / nginx modsec include",
         "navigation": null,
-        "expected_output": "CRS rule files (REQUEST-9xx) and crs-setup.conf are Included (secure); no CRS include present (insecure)",
+        "expected_output": "CRS rule files (REQUEST-9xx) and crs-setup.conf are Included (secure); no CRS include present (insecure). The rules can also be included as a whole folder, such as rules/*.conf: then check that the folder holds the REQUEST-9 files. Commented-out lines are left out. An error for a path you do not have is expected; errors for all of them mean that nothing was read.",
         "source": "OWASP CRS — crs-setup.conf.example"
       }
     ],
@@ -32,25 +32,25 @@
   {
     "option_name": "ruleset_covers_owasp_top10",
     "option_description": "Whether the attached managed/core ruleset's coverage of the OWASP Top 10 injection/XSS/RCE/LFI/RFI/SSRF classes is intact, with no critical paranoia/category groups disabled.",
-    "security_impact": "One of the OR-conditions of \"Managed core ruleset deployed and current\" — the protection holds when Top-10 category coverage is intact — mitigating Cross-site scripting and other injection (OWASP A03 / T1059). Coverage lapses if SQLi/XSS/RCE groups or the operative paranoia level are disabled.",
+    "security_impact": "The control \"Managed core ruleset deployed and current\" counts when this is true, \"Managed Core Ruleset Deployed\" is true and \"Core Ruleset Kept Current\" is true. Intact coverage of the Top 10 categories mitigates cross-site scripting and other injection (OWASP A03). Coverage lapses if SQLi/XSS/RCE groups or the operative paranoia level are disabled.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "On ModSecurity+CRS, read the deliberately-set paranoia level that governs how many Top-10 detection rules are active, and check no REQUEST-9xx category file is commented out.",
-        "command": "grep -iE 'paranoia_level' crs-setup.conf",
-        "file_path": "crs-setup.conf",
+        "instruction": "On ModSecurity+CRS, check that the rule files for these classes are included, and that no directive removes their rules. The paranoia level alone does not show this.",
+        "command": "grep -RnoiE '^[[:space:]]*((Include(Optional)?|modsecurity_rules_file)[[:space:]]+[^[:space:]#]*(crs|coreruleset|owasp|modsec|rules/|REQUEST-9)[^[:space:]#]*|SecRuleRemoveBy[a-z]+[[:space:]]+[^#]*)|ctl:ruleRemove[a-z]+=[^,\"[:space:]]+' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd /usr/share/modsecurity-crs",
+        "file_path": "modsecurity.conf / crs-setup.conf / nginx modsec include",
         "navigation": null,
-        "expected_output": "setvar:tx.blocking_paranoia_level=N (>=1, commonly 2 for real-user data) and tx.detection_paranoia_level>=N present and intentional — confirms Top-10 categories active",
-        "source": "OWASP CRS — Paranoia Levels"
+        "expected_output": "The files REQUEST-930 (LFI), 931 (RFI), 932 (RCE), 934 (SSRF), 941 (XSS) and 942 (SQLi) are included, by name or with the folder that holds them, and no SecRuleRemove line takes out one of these groups (secure); one group missing or removed (insecure). A ctl:ruleRemove line works only for the requests that its rule matches: open the file and read the rule. If it takes out one of these groups for all requests, the group is removed; a commented-out line does not count. Open the 934 file and check that it has rules against SSRF: older releases may have none. An error for a path you do not have is expected; errors for all of them mean that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "On AWS WAFv2, inspect per-rule RuleActionOverrides / ExcludedRules on the managed group to confirm no Top-10 sub-rules are disabled.",
-        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[].Statement.ManagedRuleGroupStatement.RuleActionOverrides'",
+        "instruction": "On AWS WAFv2, list the managed groups with their RuleActionOverrides / ExcludedRules. Confirm that the groups together cover all these classes and that no Top-10 sub-rules are disabled. For a web ACL on CloudFront, use --scope CLOUDFRONT --region us-east-1 instead of --scope REGIONAL.",
+        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[?Statement.ManagedRuleGroupStatement].{Group:Statement.ManagedRuleGroupStatement.Name,RuleOverrides:Statement.ManagedRuleGroupStatement.RuleActionOverrides,Excluded:Statement.ManagedRuleGroupStatement.ExcludedRules}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No SQLi/XSS/RCE sub-rules set to Allow/Count (secure); critical Top-10 sub-rules excluded (insecure)",
-        "source": "AWS WAF — Using managed rule groups / AWS Managed Rules list"
+        "expected_output": "The groups together cover all classes (for AWS: the common rule set, plus AWSManagedRulesSQLiRuleSet for SQLi, and the known-bad-inputs and operating system groups for RCE; for another vendor, read which classes its groups cover), and none of the rules for these classes is excluded or set to Allow or Count (secure); a class without a group, or its rules excluded (insecure). An empty list means that the web ACL's own rules have no managed group: this is insecure unless \"Managed Core Ruleset Deployed\", step 1, shows groups from Firewall Manager; then check them in the Firewall Manager policy. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -62,16 +62,16 @@
   {
     "option_name": "crs_ruleset_updated",
     "option_description": "Whether the managed/core ruleset is kept on a current/auto-updating version so newly-disclosed exploit signatures are picked up.",
-    "security_impact": "One of the OR-conditions of \"Managed core ruleset deployed and current\" — fires when the ruleset is current — closing WAF rule/decoding-bypass exposure (T1027) from stale signatures (M1050). A pinned, stale version leaves the baseline blind to recent CVEs.",
+    "security_impact": "The control \"Managed core ruleset deployed and current\" counts when this is true, \"Managed Core Ruleset Deployed\" is true and \"Ruleset Covers OWASP Top 10\" is true. A current ruleset prevents attackers from bypassing WAF rules or decoding because of stale signatures (M1050). A pinned, stale version leaves the baseline blind to recent CVEs.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Compare the deployed managed-group/CRS version against the latest available release.",
-        "command": "aws wafv2 list-available-managed-rule-group-versions --vendor-name AWS --name AWSManagedRulesCommonRuleSet --scope REGIONAL; (CRS) cat /path/to/coreruleset/VERSION",
-        "file_path": "coreruleset VERSION",
+        "instruction": "Compare the deployed managed-group/CRS version against the latest available release. On AWS WAFv2, the first line shows the deployed versions and the second line the available ones. For a web ACL on CloudFront, use --scope CLOUDFRONT --region us-east-1 instead of --scope REGIONAL. The third line shows the deployed CRS version: compare it with the latest release of the CRS project.",
+        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[].Statement.ManagedRuleGroupStatement.[VendorName,Name,Version]'\naws wafv2 list-available-managed-rule-group-versions --vendor-name <vendor> --name <group> --scope REGIONAL\ngrep -RhoE 'OWASP_CRS/[0-9][0-9.]*' <crs-folder> | sort -u",
+        "file_path": "CRS rule files",
         "navigation": null,
-        "expected_output": "Deployed version equals current/latest (secure); an outdated pinned version (insecure)",
-        "source": "AWS WAF — Using managed rule groups / AWS Managed Rules list"
+        "expected_output": "AWS: no version (null) means that the group follows the vendor's default version, which the vendor updates (secure). A fixed version is current when it is the CurrentDefaultVersion of the second line or a newer one. CRS: the version is current when it is the latest release. A fixed version that is current supports true, and step 2 shows whether a process keeps it current; an outdated fixed version is insecure. An error or an empty output answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -92,25 +92,25 @@
   {
     "option_name": "waf_engine_mode",
     "option_description": "The active enforcement mode of the WAF rule engine — BLOCKING (SecRuleEngine On / Prevention mode, no managed group forced to Count), DETECTION_ONLY, or COUNT. Only BLOCKING drops matching malicious traffic before it reaches the origin.",
-    "security_impact": "One of the OR-conditions of \"Blocking prevention mode at a tuned anomaly threshold\" — the protection holds only when mode is BLOCKING — actively dropping injection/XSS/RCE (T1190, M1050). DETECTION_ONLY/COUNT merely log, so exploitation still reaches the origin.",
+    "security_impact": "The control \"Blocking prevention mode at a tuned anomaly threshold\" counts when the answer is \"BLOCKING\", \"Anomaly Threshold Tuned\" is true and \"False-Positive Tuning Process\" is true. BLOCKING actively drops injection/XSS/RCE (T1190, M1050). DETECTION_ONLY/COUNT merely log, so exploitation still reaches the origin.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "On ModSecurity, read the engine directive and map: On => BLOCKING, DetectionOnly/Off => DETECTION_ONLY/COUNT.",
-        "command": "grep -i '^SecRuleEngine' /etc/modsecurity/modsecurity.conf",
-        "file_path": "modsecurity.conf",
+        "instruction": "On ModSecurity, read every engine directive, also those that a site or a location sets for itself, and map: On => BLOCKING, DetectionOnly/Off => DETECTION_ONLY. On nginx, read also where the line modsecurity on applies.",
+        "command": "grep -RnoiE '^[^#]*(SecRuleEngine[[:space:]]+[a-z]+|ctl:ruleEngine=[a-z]+|modsecurity[[:space:]]+(on|off))' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd",
+        "file_path": "modsecurity.conf / site configuration of Apache or nginx",
         "navigation": null,
-        "expected_output": "SecRuleEngine On => map to BLOCKING (secure); SecRuleEngine DetectionOnly or Off => DETECTION_ONLY/COUNT (insecure)",
-        "source": "OWASP CRS — crs-setup.conf.example"
+        "expected_output": "Every SecRuleEngine line that applies to this application says On => BLOCKING (secure); one that applies to it says DetectionOnly or Off => DETECTION_ONLY (insecure). A ctl:ruleEngine line works only for the requests that its rule matches: open the file and read the rule. If it switches blocking off for normal requests of the application => DETECTION_ONLY. On nginx, modsecurity on must also apply to every location of this application: without it, or with modsecurity off, no rule runs => DETECTION_ONLY. No SecRuleEngine line answers nothing. An error for a path you do not have is expected; errors for all of them mean that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "On AWS WAFv2, confirm no managed rule group is overridden to Count (which masks blocks); Azure equivalent is policy mode Prevention vs Detection.",
-        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[].OverrideAction'",
+        "instruction": "On AWS WAFv2, confirm no managed rule group is overridden to Count (which masks blocks), as a whole or rule by rule; Azure equivalent is policy mode Prevention vs Detection. For a web ACL on CloudFront, use --scope CLOUDFRONT --region us-east-1 instead of --scope REGIONAL.",
+        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[?Statement.ManagedRuleGroupStatement].{Group:Statement.ManagedRuleGroupStatement.Name,GroupAction:OverrideAction,RuleOverrides:Statement.ManagedRuleGroupStatement.RuleActionOverrides,Excluded:Statement.ManagedRuleGroupStatement.ExcludedRules}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No managed group with OverrideAction=Count => BLOCKING (secure); OverrideAction=Count masking blocks => COUNT (insecure)",
-        "source": "AWS WAF — Using managed rule groups / AWS Managed Rules list"
+        "expected_output": "Every group has the GroupAction None, and its rules are not all set to Count or excluded => BLOCKING (secure); a group with the GroupAction Count, or with all or nearly all of its rules set to Count or excluded => COUNT (insecure). Single rules set to Count as an exception do not change the mode. An empty list answers nothing: look at the Action of your own rules and at the groups that Firewall Manager attaches. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
@@ -123,24 +123,24 @@
   {
     "option_name": "waf_anomaly_threshold_effective",
     "option_description": "Whether the anomaly-scoring inbound/outbound threshold and paranoia level have been deliberately tuned for this application rather than left at a default that over-blocks or sets the block bar so high real attacks fall below it.",
-    "security_impact": "One of the OR-conditions of \"Blocking prevention mode at a tuned anomaly threshold\" — fires when the threshold is effective — making blocking mode actually catch attacks (M1050). An untuned shakedown value (e.g. 10000) blocks almost nothing even in BLOCKING mode.",
+    "security_impact": "The control \"Blocking prevention mode at a tuned anomaly threshold\" counts when this is true, \"WAF Engine Mode\" is \"BLOCKING\" and \"False-Positive Tuning Process\" is true. An effective threshold makes blocking mode actually catch attacks (M1050). An untuned shakedown value (e.g. 10000) blocks almost nothing even in BLOCKING mode.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "On ModSecurity+CRS, read the inbound/outbound anomaly-score thresholds and verify they reflect a tuned steady state, not a high shakedown value.",
-        "command": "grep -i 'anomaly_score_threshold' crs-setup.conf",
+        "command": "grep -niE '^[^#]*anomaly_score_threshold' crs-setup.conf",
         "file_path": "crs-setup.conf",
         "navigation": null,
-        "expected_output": "setvar:tx.inbound_anomaly_score_threshold=5 and tx.outbound_anomaly_score_threshold=4 (tuned, secure); an unusually high value like 10000 (insecure shakedown)",
-        "source": "OWASP CRS — Anomaly Scoring"
+        "expected_output": "The values match a tuning record for this application (secure). 5 inbound and 4 outbound are the vendor defaults: they count only if a record shows that they were chosen after tuning. No line means that the defaults apply. An unusually high value like 10000 (insecure shakedown). An error answers nothing. If the WAF has no anomaly score and no paranoia level, because each rule acts on its own, as with the managed rules of AWS WAF, there is nothing to tune: choose true, and note what is missing and who showed it in the configuration.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "Confirm the blocking/detection paranoia level was set deliberately for this app (higher PL catches more, with FP management).",
-        "command": "grep -iE 'paranoia_level' crs-setup.conf",
+        "command": "grep -niE '^[^#]*paranoia_level' crs-setup.conf",
         "file_path": "crs-setup.conf",
         "navigation": null,
-        "expected_output": "setvar:tx.blocking_paranoia_level=N (commonly 2) and tx.detection_paranoia_level>=N present and intentional (secure); PL at minimum with no tuning record (insecure)",
+        "expected_output": "setvar:tx.blocking_paranoia_level=N (commonly 2) and tx.detection_paranoia_level>=N present and intentional (secure); PL at minimum with no tuning record (insecure). Commented-out lines are left out: no line means that the default, level 1, applies.",
         "source": "OWASP CRS — Paranoia Levels"
       }
     ],
@@ -153,7 +153,7 @@
   {
     "option_name": "false_positive_tuning_process",
     "option_description": "Whether a deliberate, documented false-positive management process exists (exception/allow-list rules, staged tuning, before/after metrics) so blocking mode is sustained operationally instead of being downgraded to detection-only the first time a legitimate request is blocked.",
-    "security_impact": "One of the OR-conditions of \"Blocking prevention mode at a tuned anomaly threshold\" — fires when an FP process keeps the engine enforcing — sustaining M1050 Exploit Protection over time. Without it, operators roll the WAF back to detection-only ad hoc, silently disabling the protection.",
+    "security_impact": "The control \"Blocking prevention mode at a tuned anomaly threshold\" counts when this is true, \"WAF Engine Mode\" is \"BLOCKING\" and \"Anomaly Threshold Tuned\" is true. An FP process keeps the engine enforcing, which sustains M1050 Exploit Protection over time. Without such a process, operators roll the WAF back to detection-only ad hoc, silently disabling the protection.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -167,10 +167,10 @@
       {
         "type": "config_file",
         "instruction": "Look for evidence the process is operationalized: a custom exclusion/allow-list ruleset (e.g. CRS REQUEST-900 exclusions or per-rule RuleActionOverrides) maintained alongside the baseline.",
-        "command": "grep -RiE 'ctl:ruleRemoveById|SecRuleUpdateTargetById|REQUEST-900' /etc/modsecurity*",
+        "command": "grep -RnoiE '^[[:space:]]*SecRule(UpdateTarget|Remove)By[a-z]+[[:space:]]+[^#]*|ctl:ruleRemove[a-z]+=[^,\"[:space:]]+' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd",
         "file_path": "modsecurity custom exclusion includes",
         "navigation": null,
-        "expected_output": "Scoped, dated exclusion rules tied to documented FPs (secure); blanket rule-disabling or none (insecure)",
+        "expected_output": "Exceptions with a narrow scope, a date and the false positive that they belong to support true; rules switched off as a whole without such a reason (insecure). No exception answers nothing: step 1 decides. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error for a path you do not have is expected; errors for all of them mean that nothing was read. Rules in the CRS's own files do not count: look for yours.",
         "source": "general-knowledge"
       }
     ],
@@ -183,7 +183,7 @@
   {
     "option_name": "virtual_patching_custom_rules_maintained",
     "option_description": "Whether app-specific and emerging-CVE custom rules (a virtual-patching layer) are deployed alongside the managed/core ruleset to block targeted exploit patterns and zero-day signatures the baseline does not yet cover until the application is patched.",
-    "security_impact": "Satisfies \"Virtual patching custom rules maintained\" — fires when a maintained virtual-patch layer is present — providing compensating coverage for Cross-site scripting and other injection (OWASP A03 / T1059) and app-specific exploits (M1050). Absent, only generic baseline coverage exists for emerging CVEs.",
+    "security_impact": "The control \"Virtual patching custom rules maintained\" counts when this is true and \"Custom Rule Review Cadence (Days)\" is 90 or less. A maintained virtual-patch layer provides compensating coverage for cross-site scripting and other injection (OWASP A03) and for app-specific exploits (M1050). Without this layer, only generic baseline coverage exists for emerging CVEs.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -196,11 +196,11 @@
       },
       {
         "type": "config_file",
-        "instruction": "Enumerate deployed custom rules (ModSecurity SecRule files outside the CRS baseline, or AWS WAF custom RegexPatternSet/ByteMatch rules) and confirm they target app paths and named CVE patterns.",
-        "command": "ls -l /etc/modsecurity/custom-rules/ ; grep -RiE '^SecRule' /etc/modsecurity/custom-rules/",
+        "instruction": "Enumerate deployed custom rules (ModSecurity SecRule files outside the CRS baseline, or AWS WAF custom RegexPatternSet/ByteMatch rules) and confirm they target app paths and named CVE patterns. The command counts the rules per file: read them in an editor.",
+        "command": "grep -RciE '^[[:space:]]*SecRule[[:space:]]' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd | grep -v ':0$'",
         "file_path": "WAF custom rule files",
         "navigation": null,
-        "expected_output": "Custom SecRule/managed-custom rules present blocking known exploit patterns (secure); none beyond the baseline (insecure)",
+        "expected_output": "Custom SecRule/managed-custom rules present blocking known exploit patterns (secure); none beyond the baseline (insecure). The count leaves out SecRuleRemoveById and SecRuleUpdateTargetById, which weaken the baseline. The CRS's own files (REQUEST-9xx, RESPONSE-9xx) do not count: look for yours. An error for a path you do not have is expected; errors for all of them mean that nothing was read. If your rules are in another folder, run the command there.",
         "source": "general-knowledge"
       }
     ],
@@ -213,7 +213,7 @@
   {
     "option_name": "custom_rule_review_cadence_days",
     "option_description": "Maximum interval in days between scheduled reviews of the custom virtual-patching rule set, ensuring the layer is kept current against newly-disclosed CVEs and stale rules are retired. A cadence at or under 90 days indicates an actively-maintained layer.",
-    "security_impact": "One of the OR-conditions of \"Virtual patching custom rules maintained\" — the protection holds when the cadence is small (<=90 days) — keeping the virtual-patch layer current against emerging CVEs (M1050). A long or unset cadence indicates a set-and-forgotten layer.",
+    "security_impact": "The control \"Virtual patching custom rules maintained\" counts when the answer is 90 or less and \"Virtual-Patching Custom Rules Maintained\" is true. A short interval between reviews keeps the virtual-patch layer current against emerging CVEs (M1050). A long or unset interval indicates a set-and-forgotten layer.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -221,16 +221,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A documented review cadence <=90 days (secure floor; e.g. 30) with timestamped review records; >90 days or none (insecure)",
+        "expected_output": "A documented review cadence <=90 days (secure floor; e.g. 30) with timestamped review records; >90 days (insecure). If there is no scheduled review, do not enter 0: leave the question unanswered and note it.",
         "source": "general-knowledge"
       },
       {
         "type": "log_analysis",
         "instruction": "Cross-check the cadence against actual recency: inspect last-modified timestamps / commit history of the custom rule files.",
-        "command": "git -C /etc/modsecurity/custom-rules log -1 --format=%cs ; stat -f '%Sm' /etc/modsecurity/custom-rules/*",
+        "command": "git -C <custom-rules-folder> log -1 --format=%cs -- . ; stat -c '%y %n' <custom-rules-folder>/*",
         "file_path": "WAF custom rule files",
         "navigation": null,
-        "expected_output": "Most recent review/edit within the attested cadence window (secure); months/years stale (insecure)",
+        "expected_output": "A change inside the cadence window supports the record of step 1. Old dates alone do not refute it: a review can end without a change, so the dated review records decide. Old dates and no review record mean that no review takes place (insecure, but without a number: do as step 1 says). If the folder is not under Git, the first command gives an error: use the file dates.",
         "source": "general-knowledge"
       }
     ],
@@ -244,25 +244,25 @@
   {
     "option_name": "tls_inspection_enabled",
     "option_description": "Whether the WAF terminates/decrypts inbound HTTPS at the edge so request payloads are inspected in cleartext rather than passed through encrypted.",
-    "security_impact": "One of the OR-conditions of \"Inbound TLS termination enables payload inspection\" — fires when the WAF decrypts inbound traffic — letting every rule see decrypted bodies/headers so injection/RCE (T1190) is inspectable (M1050). Without termination, attacks ride uninspected inside the TLS tunnel.",
+    "security_impact": "The control \"Inbound TLS termination enables payload inspection\" counts when this is true, \"Minimum TLS Version\" is \"tls1_2_or_higher\" and \"Strong Cipher Suites Only\" is \"aead_with_forward_secrecy_only\": the WAF decrypts inbound traffic — letting every rule see decrypted bodies/headers so injection/RCE (T1190) is inspectable. Without termination, attacks ride uninspected inside the TLS tunnel.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Probe the WAF listener to confirm it terminates TLS (presents its own cert) rather than passing encrypted traffic through to the origin.",
-        "command": "openssl s_client -connect <waf-vip>:443 -tls1_2 ; nmap --script ssl-enum-ciphers -p443 <waf-vip>",
+        "instruction": "Ask the owner of the WAF to show in its listener settings that it terminates TLS (presents its own cert) rather than passing encrypted traffic through to the origin. Ask also for the dated output of these commands, newer than the last change of the listener and the certificates, which compares the certificates of the WAF and the origin. Don't connect yourself.",
+        "command": "openssl s_client -connect <waf-vip>:443 -servername <site> </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -fingerprint -sha256\nopenssl s_client -connect <origin>:443 -servername <site> </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -fingerprint -sha256",
         "file_path": null,
         "navigation": null,
-        "expected_output": "WAF presents its own cert/terminates TLS and inspects cleartext (secure); passthrough with no WAF cert / no payload inspection (insecure)",
+        "expected_output": "The listener settings decide: on every listener for the site, the WAF ends TLS and can inspect the traffic (secure). In the output, compare the fingerprints of the two certificates. A certificate that only the WAF has shows the same. The same certificate on both proves neither, because the WAF can hold a copy. Passthrough on one of them means no payload inspection there (insecure). An error about loading the certificate means that no certificate came: it answers nothing. Nobody can show the listener settings: a fresh output with a certificate that only the WAF has decides; without it, leave the question open.",
         "source": "NIST SP 800-52r2 (TLS baseline); CRS works on decrypted request bodies (SecRequestBodyAccess)"
       },
       {
         "type": "config_file",
         "instruction": "On ModSecurity, confirm request-body access is on so the decrypted payload is actually parsed once TLS is terminated upstream.",
-        "command": "grep -i '^SecRequestBodyAccess' /etc/modsecurity/modsecurity.conf",
-        "file_path": "modsecurity.conf",
+        "command": "grep -RniE '^[[:space:]]*SecRequestBodyAccess[[:space:]]' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd",
+        "file_path": "modsecurity.conf / site configuration of Apache or nginx",
         "navigation": null,
-        "expected_output": "SecRequestBodyAccess On (secure); Off means decrypted payload is not inspected (insecure)",
-        "source": "OWASP CRS — crs-setup.conf.example"
+        "expected_output": "Every line that applies to this application says On: supports true, and step 1 shows whether the WAF ends TLS. Off, or the files were read and no line is there: the decrypted payload is not inspected (insecure). An error for a path you do not have is expected; errors for all of them mean that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -274,24 +274,24 @@
   {
     "option_name": "min_tls_version",
     "option_description": "The minimum TLS protocol version the WAF negotiates on the inbound listener. The secure baseline is tls1_2_or_higher (TLS 1.2/1.3); TLS 1.0/1.1/SSLv3 must be rejected.",
-    "security_impact": "One of the OR-conditions of \"Inbound TLS termination enables payload inspection\" — the protection holds when the floor is tls1_2_or_higher — keeping the decryption-for-inspection point on a modern handshake. Accepting tls1_0_or_tls1_1_or_sslv3 weakens the transport-crypto floor under the WAF.",
+    "security_impact": "The control \"Inbound TLS termination enables payload inspection\" counts when the answer is \"tls1_2_or_higher\", \"Inbound TLS Termination / Inspection Enabled\" is true and \"Strong Cipher Suites Only\" is \"aead_with_forward_secrecy_only\". This minimum version keeps the decryption-for-inspection point on a modern handshake. Accepting tls1_0_or_tls1_1_or_sslv3 weakens the transport-crypto floor under the WAF.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Enumerate the protocols the inbound listener will negotiate and map: TLS 1.2/1.3 only => tls1_2_or_higher; any TLS 1.0/1.1/SSLv3 accepted => tls1_0_or_tls1_1_or_sslv3_accepted.",
-        "command": "nmap --script ssl-enum-ciphers -p443 <waf-vip> ; testssl.sh <waf-vip>:443",
+        "instruction": "Enumerate the protocols the inbound listener will negotiate and map: TLS 1.2/1.3 only => tls1_2_or_higher; any TLS 1.0/1.1/SSLv3 accepted => tls1_0_or_tls1_1_or_sslv3_accepted. Use the public name of the site if it leads to the WAF. Otherwise run `nmap --script +ssl-enum-ciphers --script-args tls.servername=<hostname> -p 443 <waf-vip>` and `testssl.sh --ip <waf-vip> <hostname>:443`.",
+        "command": "nmap --script +ssl-enum-ciphers -p 443 <hostname> ; testssl.sh <hostname>:443",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only TLSv1.2/TLSv1.3 offered => tls1_2_or_higher (secure); TLSv1.0/1.1/SSLv3 accepted => tls1_0_or_tls1_1_or_sslv3_accepted (insecure)",
+        "expected_output": "Only TLSv1.2/TLSv1.3 offered => tls1_2_or_higher (secure); TLSv1.0/1.1/SSLv3 accepted => tls1_0_or_tls1_1_or_sslv3_accepted (insecure). No version listed answers nothing.",
         "source": "NIST SP 800-52r2 (TLS baseline); CRS works on decrypted request bodies (SecRequestBodyAccess)"
       },
       {
         "type": "network_test",
-        "instruction": "Confirm a deprecated handshake is actively refused by attempting a TLS 1.0 connection.",
-        "command": "openssl s_client -connect <waf-vip>:443 -tls1",
+        "instruction": "List the protocol versions the WAF accepts, and confirm that no deprecated one is among them. Use the public name of the site if it leads to the WAF. Otherwise run `nmap --script +ssl-enum-ciphers --script-args tls.servername=<hostname> -p 443 <waf-vip>`.",
+        "command": "nmap --script +ssl-enum-ciphers -p 443 <hostname>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Handshake fails / alert (secure, tls1_2_or_higher); successful TLS 1.0 handshake (insecure)",
+        "expected_output": "TLSv1.2 is the oldest version listed, or TLSv1.3 (secure, tls1_2_or_higher). SSLv3, TLSv1.0 or TLSv1.1 listed is insecure. Use a current nmap: older releases do not list TLS 1.3. No version listed answers nothing.",
         "source": "NIST SP 800-52r2 (TLS baseline); CRS works on decrypted request bodies (SecRequestBodyAccess)"
       }
     ],
@@ -304,15 +304,15 @@
   {
     "option_name": "cipher_suites_strong_only",
     "option_description": "Whether the inbound TLS listener is restricted to strong AEAD/forward-secret cipher suites only (no export, RC4, 3DES, CBC-with-SHA1 or other legacy ciphers). Secure value is aead_with_forward_secrecy_only.",
-    "security_impact": "One of the OR-conditions of \"Inbound TLS termination enables payload inspection\" — the protection holds when ciphers are aead_with_forward_secrecy_only — keeping the termination handshake on forward-secret authenticated encryption. Any legacy CBC/RC4/3DES/NULL/export suite accepted weakens that crossing.",
+    "security_impact": "The control \"Inbound TLS termination enables payload inspection\" counts when the answer is \"aead_with_forward_secrecy_only\", \"Inbound TLS Termination / Inspection Enabled\" is true and \"Minimum TLS Version\" is \"tls1_2_or_higher\". These suites keep the termination handshake on forward-secret authenticated encryption. Any legacy CBC/RC4/3DES/NULL/export suite accepted weakens that handshake.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Enumerate the cipher suites the inbound listener will negotiate and map: only AEAD+ECDHE/DHE => aead_with_forward_secrecy_only; any weak suite present => the legacy value.",
-        "command": "nmap --script ssl-enum-ciphers -p443 <waf-vip> ; testssl.sh <waf-vip>:443",
+        "instruction": "Enumerate the cipher suites the inbound listener will negotiate and map: only AEAD+ECDHE/DHE and TLS 1.3 suites => aead_with_forward_secrecy_only; any other suite present => the legacy value. Use the public name of the site if it leads to the WAF. Otherwise run `nmap --script +ssl-enum-ciphers --script-args tls.servername=<hostname> -p 443 <waf-vip>` and `testssl.sh --ip <waf-vip> <hostname>:443`.",
+        "command": "nmap --script +ssl-enum-ciphers -p 443 <hostname> ; testssl.sh <hostname>:443",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only ECDHE/DHE AEAD suites (AES-GCM/CHACHA20) offered => aead_with_forward_secrecy_only (secure); any RC4/3DES/CBC-SHA1/NULL/EXPORT suite => any_legacy_cbc_rc4_3des_null_or_export_suite_accepted (insecure)",
+        "expected_output": "Only ECDHE/DHE suites with an AEAD cipher (AES-GCM, AES-CCM, CHACHA20) and TLS 1.3 suites offered => aead_with_forward_secrecy_only (secure); any other suite, such as RC4, 3DES, NULL, EXPORT, CBC (also with SHA-256 or SHA-384) or RSA key exchange (TLS_RSA_WITH_...) => any_legacy_cbc_rc4_3des_null_or_export_suite_accepted (insecure). No suite listed answers nothing.",
         "source": "NIST SP 800-52r2 (TLS baseline); CRS works on decrypted request bodies (SecRequestBodyAccess)"
       }
     ],
@@ -325,16 +325,16 @@
   {
     "option_name": "request_rate_limiting_enabled",
     "option_description": "Whether rate-based rules are attached to the WAF policy to throttle abusive request volume per client over a time window on traffic-bearing endpoints (login, search, API).",
-    "security_impact": "One of the OR-conditions of \"Rate limiting and anti-automation enforced\" — fires when a rate-based rule is attached — blunting Application-layer DoS / abusive automation (T1499) and Brute force / credential stuffing (T1110) (M1031 Network Intrusion Prevention). Absent, login/search/API take unlimited request volume.",
+    "security_impact": "The control \"Rate limiting and anti-automation enforced\" counts when this is true and \"Rate Limit / Bot Action\" is \"block\", \"captcha\" or \"challenge\". An attached rate-based rule blunts application-layer DoS / abusive automation (T1499.002) and brute force / credential stuffing (T1110) (M1031 Network Intrusion Prevention). Without such a rule, login/search/API take unlimited request volume.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "On AWS WAFv2, confirm a RateBasedStatement is attached to the Web ACL with a configured Limit; Azure/Cloudflare have equivalent rate-limit custom rules; ModSecurity uses collection thresholds.",
-        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[].Statement.RateBasedStatement'",
+        "instruction": "On AWS WAFv2, confirm a RateBasedStatement is attached to the Web ACL with a configured Limit; Azure/Cloudflare have equivalent rate-limit custom rules; ModSecurity uses collection thresholds. The first line shows the rate-based rules of the web ACL itself, and the rule groups that it uses, also those from Firewall Manager. Run the second line for each of these rule groups. For a web ACL on CloudFront, use --scope CLOUDFRONT --region us-east-1 instead of --scope REGIONAL, and add --region us-east-1 to the second line.",
+        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.{own:Rules[].Statement.RateBasedStatement,groups:Rules[].Statement.RuleGroupReferenceStatement.ARN,before:PreProcessFirewallManagerRuleGroups[].FirewallManagerStatement.RuleGroupReferenceStatement.ARN,after:PostProcessFirewallManagerRuleGroups[].FirewallManagerStatement.RuleGroupReferenceStatement.ARN}'\naws wafv2 get-rule-group --arn <rule-group-arn> --query 'RuleGroup.Rules[].Statement.RateBasedStatement'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A RateBasedStatement with a Limit present and scoped to traffic-bearing endpoints (secure); none (insecure)",
-        "source": "AWS WAF — Using rate-based rule statements"
+        "expected_output": "A RateBasedStatement with a Limit present and scoped to traffic-bearing endpoints, in the web ACL itself or in one of its rule groups (secure); none in any of these places (insecure). A rule without a ScopeDownStatement applies to all requests, so it covers these endpoints too (secure). An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -342,7 +342,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rate rule scope statement covers login/search/API paths (secure); rule present but not covering sensitive endpoints (insecure)",
+        "expected_output": "Rate rule scope statement covers login/search/API paths, or the rule has no scope statement and applies to all requests (secure); rule present but not covering sensitive endpoints (insecure)",
         "source": "general-knowledge"
       }
     ],
@@ -355,16 +355,16 @@
   {
     "option_name": "bot_mitigation_enabled",
     "option_description": "Whether anti-automation / bot-mitigation controls are attached to the WAF policy (e.g. AWS Bot Control managed rule group, vendor bot management, JS/device challenge) to distinguish automated abuse from legitimate clients.",
-    "security_impact": "One of the OR-conditions of \"Rate limiting and anti-automation enforced\" — fires when bot mitigation is active — complementing rate limiting against credential stuffing/scraping (T1110, T1499) (M1031). Absent, automated abuse that stays under raw rate limits is unmitigated.",
+    "security_impact": "The control \"Rate limiting and anti-automation enforced\" counts when this is true and \"Rate Limit / Bot Action\" is \"block\", \"captcha\" or \"challenge\". Bot mitigation complements rate limiting against credential stuffing/scraping (T1110, T1499.002) (M1031). Without bot mitigation, automated abuse that stays under raw rate limits is unmitigated.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "On AWS WAFv2, confirm the Bot Control managed rule group is attached; on Cloudflare/Azure confirm Bot Management / JS-challenge is enabled.",
-        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[].Statement.ManagedRuleGroupStatement.Name'",
+        "instruction": "On AWS WAFv2, confirm the Bot Control managed rule group is attached, by the web ACL itself or by AWS Firewall Manager before or after your own rules; on Cloudflare/Azure confirm Bot Management / JS-challenge is enabled. For a web ACL on CloudFront, use --scope CLOUDFRONT --region us-east-1 instead of --scope REGIONAL.",
+        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.{own:Rules[].Statement.ManagedRuleGroupStatement.[VendorName,Name],before:PreProcessFirewallManagerRuleGroups[].FirewallManagerStatement.ManagedRuleGroupStatement.[VendorName,Name],after:PostProcessFirewallManagerRuleGroups[].FirewallManagerStatement.ManagedRuleGroupStatement.[VendorName,Name]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "List includes AWSManagedRulesBotControlRuleSet (or vendor bot group/JS challenge enabled) (secure); none (insecure)",
-        "source": "AWS WAF — Using rate-based rule statements"
+        "expected_output": "One of the lists has AWSManagedRulesBotControlRuleSet or the bot group of another vendor, or a JS or device challenge is enabled (secure); none of them (insecure). An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "gui",
@@ -385,16 +385,16 @@
   {
     "option_name": "rate_limit_action",
     "option_description": "The action applied when a rate-based or bot-mitigation rule matches. Only an enforcing action (block, captcha, challenge) actually throttles abuse; count/allow/none merely observe.",
-    "security_impact": "One of the OR-conditions of \"Rate limiting and anti-automation enforced\" — the protection holds only when the action is enforcing (block/captcha/challenge) — actually stopping flooding/stuffing (T1499, T1110) (M1031). count/allow/none observe without throttling, so the abuse continues.",
+    "security_impact": "The control \"Rate limiting and anti-automation enforced\" counts when the answer is \"block\", \"captcha\" or \"challenge\" and either \"Rate Limiting Enabled\" or \"Bot Mitigation Enabled\" is true. Only an action that enforces something actually stops flooding/stuffing (T1499.002, T1110) (M1031). With count/allow/none, the WAF observes without throttling, so the abuse continues.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "On AWS WAFv2, read the Action on the rate-based/bot rule and map: Block/Captcha/Challenge => enforcing; Count/Allow => observe-only.",
-        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[?Statement.RateBasedStatement].Action'",
+        "instruction": "On AWS WAFv2, read the Action on the rate-based/bot rule and map: Block/Captcha/Challenge => enforcing; Count/Allow => observe-only. For a web ACL on CloudFront, use --scope CLOUDFRONT --region us-east-1 instead of --scope REGIONAL.",
+        "command": "aws wafv2 get-web-acl --name <acl> --scope REGIONAL --id <id> --query 'WebACL.Rules[?Statement.RateBasedStatement || Statement.ManagedRuleGroupStatement.Name==`\"AWSManagedRulesBotControlRuleSet\"`].{Rule:Name,Action:Action,GroupAction:OverrideAction,RuleOverrides:Statement.ManagedRuleGroupStatement.RuleActionOverrides}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Action is Block/Captcha/Challenge => block|captcha|challenge (secure); Count/Allow => count|allow|none (insecure)",
-        "source": "AWS WAF — Using rate-based rule statements"
+        "expected_output": "Rate-based rule: Action is Block/Captcha/Challenge => block|captcha|challenge (secure); Count => count, Allow => allow (insecure). Bot group: it has no Action of its own. GroupAction None without Count overrides means that the group's own actions apply => block (secure); GroupAction Count, or all rules set to Count => count (insecure). An empty list => none only if step 1 of \"Rate Limiting Enabled\" and of \"Bot Mitigation Enabled\" found nothing in the rule groups, in the groups from Firewall Manager and from other vendors either. Otherwise read the action there; a group that is set to Count as a whole only counts. If the rules have different actions, enter the one that enforces, and note the rule that only counts. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "gui",
@@ -416,17 +416,35 @@
   },
   {
     "option_name": "waf_request_body_inspection_enabled",
-    "option_description": "Whether WAF request-body access/inspection is enabled so payloads (POST bodies, multipart uploads) are parsed and screened rather than passed through uninspected.",
-    "security_impact": "One of the OR-conditions of \"Body inspection and protocol validation active\" — fires when body access is on — letting content rules screen POST/upload payloads against Web shell upload (T1505.003) and injection (T1190) (M1021 Restrict Web-Based Content). When off, oversized bodies and web-shell payloads bypass content rules.",
+    "option_description": "Whether WAF request-body access/inspection is enabled so payloads (POST bodies, multipart uploads) are parsed and screened rather than passed through uninspected. If the WAF inspects only the first part of a body, larger bodies have to be blocked. An address that needs larger uploads may be left out of this limit by a rule of its own, if the application checks these uploads itself.",
+    "security_impact": "The control \"Body inspection and protocol validation active\" counts when this is true, \"File Upload Limits Enforced\" is true, \"HTTP Protocol Validation Enabled\" is true and \"Request Smuggling Protection Enabled\" is true. When body inspection is on, content rules can screen POST/upload payloads against web shell upload (T1505.003) and injection (T1190). When it is off, oversized bodies and web-shell payloads bypass content rules.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "On ModSecurity, confirm request-body access is on and a body limit is set; AWS/Azure expose body inspection via the managed group's body component / OversizeHandling.",
-        "command": "grep -iE 'SecRequestBodyAccess|SecRequestBodyLimit' /etc/modsecurity/modsecurity.conf",
-        "file_path": "modsecurity.conf / crs-setup.conf",
+        "instruction": "On ModSecurity, confirm request-body access is on. Ask the owner whether a rule switches the reading of the body off for some requests, and for which. For another WAF, go to step 2.",
+        "command": "grep -RniE '^[[:space:]]*SecRequestBodyAccess[[:space:]]' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd",
+        "file_path": "modsecurity.conf / site configuration of Apache or nginx",
         "navigation": null,
-        "expected_output": "SecRequestBodyAccess On + SecRequestBodyLimit set (secure); disabled/unset (insecure)",
-        "source": "OWASP CRS — crs-setup.conf.example"
+        "expected_output": "Every line that applies to this application says On (secure, if step 3 is good too); Off, or the files were read and no line is there (insecure). An error for a path you do not have is expected; errors for all of them mean that nothing was read. A rule that switches the reading of the body off for some requests: insecure. An address with larger uploads may be left out only of the size limit (step 3). Nobody can say whether there is such a rule: leave the question open, unless something else already means insecure.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "On another WAF, read in its policy whether the rules inspect the request body. On AWS WAF, these are the rules of the common rule set with BODY in their name, or rules of your own that inspect the body. On Azure, read whether request body inspection is on in the WAF policy.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The content rules inspect the request body (secure, if step 3 is good too). Body inspection is off, no content rule inspects the body, or the rules that do are excluded or set to Count (insecure). A rule that only limits the size of the body is not enough. A policy that cannot be read answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Compare how much of a body the WAF inspects with the largest body that it lets through. On ModSecurity, the first line reads the limit of the engine, what happens above it and the mode of the engine, the second the limit of the web server that runs it. Ask the owner also for the version of ModSecurity. On another WAF, leave the command out: read in the policy how much of a body is inspected and what blocks larger bodies. On AWS WAF, that can be the rule SizeRestrictions_BODY of the common rule set, or a SizeConstraintStatement of your own. Ask also which addresses are left out of the limit, and have the developers show whether the application checks these uploads itself.",
+        "command": "grep -RniE '^[[:space:]]*(SecRequestBodyLimit(Action)?|SecRuleEngine)[[:space:]]' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd\ngrep -RnoiE '^[[:space:]]*(client_max_body_size|LimitRequestBody)[[:space:]]+[^[:space:];#]+' /etc/nginx /etc/apache2 /etc/httpd",
+        "file_path": "modsecurity.conf / site configuration of Apache or nginx",
+        "navigation": null,
+        "expected_output": "The WAF inspects the whole of every body that it lets through, for example because larger ones are blocked: secure, if the step for your WAF (1 or 2) is good too. ModSecurity: SecRequestBodyLimitAction Reject blocks larger bodies, but only with SecRuleEngine On. If there is no line for it, look up the default of your version. In ModSecurity 2 up to 2.9.16, these settings alone aren't enough: the owner also shows a dated record that a body above the limit was refused. From 2.9.17 on, they count. ProcessPartial inspects only the first part. With ProcessPartial, without SecRuleEngine On, or without such a record, the web server has to refuse every body above SecRequestBodyLimit: client_max_body_size on nginx (without a line, 1 MB applies; 0 means no limit), or a LimitRequestBody line above 0 on Apache. If there is no SecRequestBodyLimit line, look up the default of your version. Other WAFs inspect only the first part, as of December 2026: AWS WAF 8 KB at a load balancer and AppSync, 16 KB elsewhere, adjustable up to 64 KB except at AppSync; Azure Application Gateway 128 KB, adjustable up to 2 MB; Azure Front Door 128 KB; Cloudflare 128 KB for Enterprise and 1 MB for Free. For another product or plan, the owner shows the size. On each of these WAFs, the owner shows what blocks every body above the inspected part. A rule that only counts doesn't block, and neither does the oversize option Continue of AWS WAF. Larger bodies get through and the WAF inspects only their first part, or not at all: insecure. An address with larger uploads is fine if a rule of its own leaves out only this address, and the developers show that the application checks these uploads itself. If the application doesn't check them, or the rule leaves out more than this address: insecure. An error for a path you do not have is expected; errors for all of them mean that nothing was read. Nobody can say how much is inspected, what happens with larger bodies, or whether the application checks the uploads: leave the question open, unless something else already means insecure.",
+        "source": "AWS WAF Developer Guide - Body inspection limits and oversize components; Microsoft Learn - Application Gateway WAF request size limits; Azure subscription and service limits; Cloudflare Docs - WAF managed rules; ModSecurity Reference Manual and CHANGES; general-knowledge (nginx, Apache)"
       }
     ],
     "value_type": "boolean",
@@ -438,25 +456,34 @@
   {
     "option_name": "file_upload_limits_enforced",
     "option_description": "Whether request-body size limits and content-type allow-lists are enforced on inspected bodies (max body/upload size, permitted MIME types), constraining oversized-upload abuse and disallowed file types.",
-    "security_impact": "One of the OR-conditions of \"Body inspection and protocol validation active\" — fires when upload limits are enforced — constraining Web shell upload / deployment (T1505.003) (M1021). When off, large or arbitrary-content uploads reach the origin.",
+    "security_impact": "The control \"Body inspection and protocol validation active\" counts when this is true, \"Request Body Inspection Enabled\" is true, \"HTTP Protocol Validation Enabled\" is true and \"Request Smuggling Protection Enabled\" is true. Enforced upload limits constrain web shell upload / deployment (T1505.003). When the limits are off, large or arbitrary-content uploads reach the origin.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "On ModSecurity+CRS, confirm the file-size and argument bounds are set in crs-setup.conf alongside the body limit.",
-        "command": "grep -iE 'max_file_size|combined_file_sizes|max_num_args|arg_length' crs-setup.conf",
-        "file_path": "modsecurity.conf / crs-setup.conf",
+        "instruction": "On ModSecurity+CRS, read the file-size limits in crs-setup.conf, the body limit of the engine, and the body limit of the web server that runs it. For another WAF, go to step 3.",
+        "command": "grep -nE '^[^#]*tx\\.(max_file_size|combined_file_sizes)=' crs-setup.conf\ngrep -niE '^[[:space:]]*SecRequestBodyLimit(Action)?[[:space:]]' /etc/modsecurity/modsecurity.conf\ngrep -RnoiE '^[[:space:]]*(client_max_body_size|LimitRequestBody)[[:space:]]+[^[:space:];#]+' /etc/nginx /etc/apache2 /etc/httpd",
+        "file_path": "modsecurity.conf / crs-setup.conf / site configuration of Apache or nginx",
         "navigation": null,
-        "expected_output": "tx.max_file_size / tx.combined_file_sizes / tx.max_num_args / tx.arg_length bounded (secure); unset/unrestricted (insecure)",
-        "source": "OWASP CRS — crs-setup.conf.example"
+        "expected_output": "Both file-size settings are printed with a value, or the engine rejects larger bodies: SecRequestBodyLimit is set together with SecRequestBodyLimitAction Reject, or the web server that runs the WAF limits the body (secure for the size; step 2 judges the content types). For the web server, client_max_body_size counts on nginx (without a line, 1 MB applies; 0 means no limit) and a LimitRequestBody line above 0 on Apache. None of the three (insecure). Commented-out lines are left out: no line from crs-setup.conf means that the CRS sets no file-size limit. For the web server, an error for a path you do not have is expected. Any other error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm a content-type allow-list constrains permitted upload MIME types (not just size).",
-        "command": "grep -iE 'tx.allowed_request_content_type' crs-setup.conf",
+        "instruction": "On ModSecurity+CRS, confirm a content-type allow-list constrains permitted upload MIME types (not just size).",
+        "command": "grep -nE '^[^#]*tx\\.allowed_request_content_type=' crs-setup.conf",
         "file_path": "crs-setup.conf",
         "navigation": null,
-        "expected_output": "tx.allowed_request_content_type allow-list present and scoped (secure); all content types allowed (insecure)",
-        "source": "OWASP CRS — crs-setup.conf.example"
+        "expected_output": "A line shows your own allow-list: check that it has only the types that the application needs. No line means that the built-in allow-list of the CRS applies. Both are secure while rule 920420, which enforces the list, is loaded and not removed: the command in \"Request Smuggling Protection Enabled\", step 1, shows the included files and the removed rules. A list opened to all types, or rule 920420 missing or removed (insecure). An error answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "On another WAF, read in its policy the rule that limits the size of the request body and the rule that limits the content types. On AWS WAF, the first is SizeRestrictions_BODY of the common rule set, or a SizeConstraintStatement of your own; the second is a rule of your own, because the common rule set has none for content types.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "One rule blocks bodies above a size, and one blocks content types that are not on your list (secure); one of the two missing, or set to Count (insecure). A policy that cannot be read answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -468,16 +495,25 @@
   {
     "option_name": "http_protocol_validation_enabled",
     "option_description": "Whether HTTP protocol-enforcement rules are active — including an allowed-method allow-list — rejecting malformed or non-conforming requests at the WAF.",
-    "security_impact": "One of the OR-conditions of \"Body inspection and protocol validation active\" — fires when protocol enforcement is on — rejecting anomalous methods/protocol violations (CRS REQUEST-920) that feed HTTP request smuggling (T1071.001) (M1021). When off, malformed requests are forwarded to the origin.",
+    "security_impact": "The control \"Body inspection and protocol validation active\" counts when this is true, \"Request Body Inspection Enabled\" is true, \"File Upload Limits Enforced\" is true and \"Request Smuggling Protection Enabled\" is true. Protocol enforcement rejects anomalous methods/protocol violations (CRS REQUEST-920) that feed HTTP request smuggling. When protocol enforcement is off, malformed requests are forwarded to the origin.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "On ModSecurity+CRS, confirm the allowed-method allow-list is restricted and the REQUEST-920 protocol-enforcement group is enabled.",
-        "command": "grep -iE \"tx.allowed_methods|tx.allowed_request_content_type\" crs-setup.conf",
-        "file_path": "crs-setup.conf",
+        "instruction": "On ModSecurity+CRS, confirm the allowed-method allow-list is restricted, and the rule files REQUEST-911 (method enforcement) and REQUEST-920 (protocol enforcement) are enabled.",
+        "command": "grep -nE '^[^#]*tx\\.allowed_methods=' crs-setup.conf\ngrep -RnoiE '^[[:space:]]*((Include(Optional)?|modsecurity_rules_file)[[:space:]]+[^[:space:]#]*(crs|coreruleset|owasp|modsec|rules/|REQUEST-9)[^[:space:]#]*|SecRuleEngine[[:space:]]+[a-z]+|SecRuleRemoveBy[a-z]+[[:space:]]+[^#]*)' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd /usr/share/modsecurity-crs",
+        "file_path": "crs-setup.conf / modsecurity.conf / nginx modsec include",
         "navigation": null,
-        "expected_output": "setvar:tx.allowed_methods=GET HEAD POST OPTIONS and an allowed_request_content_type allow-list present, REQUEST-920 included (secure); all methods allowed / 920 disabled (insecure)",
-        "source": "OWASP CRS — crs-setup.conf.example; CWE-444 (HTTP request smuggling)"
+        "expected_output": "The REQUEST-911 and REQUEST-920 files are included, by name or with the folder that holds them, SecRuleEngine is On, no SecRuleRemove line takes out their rules, and the method list has only the methods that the application needs (secure); one of these missing, or a method list opened to all methods (insecure). No allowed_methods line means that the default list of the CRS applies: GET HEAD POST OPTIONS. Commented-out lines are left out. An error for a path you do not have is expected; errors for all of them mean that nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "On another WAF, read in its policy the rule that limits the HTTP methods, and let the owner show what rejects malformed requests. On AWS WAF, the first is a rule of your own, because the common rule set has none for methods.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A rule blocks every method that is not on your list, and malformed requests are rejected (secure); one of the two missing, or set to Count (insecure). A policy that cannot be read answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -489,21 +525,21 @@
   {
     "option_name": "request_smuggling_protection_enabled",
     "option_description": "Whether the WAF rejects requests with ambiguous or conflicting framing (e.g. simultaneous/duplicate Content-Length and Transfer-Encoding headers), defending against HTTP request smuggling (CWE-444).",
-    "security_impact": "One of the OR-conditions of \"Body inspection and protocol validation active\" — fires when ambiguous CL/TE framing is rejected — defending against HTTP request smuggling (CWE-444 / T1071.001) (M1021). When off, CL.TE/TE.CL desync can poison the request stream past the WAF.",
+    "security_impact": "The control \"Body inspection and protocol validation active\" counts when this is true, \"Request Body Inspection Enabled\" is true, \"File Upload Limits Enforced\" is true and \"HTTP Protocol Validation Enabled\" is true. Rejecting ambiguous CL/TE framing defends against HTTP request smuggling (CWE-444). When smuggling protection is off, CL.TE/TE.CL desync can poison the request stream past the WAF.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "On ModSecurity+CRS, confirm the protocol-enforcement group (REQUEST-920) is enabled — it rejects conflicting Content-Length/Transfer-Encoding framing.",
-        "command": "grep -iE \"tx.allowed_methods|REQUEST-920\" crs-setup.conf /etc/modsecurity*",
+        "command": "grep -RnoiE '^[[:space:]]*((Include(Optional)?|modsecurity_rules_file)[[:space:]]+[^[:space:]#]*(crs|coreruleset|owasp|modsec|rules/|REQUEST-9)[^[:space:]#]*|SecRuleEngine[[:space:]]+[a-z]+|SecRuleRemoveBy[a-z]+[[:space:]]+[^#]*)' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd /usr/share/modsecurity-crs",
         "file_path": "crs-setup.conf",
         "navigation": null,
-        "expected_output": "REQUEST-920 PROTOCOL-ENFORCEMENT included and active (secure); group disabled / ambiguous CL+TE tolerated (insecure)",
+        "expected_output": "REQUEST-920 PROTOCOL-ENFORCEMENT included and active (supports true); group disabled / ambiguous CL+TE tolerated (insecure). An included group alone does not show that the request is rejected. Open the REQUEST-920 file, look for the rule that matches Content-Length together with Transfer-Encoding, and check that its score alone reaches the inbound anomaly threshold; or use step 2, which shows whether the request is rejected. The group counts when its file is included, by name or with a folder that holds the REQUEST-920 file, SecRuleEngine is On, and no SecRuleRemoveById names 920000 to 920999. Commented-out lines are left out. An error for a path you do not have is expected; errors for all of them mean that nothing was read.",
         "source": "OWASP CRS — crs-setup.conf.example; CWE-444 (HTTP request smuggling)"
       },
       {
         "type": "network_test",
-        "instruction": "Send a crafted request carrying both Content-Length and Transfer-Encoding: chunked and confirm the WAF rejects it.",
-        "command": "printf 'POST / HTTP/1.1\\r\\nHost: <host>\\r\\nContent-Length: 6\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n0\\r\\n\\r\\n' | openssl s_client -quiet -connect <waf-vip>:443",
+        "instruction": "Send the WAF one request with both a Content-Length and a Transfer-Encoding: chunked header. First check that the same request with one correct length header is accepted. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "WAF rejects with 400/403 on conflicting CL+TE (secure); request accepted/forwarded (insecure)",
@@ -519,24 +555,24 @@
   {
     "option_name": "direct_to_origin_blocked",
     "option_description": "Whether the origin server's IP is unreachable directly from the internet — the origin's network/security-group rules deny inbound HTTP(S) except from the WAF/edge — so an attacker who discovers the origin IP cannot route around the WAF.",
-    "security_impact": "One of the OR-conditions of \"WAF non-bypassable with direct-to-origin blocked\" — fires when direct-to-origin is blocked — closing WAF bypass via direct-to-origin (T1190), the load-bearing non-bypassability facet (M1050). If the origin IP is publicly reachable, every edge protection is moot.",
+    "security_impact": "The control \"WAF non-bypassable with direct-to-origin blocked\" counts when this is true and \"Origin Access Restricted to WAF\" is true. This closes WAF bypass via direct-to-origin (T1190). If the origin IP is publicly reachable, every edge protection is moot.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Force a request to the origin IP while sending the production hostname (bypassing DNS/edge) and confirm it is refused.",
-        "command": "curl -sk --resolve <hostname>:443:<origin-ip> https://<hostname>/ -o /dev/null -w '%{http_code}'",
+        "instruction": "Ask the owner of the origin for the dated record, newer than the last change of the origin's rules and addresses, of their own test with this command: from a host on the internet that is not on the origin's allow-list, it forces a request to the origin IP while sending the production hostname (bypassing DNS/edge). No connection should be possible. Don't send the request yourself. The rules in the next step come first wherever they can decide, but an origin that was reached in a fresh record counts, whatever they show.",
+        "command": "curl -skS --connect-timeout 10 --resolve <hostname>:443:<origin-ip> https://<hostname>/ -o /dev/null -w '%{http_code}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Direct-to-origin refused/blocked (connection refused, 403, or mTLS failure) (secure); 200 served by the app bypassing the WAF (insecure)",
-        "source": "Cloudflare — WAF bypass via origin IP / Authenticated Origin Pulls"
+        "expected_output": "In the record, any HTTP code, also 403, 301 or 404, or a TLS or mTLS error means that the origin was reached (insecure). A message that the connection failed or timed out, with the code 000, supports true only if the address is right and the origin is running: step 2 decides. So it does without a record, or with only an older one.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Inspect the origin's security group / firewall ingress rules to confirm inbound 80/443 is restricted to the WAF/edge ranges, not 0.0.0.0/0.",
+        "instruction": "Inspect the origin's security group / firewall ingress rules to confirm inbound 80/443 is restricted to the WAF/edge ranges or to the load balancer that has the WAF, not 0.0.0.0/0 or ::/0. Name all security groups of the origin.",
         "command": "aws ec2 describe-security-groups --group-ids <origin-sg> --query 'SecurityGroups[].IpPermissions'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Inbound 443 source restricted to WAF/edge prefix list or managed-prefix (secure); 0.0.0.0/0 on 443 (insecure)",
+        "expected_output": "Every rule that covers 80, 443 or the application's port, also \"all traffic\" and port ranges, allows only the WAF/edge ranges, their managed prefix list, the security group of the load balancer that has the WAF (under UserIdGroupPairs), or private addresses of your own network, in all security groups of the origin (secure); 0.0.0.0/0, ::/0 or another public range in one of these rules (insecure). An error or an empty list of groups answers nothing. Nobody can show the rules: leave the question open, unless a fresh record already means insecure.",
         "source": "Cloudflare — WAF bypass via origin IP / Authenticated Origin Pulls"
       }
     ],
@@ -549,24 +585,24 @@
   {
     "option_name": "origin_access_restricted_to_waf",
     "option_description": "Whether the only sanctioned path to the origin is through the WAF, enforced by an authenticated channel: authenticated origin pulls / origin mTLS, an allow-list of WAF egress IPs, or a private origin fronted by OAI/OAC.",
-    "security_impact": "One of the OR-conditions of \"WAF non-bypassable with direct-to-origin blocked\" — fires when origin access is cryptographically/network-restricted to the WAF — closing WAF bypass via direct-to-origin (T1190) (M1050). Without it, requests reaching the origin IP route around all WAF rules.",
+    "security_impact": "The control \"WAF non-bypassable with direct-to-origin blocked\" counts when this is true and \"Direct-to-Origin Access Blocked\" is true. Restricting origin access cryptographically or by network to the WAF closes WAF bypass via direct-to-origin (T1190). Without this restriction, requests reaching the origin IP route around all WAF rules.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Confirm a request not bearing the WAF's client certificate / not from a WAF egress IP is refused by the origin (authenticated origin pull / mTLS proof).",
-        "command": "curl -sk --resolve <hostname>:443:<origin-ip> https://<hostname>/ -o /dev/null -w '%{http_code}'",
+        "instruction": "Ask the owner of the origin for the dated record, newer than the last change of the origin's settings, of their own test with this command, made from a host on the internet that is not on the origin's allow-list: the origin should refuse a request not bearing the WAF's client certificate / not from a WAF egress IP (authenticated origin pull / mTLS proof). Don't send the request yourself. The settings in the next step come first wherever they can decide, but a page or a login that the origin served in a fresh record counts, whatever they show.",
+        "command": "curl -skS --connect-timeout 10 --resolve <hostname>:443:<origin-ip> https://<hostname>/ -o /dev/null -w '%{http_code}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Origin rejects (mTLS handshake failure / 403) for requests not proven to come from the WAF (secure); served directly (insecure)",
-        "source": "Cloudflare — WAF bypass via origin IP / Authenticated Origin Pulls"
+        "expected_output": "In the record, the origin rejects the request because it does not come from the WAF: a TLS error or a 400 for the missing client certificate, or a 403 (supports true for this origin). A message that the connection failed or timed out, with the code 000, supports true only if the address is right and the origin is running: the allow-list or the private origin in step 2 decides. Any other answer from the origin, such as a page, a redirect or a login (insecure). No record, or only an older one: step 2 decides.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm which authenticated mechanism is in force — authenticated origin pulls/mTLS, WAF egress-IP allow-list, or private OAI/OAC origin — and that IP allow-listing alone is treated as defence-in-depth, not the sole control.",
+        "instruction": "Confirm for every origin which mechanism is in force — authenticated origin pulls/mTLS, WAF egress-IP allow-list, or private OAI/OAC origin.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "An authenticated channel (mTLS/origin pull or private OAI/OAC) enforces WAF-only access (secure); IP allow-list alone or none (weaker/insecure)",
+        "expected_output": "One of the three is in force on every origin (secure; an IP allow-list alone is weaker, but it counts); an origin with none of them (insecure). A security group of the origin that allows only the security group of the load balancer with the WAF counts as the allow-list. Nobody can show the mechanism of every origin: leave the question open, unless something else already means insecure.",
         "source": "Cloudflare — WAF bypass via origin IP / Authenticated Origin Pulls"
       }
     ],
@@ -579,7 +615,7 @@
   {
     "option_name": "origin_access_enforcement_mechanism",
     "option_description": "Which mechanism enforces WAF-only origin access, recorded for assessor context: authenticated_origin_pull_mtls, waf_egress_ip_allowlist, private_origin_oai_oac, or none.",
-    "security_impact": "Contextual evidence for \"WAF non-bypassable with direct-to-origin blocked\" — not itself a trigger (the booleans direct_to_origin_blocked and origin_access_restricted_to_waf carry the polarity); it records which enforcement mechanism backs the non-bypassability claim, with authenticated_origin_pull_mtls / private_origin_oai_oac the strongest and none indicating no enforcement.",
+    "security_impact": "This answer doesn't count as protection by itself. It records which mechanism makes sure that nobody can bypass the WAF. The strongest are \"authenticated_origin_pull_mtls\" and \"private_origin_oai_oac\"; \"none\" means that nothing is enforced. \"Direct-to-Origin Access Blocked\" and \"Origin Access Restricted to WAF\" say whether the origin is protected.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -593,11 +629,11 @@
       {
         "type": "command",
         "instruction": "For AWS/CloudFront, confirm whether the origin is private behind OAI/OAC (S3) or source-IP restricted to the managed CloudFront prefix list; for Cloudflare, confirm Authenticated Origin Pull is enabled.",
-        "command": "aws cloudfront get-distribution-config --id <dist-id> --query 'DistributionConfig.Origins.Items[].{Origin:DomainName,OAC:OriginAccessControlId}'",
+        "command": "aws cloudfront get-distribution-config --id <dist-id> --query 'DistributionConfig.Origins.Items[].{Origin:DomainName,OAC:OriginAccessControlId,OAI:S3OriginConfig.OriginAccessIdentity}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "OriginAccessControlId present (private_origin_oai_oac) or mTLS/IP-allowlist evidence => the matching enum; nothing => none",
-        "source": "Cloudflare — WAF bypass via origin IP / Authenticated Origin Pulls"
+        "expected_output": "OAC or OAI has a value => private_origin_oai_oac. Both empty: look for mTLS or an IP allow-list on the origin => the matching value; neither of them => none. A security group of the origin that allows only the security group of the load balancer with the WAF counts as the allow-list => waf_egress_ip_allowlist. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "enum",
@@ -610,15 +646,15 @@
   {
     "option_name": "waf_audit_logging_enabled",
     "option_description": "Whether WAF block/allow events — matched rule id, client IP, request URI, action taken — are emitted and shipped to a central SIEM rather than discarded or retained only locally.",
-    "security_impact": "One of the OR-conditions of \"Event logging to SIEM with fail-closed posture\" — fires when WAF logging is forwarded to the SIEM — making attacks detectable/investigable (M1047 Audit) and supporting network monitoring (CIS Control 13). Without it, blocks/allows are invisible to detection.",
+    "security_impact": "The control \"Event logging to SIEM with fail-closed posture\" counts when this is true, \"Centralized Log Aggregation\" is true, \"Log Retention (Days)\" is 90 or more and \"WAF Fails Closed on Error\" is true. WAF logs in the SIEM make attacks detectable/investigable (M1047 Audit) and support network monitoring (CIS Control 13). Without these logs, blocks/allows are invisible to detection.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm a logging destination is configured: AWS WAF logging configuration to S3/Kinesis/CloudWatch, or ModSecurity audit engine on.",
-        "command": "aws wafv2 get-logging-configuration --resource-arn <web-acl-arn>; grep -i '^SecAuditEngine' /etc/modsecurity/modsecurity.conf",
+        "instruction": "Confirm a logging destination is configured: AWS WAF logging configuration to S3/Kinesis/CloudWatch, or ModSecurity audit engine on. Run only the line for your WAF: the first for AWS WAF, the second for ModSecurity.",
+        "command": "aws wafv2 get-logging-configuration --resource-arn <web-acl-arn>\ngrep -RniE '^[[:space:]]*SecAuditEngine[[:space:]]' /etc/modsecurity /etc/nginx /etc/apache2 /etc/httpd",
         "file_path": "modsecurity.conf",
         "navigation": null,
-        "expected_output": "A LoggingConfiguration with a destination present and SecAuditEngine On/RelevantOnly (secure); none/Off (insecure)",
+        "expected_output": "A LoggingConfiguration with a destination, or SecAuditEngine On or RelevantOnly, supports true; step 2 shows whether the events reach the SIEM. No logging configuration (AWS then gives the error WAFNonexistentItemException, also for a wrong ARN, so check the ARN), SecAuditEngine Off, or files that were read without a SecAuditEngine line (insecure). For grep, an error for a path you do not have is expected; errors for all of them mean that nothing was read. Another error answers nothing.",
         "source": "CIS Controls v8 Control 8 (centralize, retain >=90d); NIST SP 800-92 (log management); CIS Control 13 (network monitoring)"
       },
       {
@@ -640,7 +676,7 @@
   {
     "option_name": "centralized_log_aggregation",
     "option_description": "Whether WAF event logs are aggregated into the workspace's central log/SIEM platform so they are correlatable across components and queryable for investigation, rather than siloed per-edge.",
-    "security_impact": "One of the OR-conditions of \"Event logging to SIEM with fail-closed posture\" — fires when events reach central aggregation — enabling cross-component correlation (M1047 Audit; CIS Control 8). Siloed per-edge logs cannot be correlated for investigation.",
+    "security_impact": "The control \"Event logging to SIEM with fail-closed posture\" counts when this is true, \"WAF Events Logged to SIEM\" is true, \"Log Retention (Days)\" is 90 or more and \"WAF Fails Closed on Error\" is true: events reach central aggregation — enabling cross-component correlation (M1047 Audit; CIS Control 8). Siloed per-edge logs cannot be correlated for investigation.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -670,7 +706,7 @@
   {
     "option_name": "log_retention_days",
     "option_description": "Number of days WAF/SIEM event logs are retained. A retention horizon of at least 90 days makes slow-burn and historical attacks investigable after the fact.",
-    "security_impact": "One of the OR-conditions of \"Event logging to SIEM with fail-closed posture\" — the protection holds when retention is >=90 days — supporting after-the-fact investigation (M1047 Audit; CIS Control 8 retention floor). Short retention discards the evidence needed to reconstruct slow-burn attacks.",
+    "security_impact": "The control \"Event logging to SIEM with fail-closed posture\" counts when the answer is 90 or more, \"WAF Events Logged to SIEM\" is true, \"Centralized Log Aggregation\" is true and \"WAF Fails Closed on Error\" is true. Long retention supports after-the-fact investigation (M1047 Audit; CIS Control 8 retention floor). Short retention discards the evidence needed to reconstruct slow-burn attacks.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -678,7 +714,7 @@
         "command": "aws logs describe-log-groups --query 'logGroups[?contains(logGroupName,`waf`)].{n:logGroupName,r:retentionInDays}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "retentionInDays >= 90 (secure floor); <90 or never-expires-without-policy gaps below 90 (insecure)",
+        "expected_output": "retentionInDays >= 90 (secure floor); below 90 (insecure). null means that the events never expire: enter 3650 and note that their retention has no end. If the same events also go to the SIEM or to an archive, enter the longest retention of a store that holds all of them and can be searched. An error or an empty list answers nothing: the logs can be in another Region (us-east-1 for CloudFront), in S3 or only in the SIEM.",
         "source": "CIS Controls v8 Control 8 (centralize, retain >=90d); NIST SP 800-92 (log management); CIS Control 13 (network monitoring)"
       },
       {
@@ -701,24 +737,24 @@
   {
     "option_name": "waf_fails_closed_on_error",
     "option_description": "Whether the WAF's behaviour when the inspection engine is unavailable is a deliberate, documented decision to fail CLOSED (deny traffic) rather than silently passing uninspected requests to the origin — the expected posture for high-assurance apps.",
-    "security_impact": "One of the OR-conditions of \"Event logging to SIEM with fail-closed posture\" — fires when the fail-closed posture is configured and documented — preventing a WAF outage from silently exposing the origin uninspected (default-deny posture, NIST SP 800-41r1; M1050). An undocumented fail-open silently bypasses all inspection during an outage.",
+    "security_impact": "The control \"Event logging to SIEM with fail-closed posture\" counts when this is true, \"WAF Events Logged to SIEM\" is true, \"Centralized Log Aggregation\" is true and \"Log Retention (Days)\" is 90 or more. A fail-closed posture that is configured and documented prevents a WAF outage from silently exposing the origin to uninspected traffic (default-deny posture, NIST SP 800-41r1). An undocumented fail-open silently bypasses all inspection during an outage.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the engine-unavailable behaviour is a documented decision matching the app's risk (fail-closed/deny for high-risk apps) and was verified in a failure-injection test.",
+        "instruction": "Confirm that the WAF is configured to fail closed (deny traffic) when the engine is unavailable, and that this decision is documented. A failure-injection test is good evidence.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented fail-open/fail-closed decision matching app risk, verified by failure-injection (secure); no decision / silent fail-open (insecure)",
+        "expected_output": "Fail-closed is configured and documented (secure); fail-open, also a documented one, or no decision (insecure)",
         "source": "NIST SP 800-41r1 (firewall policy default-deny posture); operational WAF hardening guidance"
       },
       {
         "type": "network_test",
-        "instruction": "In a maintenance window, simulate WAF/engine unavailability and observe whether traffic is denied (fail-closed) or flows uninspected to the origin (fail-open).",
+        "instruction": "On a test system, stop the inspection engine and see whether requests are refused (fail-closed) or reach the origin uninspected (fail-open). Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Requests denied (5xx/refused) while the engine is down for a high-risk app (secure, fail-closed); requests served uninspected (insecure, fail-open)",
+        "expected_output": "Requests denied (5xx/refused) while the engine is down (secure, fail-closed); requests served uninspected (insecure, fail-open)",
         "source": "NIST SP 800-41r1 (firewall policy default-deny posture); operational WAF hardening guidance"
       }
     ],

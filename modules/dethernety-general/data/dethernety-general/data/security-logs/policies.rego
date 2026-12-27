@@ -240,7 +240,16 @@ _unsynchronized_clocks_defeating_correlation_def := {
     "category": "",
     "criticality": "medium",
     "score": 5.3,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1685",
+            "attributes": {
+                "justification": "Where clocks aren't synchronised or too many people can change the time source, an adversary shifts the time in the logs, so events from different sources no longer fit together (Disable or Modify Tools, T1685)."
+            }
+        }
+    ],
     "attack_vector": "LOCAL"
 }
 
@@ -267,7 +276,16 @@ _short_or_absent_retention_destroying_evidence_def := {
     "category": "",
     "criticality": "medium",
     "score": 6.5,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1685",
+            "attributes": {
+                "justification": "Where the log store is too small, an adversary floods it until it overwrites the records of what they did (Disable or Modify Tools, T1685)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 
@@ -323,7 +341,7 @@ exposures contains _sensitive_data_captured_in_readable_logs_def if {
 
 _logging_pipeline_failures_undetected_def := {
     "name": "Logging-pipeline failures undetected",
-    "description": "Logging can be stopped, paused, or reconfigured (or the pipeline silently fails) without an alert, and collected logs are never reviewed on a defined cadence \u2014 so disabled logging, tampering, and indicators of compromise are collected-but-unseen or not produced at all (NIST AU-5/AU-6; PCI 10.2.6/10.7.2; CIS 8.11).",
+    "description": "Logging can be stopped, paused, or reconfigured (or the pipeline silently fails) without an alert, and collected logs are not reviewed at least weekly, or daily where PCI DSS asks for it \u2014 so disabled logging, tampering, and indicators of compromise are collected-but-unseen or not produced at all (NIST AU-5/AU-6; PCI 10.2.6/10.7.2; CIS 8.11).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",

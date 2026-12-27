@@ -17,7 +17,7 @@
       "tde_enabled": {
         "type": "boolean",
         "title": "Transparent Data Encryption Enabled",
-        "description": "Database transparent data encryption enabled. Secure true."
+        "description": "The database's files, logs and temporary files are encrypted without the application noticing: by the engine's own TDE, by the storage encryption of a managed database service, or, for an engine without TDE, by an encrypted volume under all of them. Secure true."
       },
       "backups_encrypted": {
         "type": "boolean",
@@ -32,12 +32,12 @@
           "strong"
         ],
         "title": "At-Rest Encryption Strength",
-        "description": "At-rest crypto strength. Secure value strong (AES-256/FIPS-approved)."
+        "description": "At-rest crypto strength. strong: AES with a key of 128 bits or more, or another FIPS-approved algorithm of at least this strength. Secure value strong."
       },
       "fips_validated_module": {
         "type": "boolean",
         "title": "FIPS-Validated Crypto Module",
-        "description": "Crypto via a FIPS 140-3 CMVP-validated module. Secure true."
+        "description": "Crypto via a CMVP-validated module: FIPS 140-3, or FIPS 140-2 in a system that already used the module in September 2026, the date that NIST set for moving these certificates to its historical list. Secure true."
       },
       "keys_managed_in_hsm_or_kms": {
         "type": "boolean",
@@ -65,7 +65,7 @@
       "kms_key_protection_policy_enforced": {
         "type": "boolean",
         "title": "Least-Privilege Key Policy Enforced",
-        "description": "Key policy scoped (no kms:* wildcard), least-privilege. Secure true.",
+        "description": "Key policy scoped (no kms:* wildcard), least-privilege. The default statement for the key's own account (arn:aws:iam::<account-id>:root) doesn't count by itself: read the account's IAM policies instead. If it also names other principals, it counts for them. A statement with kms:* for another account counts. The roles with which a few named people administer the whole account don't count. Secure true.",
         "default": false
       },
       "kms_admin_separated_from_db_admin": {

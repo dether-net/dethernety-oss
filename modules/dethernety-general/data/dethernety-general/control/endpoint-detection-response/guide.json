@@ -2,7 +2,7 @@
   {
     "option_name": "edr_agent_active_with_tamper_protection",
     "option_description": "A healthy EDR agent is deployed and reporting on every inventoried endpoint, with self/tamper protection enabled so the agent cannot be stopped, uninstalled, or have its services killed locally.",
-    "security_impact": "Satisfies \"EDR agent present on all endpoints with tamper protection\" — the sole is_true trigger of that rule fires when edr_agent_active_with_tamper_protection is true — providing endpoint malware coverage and defeating Impair Defenses: Disable or Modify Tools (ATT&CK T1562.001, NIST SP 800-83r1 §4.3.2).",
+    "security_impact": "The control \"EDR agent present on all endpoints with tamper protection\" counts when this is true. This provides endpoint malware coverage and defeats Disable or Modify Tools (ATT&CK T1685, NIST SP 800-83r1 §4.3.2).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -25,13 +25,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "behavior_monitoring_enabled",
     "option_description": "Real-time behavioral/heuristic and machine-learning detection engines are active (not signature-only), so novel and fileless threats are caught by behavior such as process injection, suspicious spawn lineage, and script execution.",
-    "security_impact": "Satisfies \"Real-time behavioral detection enabled\" — one of that rule's OR-triggers (alongside realtime_protection_enabled) — firing when behavior_monitoring_enabled is true — delivering D3FEND Process Analysis (D3-PA, with D3-PSA/D3-PLA/D3-SEA/D3-SCA) to defend against Process Injection (T1055) and Command and Scripting Interpreter abuse (T1059).",
+    "security_impact": "The control \"Real-time behavioral detection enabled\" counts when this is true and \"Real-Time Protection Enabled\" is true. Behavioral monitoring delivers D3FEND Process Analysis (D3-PA, with D3-SEA). It defends against Process Injection (T1055) and Command and Scripting Interpreter abuse (T1059).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -54,13 +55,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "realtime_protection_enabled",
     "option_description": "Real-time on-execution / on-access protection is active, scanning and blocking malicious code at the moment it runs rather than only in passive/audit-only mode.",
-    "security_impact": "Satisfies \"Real-time behavioral detection enabled\" — one of that rule's OR-triggers (alongside behavior_monitoring_enabled) — firing when realtime_protection_enabled is true — providing on-execution blocking (D3FEND File Analysis D3-FA, ATT&CK M1049 Antivirus/Antimalware) against User Execution of malware (T1204).",
+    "security_impact": "The control \"Real-time behavioral detection enabled\" counts when this is true and \"Behavioral Monitoring Enabled\" is true. Real-time protection blocks malicious files as they are executed, also when a user starts them (T1204).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -68,7 +70,7 @@
         "command": null,
         "file_path": null,
         "navigation": "EDR console -> detection policy -> behavioral / next-gen / on-access protection settings",
-        "expected_output": "Real-time/on-access behavioral protection enabled. NIST SP 800-83r1 frontmatter notes today's malware is more stealthy and designed to quietly spread; §4.3.2 notes many of today's threats are novel and signature-based antivirus often fails to recognize them, so behavioral detection is required. Maps to D3FEND Process Analysis (D3-PA) sub-techniques: Process Spawn Analysis (D3-PSA), Process Lineage Analysis (D3-PLA), Script Execution Analysis (D3-SEA), System Call Analysis (D3-SCA).",
+        "expected_output": "Real-time/on-access protection is on and blocks malicious code when it runs (secure). Off, or only in passive or audit-only mode, is insecure. Behavioral protection is the question \"Behavioral Monitoring Enabled\".",
         "source": "NIST SP 800-83 Rev. 1 Guide to Malware Incident Prevention and Handling"
       },
       {
@@ -83,13 +85,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "ransomware_mass_change_detection_enabled",
     "option_description": "A dedicated behavioral anti-ransomware / mass-file-change rule is enabled that halts the offending process and isolates the host on detecting rapid bulk file modification or encryption.",
-    "security_impact": "Satisfies \"Anti-ransomware mass-change detection and rollback enabled\" — one of that rule's OR-triggers (alongside endpoint_remediation_rollback_enabled) — firing when ransomware_mass_change_detection_enabled is true — mitigating Data Encrypted for Impact (ATT&CK T1486 via M1040 Behavior Prevention on Endpoint; real-world DeadBolt CVE-2022-27593, Qlocker CVE-2021-28799).",
+    "security_impact": "The control \"Anti-ransomware mass-change detection and rollback enabled\" counts when this is true and \"Endpoint Remediation / Rollback Enabled\" is true. This mitigates Data Encrypted for Impact (ATT&CK T1486 via M1040 Behavior Prevention on Endpoint; real-world DeadBolt CVE-2022-27593, Qlocker CVE-2021-28799).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -103,13 +106,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "endpoint_remediation_rollback_enabled",
     "option_description": "Automated remediation/rollback capability (e.g. shadow-copy or snapshot-based file restoration) restores affected files to a known-good state after a ransomware or malware event.",
-    "security_impact": "Satisfies \"Anti-ransomware mass-change detection and rollback enabled\" — one of that rule's OR-triggers (alongside ransomware_mass_change_detection_enabled) — firing when endpoint_remediation_rollback_enabled is true — providing eradication and recovery to known-good (NIST SP 800-83r1 §4.4 Eradication, §4.5 Recovery) against Data Encrypted for Impact (T1486).",
+    "security_impact": "The control \"Anti-ransomware mass-change detection and rollback enabled\" counts when this is true and \"Ransomware Mass-Change Detection Enabled\" is true. This provides eradication and recovery to known-good (NIST SP 800-83r1 §4.4 Eradication, §4.5 Recovery) against Data Encrypted for Impact (T1486).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -123,62 +127,65 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "automated_host_isolation_enabled",
     "option_description": "The agent can automatically (or via one-click SOC action) isolate/quarantine a host from the network on detection while keeping the EDR management channel open, stopping lateral spread and C2.",
-    "security_impact": "Satisfies \"Automated containment and host isolation enabled\" — one of that rule's OR-triggers (alongside endpoint_containment_response_enabled) — firing when automated_host_isolation_enabled is true — providing D3FEND Network Isolation (D3-NI) / Execution Isolation (D3-EI) containment (NIST SP 800-83r1 §4.3.2, §4.3.4).",
+    "security_impact": "The control \"Automated containment and host isolation enabled\" counts when this is true and \"Endpoint Containment Response Enabled\" is true. This provides D3FEND Network Isolation (D3-NI) / Execution Isolation (D3-EI) containment (NIST SP 800-83r1 §4.3.2, §4.3.4).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "In the EDR console open response actions and verify a network isolation / contain-host action exists and is wired to an automated detection playbook.",
+        "instruction": "In the EDR console open response actions and verify that a network isolation / contain-host action exists, that a detection playbook or one click of a responder starts it, and that the isolated host keeps its connection to the EDR console.",
         "command": null,
         "file_path": null,
-        "navigation": "EDR console -> response actions -> network isolation / contain host (verify the action exists and an automated playbook is configured)",
-        "expected_output": "Host-isolation/contain action available and wired to detection playbooks. NIST SP 800-83r1 §4.3.2 (Containment Through Automated Detection) and §4.3.4 (Disabling Network Connectivity) endorse blocking/disconnecting infected hosts to contain spread while preserving an admin path. Maps to D3FEND Isolate tactic: Network Isolation (D3-NI), Execution Isolation (D3-EI).",
+        "navigation": "EDR console > response actions > network isolation / contain host (verify that the action exists, how it is started, and what stays reachable during isolation)",
+        "expected_output": "A host-isolation/contain action is enabled, a detection playbook or one click of a responder starts it, and the isolated host keeps its connection to the EDR console (secure). No such action, or isolation that also cuts the management channel, is insecure. NIST SP 800-83r1 §4.3.2 (Containment Through Automated Detection) and §4.3.4 (Disabling Network Connectivity) endorse blocking/disconnecting infected hosts to contain spread while preserving an admin path. Maps to D3FEND Isolate tactic: Network Isolation (D3-NI), Execution Isolation (D3-EI).",
         "source": "NIST SP 800-83 Rev. 1 Guide to Malware Incident Prevention and Handling"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "endpoint_containment_response_enabled",
     "option_description": "Containment response actions (kill process, quarantine file, terminate session, remote shell) are available and usable from the EDR console on detection.",
-    "security_impact": "Satisfies \"Automated containment and host isolation enabled\" — one of that rule's OR-triggers (alongside automated_host_isolation_enabled) — firing when endpoint_containment_response_enabled is true — enabling the responder containment workflow NIST SP 800-83r1 §4.3 endorses for stopping an active compromise.",
+    "security_impact": "The control \"Automated containment and host isolation enabled\" counts when this is true and \"Automated Host Isolation Enabled\" is true. This enables the responder containment workflow NIST SP 800-83r1 §4.3 endorses for stopping an active compromise.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "From the EDR console, verify response actions such as process termination, file quarantine, and remote shell are enabled and usable on a detection.",
+        "instruction": "From the EDR console, verify that process termination, file quarantine, and session termination (its own action or through the remote shell) are enabled and usable on a detection.",
         "command": null,
         "file_path": null,
-        "navigation": "EDR console -> response actions -> network isolation / contain host (verify the action exists and an automated playbook is configured)",
-        "expected_output": "Host-isolation/contain action available and wired to detection playbooks. NIST SP 800-83r1 §4.3.2 (Containment Through Automated Detection) and §4.3.4 (Disabling Network Connectivity) endorse blocking/disconnecting infected hosts to contain spread while preserving an admin path. Maps to D3FEND Isolate tactic: Network Isolation (D3-NI), Execution Isolation (D3-EI).",
+        "navigation": "EDR console > response actions > kill process / quarantine file / terminate session or remote shell",
+        "expected_output": "Process kill, file quarantine and session termination are enabled and can be started from a detection (secure). One of them missing or turned off is insecure. Host isolation alone does not answer this question; it is the question \"Automated Host Isolation Enabled\".",
         "source": "NIST SP 800-83 Rev. 1 Guide to Malware Incident Prevention and Handling"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm with responders that process-kill, file-quarantine, and session-terminate actions are enabled (not greyed out) and have been exercised in a tabletop or live response.",
+        "instruction": "Confirm with responders that process-kill, file-quarantine, and session-terminate actions are enabled (not greyed out), and ask whether they have already been used in a detection or an exercise.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Responders confirm containment response actions are enabled and have been successfully used on at least one detection or exercise.",
+        "expected_output": "A containment in the history supports true. No containment yet does not refute it: step 1 decides whether the actions are enabled.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "application_allowlisting_enforced",
     "option_description": "Application allowlisting / execution control is in enforce (not audit) mode so only approved executables, scripts, and libraries can run, blocking unauthorized or unknown code.",
-    "security_impact": "Satisfies \"Application allowlisting / execution control enforced\" — the sole is_true trigger of that rule fires when application_allowlisting_enforced is true — providing execution prevention (ATT&CK M1038, D3FEND Executable Allowlisting D3-EAL / Denylisting D3-EDL) against untrusted-binary execution.",
+    "security_impact": "The control \"Application allowlisting / execution control enforced\" counts when this is true. This prevents the execution of untrusted binaries (ATT&CK M1038, D3FEND Executable Allowlisting D3-EAL / Executable Denylisting).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -186,19 +193,20 @@
         "command": null,
         "file_path": null,
         "navigation": "EDR / OS execution-control console -> application control / allowlist policy",
-        "expected_output": "Allowlist (or at minimum denylist) execution policy enforced. NIST SP 800-83r1 §3.4.5 (Application Whitelisting) and §4.3.2 (Executable Blacklisting): host-based IPS/OS technologies can restrict which executables run; blacklisting can block a new threat's files before AV signatures exist. Maps to D3FEND Executable Allowlisting (D3-EAL) and Executable Denylisting (D3-EDL).",
+        "expected_output": "An allowlist execution policy is in enforce mode for executables, scripts and libraries (secure). Audit mode, or only a denylist, is insecure: unknown code still runs. NIST SP 800-83r1 §3.4.5 (Application Whitelisting) describes the control. Maps to D3FEND Executable Allowlisting (D3-EAL).",
         "source": "NIST SP 800-83 Rev. 1 Guide to Malware Incident Prevention and Handling"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "threat_signatures_current",
     "option_description": "Signature, engine, and threat-intel updates are pulled automatically from the vendor on a frequent cadence so detection content stays current and newly-discovered threats are recognized.",
-    "security_impact": "Satisfies \"Detection content and engine kept current\" — the sole is_true trigger of that rule fires when threat_signatures_current is true — keeping malware-defense and supply-chain detection content fresh (CIS Control 10 automatic updates, NIST SP 800-83r1 §3.4).",
+    "security_impact": "The control \"Detection content and engine kept current\" counts when this is true. This keeps malware-defense and supply-chain detection content fresh (CIS Control 10 automatic updates, NIST SP 800-83r1 §3.4).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -212,33 +220,35 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "endpoint_audit_logs_centralised",
     "option_description": "EDR alerts and endpoint telemetry are centrally collected and forwarded to a SIEM for correlation, cross-host detection, and retention rather than retained only in the local console.",
-    "security_impact": "Satisfies \"Centralized telemetry forwarded to monitored SIEM/SOC\" — one of that rule's OR-triggers (alongside monitored_response_function_present) — firing when endpoint_audit_logs_centralised is true — providing the centralized security-event correlation CIS Control 13 (Network Monitoring and Defense) calls for.",
+    "security_impact": "The control \"Centralized telemetry forwarded to monitored SIEM/SOC\" counts when this is true and \"Monitored Response Function Present\" is true. This provides the centralized security-event correlation CIS Control 13 (Network Monitoring and Defense) calls for.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "In the SIEM, confirm an EDR alert/telemetry feed is being received and that recent EDR detections appear with adequate retention.",
+        "instruction": "In the SIEM, confirm an EDR alert/telemetry feed is being received and that recent EDR detections appear there.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SIEM receives EDR alert/telemetry feed; recent EDR detections appear in the SIEM with retention >= 90 days. CIS Control 13 (Network Monitoring and Defense) calls for centralizing security-event alerting / SIEM correlation across host-based intrusion-prevention and network sources.",
+        "expected_output": "The SIEM receives the EDR alert/telemetry feed and keeps it, and recent EDR detections appear in the SIEM (secure). Telemetry that stays only in the local console is insecure. No number of days is asked here. CIS Control 13 (Network Monitoring and Defense) calls for centralizing security-event alerting / SIEM correlation across host-based intrusion-prevention and network sources.",
         "source": "CIS Controls v8 Control 13 - Network Monitoring and Defense"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "monitored_response_function_present",
     "option_description": "A monitored response function (in-house SOC or MDR) actively triages forwarded telemetry and acts on detections under documented incident-response SLAs.",
-    "security_impact": "Satisfies \"Centralized telemetry forwarded to monitored SIEM/SOC\" — one of that rule's OR-triggers (alongside endpoint_audit_logs_centralised) — firing when monitored_response_function_present is true — ensuring detections are triaged and handled per NIST SP 800-83r1 §4.1 Preparation and §4.2.3 Prioritizing Incident Response.",
+    "security_impact": "The control \"Centralized telemetry forwarded to monitored SIEM/SOC\" counts when this is true and \"Endpoint Telemetry Centralised\" is true. This ensures detections are triaged and handled per NIST SP 800-83r1 §4.1 Preparation and §4.2.3 Prioritizing Incident Response.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -252,7 +262,8 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   }
 ]

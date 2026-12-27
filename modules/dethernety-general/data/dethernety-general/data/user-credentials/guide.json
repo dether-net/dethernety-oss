@@ -6,20 +6,20 @@
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the leading bytes of stored password hashes from the credential store to identify the scheme.",
-        "command": "SELECT substring(password_hash for 12) FROM users LIMIT 5;",
+        "instruction": "Count the stored hashes by scheme and length. The query returns numbers, not the hashes.",
+        "command": "SELECT CASE WHEN password_hash LIKE '%argon2%' THEN 'argon2' WHEN password_hash LIKE '%$2_$%' THEN 'bcrypt' WHEN password_hash LIKE '%scrypt%' THEN 'scrypt' WHEN password_hash LIKE '%pbkdf2%' THEN 'pbkdf2' ELSE 'other' END AS scheme, length(password_hash) AS len, count(*) FROM users GROUP BY 1, 2;",
         "file_path": null,
         "navigation": null,
-        "expected_output": "'$argon2id$', '$scrypt$', '$2a$'/'$2b$'/'$2y$' (bcrypt) or 'pbkdf2_sha256$' = Slow. A 32-hex (MD5), 40-hex (SHA-1) or 64-hex (SHA-256) value with no algorithm prefix = Fast. A value that decrypts back to the password = Reversible.",
+        "expected_output": "argon2, bcrypt, scrypt or pbkdf2 = Slow. 'other' with the length 32 (MD5), 40 (SHA-1) or 64 (SHA-256) points to Fast: read the code that writes the column to confirm that the value is a digest. With several schemes, choose the weakest. 'other' with many short lengths points to plain text or reversible encryption: read the code that writes the column, as for 'other' of any other length. Don't decrypt a value to find out. No rows means only that the table is empty. With an empty table, after an error, or if nobody can show the code where it is needed, leave the question open.",
         "source": "OWASP Password Storage Cheat Sheet"
       },
       {
         "type": "command",
-        "instruction": "For a fast digest, tell salted from unsalted: read whether the hashing call adds a unique random salt per password, or self-join the credential table on equal hashes for distinct users.",
-        "command": "SELECT u1.password_hash FROM users u1 JOIN users u2 ON u1.password_hash = u2.password_hash AND u1.id <> u2.id;",
+        "instruction": "For a fast digest, tell salted from unsalted: read whether the hashing call adds a unique random salt per password, or count the hashes that more than one user shares. The query returns a number, not the hashes.",
+        "command": "SELECT count(*) FROM (SELECT password_hash FROM users WHERE length(password_hash) > 0 GROUP BY password_hash HAVING count(*) > 1) AS shared;",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rows for distinct users mean no salt or a shared one (Fast, unsalted). No rows proves nothing on its own, since few users may share a password: confirm the per-password salt in the code.",
+        "expected_output": "Above 0 means no salt or a shared one (Fast, unsalted). 0 proves nothing on its own, since few users may share a password: confirm the per-password salt in the code.",
         "source": "NIST SP 800-63B Section 5.1.1.2"
       },
       {
@@ -44,34 +44,43 @@
   },
   {
     "option_name": "adequate_work_factor",
-    "option_description": "Whether the KDF cost parameters meet the OWASP minimum (Argon2id m>=19 MiB/t>=2/p=1; bcrypt cost>=10; PBKDF2-HMAC-SHA256>=600k) so the hash resists offline GPU/ASIC cracking.",
-    "security_impact": "An OR-trigger of \"Weak / unsalted / fast password hashes\" — when false (cost tuned for speed / below the minimum profile) that exposure fires, dropping the cost of offline cracking the credential dump.",
+    "option_description": "Whether the KDF cost parameters meet the OWASP minimum (Argon2id m>=19 MiB/t>=2, or with p=1 another setting that OWASP names; bcrypt cost>=10; PBKDF2>=600,000 with HMAC-SHA-256, >=220,000 with HMAC-SHA-512 or >=1,400,000 with HMAC-SHA-1, the last one only in old systems; scrypt N>=131072 with r=8 and p=1, or an equal setting from OWASP) so the hash resists offline GPU/ASIC cracking.",
+    "security_impact": "The exposure \"Weak / unsalted / fast password hashes\" fires when this is false and \"Password Hash\" is \"Slow (bcrypt, Argon2, scrypt, PBKDF2)\". A cost tuned for speed, or below the minimum profile, makes it cheaper to crack a stolen credential dump offline.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep the application password-hashing config for Argon2id cost parameters.",
-        "command": "grep -Ei 'argon2|memory_cost|time_cost|parallelism' <app-config>",
+        "instruction": "If Argon2id is in use, grep the application password-hashing config for its cost parameters.",
+        "command": "grep -noiE '(memory_?cost|time_?cost|parallelism)[^0-9]{0,5}[0-9][0-9_ *<]*|argon2(id|i|d)?' <app-config>",
         "file_path": "application password-hashing config",
         "navigation": null,
-        "expected_output": "memory_cost >= 19456 KiB, time_cost (iterations) >= 2, parallelism = 1. Lower memory_cost is INSECURE.",
+        "expected_output": "memory_cost >= 19456 KiB and time_cost (iterations) >= 2 meets the minimum; the question sets no parallelism for it. Only with parallelism = 1, OWASP's other settings count too: at least 47104 KiB (46 MiB) with a time_cost of 1 or more, 12288 KiB (12 MiB) with 3 or more, 9216 KiB (9 MiB) with 4 or more, or 7168 KiB (7 MiB) with 5 or more. A setting that reaches neither the minimum nor, with parallelism = 1, one of these four is INSECURE. For a number that the output doesn't show, the library's default counts. No output with no error: this file sets none, so the library's defaults apply: look them up for the installed version and judge them the same way. If nobody can say what they are, leave the question open. An error answers nothing. 2 ** 16 means 65536. Only the algorithm's name and no number: the cost is set elsewhere, or the library's default applies.",
         "source": "OWASP Password Storage Cheat Sheet"
       },
       {
         "type": "command",
-        "instruction": "If bcrypt is in use, extract the cost field from a stored $2b$ hash.",
-        "command": "echo -n \"$2b$12$...\" | cut -d'$' -f3",
+        "instruction": "If bcrypt is in use, count the hashes, and those with a cost below 10. The query returns numbers, not the hashes.",
+        "command": "SELECT count(*) AS bcrypt, sum(CASE WHEN password_hash LIKE '%$2_$0%' THEN 1 ELSE 0 END) AS cost_below_10 FROM users WHERE password_hash LIKE '%$2_$%';",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The cost field (the number between the 2nd and 3rd '$' in a $2b$ hash) is >= 10. A cost of 04-09 is INSECURE.",
+        "expected_output": "cost_below_10 is 0: every bcrypt hash has a cost of 10 or more. Above 0: that many use a cost of 04 to 09, INSECURE. A bcrypt count of 0 means the table holds no bcrypt hashes. An error answers nothing.",
         "source": "OWASP Password Storage Cheat Sheet"
       },
       {
         "type": "config_file",
         "instruction": "If PBKDF2 is in use (e.g. for FIPS), grep the config for the iteration count and PRF.",
-        "command": "grep -Ei 'pbkdf2|iterations|prf' <app-config>",
+        "command": "grep -noiE 'pbkdf2(:[a-z0-9-]+:[0-9]+|[a-z0-9_-]*)|iterations?(_?count)?[^0-9]{0,5}[0-9][0-9_]*|hmac-?sha-?[0-9]+' <app-config>",
         "file_path": "application password-hashing config",
         "navigation": null,
-        "expected_output": "iterations >= 600000 with HMAC-SHA-256 (OWASP target). NIST SP 800-63B sets a floor of at least 10,000 'as large as server performance will allow'.",
+        "expected_output": "iterations >= 600000 with HMAC-SHA-256, >= 220000 with HMAC-SHA-512, or >= 1400000 with HMAC-SHA-1, which is only for old systems, meets the minimum. With another hash, compare with the number that OWASP names for it. If the output doesn't show the hash, read it in the code or look up the library's default, because the number depends on it. If nobody can say which hash it is, leave the question open. Fewer than the number for the hash is INSECURE, also if it is above the 10,000 that NIST SP 800-63B names. No output with no error: this file sets none, so the library's defaults apply: look them up for the installed version and judge them the same way. If nobody can say what they are, leave the question open. An error answers nothing. Only the algorithm's name and no number: the cost is set elsewhere, or the library's default applies.",
+        "source": "OWASP Password Storage Cheat Sheet"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "If scrypt is in use, read its cost parameters N, r and p in the config or the code.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "N >= 131072 (2^17), r = 8 and p = 1 or more meets the OWASP minimum. OWASP also accepts a lower N with a higher p: 65536 with p = 2, 32768 with p = 3, 16384 with p = 5, 8192 with p = 10. A lower N without that p is INSECURE. If none is set, the library's defaults apply: look them up and judge them the same way. If nobody can say what they are, leave the question open.",
         "source": "OWASP Password Storage Cheat Sheet"
       }
     ],
@@ -84,15 +93,15 @@
   {
     "option_name": "secrets_stored_in_dedicated_secret_manager",
     "option_description": "Whether API keys, SSH/private keys, and other long-lived machine credentials are held in a dedicated secret manager/vault and injected at runtime.",
-    "security_impact": "An OR-trigger of \"Hardcoded / unvaulted API, SSH and private keys\" — when false (keys not vaulted) that exposure fires, exposing long-lived keys to harvest from repos/artifacts for direct impersonation.",
+    "security_impact": "The exposure \"Hardcoded / unvaulted API, SSH and private keys\" fires when this is false (keys not vaulted). Attackers can then harvest long-lived keys from repos/artifacts for direct impersonation.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Scan source and git history for embedded key material and API keys (a secret-scanner run should be clean).",
-        "command": "git log -p | grep -Ei 'AKIA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) KEY-----|api[_-]?key\\s*[:=]'",
+        "instruction": "Scan the source, the configuration and the git history for embedded keys and secrets, with the values hidden.",
+        "command": "gitleaks detect --no-banner --redact --report-path <file-outside-the-repo>.json",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No matches in source/history. A secret-scanner (gitleaks/trufflehog) run is clean. Any hardcoded API key or private key block is INSECURE.",
+        "expected_output": "\"no leaks found\" supports true, and the next step decides, because a clean scan doesn't show where the keys are kept. \"leaks found\" with a number means that the scan found what looks like credentials: the report names the file, line and commit of each, with the value hidden. For each one, the file's owner says only whether it is a real secret. One real secret is INSECURE. None is real: judge it like \"no leaks found\". \"partial scan\", an error line, or neither message means that the scan stopped, so it answers nothing. Any real API key or private key block that is hardcoded is INSECURE. The report also names the committers, so do not share it.",
         "source": "OWASP Secrets Management Cheat Sheet"
       },
       {
@@ -101,7 +110,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Keys are vaulted in a secret manager (e.g. Vault / cloud KMS-backed store) and injected at runtime; no hardcoded source, image-embedded, or committed-config secrets exist.",
+        "expected_output": "Keys are vaulted in a secret manager (e.g. Vault / cloud KMS-backed store) and injected at runtime; no hardcoded source, image-embedded, or committed-config secrets exist: true. Keys that aren't in a secret manager, or aren't injected at runtime: false. If the owner shows that there is no API key, SSH key, private key or other long-lived machine credential: true, with a note that says so and who showed it.",
         "source": "OWASP Secrets Management Cheat Sheet"
       }
     ],
@@ -114,16 +123,25 @@
   {
     "option_name": "secrets_hardcoded_in_config_or_iac",
     "option_description": "Whether secrets (API/SSH/private keys, passwords) are hardcoded in source, baked into container images, or committed in plaintext config / IaC / .env to version control.",
-    "security_impact": "An OR-trigger of \"Hardcoded / unvaulted API, SSH and private keys\" — when true (secrets committed to config/IaC) that exposure fires; the hardcoded secrets are harvested from repos/artifacts and replayed for impersonation.",
+    "security_impact": "The exposure \"Hardcoded / unvaulted API, SSH and private keys\" fires when this is true (secrets committed to config/IaC). The hardcoded secrets are harvested from repos/artifacts and replayed for impersonation.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Scan source, config, IaC, and git history for embedded key/secret material.",
-        "command": "git log -p | grep -Ei 'AKIA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) KEY-----|api[_-]?key\\s*[:=]'",
+        "instruction": "Scan the source, the configuration and the git history for embedded keys and secrets, with the values hidden. Use a full clone, because a shallow one holds only a part of the history. The next step scans the container images.",
+        "command": "gitleaks detect --no-banner --redact --report-path <file-outside-the-repo>.json",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No matches in source/history. A secret-scanner (gitleaks/trufflehog) run is clean. Any hardcoded API key or private key block is INSECURE.",
+        "expected_output": "\"no leaks found\" is the secure result (false) only if the next step finds no real secret in the images either and the owner knows of no other secret there, because a scanner doesn't find every ordinary password. \"leaks found\" with a number means that the scan found what looks like credentials: the report names the file, line and commit of each, with the value hidden. For each one, the file's owner says only whether it is a real secret. One real secret: true. None is real: judge it like \"no leaks found\". The owner can't say: leave the question open, unless another one already means true. \"partial scan\", an error line, or neither message means that the scan stopped, so it answers nothing. Any real API key or private key block that is hardcoded is INSECURE. The report also names the committers, so do not share it.",
         "source": "OWASP Secrets Management Cheat Sheet"
+      },
+      {
+        "type": "command",
+        "instruction": "Scan each container image for secrets. The command names the file, the rule and the line of each finding, not the value. Its rules know the common key formats, not an ordinary password, so also ask the image's owner whether another secret stands in the image. If there are no container images, the step before decides alone.",
+        "command": "trivy image --quiet --scanners secret --image-config-scanners secret --format json <image> | jq '{image: .ArtifactName, findings: [.Results[]? | .Target as $t | .Secrets[]? | {file: $t, rule: .RuleID, line: .StartLine}]}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Empty findings next to the image's name, and the owner knows of no other secret in the image: false (secure), if the step before agrees. For each finding, the image's owner says only whether it is a real secret. One real secret in an image: true (insecure). None is real: judge it like empty findings. The owner can't say: leave the question open, unless another place already means true. No image name in the output, or an error, means that nothing was read, so it answers nothing.",
+        "source": "Sigstore/Chainguard image-hygiene guidance; CIS Docker / Kubernetes Benchmark"
       }
     ],
     "value_type": "boolean",
@@ -135,15 +153,15 @@
   {
     "option_name": "rate_limiting_or_lockout_enabled",
     "option_description": "Whether repeated failed authentication on an account is throttled or locked out (e.g. exponential backoff bound to the account, not just source IP) to blunt online brute force.",
-    "security_impact": "An OR-trigger of \"Online brute force and credential stuffing\" — when false (unlimited failed attempts with no delay or lockout) that exposure fires, letting attackers recover weak passwords by unbounded guessing.",
+    "security_impact": "The exposure \"Online brute force and credential stuffing\" fires when this is false (unlimited failed attempts with no delay or lockout), \"Breached-Password Screening Enabled\" is false and \"MFA Available\" is false. Attackers can then recover weak passwords by unbounded guessing.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Submit a burst of failed logins against one account and watch for throttling/lockout responses.",
-        "command": "for i in $(seq 1 20); do curl -s -o /dev/null -w '%{http_code}\\n' -d \"user=victim&pass=wrong$i\" https://<host>/login; done",
+        "instruction": "With a test account that you may lock, sign in with a wrong password a few times more than the policy allows, and watch the answers. If nothing changed, sign in once with the right password. Never use a real person's account: the test can lock it. Do this only on a test system that has the production settings, with its owner's agreement. Then read in the settings of the identity provider or in the code what the limit counts. Without a test, read the whole lockout or throttling policy there.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "After a small number of failures, responses change to throttled/locked (e.g. 429, escalating delay, or lockout message); consecutive failures never exceed 100. Constant 200/401 with no delay across many attempts is INSECURE.",
+        "expected_output": "After a small number of failures, responses change to throttled/locked (e.g. 429, escalating delay, or lockout message): there is a limit. If nothing changed but the right password is refused too, the account is locked without a message, and the limit works. If the right password still works, INSECURE. A limit that counts the failures per account is secure. One that counts only per source address is INSECURE.",
         "source": "OWASP Authentication Cheat Sheet"
       }
     ],
@@ -155,16 +173,16 @@
   },
   {
     "option_name": "breached_password_screening_enabled",
-    "option_description": "Whether new/changed passwords are screened against known-breached and common-password corpuses (e.g. Pwned Passwords via the k-anonymity range API) and rejected if compromised.",
-    "security_impact": "An OR-trigger of \"Online brute force and credential stuffing\" — when false (no breach screening; previously-breached passwords accepted) that exposure fires, since reused breached passwords are replayed at scale and succeed.",
+    "option_description": "Whether new/changed passwords are screened against a list of known-breached or common passwords (e.g. Pwned Passwords via the k-anonymity range API) and rejected if compromised.",
+    "security_impact": "The exposure \"Online brute force and credential stuffing\" fires when this is false, \"Rate Limiting / Lockout Enabled\" is false and \"MFA Available\" is false. The exposure \"Weak credential-strength policy\" fires when this is false. Without breach screening, previously-breached passwords are accepted. Reused breached passwords are then replayed at scale and succeed.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Run the Pwned Passwords k-anonymity range flow for a known-breached password and confirm the registration/change flow rejects it.",
+        "instruction": "Run the Pwned Passwords k-anonymity range flow for a known-breached password. Then have the owner show in the code or the identity provider's settings whether new passwords are compared with a list of breached or common passwords. Ask also for the dated record of a test with a test account: does the registration/change flow reject such a password? Don't make the test yourself. If there is no record that is newer than the last change of this flow or of the password rules, the owner can make the test now. The code or the settings come first wherever they can decide, but a bad result in a fresh record counts, whatever they show. For the test, the owner takes one of the most common passwords from a published list, one that meets the length and character rules, because otherwise those rules reject it and not the screening. The owner never uses their own password or one of a real user of this system. The owner uses a test system if there is one, and gives the test account a strong password again afterwards.",
         "command": "P=$(printf 'Password1' | openssl sha1 | tr a-f A-F | cut -d' ' -f2); curl -s https://api.pwnedpasswords.com/range/${P:0:5} | grep -i ${P:5}",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The k-anonymity flow (send first 5 SHA-1 hex chars to /range/{prefix}, match the 35-char suffix in the response with its breach count) is what the app must run at password-set time and REJECT non-zero matches. Confirm the registration/change flow rejects a known-breached password like 'Password1'.",
+        "expected_output": "The command shows only that 'Password1' is in the corpus, not what the application does. No output or an error says nothing about the application. The k-anonymity flow (send first 5 SHA-1 hex chars to /range/{prefix}, match the 35-char suffix in the response with its breach count), or a comparison with another breached or common-password list, is what the app must run at password-set time and REJECT matches. Confirm in the code or the identity provider's settings that it does, and that it does so for every new password, whether somebody sets it at registration, at a change or at a reset. The password is rejected, and the code or the settings show this comparison for every new password: true. It is accepted, or it is rejected only by the length or character rules with no such list, or one of the ways to set a new password leaves the comparison out: false. It is rejected, but nobody can show the comparison in the code or the settings: leave the question open, because another rule can be the reason. If there is no record, or only an older one, if no test is possible, or if no password from the published list meets the rules, the code or the settings decide alone; if nobody can show them, leave the question open.",
         "source": "Have I Been Pwned — Pwned Passwords Range API (k-anonymity)"
       }
     ],
@@ -177,7 +195,7 @@
   {
     "option_name": "mfa_available",
     "option_description": "Whether a second authentication factor is available/enforced so that credential theft alone does not grant access.",
-    "security_impact": "An OR-trigger of \"Online brute force and credential stuffing\" — when false (password-only, no second factor) that exposure fires; OWASP cites MFA as stopping ~99.9% of account compromises, so its absence is the dominant credential-stuffing gap.",
+    "security_impact": "The exposure \"Online brute force and credential stuffing\" fires when this is false (password-only, no second factor), \"Rate Limiting / Lockout Enabled\" is false and \"Breached-Password Screening Enabled\" is false. OWASP cites MFA as stopping ~99.9% of account compromises, so its absence is the dominant credential-stuffing gap.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -198,15 +216,15 @@
   {
     "option_name": "max_consecutive_failed_attempts",
     "option_description": "The configured cap on consecutive failed authentication attempts before lockout/throttling; NIST SP 800-63B requires this be <= 100.",
-    "security_impact": "Feeds \"Online brute force and credential stuffing\" — a cap above 100 (or effectively unbounded) is an OR-condition for that exposure, widening the online-guessing window against accounts.",
+    "security_impact": "The exposure \"Online brute force and credential stuffing\" fires when the answer is above 100 or is 0. The answer 0 means that there is no cap. A cap that is too high or missing widens the online-guessing window against accounts.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Drive failed logins against one account and observe the attempt number at which throttle/lockout engages.",
-        "command": "for i in $(seq 1 20); do curl -s -o /dev/null -w '%{http_code}\\n' -d \"user=victim&pass=wrong$i\" https://<host>/login; done",
+        "instruction": "With a test account that you may lock, sign in with a wrong password until the account locks or slows down, and note the attempt number. Stop one attempt after the number the policy names, or after 101 if it names none. If nothing changed until then, sign in once with the right password. Never use a real person's account: the test can lock it. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "After a small number of failures, responses change to throttled/locked (e.g. 429, escalating delay, or lockout message); consecutive failures never exceed 100. Constant 200/401 with no delay across many attempts is INSECURE.",
+        "expected_output": "After a small number of failures, responses change to throttled/locked (e.g. 429, escalating delay, or lockout message). The number of wrong passwords that it took is the answer: 5 if the fifth one locks the account, and also if the lock shows only at the sixth. If nothing changed but the right password is refused too, the account is locked without a message: the limit works, and the number the policy names is the answer; if it names none, read it in the next step. If the right password still works, the limit doesn't work for this sign-in (INSECURE). Find out in the next step what does limit it, and enter that number. If nothing limits the attempts, enter 0, whatever number the policy names.",
         "source": "OWASP Authentication Cheat Sheet"
       },
       {
@@ -215,7 +233,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The configured consecutive-failure threshold is at or below 100 (NIST SP 800-63B caps consecutive failed attempts at <=100); a threshold above 100 or 'no limit' is INSECURE.",
+        "expected_output": "The configured consecutive-failure threshold is at or below 100 (NIST SP 800-63B caps consecutive failed attempts at <=100); a threshold above 100 or 'no limit' is INSECURE. If no threshold is configured, look up the product's default. Enter 0 only if nothing limits the attempts.",
         "source": "general-knowledge"
       }
     ],
@@ -229,15 +247,15 @@
   {
     "option_name": "generic_failure_responses",
     "option_description": "Whether failed-login responses are identical (a single generic message) regardless of cause, so the credential store does not leak which usernames exist.",
-    "security_impact": "An OR-trigger of \"Username enumeration via differential responses\" — when false (distinct 'no such user' vs 'wrong password' messages) that exposure fires, letting attackers build a valid-username target list for brute force / stuffing.",
+    "security_impact": "The exposure \"Username enumeration via differential responses\" fires when this is false (distinct 'no such user' vs 'wrong password' messages). This lets attackers build a target list of valid usernames for brute force / stuffing.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Submit a login for a non-existent user and one for a real user with a wrong password, then compare the responses.",
-        "command": "curl -s -d 'user=nosuchuser&pass=x' https://<host>/login ; curl -s -d 'user=realuser&pass=wrong' https://<host>/login",
+        "instruction": "With a test account that you may lock, sign in once with a wrong password, and once with a user name that does not exist. Compare the status, the message and the length of the two answers. Never use a real person's account: the test can lock it. Use a made-up name with as many characters as the test account's. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Both requests return the SAME message and comparable timing. A 'no such user' vs 'wrong password' distinction (or measurable timing difference) is INSECURE.",
+        "expected_output": "Both answers are the SAME. A \"no such user\" against a \"wrong password\", or a different status or length, is INSECURE.",
         "source": "OWASP Authentication Cheat Sheet"
       }
     ],
@@ -250,15 +268,15 @@
   {
     "option_name": "constant_time_login_responses",
     "option_description": "Whether the login path takes comparable time for valid and invalid usernames (e.g. always running a dummy hash verification) so timing does not betray account existence.",
-    "security_impact": "An OR-trigger of \"Username enumeration via differential responses\" — when false (measurable timing difference between valid and invalid usernames) that exposure fires, enabling timing-based enumeration even when error text is generic.",
+    "security_impact": "The exposure \"Username enumeration via differential responses\" fires when this is false (measurable timing difference between valid and invalid usernames). This enables timing-based enumeration even when the error text is generic.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Time the login response for a non-existent user versus a real user with a wrong password and compare latency.",
-        "command": "curl -s -d 'user=nosuchuser&pass=x' https://<host>/login ; curl -s -d 'user=realuser&pass=wrong' https://<host>/login",
+        "instruction": "With a test account that you may lock, compare how long the server takes for a wrong password and for a user name that does not exist. Repeat each a few times, below the lockout limit. Never use a real person's account: the test can lock it. Do this only on a test system that has the production settings, with its owner's agreement. The code answers it more surely: read whether a missing user still goes through a password hash.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Both requests return the SAME message and comparable timing. A 'no such user' vs 'wrong password' distinction (or measurable timing difference) is INSECURE.",
+        "expected_output": "The times are in the same range. A missing user that is always answered faster is INSECURE.",
         "source": "OWASP Authentication Cheat Sheet"
       }
     ],
@@ -271,7 +289,7 @@
   {
     "option_name": "password_min_length",
     "option_description": "The minimum allowed password length; NIST/OWASP recommend >=8 with MFA, >=15 without MFA.",
-    "security_impact": "An OR-trigger of \"Weak credential-strength policy\" — when the minimum is too low (below 8, or below 15 with no MFA) that exposure fires, leaving accounts vulnerable to guessing/cracking.",
+    "security_impact": "The exposure \"Weak credential-strength policy\" fires when the answer is below 8. A minimum that is too low leaves accounts vulnerable to guessing/cracking. Without MFA, a minimum below 15 is too low as well, but it doesn't raise this exposure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -292,16 +310,16 @@
   },
   {
     "option_name": "password_max_length_cap_below_64",
-    "option_description": "Whether the policy caps maximum password length below 64 characters (which blocks long passphrases and is a NIST/OWASP anti-pattern).",
-    "security_impact": "An OR-trigger of \"Weak credential-strength policy\" — when true (max length capped below 64) that exposure fires, since a low cap weakens passphrase strength and often hints at storage that truncates or fails to hash properly.",
+    "option_description": "Whether the policy caps maximum password length below 64 characters, cuts a password off before its 64th character, or strips or blocks characters (which blocks long passphrases and is a NIST/OWASP anti-pattern).",
+    "security_impact": "The exposure \"Weak credential-strength policy\" fires when this is true. A maximum length capped below 64 weakens passphrase strength and often hints at storage that truncates or fails to hash properly.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the password policy/config for any maximum-length cap and confirm it permits at least 64 characters.",
+        "instruction": "Review the password policy/config and the code for a maximum length, and for characters that are blocked, stripped or cut off.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Policy/config shows min length >= 8 (>=15 without MFA), max >= 64, paste allowed, no composition mandates, and no scheduled expiry. NIST: 'Verifiers SHOULD NOT require memorized secrets to be changed arbitrarily (e.g., periodically).'",
+        "expected_output": "A maximum below 64, a password that is cut off before its 64th character, or blocked or stripped characters (such as spaces): true (insecure). At least 64 characters are allowed, the first 64 all count, and none is blocked or stripped: false (secure). bcrypt reads only the first 72 bytes: with plain letters and digits, that is more than 64 characters, so it doesn't count alone; note it. A policy that names no maximum doesn't show that there is none: read the settings or the code. Nobody can show them: leave the question open.",
         "source": "NIST SP 800-63B Section 5.1.1.2"
       }
     ],
@@ -314,7 +332,7 @@
   {
     "option_name": "composition_rules_or_forced_rotation_imposed",
     "option_description": "Whether the policy imposes character-composition mandates or arbitrary periodic password expiry — both NIST anti-patterns that push users toward predictable patterns.",
-    "security_impact": "An OR-trigger of \"Weak credential-strength policy\" — when true (composition rules or scheduled forced rotation) that exposure fires, as NIST states verifiers SHOULD NOT impose composition rules or require periodic rotation absent evidence of compromise.",
+    "security_impact": "The exposure \"Weak credential-strength policy\" fires when this is true (composition rules or scheduled forced rotation). NIST states that verifiers SHOULD NOT impose composition rules or require periodic rotation absent evidence of compromise.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -335,15 +353,15 @@
   {
     "option_name": "key_rotation_enabled",
     "option_description": "Whether API/SSH/machine keys have a defined periodic rotation lifecycle rather than being static long-lived secrets.",
-    "security_impact": "An OR-trigger of \"No rotation or revocation on compromise\" — when false (static, never-rotated keys) that exposure fires, extending an attacker's window indefinitely after a key is stolen.",
+    "security_impact": "The exposure \"No rotation or revocation on compromise\" fires when this is false (static, never-rotated keys). This extends an attacker's window indefinitely after a key is stolen.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm with operations that a documented key-rotation schedule and immediate-revoke capability exist for API/SSH keys.",
+        "instruction": "Confirm with operations that a documented rotation schedule exists for the API/SSH/private keys, and ask for the dates of the last rotations.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Confirm an operational runbook/control exists to revoke and reissue a leaked credential or key, and that password reset is forced on evidence of compromise (NIST: rotate only when 'there is evidence of compromise'). API/SSH keys have a rotation schedule and immediate-revoke capability.",
+        "expected_output": "A documented rotation schedule exists for the API/SSH/private keys, and the dates of the last rotations show that it is carried out: true. No schedule, or one that was never carried out: false. If the owner shows that there are no such keys: true, with a note that says so and who showed it.",
         "source": "OWASP Key Management Cheat Sheet"
       }
     ],
@@ -356,15 +374,15 @@
   {
     "option_name": "forced_reset_or_revocation_on_compromise",
     "option_description": "Whether a documented path exists to force password reset / revoke and reissue a credential or key promptly on evidence of compromise.",
-    "security_impact": "An OR-trigger of \"No rotation or revocation on compromise\" — when false (no revocation path, no forced reset on breach) that exposure fires, leaving a stolen credential usable after a known compromise.",
+    "security_impact": "The exposure \"No rotation or revocation on compromise\" fires when this is false (no revocation path or no forced reset on breach). This leaves a stolen credential usable after a known compromise.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Verify an operational runbook/control covers revoke-and-reissue of a leaked credential or key and forced password reset on compromise.",
+        "instruction": "Verify an operational runbook/control covers revoke-and-reissue of a leaked credential or key and forced password reset on compromise, and that it was tested.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Confirm an operational runbook/control exists to revoke and reissue a leaked credential or key, and that password reset is forced on evidence of compromise (NIST: rotate only when 'there is evidence of compromise'). API/SSH keys have a rotation schedule and immediate-revoke capability.",
+        "expected_output": "A documented runbook covers both: revoke and reissue a leaked credential or key, and force a password reset on evidence of compromise. A drill or a real case with a date shows that it works: true. One part is missing, or the path was never tested: false.",
         "source": "OWASP Key Management Cheat Sheet"
       }
     ],
@@ -377,16 +395,16 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Whether passwords, API keys, and private keys are redacted and never written to application logs, error traces, or telemetry.",
-    "security_impact": "An OR-trigger of \"Credentials leaked to logs or URLs\" — when false (credentials written to logs/traces) that exposure fires, creating a secondary harvestable copy of the secret outside the protected store.",
+    "security_impact": "The exposure \"Credentials leaked to logs or URLs\" fires when this is false (credentials written to logs/traces). This creates a second copy of the secret outside the protected store, which attackers can harvest.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Grep application and access logs for password/key values and Authorization headers.",
-        "command": "grep -REi 'password=|passwd|api[_-]?key=|-----BEGIN .*PRIVATE KEY-----|authorization: (basic|bearer)' /var/log/<app>/",
+        "instruction": "List the log files that match a password, a key or an Authorization header. The command prints file names, not the lines.",
+        "command": "grep -RliE '(password|passwd|pwd|secret|token|api[_-]?key)\"?[[:space:]]*[=:]|-----BEGIN .*PRIVATE KEY-----|authorization\"?[[:space:]]*[=:][[:space:]]*\"?(basic|bearer)' /var/log/<app>/",
         "file_path": "application & access logs",
         "navigation": null,
-        "expected_output": "No matches. Any logged password value, API key, private-key block, or Basic-auth credential — or a credential present in an access-log URL query string — is INSECURE.",
-        "source": "OWASP Authentication Cheat Sheet"
+        "expected_output": "For a listed file, find the log call in the application's code: a value written as it is (password, API key, private key, Basic or Bearer credential) is INSECURE (false), a mask in its place is not. No output with no error: no match, which proves nothing alone. If no value is written as it is, confirm in the code or the logging configuration that passwords, keys and Authorization headers are masked before the line is written: if so, true; if nothing masks them, false. An error message means nothing was read, so it answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -397,17 +415,17 @@
   },
   {
     "option_name": "transmitted_in_url_or_query",
-    "option_description": "Whether credentials ever appear in request URLs or query strings (where they land in access logs, browser history, and referrers).",
-    "security_impact": "An OR-trigger of \"Credentials leaked to logs or URLs\" — when true (credentials placed in URL/query) that exposure fires, since the secret is captured in access logs and proxies as a harvestable copy.",
+    "option_description": "Whether credentials ever appear in request URLs or query strings (where they land in access logs, browser history, and referrers). A link that was mailed to the user for a reset, a sign-in or an invitation doesn't count if it keeps the limits in the step below. A link that only confirms an address and signs nobody in doesn't count either, and neither does the code that an identity provider sends back in the address during a sign-in, if it keeps its limits in the step below.",
+    "security_impact": "The exposure \"Credentials leaked to logs or URLs\" fires when this is true (credentials placed in URL/query). Access logs and proxies then capture the secret as a copy that attackers can harvest.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Grep access logs for credential values in URL query strings (and check the app's request patterns).",
-        "command": "grep -REi 'password=|passwd|api[_-]?key=|-----BEGIN .*PRIVATE KEY-----|authorization: (basic|bearer)' /var/log/<app>/",
+        "instruction": "List the URL parameters in the access logs whose names point to a credential, and check the app's request patterns. The command prints the parameter names with a count, not the values. Have the developers list the links with a token that the application mails to users, and say for each what it does: reset a password, sign in, invite a new user, confirm an address, or something else, and whether it also signs the user in. For every link except one that only confirms an address and signs nobody in, they also show that a second use is refused, how long it lives, and that no other site gets the token, neither in the Referer nor through a script of another site on the page. If users sign in through an identity provider that sends a code back in the address, the developers also show that this code works only once, ends within ten minutes and is worth nothing without the application's secret or PKCE.",
+        "command": "grep -RohiE '[?&][a-z0-9_.-]*(pass|pwd|token|secret|key|credential|signature|session)[a-z0-9_.-]*=' /var/log/<app>/ | sort | uniq -c",
         "file_path": "application & access logs",
         "navigation": null,
-        "expected_output": "No matches. Any logged password value, API key, private-key block, or Basic-auth credential — or a credential present in an access-log URL query string — is INSECURE.",
-        "source": "OWASP Authentication Cheat Sheet"
+        "expected_output": "A name that carries a credential: true (INSECURE), unless only mailed links or sign-in codes that don't count, as described below, use it, or the developers show that no route takes it and none of your own clients sends it, as with the requests of a scanner. A name that holds none, such as a page token, doesn't count. No output with no error, or only harmless names, proves nothing alone: have the developers show whether a route takes a credential in the path or in the query. If one does: true, unless only mailed links or sign-in codes that don't count use it. No route does, or only such links or codes do: false. Four kinds of mailed links don't count. A link for a reset: its token works only once, ends within an hour and isn't passed on to other sites; this also holds if the user is signed in after setting the new password. A link for a sign-in: the same, but it ends within ten minutes; this also holds for a link that confirms an address and signs the user in, unless it is an invitation. A link that invites a new user: its token works only once, runs out at some time and isn't passed on to other sites; any time limit will do, also when it signs the user in or lets them set the first password. A link that only confirms an address and signs nobody in: no limits. The code that an identity provider sends back in the address during a sign-in doesn't count either, if it works only once, ends within ten minutes and is worth nothing without the application's secret or PKCE. A link or a code that breaks one of its limits: true. Nobody can show one of these limits, or whether a route takes a credential: leave the question open, unless something else already means true. Every other credential in an address still counts, also one in the form of a token, and also one in a mailed link of another kind, such as a link that opens a document. An error message means nothing was read, so it answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -418,17 +436,17 @@
   },
   {
     "option_name": "least_privilege_access_enforced",
-    "option_description": "Whether read access to the credential/hash table and the secret store is restricted to the minimum set of principals (only the auth service identity), so ordinary app roles cannot dump hashes or the pepper.",
-    "security_impact": "An OR-trigger of \"Over-broad access to the credential store\" — when false (broad read access across roles/services) that exposure fires, multiplying the principals who could exfiltrate the hash column or secret store.",
+    "option_description": "Whether only the authentication service can read or change the credential table and its secrets, so ordinary app roles cannot dump hashes or the pepper. The administrators of the database and of the secret store don't count, if no other service signs in with their accounts. An account that only the backup uses doesn't count either, if the backups are encrypted and only these administrators can read them.",
+    "security_impact": "The exposure \"Over-broad access to the credential store\" fires when this is false (broad read access across roles/services). This multiplies the principals who could exfiltrate the hash column or secret store.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate grants on the credential table (and the secret store) to confirm only the auth service principal can read the hash column.",
-        "command": "\\dp users",
+        "instruction": "Enumerate grants on the credential table (and the secret store) to confirm that, apart from the administrators and an account that only the backup uses, only the auth service principal can read the hash column. The first command shows the grants on the table, the second the roles that reach every table through pg_read_all_data or pg_write_all_data, also through another role.",
+        "command": "\\dp users\nSELECT r.rolname AS reaches_all_through, m.rolname AS role FROM pg_roles r JOIN pg_roles m ON pg_has_role(m.oid, r.oid, 'MEMBER') WHERE r.rolname IN ('pg_read_all_data', 'pg_write_all_data') AND m.oid <> r.oid AND NOT m.rolsuper;",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only the authentication service principal can read the password-hash column and the pepper/secret store; broad SELECT or shared service accounts with read access are INSECURE. (PostgreSQL \\dp; use SHOW GRANTS on other engines.)",
-        "source": "OWASP Secrets Management Cheat Sheet"
+        "expected_output": "Apart from the administrators of the database and of the secret store, and from an account that only the backup uses, only the authentication service principal can read the password-hash column and the pepper/secret store; broad SELECT or shared service accounts with read access are INSECURE. The right to change the hashes counts like the right to read them. If the output shows column privileges, read them too: a right on the hash column there counts like a right on the table. An empty \"Access privileges\" column and no column privileges mean the default: only the table's owner, superusers and the roles from the second command have access. Ask also which roles are members of the owner or of a role that the first command names: they have the same rights. Then ask which services and which people sign in as the owner: only the authentication service and the administrators of the database are secure. If another service or another person does: INSECURE. A role from the second command that anybody other than the authentication service and the administrators of the database uses is INSECURE, for example one for reports. An account that only the backup uses doesn't count, if the owner shows that the backups are encrypted and that only these administrators can read them. If the owner shows that this isn't so: INSECURE. The administrator role of a managed database, such as rds_superuser, and the administrator account that belongs to it count like a superuser. Superusers and other administrators of the database don't count, if the owner shows that no service other than the authentication service signs in with their accounts. If another service does: INSECURE. No rows from the second command: nobody reaches the table this way. If the first command doesn't list the table, it was not found: nothing was read. Ask for its name, schema and database. An error means that nothing was read. The commands don't show the secret store: read its access policy too, for reading and for managing. There, only the authentication service and the store's administrators may read or change these secrets, and no other service may sign in with an administrator's account. An account that only the backup of the store uses doesn't count, on the same conditions as for the database. Anything else is INSECURE. The answer is true only if the database and the secret store both pass. If the credentials use no secret outside the table (no pepper and no key), the database alone decides; the missing pepper is asked in \"Pepper Stored Separately\". Nobody can show it for one of the two: leave the question open, unless something here is already INSECURE. (Both commands are for PostgreSQL; on MySQL and MariaDB, the privilege tables in information_schema.)",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -440,7 +458,7 @@
   {
     "option_name": "pepper_stored_separately",
     "option_description": "Whether an optional server-side secret (pepper) is applied in addition to the per-credential salt and held in a separate secret store/HSM, so a database-only leak does not enable cracking.",
-    "security_impact": "Strengthens resistance under \"Weak / unsalted / fast password hashes\" and \"Over-broad access to the credential store\" — when false (no pepper, or pepper stored alongside the hashes) a DB-only leak suffices to crack hashes, an OR-condition contributing to those exposures.",
+    "security_impact": "The exposure \"Over-broad access to the credential store\" fires when this is false (no pepper, or pepper stored alongside the hashes). A leak of only the DB then suffices to crack hashes. A pepper that is stored separately strengthens the resistance of the hashes.",
     "how_to_obtain": [
       {
         "type": "process_audit",

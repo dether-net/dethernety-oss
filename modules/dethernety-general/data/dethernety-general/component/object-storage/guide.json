@@ -1,8 +1,8 @@
 [
   {
     "option_name": "block_public_access_enabled",
-    "option_description": "Whether the account-/bucket-level public-access override is fully in force across the cloud: AWS S3 all four Block Public Access flags true, GCS publicAccessPrevention=enforced, or Azure allowBlobPublicAccess=false. The assessor interprets the per-cloud override into one boolean.",
-    "security_impact": "One of the OR-triggers of the \"Public-access exposure (anonymous read/write)\" exposure — fires when block_public_access_enabled is false (any AWS flag off / GCS PAP not enforced / Azure public access allowed), meaning ACLs or bucket policies can still grant the bucket public access (T1530). THE primary defence against the canonical accidental-public-bucket breach.",
+    "option_description": "Whether the account-/bucket-level public-access override is fully in force across the cloud: AWS S3 all four Block Public Access flags true, GCS publicAccessPrevention=enforced, or Azure allowBlobPublicAccess=false. For MinIO: whether no bucket or prefix allows anonymous access and only administrators can change the bucket policies. The assessor interprets the per-cloud override into one boolean.",
+    "security_impact": "The exposure \"Public-access exposure (anonymous read/write)\" fires when this is false (at least one AWS flag is off, GCS PAP is not enforced, Azure public access is allowed, or on MinIO a bucket or prefix allows anonymous access or somebody other than an administrator can change the bucket policies). ACLs or bucket policies can then still grant the bucket public access (T1530). Blocking public access is THE primary defence against the canonical accidental-public-bucket breach.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -10,7 +10,7 @@
         "command": "aws s3api get-public-access-block --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "PublicAccessBlockConfiguration with BlockPublicAcls=true, IgnorePublicAcls=true, BlockPublicPolicy=true, RestrictPublicBuckets=true (secure). NoSuchPublicAccessBlockConfiguration error or any flag false = insecure.",
+        "expected_output": "PublicAccessBlockConfiguration with BlockPublicAcls=true, IgnorePublicAcls=true, BlockPublicPolicy=true, RestrictPublicBuckets=true (secure). NoSuchPublicAccessBlockConfiguration or a flag that is false: step 2 decides. Any other error means nothing was read.",
         "source": "AWS S3 User Guide - Blocking public access to your Amazon S3 storage"
       },
       {
@@ -19,7 +19,7 @@
         "command": "aws s3control get-public-access-block --account-id <account-id>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Account-level PublicAccessBlockConfiguration; all four true recommended.",
+        "expected_output": "A flag that is true on the account applies to every bucket in it. Secure: each of the four flags is true on the bucket or on the account. Insecure: a flag that is true on neither. NoSuchPublicAccessBlockConfiguration means that no flag is set on the account. Any other error means nothing was read.",
         "source": "AWS S3 User Guide - Blocking public access to your Amazon S3 storage"
       },
       {
@@ -28,7 +28,7 @@
         "command": "gcloud storage buckets describe gs://<bucket> --format='value(public_access_prevention,uniform_bucket_level_access)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "public_access_prevention=enforced and uniform_bucket_level_access enabled (secure). 'inherited' + ACLs = exposure risk.",
+        "expected_output": "public_access_prevention enforced: secure, whatever uniform_bucket_level_access says. inherited: secure only if the owner shows that an organization policy enforces public access prevention for this bucket, otherwise insecure. An error or an empty output means nothing was read.",
         "source": "Google Cloud Storage - Public access prevention"
       },
       {
@@ -37,8 +37,17 @@
         "command": "az storage account show -n <acct> -g <rg> --query '{pub:allowBlobPublicAccess,https:enableHttpsTrafficOnly,tls:minimumTlsVersion}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "{pub:false, https:true, tls:TLS1_2} (secure). pub:true = public access allowed = insecure.",
+        "expected_output": "{pub:false, https:true, tls:TLS1_2} (secure). pub:true = public access allowed = insecure. pub:null = never set, so public access is not switched off = insecure.",
         "source": "Microsoft Learn - Remediate anonymous read access to blob data"
+      },
+      {
+        "type": "command",
+        "instruction": "MinIO: read the anonymous access of each bucket and its prefixes, and see who can change the bucket policies. Run the first two commands for each bucket. If one shows 'custom', read the policy with the MinIO step of \"Bucket Policy Has No Wildcard Principal\". Then ask the MinIO administrator, for each policy that the third command names for somebody who isn't an administrator, whether it allows s3:PutBucketPolicy, by name or through a wildcard such as s3:*. If the command names a group, ask also who is in it. If users sign in through LDAP or OpenID Connect, ask the owner which policies they get. Ask also which access keys the applications use, and to which user each belongs.",
+        "command": "mc anonymous get myminio/<bucket>; mc anonymous list myminio/<bucket>; mc admin policy entities myminio",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: no bucket and no prefix allows anonymous access, and only administrators hold a policy that allows s3:PutBucketPolicy, by name or through a wildcard such as s3:*. Insecure: a bucket or a prefix with anonymous access, or an application or another user who holds such a policy, also an application whose access key belongs to an administrator and isn't limited by a policy of its own. If nobody can say who holds which policy, or what it allows, leave the question open, unless something else already means false. An error means nothing was read.",
+        "source": "MinIO mc anonymous command reference"
       }
     ],
     "value_type": "boolean",
@@ -50,25 +59,16 @@
   {
     "option_name": "public_bucket_acl_disabled",
     "option_description": "Whether no public ACL grant is effective on the bucket/objects: no AWS S3 ACL grant to AllUsers/AuthenticatedUsers, no GCS allUsers/allAuthenticatedUsers ACL, no Azure public container ACL.",
-    "security_impact": "One of the OR-triggers of the \"Public-access exposure (anonymous read/write)\" exposure — fires when public_bucket_acl_disabled is false, i.e. a public-read/-write ACL grant makes the bucket world-accessible (T1530).",
+    "security_impact": "The exposure \"Public-access exposure (anonymous read/write)\" fires when this is false: a public-read/-write ACL grant makes the bucket world-accessible (T1530).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "AWS S3 — inspect the bucket ACL for a public group grantee.",
-        "command": "aws s3api get-bucket-acl --bucket <bucket>",
+        "instruction": "AWS S3 — read whether ACLs are active, and inspect the bucket ACL for a public group grantee.",
+        "command": "aws s3api get-bucket-ownership-controls --bucket <bucket>; aws s3api get-bucket-acl --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No Grantee URI http://acs.amazonaws.com/groups/global/AllUsers or AuthenticatedUsers. Such a grant = public ACL.",
-        "source": "AWS S3 User Guide - Blocking public access to your Amazon S3 storage"
-      },
-      {
-        "type": "command",
-        "instruction": "AWS S3 — corroborate via the aggregate public-status check.",
-        "command": "aws s3api get-bucket-policy-status --bucket <bucket>",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "{\"PolicyStatus\":{\"IsPublic\":false}} (secure) vs true (public).",
-        "source": "AWS S3 User Guide - Security best practices for Amazon S3"
+        "expected_output": "ObjectOwnership BucketOwnerEnforced: ACLs are disabled, so no ACL grant is effective (secure). Any other value, or OwnershipControlsNotFoundError: ACLs are active. If IgnorePublicAcls is then true on the bucket or on the account (the steps of \"Block Public Access Enforced\" read it), public grants have no effect: secure. If it is not, a Grantee URI http://acs.amazonaws.com/groups/global/AllUsers or AuthenticatedUsers is a public ACL (insecure). Without one on the bucket, check the ACLs of the objects too, because the bucket ACL does not show them (S3 Inventory can list them): such a grantee on an object is insecure, none on the bucket and on any object is secure. Any other error means nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -76,8 +76,26 @@
         "command": "gcloud storage buckets describe gs://<bucket> --format='value(public_access_prevention,uniform_bucket_level_access)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "uniform_bucket_level_access enabled means object ACLs are disabled; otherwise list ACLs and confirm no allUsers grant.",
+        "expected_output": "public_access_prevention enforced: an ACL for allUsers or allAuthenticatedUsers has no effect (secure). inherited counts as enforced only if the owner shows that an organization policy enforces public access prevention for this bucket. If it isn't enforced, uniform_bucket_level_access enabled means that ACLs are disabled (secure). If that is off too, list the ACLs of the bucket and its objects: a grant to allUsers or allAuthenticatedUsers is insecure, none is secure. An error or an empty output means nothing was read.",
         "source": "Google Cloud Storage - Uniform bucket-level access"
+      },
+      {
+        "type": "command",
+        "instruction": "Azure: read the public access level of the container.",
+        "command": "az storage container show --name <container> --account-name <acct> --auth-mode login --query '{name:name,access:properties.publicAccess}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "access null: the container is private (secure). 'blob' or 'container': public (insecure), unless allowBlobPublicAccess is false on the storage account, which overrides it. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "MinIO has no object ACLs that can grant access, so only policies decide: answer true, and note that.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -89,15 +107,15 @@
   {
     "option_name": "bucket_policy_no_wildcard_principal",
     "option_description": "Whether the bucket/resource policy grants no anonymous access via a wildcard principal — no Principal:\"*\" (or Action:\"*\") statement lacking a limiting condition (aws:SourceVpce/aws:SourceArn/aws:PrincipalOrgID). The assessor interprets the policy document into this boolean.",
-    "security_impact": "One of the OR-triggers of the \"Public-access exposure (anonymous read/write)\" exposure — fires when bucket_policy_no_wildcard_principal is false, i.e. an effectively-public bucket policy grants anyone access (T1530).",
+    "security_impact": "The exposure \"Public-access exposure (anonymous read/write)\" fires when this is false: an effectively-public bucket policy grants anyone access (T1530).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "AWS S3 — read the bucket policy and inspect for an unconditioned wildcard principal/action.",
-        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text",
+        "instruction": "AWS S3 — read the bucket policy and inspect for an unconditioned wildcard principal/action. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No Statement with Principal:\"*\" (or Action:\"*\") lacking a fixed-value Condition (e.g. aws:SourceVpce/aws:PrincipalOrgID).",
+        "expected_output": "No Statement with Effect Allow and Principal:\"*\" (or Action:\"*\") lacking a fixed-value Condition (e.g. aws:SourceVpce/aws:PrincipalOrgID). A Deny statement grants nothing and does not count. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
       },
       {
@@ -108,6 +126,33 @@
         "navigation": null,
         "expected_output": "{\"PolicyStatus\":{\"IsPublic\":false}} (secure) vs true (public).",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
+      },
+      {
+        "type": "command",
+        "instruction": "GCS: read who the bucket's IAM policy grants access to.",
+        "command": "gcloud storage buckets get-iam-policy gs://<bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Neither allUsers nor allAuthenticatedUsers among the members: secure. One of them: insecure. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "MinIO: read the bucket policy. The command hides the values of the conditions that can hold a shared secret, as for AWS.",
+        "command": "mc anonymous get-json myminio/<bucket> | jq '([.Statement // empty] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Judge the statements as in the first AWS step: an Allow with Principal \"*\" or {\"AWS\": [\"*\"]}, or with Action \"*\", and no condition that limits it is insecure. No such statement: secure. A message that the bucket has no policy, or no output without any error, means that no policy grants access: secure. Any other error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Azure Blob has no bucket policy that names a principal: answer true, and note that. \"Public Bucket/Object ACL Disabled\" covers the public access level of a container.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -119,25 +164,43 @@
   {
     "option_name": "anonymous_access_disabled",
     "option_description": "Whether no unauthenticated/anonymous access path is configured on the bucket or prefix: MinIO `mc anonymous` permission is none (not download/upload/public), and no equivalent anonymous grant on other clouds.",
-    "security_impact": "One of the OR-triggers of the \"Public-access exposure (anonymous read/write)\" exposure — fires when anonymous_access_disabled is false, i.e. anonymous download/upload is enabled and data is reachable without credentials (T1530).",
+    "security_impact": "The exposure \"Public-access exposure (anonymous read/write)\" fires when this is false: anonymous download/upload is enabled and data is reachable without credentials (T1530).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "MinIO — read the anonymous access policy on the bucket; confirm it is none.",
-        "command": "mc anonymous get myminio/<bucket>",
+        "instruction": "MinIO — read the anonymous access policy on the bucket and on its prefixes; confirm there is none.",
+        "command": "mc anonymous get myminio/<bucket>; mc anonymous list myminio/<bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Access permission ... is none\" (secure). download/upload/public = anonymous exposure.",
-        "source": "MinIO mc anonymous command reference (corpus)"
+        "expected_output": "Secure: the access permission is none or private, and the list shows no prefix with anonymous read or write access. download/upload/public on the bucket, or a prefix with such access = anonymous exposure. 'custom': read the bucket policy for an Allow statement with an anonymous principal; one that grants access is insecure. An error means nothing was read.",
+        "source": "MinIO mc anonymous command reference"
       },
       {
         "type": "command",
-        "instruction": "AWS S3 — cross-check the aggregate public status for any anonymous grant path.",
-        "command": "aws s3api get-bucket-policy-status --bucket <bucket>",
+        "instruction": "AWS S3 — check the bucket policy and the ACLs for any anonymous grant path. The policy status does not cover ACLs.",
+        "command": "aws s3api get-bucket-policy-status --bucket <bucket>; aws s3api get-bucket-ownership-controls --bucket <bucket>; aws s3api get-bucket-acl --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "{\"PolicyStatus\":{\"IsPublic\":false}} (secure) — no anonymous policy/ACL grant effective.",
-        "source": "AWS S3 User Guide - Security best practices for Amazon S3"
+        "expected_output": "Secure: the policy grants nothing to anonymous callers (IsPublic false, or NoSuchBucketPolicy, which means that there is no policy), and no ACL does: ObjectOwnership is BucketOwnerEnforced, or neither the bucket nor any of its objects has a grant to AllUsers. Insecure: IsPublic true, or a grant to AllUsers while ACLs are active. Two settings on the bucket or on the account take such a grant out of effect, and it then does not count: RestrictPublicBuckets true for a public policy, IgnorePublicAcls true for ACL grants. The steps of \"Block Public Access Enforced\" read both. OwnershipControlsNotFoundError means that ACLs are active. The bucket ACL does not show the ACLs of the objects: check them too, unless IgnorePublicAcls is true. Any other error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "GCS: read who the bucket's IAM policy grants access to, and whether public access prevention is enforced.",
+        "command": "gcloud storage buckets get-iam-policy gs://<bucket>; gcloud storage buckets describe gs://<bucket> --format='value(public_access_prevention,uniform_bucket_level_access)'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Public access prevention enforced: no anonymous access (secure). Otherwise allUsers among the members is insecure. Without allUsers there, it is secure if uniform bucket-level access is enabled; if it is not, check the ACLs of the bucket and its objects for allUsers too, and one is insecure. allAuthenticatedUsers needs a sign-in with any Google account, so it is not anonymous: it counts in \"Bucket Policy Has No Wildcard Principal\". An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Azure: read whether the storage account allows anonymous access, and the public access level of the container.",
+        "command": "az storage account show -n <acct> -g <rg> --query '{pub:allowBlobPublicAccess}'; az storage container show --name <container> --account-name <acct> --auth-mode login --query '{name:name,access:properties.publicAccess}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "pub false: secure, whatever the container says. pub true or null: the container decides. access null: private (secure). access blob or container: anonymous access (insecure). An error means nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -149,24 +212,33 @@
   {
     "option_name": "public_object_listing_disabled",
     "option_description": "Whether unauthenticated object enumeration/listing is not permitted — no public ListBucket / s3:ListBucket to a wildcard principal, no anonymous list permission.",
-    "security_impact": "One of the OR-triggers of the \"Public-access exposure (anonymous read/write)\" exposure — fires when public_object_listing_disabled is false, i.e. anonymous callers can enumerate the bucket contents (T1530), the discovery step that turns a public bucket into full exfiltration.",
+    "security_impact": "The exposure \"Public-access exposure (anonymous read/write)\" fires when this is false: anonymous callers can enumerate the bucket contents (T1530), the discovery step that turns a public bucket into full exfiltration.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "AWS S3 — read the bucket policy and confirm s3:ListBucket is not granted to a wildcard/anonymous principal.",
-        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text",
+        "instruction": "AWS S3 — read the bucket policy and confirm that neither s3:ListBucket nor s3:ListBucketVersions is granted to a wildcard/anonymous principal. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No statement granting s3:ListBucket with Principal:\"*\" (or to AllUsers). Listing limited to authenticated, scoped principals.",
+        "expected_output": "No statement granting s3:ListBucket or s3:ListBucketVersions, by name or through a wildcard such as s3:*, with Principal:\"*\" (or to AllUsers). Listing limited to authenticated, scoped principals. s3:ListBucketVersions alone shows the names of all objects too, so it counts like s3:ListBucket. RestrictPublicBuckets true on the bucket or on the account takes such a statement out of effect, so it then doesn't count; the steps of \"Block Public Access Enforced\" read it. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and one on s3:prefix limits only what is listed, so neither of them counts. Principal {\"AWS\": \"*\"} is the same as \"*\". Any error other than NoSuchBucketPolicy means nothing was read.",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt an unauthenticated list against the bucket endpoint to prove enumeration is denied.",
-        "command": "curl -s https://<bucket>.s3.amazonaws.com/",
+        "instruction": "Ask the owner of the bucket for the dated record, newer than the last change of the bucket's and the account's settings, of their own unauthenticated list with this command, made from a network that no condition of the policy allows. It should be denied. The command prints the status only, not the object names. Don't send the request yourself. The policy in the step before comes first wherever it can decide, but a 200 in a fresh record counts, whatever it shows: a list can also be allowed by the bucket's ACL.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' https://<bucket>.s3.amazonaws.com/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "AccessDenied XML (secure). A ListBucketResult XML enumerating keys = anonymous listing allowed.",
+        "expected_output": "In the record, 403: the plain list is denied. That supports true, but it says nothing about the list of versions, so the step before must be good too. 200: anonymous listing allowed. 404 means that there is no such bucket. It answers nothing, and neither does any other status, 000 or a curl error: then go on as without a record. No record, or only an older one: the step before decides, together with the bucket's ACL, which the owner shows. An ACL that lets everyone list the objects: false, unless Block Public Access ignores public ACLs. Nobody can show the policy, or, without a fresh 403, the ACL: leave the question open, unless something else already means false. For MinIO, the next step decides.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "MinIO: read the bucket policy with the MinIO step of \"Bucket Policy Has No Wildcard Principal\". An Allow with Principal \"*\" or {\"AWS\": [\"*\"]} for s3:ListBucket or s3:ListBucketVersions, by name or through a wildcard such as s3:*, and no condition that limits who can call: false. A condition on s3:prefix limits only what is listed, so it doesn't count. No such statement, no output without any error, or a message that the bucket has no policy: true. Any other error means nothing was read.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
         "source": "general-knowledge"
       }
     ],
@@ -179,7 +251,7 @@
   {
     "option_name": "acls_disabled_bucket_owner_enforced",
     "option_description": "Whether ACLs are disabled so IAM/bucket policy is the single access-control plane — AWS S3 ObjectOwnership=BucketOwnerEnforced, GCS uniformBucketLevelAccess=enabled, or the platform equivalent. Guarantees no object is public if the bucket is not.",
-    "security_impact": "An OR-trigger shared by two exposures — \"Public-access exposure (anonymous read/write)\" and \"Over-permissive IAM / bucket policy & weak presigned URLs\" — firing when acls_disabled_bucket_owner_enforced is false (ACLs still active), leaving ACL-based public/over-broad grant paths open (T1530).",
+    "security_impact": "The exposures \"Public-access exposure (anonymous read/write)\" and \"Over-permissive IAM / bucket policy & weak presigned URLs\" fire when this is false (ACLs still active). This leaves ACL-based public/over-broad grant paths open (T1530).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -187,7 +259,7 @@
         "command": "aws s3api get-bucket-ownership-controls --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rules[].ObjectOwnership = BucketOwnerEnforced (secure). ObjectWriter/BucketOwnerPreferred = ACLs still active.",
+        "expected_output": "Rules[].ObjectOwnership = BucketOwnerEnforced (secure). ObjectWriter, BucketOwnerPreferred or OwnershipControlsNotFoundError (never set) = ACLs still active. Any other error means nothing was read.",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
       },
       {
@@ -198,6 +270,24 @@
         "navigation": null,
         "expected_output": "uniform_bucket_level_access enabled (secure). Disabled = fine-grained object ACLs remain active.",
         "source": "Google Cloud Storage - Uniform bucket-level access"
+      },
+      {
+        "type": "command",
+        "instruction": "Azure: read whether the storage account has a hierarchical namespace. Only then do its files and folders have ACLs.",
+        "command": "az storage account show -n <acct> -g <rg> --query '{name:name,hns:isHnsEnabled}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The name with hns false or null: there are no ACLs, so true, with a note. hns true: ACLs are active, so false. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "MinIO has no object ACLs that can grant access, so only policies decide: answer true, and note that.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -209,16 +299,16 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether access to the object store follows least privilege — identities are granted only the specific actions and bucket/object ARNs they need, with no broad admin grants (no MinIO consoleAdmin/readwrite-on-all on app identities, no AWS AdministratorAccess on app roles).",
-    "security_impact": "One of the OR-triggers of the \"Over-permissive IAM / bucket policy & weak presigned URLs\" exposure — fires when least_privilege_access_enforced is false, i.e. broad/admin grants on routine app identities enable lateral data access and privilege escalation (T1530).",
+    "security_impact": "The exposure \"Over-permissive IAM / bucket policy & weak presigned URLs\" fires when this is false: broad/admin grants on routine app identities enable lateral data access and privilege escalation (T1530).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "MinIO — list policies and inspect each attached to app identities for scope.",
-        "command": "mc admin policy list myminio; mc admin policy info myminio <policy>",
+        "instruction": "MinIO — list the users and groups that hold each policy, then inspect each policy attached to an app identity for scope. Of each condition, the filter prints only the names of its keys, because a condition can hold a shared secret: ask the administrator what the conditions limit.",
+        "command": "mc admin policy entities myminio; mc admin policy info --json myminio <policy> | jq -c '([.policyInfo.Policy.Statement // empty] | flatten)[] | {Effect, Action, NotAction, Resource, NotResource, conditions: ((.Condition // {}) | map_values(keys))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Policy documents scoped to needed actions/buckets. consoleAdmin/readwrite-on-all attached to app users = insecure.",
-        "source": "MinIO mc admin policy reference / MinIO PBAC access control (corpus)"
+        "expected_output": "Policy documents scoped to needed actions/buckets. consoleAdmin/readwrite-on-all attached to app users or their groups = insecure. One line for each statement of the policy; null means that the statement doesn't have this part. NotAction and NotResource mean everything except what they name. No line at all for a policy, or an error, means nothing was read.",
+        "source": "MinIO mc admin policy reference / MinIO PBAC access control"
       },
       {
         "type": "process_audit",
@@ -239,16 +329,16 @@
   {
     "option_name": "iam_policy_no_wildcard_actions",
     "option_description": "Whether no IAM/bucket/PBAC policy attached to app identities combines a wildcard Action (s3:*) with a wildcard Resource (arn:aws:s3:::*) — actions and resources are explicitly enumerated.",
-    "security_impact": "One of the OR-triggers of the \"Over-permissive IAM / bucket policy & weak presigned URLs\" exposure — fires when iam_policy_no_wildcard_actions is false, i.e. a wildcard s3:* on Resource * (or equivalent broad MinIO PBAC grant) opens the privilege-escalation / mass-exfil path (T1530).",
+    "security_impact": "The exposure \"Over-permissive IAM / bucket policy & weak presigned URLs\" fires when this is false: a wildcard s3:* on Resource * (or equivalent broad MinIO PBAC grant) opens the privilege-escalation / mass-exfil path (T1530).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "MinIO — inspect each PBAC policy document for a wildcard Action on a wildcard Resource.",
-        "command": "mc admin policy info myminio <policy>",
+        "instruction": "MinIO — list the users and groups that hold each policy, then inspect each policy that an app user or its group holds for a wildcard Action on a wildcard Resource. Of each condition, the filter prints only the names of its keys, because a condition can hold a shared secret: ask the administrator what the conditions limit.",
+        "command": "mc admin policy entities myminio; mc admin policy info --json myminio <policy> | jq -c '([.policyInfo.Policy.Statement // empty] | flatten)[] | {Effect, Action, NotAction, Resource, NotResource, conditions: ((.Condition // {}) | map_values(keys))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No statement with Action s3:* on arn:aws:s3:::* attached to app users (secure); enumerated actions/buckets instead.",
-        "source": "MinIO mc admin policy reference / MinIO PBAC access control (corpus)"
+        "expected_output": "No policy held by an app user or its group has a statement with Action s3:* on arn:aws:s3:::* (secure); enumerated actions/buckets instead. One line for each statement of the policy; null means that the statement doesn't have this part. NotAction and NotResource mean everything except what they name. No line at all for a policy, or an error, means nothing was read.",
+        "source": "MinIO mc admin policy reference / MinIO PBAC access control"
       },
       {
         "type": "process_audit",
@@ -269,7 +359,7 @@
   {
     "option_name": "presigned_url_short_expiry_enforced",
     "option_description": "Whether presigned-URL generation enforces a short, bounded expiry (minutes/hours, not multi-day/multi-year) — code/config calling generate_presigned_url / mc share uses a small ExpiresIn.",
-    "security_impact": "One of the OR-triggers of the \"Over-permissive IAM / bucket policy & weak presigned URLs\" exposure — fires when presigned_url_short_expiry_enforced is false, i.e. long-lived URLs turn a single signed link into a durable public download/exfil channel (T1530).",
+    "security_impact": "The exposure \"Over-permissive IAM / bucket policy & weak presigned URLs\" fires when this is false and \"Presigned URL Scope Limited\" is false: long-lived URLs turn a single signed link into a durable public download/exfil channel (T1530).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -299,7 +389,7 @@
   {
     "option_name": "presigned_url_scope_limited",
     "option_description": "Whether presigned URLs are narrowly scoped — single object, single HTTP method, and generated by a least-privileged signer identity.",
-    "security_impact": "One of the OR-triggers of the \"Over-permissive IAM / bucket policy & weak presigned URLs\" exposure — fires when presigned_url_scope_limited is false, i.e. an over-scoped URL or broad-credential signer means a leaked URL exposes more than one intended object/operation (T1530).",
+    "security_impact": "The exposure \"Over-permissive IAM / bucket policy & weak presigned URLs\" fires when this is false and \"Presigned URL Short Expiry Enforced\" is false: an over-scoped URL or broad-credential signer means a leaked URL exposes more than one intended object/operation (T1530).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -346,8 +436,8 @@
         "command": "mc encrypt info myminio/<bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "SSE-KMS with a named key ID from the configured KES or KMS backend that the customer runs: Customer-managed (your own key, named by its full ID or held by you). 'Auto encryption is not set': Not encrypted by this service.",
-        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
+        "expected_output": "SSE-KMS with a named key ID from the configured KES or KMS backend that the customer runs: Customer-managed (your own key, named by its full ID or held by you). SSE-S3: MinIO uses the default key of the KES or KMS backend, or the key set in the server's environment. Where the customer runs that backend or holds that key, this is also Customer-managed (your own key, named by its full ID or held by you). 'Auto encryption is not set': Not encrypted by this service, unless the server's environment has MINIO_KMS_AUTO_ENCRYPTION=on; then answer as for SSE-S3.",
+        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md"
       },
       {
         "type": "what_counts",
@@ -371,7 +461,7 @@
   {
     "option_name": "object_versioning_enabled",
     "option_description": "Interpreted secure-polarity boolean (true=secure): object versioning is enabled so prior versions are preserved for recovery from overwrite or delete (S3 Status=Enabled, GCS/Azure versioning).",
-    "security_impact": "One of the OR-triggers of the \"No ransomware resilience / immutability\" exposure — fires when object_versioning_enabled is false, leaving overwritten/deleted objects irrecoverable (T1485).",
+    "security_impact": "The exposure \"No ransomware resilience / immutability\" fires when this is false. This leaves overwritten/deleted objects irrecoverable (T1485).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -390,6 +480,24 @@
         "navigation": null,
         "expected_output": "versioning_enabled=True (secure). False/empty = versioning off.",
         "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Azure: confirm blob versioning is enabled on the storage account.",
+        "command": "az storage account blob-service-properties show --account-name <acct> -g <rg> --query '{versioning:isVersioningEnabled}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "versioning true (secure). false or null = versioning off. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "MinIO: read the versioning status of the bucket.",
+        "command": "mc version info myminio/<bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Versioning is enabled: secure. Suspended, or never switched on: insecure. An error means nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -401,7 +509,7 @@
   {
     "option_name": "object_lock_worm_enabled",
     "option_description": "Interpreted secure-polarity boolean (true=secure): WORM immutability is in force with a retention rule (S3 Object Lock Enabled, COMPLIANCE preferred; GCS bucket retention/lock; Azure immutable blob policy) so objects cannot be deleted or overwritten for the retention period — even by a compromised credential or root.",
-    "security_impact": "One of the OR-triggers of the \"No ransomware resilience / immutability\" exposure — fires when object_lock_worm_enabled is false (no WORM retention; objects mutable/deletable), the strongest missing ransomware control (T1485).",
+    "security_impact": "The exposure \"No ransomware resilience / immutability\" fires when this is false (no WORM retention; objects mutable/deletable). WORM retention is then the strongest missing ransomware control (T1485).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -409,7 +517,7 @@
         "command": "aws s3api get-object-lock-configuration --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ObjectLockConfiguration.ObjectLockEnabled=Enabled with Rule.DefaultRetention.Mode (COMPLIANCE/GOVERNANCE). Error/absent = no WORM.",
+        "expected_output": "ObjectLockConfiguration.ObjectLockEnabled=Enabled with Rule.DefaultRetention.Mode (COMPLIANCE/GOVERNANCE): secure. ObjectLockConfigurationNotFoundError, or no retention rule: no WORM (insecure). Any other error, such as AccessDenied, means that nothing was read.",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
       },
       {
@@ -418,7 +526,25 @@
         "command": "az storage container immutability-policy show --account-name <acct> --container-name <container>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An immutability policy with a retention period in Locked state (secure). No policy = no WORM.",
+        "expected_output": "An immutability policy with a retention period in Locked state (secure). No such policy: immutability can also be set for blob versions, on the container or on the whole account, and this command may not show it. Ask the owner to show it before you answer false. A locked retention policy there is secure; none there either = no WORM (insecure). An error about access or a wrong name means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "GCS: read the retention policy of the bucket and whether it is locked.",
+        "command": "gcloud storage buckets describe gs://<bucket> --format='yaml(name,retention_policy)'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A retention period, with the policy locked (isLocked: true): secure. The name with no retention policy = no WORM. A policy that is not locked can be removed = insecure. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "MinIO: read the default retention of the bucket.",
+        "command": "mc retention info --default myminio/<bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A default retention mode (COMPLIANCE or GOVERNANCE) with a time: secure. A message that the bucket has no object lock or no default retention = no WORM (insecure). Any other error means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -431,7 +557,7 @@
   {
     "option_name": "mfa_delete_enabled",
     "option_description": "Interpreted secure-polarity boolean (true=secure): MFA-Delete is enabled (S3 get-bucket-versioning MFADelete=Enabled) so permanently deleting object versions or suspending versioning requires an MFA token.",
-    "security_impact": "One of the OR-triggers of the \"No ransomware resilience / immutability\" exposure — fires when mfa_delete_enabled is false (MFA-Delete Disabled/absent or platform equivalent missing), lowering the bar for a single stolen credential to destroy versions (T1485).",
+    "security_impact": "The exposure \"No ransomware resilience / immutability\" fires when this is false (MFA-Delete is Disabled or absent, or the platform equivalent is missing). This lowers the bar for a single stolen credential to destroy versions (T1485).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -461,7 +587,7 @@
   {
     "option_name": "backup_or_replication_configured",
     "option_description": "Interpreted secure-polarity boolean (true=secure): an independent recovery copy exists — cross-region/cross-account replication or a separate backup target with its own versioning/retention (S3 CRR to a versioned destination, GCS replication/transfer, Azure object replication).",
-    "security_impact": "One of the OR-triggers of the \"No ransomware resilience / immutability\" exposure — fires when backup_or_replication_configured is false (no recovery path), so mass-destruction in the primary store destroys the only copy (T1485).",
+    "security_impact": "The exposure \"No ransomware resilience / immutability\" fires when this is false (no recovery path), so mass-destruction in the primary store destroys the only copy (T1485).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -469,7 +595,7 @@
         "command": "aws s3api get-bucket-replication --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ReplicationConfiguration with a destination bucket (ideally cross-account/cross-region, versioned). ReplicationConfigurationNotFoundError = no replication.",
+        "expected_output": "Secure: a rule with Status Enabled and a versioned destination bucket in another account or Region. Read its Region with aws s3api get-bucket-location --bucket <destination-bucket>, and ask the owner for its account. A replica in the same account and Region, or a rule with Status Disabled, does not count. Without such a rule, or with ReplicationConfigurationNotFoundError (no replication), step 2 decides. Any other error means nothing was read.",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
       },
       {
@@ -491,16 +617,16 @@
   {
     "option_name": "default_accounts_removed_or_changed",
     "option_description": "Whether all default/shipped storage credentials have been removed or changed — specifically the MinIO root account is no longer the historical default minioadmin/minioadmin and no other default/bootstrap account retains its shipped password.",
-    "security_impact": "One of the OR-triggers of the \"Exposed / leaked storage credentials & root keys\" exposure — fires when default_accounts_removed_or_changed is false, i.e. anyone knowing the well-known default owns the all-powerful root account (T1552).",
+    "security_impact": "The exposure \"Exposed / leaked storage credentials & root keys\" fires when this is false: anyone knowing the well-known default owns the all-powerful root account (T1552).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "MinIO — read the root credential environment variables; confirm they are strong unique values, not literal defaults.",
-        "command": "env | grep -i MINIO_ROOT_",
+        "instruction": "MinIO: in the server's own environment, check whether the root user and password are set, and whether either is the shipped default. The command shows a value only when it is that default.",
+        "command": "env | grep -oE '^MINIO_ROOT_(USER|PASSWORD)=(minioadmin$)?'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "MINIO_ROOT_USER/PASSWORD set to strong unique values sourced from a secret manager, not literal defaults (minioadmin/minioadmin).",
-        "source": "MinIO Root Access Settings reference (corpus)"
+        "expected_output": "Both names with nothing after the '=': set, and not the default (secure). '=minioadmin' is the shipped default (insecure). No output: MinIO uses the default minioadmin, unless MINIO_CONFIG_ENV_FILE names a file that sets them, or MINIO_ROOT_USER_FILE and MINIO_ROOT_PASSWORD_FILE name secret files that exist. The official image always sets those two, so they prove nothing on their own. Check that you are in the server's own environment.",
+        "source": "MinIO Root Access Settings reference"
       }
     ],
     "value_type": "boolean",
@@ -512,7 +638,7 @@
   {
     "option_name": "root_credentials_not_used_for_routine_access",
     "option_description": "Whether the all-powerful root/superuser identity (MinIO root user, AWS account root) is NOT used for routine application or operator access — apps and operators authenticate with scoped, least-privilege identities instead.",
-    "security_impact": "One of the OR-triggers of the \"Exposed / leaked storage credentials & root keys\" exposure — fires when root_credentials_not_used_for_routine_access is false, i.e. routine use of root maximises blast radius and spreads the most powerful credential across clients and logs (T1552).",
+    "security_impact": "The exposure \"Exposed / leaked storage credentials & root keys\" fires when this is false: routine use of root maximises blast radius and spreads the most powerful credential across clients and logs (T1552).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -521,7 +647,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "App/service identities exist with scoped policies; root credentials are not configured into application clients.",
-        "source": "MinIO mc admin policy reference / MinIO PBAC access control (corpus)"
+        "source": "MinIO mc admin policy reference / MinIO PBAC access control"
       },
       {
         "type": "process_audit",
@@ -542,7 +668,7 @@
   {
     "option_name": "access_keys_rotated_regularly",
     "option_description": "Whether static long-lived access keys (S3/MinIO access-key+secret pairs) are rotated on a defined schedule, or short-lived/role-derived credentials are used instead of static keys.",
-    "security_impact": "One of the OR-triggers of the \"Exposed / leaked storage credentials & root keys\" exposure — fires when access_keys_rotated_regularly is false, i.e. an unrotated long-lived key that leaks stays valid indefinitely (T1552).",
+    "security_impact": "The exposure \"Exposed / leaked storage credentials & root keys\" fires when this is false: an unrotated long-lived key that leaks stays valid indefinitely (T1552).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -572,16 +698,16 @@
   {
     "option_name": "credentials_not_embedded_in_code_or_env",
     "option_description": "Whether storage credentials (root password, access-key/secret pairs) are sourced from a secret manager and are NOT embedded in client source code, container images, or plaintext env/docker-compose files.",
-    "security_impact": "One of the OR-triggers of the \"Exposed / leaked storage credentials & root keys\" exposure — fires when credentials_not_embedded_in_code_or_env is false, i.e. secrets leak via VCS, image layers, CI logs, and unauthenticated info-disclosure bugs such as MinIO CVE-2023-28432 which dumps env vars including MINIO_ROOT_USER/PASSWORD (T1552).",
+    "security_impact": "The exposure \"Exposed / leaked storage credentials & root keys\" fires when this is false. Embedded secrets leak via VCS, image layers, CI logs, and unauthenticated info-disclosure bugs such as MinIO CVE-2023-28432, which dumps env vars including MINIO_ROOT_USER/PASSWORD (T1552).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "MinIO — check whether root creds are literal values in env/compose vs sourced from a secret store.",
-        "command": "env | grep -i MINIO_ROOT_",
+        "instruction": "MinIO: check whether the compose and environment files hold the root credentials as they are, or as a reference. The command prints the name and whether a $ follows it, never a value.",
+        "command": "grep -noE 'MINIO_ROOT_(USER|PASSWORD)(_FILE)?[[:space:]]*[:=][[:space:]]*[\"'\"'\"']?(\\$\\{?)?' <compose-or-env-file>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Values injected from a secret manager at runtime, not hard-coded literals in docker-compose.yml/.env or image layers.",
-        "source": "MinIO Root Access Settings reference (corpus)"
+        "expected_output": "A name that ends in _FILE or is followed by $ is a reference: check that the secret manager fills it (secure). Open the line too: a default after :- is a literal in the file (insecure). A commented-out line does not count. A name with nothing after it is a literal in the file (insecure). No output with no error: this file does not set them. An error message means nothing was read, so it answers nothing.",
+        "source": "MinIO Root Access Settings reference"
       },
       {
         "type": "process_audit",
@@ -602,7 +728,7 @@
   {
     "option_name": "object_level_data_event_logging_enabled",
     "option_description": "Whether object-level read/write access is logged to an audit trail: S3 server access logging and/or CloudTrail S3 data events, GCS data-access audit logs, Azure Storage logging, or a MinIO audit webhook shipping per-request events.",
-    "security_impact": "One of the OR-triggers of the \"Insufficient logging / undetected exfiltration\" exposure — fires when object_level_data_event_logging_enabled is false, i.e. bulk object reads / exfiltration over the storage API are invisible (T1567).",
+    "security_impact": "The exposure \"Insufficient logging / undetected exfiltration\" fires when this is false: bulk object reads / exfiltration over the storage API are invisible.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -615,12 +741,30 @@
       },
       {
         "type": "command",
-        "instruction": "MinIO — confirm the audit webhook is enabled and pointed at a collector/SIEM.",
-        "command": "mc admin config get myminio audit_webhook",
+        "instruction": "MinIO: check whether the audit webhook is on. The full setting also holds its access token. Read the collector's address in the MinIO Console.",
+        "command": "mc admin config get myminio audit_webhook | grep -oE '^audit_webhook[^ ]*|enable=(on|off)|endpoint=\"?https?:'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "audit_webhook endpoint=... enable=on (secure). Disabled/empty = no audit trail.",
-        "source": "MinIO Logging and Audit (audit_webhook/logger_webhook) (corpus)"
+        "expected_output": "An audit_webhook line with an endpoint and no enable=off: audit events are sent (secure). enable=off, or no endpoint: no audit trail here, unless the server's environment sets MINIO_AUDIT_WEBHOOK_ENABLE_<name>. No audit_webhook line means nothing was read.",
+        "source": "MinIO Logging and Audit (audit_webhook/logger_webhook)"
+      },
+      {
+        "type": "command",
+        "instruction": "GCS: check whether data-access audit logs are on for Cloud Storage in the bucket's project.",
+        "command": "gcloud projects get-iam-policy <project> --format='yaml(etag,auditConfigs)'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "auditConfigs with storage.googleapis.com or allServices, and both DATA_READ and DATA_WRITE (secure). The etag with no such entry: no object logging, unless it is set on the folder or the organization. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Azure: check whether the blob service of the storage account logs reads and writes.",
+        "command": "az monitor diagnostic-settings list --resource <storage-account-id>/blobServices/default",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A setting with StorageRead, StorageWrite and StorageDelete enabled, or with a category group that contains them (secure). An empty list: no object logging, unless the older Storage Analytics logging is on for reads, writes and deletes. An error means nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -632,16 +776,16 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether audit/access logs are shipped to a separate, tamper-resistant system (a dedicated logging account/bucket, SIEM, or external collector) rather than only into the same account/cluster an attacker reaching the store could also reach and delete.",
-    "security_impact": "One of the OR-triggers of the \"Insufficient logging / undetected exfiltration\" exposure — fires when logs_stored_on_separate_system is false, i.e. logs co-reside with the asset and a compromised credential can disable or wipe them (T1567).",
+    "security_impact": "The exposure \"Insufficient logging / undetected exfiltration\" fires when this is false: logs co-reside with the asset and a compromised credential can disable or wipe them.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "AWS S3 — confirm the access-log target bucket lives in a separate (dedicated logging) account.",
-        "command": "aws s3api get-bucket-logging --bucket <bucket>",
+        "instruction": "AWS S3 — read where the access logs and the CloudTrail logs go, and what each trail records. The second command gives the ARN and the Region for the third. Server access logs always go to a bucket in the same account as the data bucket, so that bucket alone is not a separate system.",
+        "command": "aws s3api get-bucket-logging --bucket <bucket>; aws cloudtrail describe-trails --region <bucket-region> --query 'trailList[].{Name:Name,TrailARN:TrailARN,HomeRegion:HomeRegion,S3BucketName:S3BucketName}'; aws cloudtrail get-event-selectors --region <home-region> --trail-name <trail-arn>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "LoggingEnabled.TargetBucket resolves to a dedicated logging account/bucket, not the same account as the data bucket.",
-        "source": "AWS S3 User Guide - Security best practices for Amazon S3"
+        "expected_output": "Secure: the bucket in LoggingEnabled.TargetBucket is replicated to a bucket in a logging account, or a trail that records S3 data events for this bucket writes to a bucket in a logging account. Count a trail only if its event selectors have data events of the type AWS::S3::Object that include this bucket: a trail with management events alone does not record reads and writes of objects. The output shows no account: ask the owner which account each log bucket is in. Otherwise step 2 decides. Insecure: the logs exist only in this account, or there are none. An error means nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -662,15 +806,15 @@
   {
     "option_name": "exfiltration_anomaly_detection_enabled",
     "option_description": "Whether anomalous bulk-read / exfiltration behaviour over the storage API is actively detected and alerted (AWS GuardDuty S3 protection, CloudWatch/SIEM volume alerts, GCS/Azure threat detection, or SIEM rules over the MinIO audit stream).",
-    "security_impact": "One of the OR-triggers of the \"Insufficient logging / undetected exfiltration\" exposure — fires when exfiltration_anomaly_detection_enabled is false, i.e. even where logs exist no detection turns a bulk-exfil event into a timely alert (T1567).",
+    "security_impact": "The exposure \"Insufficient logging / undetected exfiltration\" fires when this is false: even where logs exist no detection turns a bulk-exfil event into a timely alert.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "AWS — confirm GuardDuty is enabled with S3 protection.",
-        "command": "aws guardduty list-detectors",
+        "instruction": "AWS — confirm GuardDuty is enabled with S3 protection in the bucket's Region. The first command gives the detector ID for the second.",
+        "command": "aws guardduty list-detectors --region <bucket-region>; aws guardduty get-detector --region <bucket-region> --detector-id <id> --query '{Status:Status,S3:Features[?Name==`S3_DATA_EVENTS`].Status}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An active detector with S3 data-event protection enabled (secure). No detector = no anomaly detection.",
+        "expected_output": "Status ENABLED and S3 ENABLED (secure). No detector, Status DISABLED, or S3 DISABLED or empty: GuardDuty does not watch this bucket, so step 2 decides. An error means nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -692,7 +836,7 @@
   {
     "option_name": "unpatched_known_rce_cve",
     "option_description": "Interpreted boolean (secure=false): the deployed object-storage build carries a known, publicly-exploitable CVE (e.g. MinIO CVE-2023-28432 unauthenticated Bootstrap-API info disclosure leaking root creds, chainable with CVE-2023-28434 to admin takeover) for which a fix exists but has not been applied.",
-    "security_impact": "One of the OR-triggers of the \"Known-CVE exposure + open network surface & residency drift\" exposure — fires when unpatched_known_rce_cve is true, i.e. a known publicly-exploitable CVE remains unpatched on the running build (T1552).",
+    "security_impact": "The exposure \"Known-CVE exposure + open network surface & residency drift\" fires when this is true: a known publicly-exploitable CVE remains unpatched on the running build.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -722,15 +866,15 @@
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "Interpreted boolean (secure=true): security patches / version upgrades for the object-storage service are applied within the organisation's patch SLA, so newly-disclosed CVEs do not linger on the deployed build.",
-    "security_impact": "One of the OR-triggers of the \"Known-CVE exposure + open network surface & residency drift\" exposure — fires when edge_appliance_patched_within_sla is false, i.e. a patch backlog leaves known vulnerabilities exploitable (T1552).",
+    "security_impact": "The exposure \"Known-CVE exposure + open network surface & residency drift\" fires when this is false: a patch backlog leaves known vulnerabilities exploitable.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the patch cadence/change records against the organisation's patch SLA.",
+        "instruction": "Review the patch cadence/change records against the organisation's patch SLA. Check also whether the software still gets security updates.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Patches applied within the defined SLA window; current version at/near the latest fixed release.",
+        "expected_output": "For a cloud provider's own service, such as S3, where only the provider installs updates and names no version: true, with a note that says who showed it, and the next step isn't needed. Storage software that a provider runs for you, such as MinIO, doesn't count: ask the provider for the version, and judge it like your own. If the provider doesn't name it, leave the question open, unless this software gets no more security updates: then false. For such software and for your own storage: patches are applied within the defined SLA window, and the current version is at or near the latest fixed release: true, unless the next step means false. Patches come later than the SLA allows: false. Software that gets no more security updates: false, also at its latest release. Nobody can say whether it still gets them, or whether the patches came in time: leave the question open, unless something else already means false.",
         "source": "general-knowledge"
       },
       {
@@ -739,7 +883,7 @@
         "command": "mc admin info myminio",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version recent (within SLA of the latest release). A long-stale build = SLA breach.",
+        "expected_output": "Version recent (within SLA of the latest release): supports true, if this software still gets security updates. If it doesn't: false, also at its latest release. A long-stale build = SLA breach: false. Nobody can say whether it still gets them: leave the question open, unless the build is long stale.",
         "source": "general-knowledge"
       }
     ],
@@ -752,24 +896,24 @@
   {
     "option_name": "private_endpoint_only",
     "option_description": "Interpreted boolean (secure=true): the object-storage data/API surface is reachable only via a private/VPC endpoint (S3 aws:SourceVpce/aws:SourceVpc condition, GCS/Azure private endpoint, MinIO bound to a private network), with no public-internet ingress path.",
-    "security_impact": "One of the OR-triggers of the \"Known-CVE exposure + open network surface & residency drift\" exposure — fires when private_endpoint_only is false (bucket/endpoint reachable from any internet source), widening the exploit surface for the unpatched CVE and the data-exfil path (T1552).",
+    "security_impact": "The exposure \"Known-CVE exposure + open network surface & residency drift\" fires when this is false (bucket/endpoint reachable from any internet source). This widens the exploit surface for the unpatched CVE and the data-exfil path.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "AWS S3 — confirm the bucket policy restricts access to a VPC endpoint.",
-        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text | grep -i SourceVpce",
+        "instruction": "AWS S3 — confirm the bucket policy restricts access to a VPC endpoint. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Condition keys aws:SourceVpce or aws:SourceVpc restricting access (secure). Absent = open network exposure.",
+        "expected_output": "Secure: a Deny statement for every principal and s3:* on the bucket and its objects, with StringNotEquals on aws:SourceVpce or aws:SourceVpc and your own endpoint or VPC as the value. Insecure: no such Deny statement. The condition on an Allow statement alone does not count, because callers with an IAM policy in the same account still get in from the internet. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
       },
       {
-        "type": "network_test",
-        "instruction": "From an off-VPC network, attempt to reach the storage endpoint to prove no public ingress path exists.",
-        "command": null,
+        "type": "command",
+        "instruction": "Other clouds and MinIO: read the network setting. An 'access denied' reply from the internet is no proof, because the endpoint was reached. Azure: run the command. GCS: read the VPC Service Controls perimeter around the project. MinIO: read the listen address and the firewall rules.",
+        "command": "az storage account show -n <acct> -g <rg> --query '{public:publicNetworkAccess,default:networkRuleSet.defaultAction,ips:networkRuleSet.ipRules}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused/denied from the public internet; reachable only from the private network/VPC.",
+        "expected_output": "Azure, secure: public is Disabled, or default is Deny and ips lists no public address. Insecure: public is not Disabled, and default is Allow or ips lists a public address. GCS and MinIO, secure: the perimeter, or the listen address with the firewall rules, lets in only the private network. Insecure: a source on the internet is let in. An error means nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -782,24 +926,33 @@
   {
     "option_name": "control_plane_api_not_publicly_exposed",
     "option_description": "Interpreted boolean (secure=true): the storage control-plane / admin API (MinIO admin & Bootstrap APIs, console) is NOT reachable from the public internet.",
-    "security_impact": "One of the OR-triggers of the \"Known-CVE exposure + open network surface & residency drift\" exposure — fires when control_plane_api_not_publicly_exposed is false; a publicly-exposed control-plane API is exactly what makes the unauthenticated CVE-2023-28432 Bootstrap-API info disclosure remotely exploitable (T1552).",
+    "security_impact": "The exposure \"Known-CVE exposure + open network surface & residency drift\" fires when this is false. A publicly-exposed control-plane API is exactly what makes the unauthenticated CVE-2023-28432 Bootstrap-API info disclosure remotely exploitable.",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "MinIO — probe the admin/Bootstrap API path from the public internet to confirm it is not reachable.",
-        "command": "curl -sI https://<minio-host>:9000/minio/bootstrap/v1/verify",
+        "type": "process_audit",
+        "instruction": "MinIO: ask the owner on which addresses and ports the server and its console listen, for example 9000 and 9001. The admin and Bootstrap paths, such as /minio/bootstrap/v1/verify, are on the server's port. Then review the firewall, security group and ingress rules for both ports, and the rules of any proxy in front.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused/timed out or 403 from public networks (secure). A reachable Bootstrap/admin endpoint = exposed control plane.",
+        "expected_output": "The public internet can reach neither port, or a proxy in front blocks the admin paths and the console and there is no way around it: true, unless the next step shows a bad result. The internet can reach a port that serves the admin paths or the console, and nothing in front blocks them, or there is a way around the proxy: false. Nobody can show the rules: leave the question open, unless the next step already means false.",
         "source": "general-knowledge"
       },
       {
-        "type": "network_test",
-        "instruction": "Scan the admin/console ports from an external network to confirm they are firewalled.",
-        "command": "nmap -p 9000,9001 <minio-host>",
+        "type": "process_audit",
+        "instruction": "The step before decides, unless this record shows a bad result. Ask the owner for the dated record of a test from the public internet: whether both ports were open, and which status an admin path such as /minio/bootstrap/v1/verify and the console gave. If there is none, the owner can make the test, with a request that fetches only the headers (HEAD) and never the content, because an unpatched server can give out secrets there; do not make it yourself. The record shows only this, not the content of an answer. It has to name the addresses and ports that were tested. It must be newer than the last change of the firewall, the proxy and the server's settings.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Admin/console ports filtered/closed from the public internet.",
+        "expected_output": "Both ports were closed or filtered: supports true if the address and the ports are right. Any HTTP status from an admin path or the console, 403 included, means that something answered: exposed (false), whatever the rules say, unless the owner shows that a proxy in front gave this answer and blocks these paths, or that the record came from other settings or another address. Another error, a missing record or an old one is no answer by itself: the step before decides.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "If the owner shows that the storage is a cloud provider's service, such as S3, Google Cloud Storage or Azure Blob, with no server or admin interface of its own, answer true, and note that and who showed it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
         "source": "general-knowledge"
       }
     ],
@@ -812,24 +965,33 @@
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
     "option_description": "Interpreted boolean (secure=true): management/operator interfaces fronting the object store (web console, management ports) are not reachable from the public internet.",
-    "security_impact": "One of the OR-triggers of the \"Known-CVE exposure + open network surface & residency drift\" exposure — fires when edge_management_interfaces_not_internet_reachable is false, increasing the surface available to chain the info-disclosure CVE into admin takeover, CVE-2023-28434 (T1552).",
+    "security_impact": "The exposure \"Known-CVE exposure + open network surface & residency drift\" fires when this is false. This increases the surface available to chain the info-disclosure CVE into admin takeover, CVE-2023-28434.",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "Scan the management/console ports from an external network to confirm they are not internet-reachable.",
-        "command": "nmap -p 9001 <minio-host>",
+        "type": "process_audit",
+        "instruction": "Ask the owner for the console's port, which the server's --console-address option or its environment sets, for any other management port, and for the host name of any proxy in front of them. Then review the security group / firewall / ingress rules fronting these ports, on the server and on the proxy.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Console/management port filtered/closed from the public internet (secure). Open = internet-reachable.",
+        "expected_output": "Ingress to management interfaces restricted to private/admin networks, not 0.0.0.0/0 or ::/0: true, unless the next step shows a bad result. The internet can reach one of them: false. Nobody can show the rules: leave the question open, unless the next step already means false.",
         "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the security group / firewall / ingress rules fronting the management interface.",
+        "instruction": "The step before decides, unless this record shows a bad result. Ask the owner for the dated record of a scan of these ports from the public internet, on the server and on any proxy in front, and of what an open port serves. If there is none, the owner can make the scan; do not make it yourself. The record has to name the addresses and ports that were tested. It must be newer than the last change of the firewall, the proxy and the server's settings.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ingress to management interfaces restricted to private/admin networks, not 0.0.0.0/0.",
+        "expected_output": "A port that was open and serves the console or another management interface = internet-reachable (false), whatever the rules say, unless the owner shows that the record came from other settings or another address. Closed or filtered ports support true if the addresses and the ports are right: the step before decides. An open port that serves no management interface, a scan that found no host up, a missing record or an old one is no answer by itself: the step before decides.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "If the owner shows that the storage is a cloud provider's service, such as S3, Google Cloud Storage or Azure Blob, with no server or admin interface of its own, answer true, and note that and who showed it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
         "source": "general-knowledge"
       }
     ],
@@ -842,7 +1004,7 @@
   {
     "option_name": "data_residency_region_pinned",
     "option_description": "Interpreted boolean (secure=true): stored objects (and any cross-region replication targets) are pinned to an approved Region / sovereignty boundary, so regulated PII/backups stay within permitted jurisdiction.",
-    "security_impact": "One of the OR-triggers of the \"Known-CVE exposure + open network surface & residency drift\" exposure — fires when data_residency_region_pinned is false, i.e. data is resident in or replicated to a non-approved Region (residency/sovereignty drift) (T1530).",
+    "security_impact": "The exposure \"Known-CVE exposure + open network surface & residency drift\" fires when this is false: data is resident in or replicated to a non-approved Region (residency/sovereignty drift).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -850,7 +1012,7 @@
         "command": "aws s3api get-bucket-location --bucket <bucket>; aws s3api get-bucket-replication --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "LocationConstraint = an approved Region; ReplicationConfiguration destinations all in approved Regions (or ReplicationConfigurationNotFoundError if CRR unused).",
+        "expected_output": "LocationConstraint = an approved Region; null means us-east-1. The replication output names the destination buckets, not their Regions: run get-bucket-location for each of them too. Secure: all in approved Regions. Insecure: one that is not. ReplicationConfigurationNotFoundError means that there is no replication. Any other error means nothing was read.",
         "source": "AWS S3 User Guide - Security best practices for Amazon S3"
       },
       {
@@ -860,6 +1022,24 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "location resolves to an approved Region/multi-region; non-approved location = residency drift.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Azure: read the locations of the storage account. A geo-redundant account copies the data to a second region.",
+        "command": "az storage account show -n <acct> -g <rg> --query '{primary:primaryLocation,secondary:secondaryLocation,sku:sku.name}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Secure: every location shown is approved, and so are the locations of the accounts that object replication writes to, which the owner names. Insecure: one that is not. secondary null means that there is no second region. An error means nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "MinIO: ask the owner to show where the servers and the targets of any replication are.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every place is in an approved Region: secure. One outside: insecure.",
         "source": "general-knowledge"
       }
     ],
@@ -878,7 +1058,7 @@
         "command": "aws s3api get-bucket-encryption --bucket <bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ServerSideEncryptionConfiguration.Rules[] with SSEAlgorithm AES256 or aws:kms: Storage level (disk, TDE, SSE) for each copy in the bucket that the application does not encrypt before upload. ServerSideEncryptionConfigurationNotFoundError: None for those copies.",
+        "expected_output": "ServerSideEncryptionConfiguration.Rules[] with SSEAlgorithm AES256 or aws:kms: Storage level (disk, TDE, SSE) for each copy in the bucket that the application does not encrypt before upload. ServerSideEncryptionConfigurationNotFoundError: None for those copies. The setting covers only objects written since it was made. For objects from before 2023 or from before the setting, check one: aws s3api head-object --bucket <bucket> --key <key> --query '{sse:ServerSideEncryption}'. sse null: None for those copies.",
         "source": "AWS CLI s3api get-bucket-encryption command reference"
       },
       {
@@ -887,8 +1067,8 @@
         "command": "mc encrypt info myminio/<bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Auto encryption configured (SSE-KMS): Storage level (disk, TDE, SSE) for the copies the application does not encrypt. 'Auto encryption is not set': None for those copies.",
-        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
+        "expected_output": "Auto encryption configured (SSE-KMS): Storage level (disk, TDE, SSE) for the copies the application does not encrypt. 'Auto encryption is not set': MINIO_KMS_AUTO_ENCRYPTION=on in the server's environment has the same effect. Without it, look whether the disks or volumes under MinIO are encrypted: if so, also Storage level (disk, TDE, SSE), otherwise None for those copies. Auto encryption covers only objects written since it was set. Check an older one with mc stat myminio/<bucket>/<object>: if it shows no encryption, the disks or volumes decide for those copies in the same way. An error means nothing was read.",
+        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md"
       },
       {
         "type": "pitfalls",
@@ -929,7 +1109,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "SSE-KMS with a named key ID from the configured KES or KMS backend: a symmetric key held in a key service: Symmetric.",
-        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
+        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md"
       },
       {
         "type": "what_counts",
@@ -961,7 +1141,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "SSE-KMS with a named key ID from the configured KES or KMS backend: Separate (KMS, HSM or the application), unless that backend's keys are kept on the storage hosts or in the same backups as the objects (then With the data).",
-        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md (corpus)"
+        "source": "MinIO KMS / Server-Side Encryption guide docs/kms/README.md"
       },
       {
         "type": "pitfalls",

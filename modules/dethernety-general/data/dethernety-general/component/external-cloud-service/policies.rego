@@ -4,7 +4,7 @@ package _dt_built_in.exposures.external_cloud_service
 
 _over_privileged_wildcard_iam_to_the_service_def := {
     "name": "Over-privileged / wildcard IAM to the service",
-    "description": "The consuming identities/roles hold wildcard '*:*' or full-admin policies instead of least-privilege, per-action/per-resource scoping; once any such credential is leaked or assumed, an attacker inherits broad valid-account access to the service that looks like normal traffic.",
+    "description": "The consuming identities/roles hold policies with all actions, or all actions of this service, on all resources, or full-admin policies instead of least-privilege, per-action/per-resource scoping; once any such credential is leaked or assumed, an attacker inherits broad valid-account access to the service that looks like normal traffic.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -51,8 +51,18 @@ _long_lived_static_credentials_instead_of_federation_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1078",
-            "attributes": {}
+            "value": "T1552.001",
+            "attributes": {
+                "justification": "An adversary who searches the consumer's code or configuration can find the long-lived static access keys embedded there for the external cloud service."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1550.001",
+            "attributes": {
+                "justification": "An adversary who steals a long-lived static access key can use it against the external cloud service for as long as it stays valid."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -210,7 +220,16 @@ _unmonitored_access_exfiltration_over_the_trusted_service_def := {
     "category": "",
     "criticality": "medium",
     "score": 6.5,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1567",
+            "attributes": {
+                "justification": "Where nobody watches for bulk exports, an adversary takes stolen data out through the cloud service itself, which the firewall already allows (Exfiltration Over Web Service, T1567)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 

@@ -2,7 +2,7 @@
   {
     "option_name": "ingress_default_deny_enforced",
     "option_description": "Attests that the network edge enforces default-deny inbound: only documented, allow-listed (proto, port, destination) tuples cross-referenced to an asset inventory are reachable from untrusted networks; no any/any/allow rule, no shadow public IP, no forgotten dev/debug port.",
-    "security_impact": "References \"Exploit of public-facing application\" — one of its OR-conditions — firing when ingress_default_deny_enforced is false (ATT&CK T1190). A missing default-deny baseline is what turns an internal-only service vulnerability into an internet-exploitable one, because surface that should never have been reachable becomes the initial-access path.",
+    "security_impact": "The exposure \"Exploit of public-facing application\" fires when this is false (T1190). A missing default-deny baseline is what turns an internal-only service vulnerability into an internet-exploitable one, because surface that should never have been reachable becomes the initial-access path.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -15,11 +15,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "Run an external full-port scan against the organization's public IP range and compare open ports to the documented allow-list.",
-        "command": "nmap -Pn -p- -T4 <public_ip_range>",
+        "instruction": "First list the public addresses that the cloud accounts and the internet provider show for the organization, and compare them with the asset inventory and with the addresses in the last authorized scan. Then compare the ports that are open on these addresses with the documented allow-list. Read the result of the last authorized scan, and check that it is newer than the last change of the rules. If there is none, agree one with the network's owner: which addresses, which ports and when.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only documented service ports (e.g. 443, 25 on the mail relay) are open from the internet; no management ports (22, 3389, 5985, 8443-admin), DB ports (3306, 5432, 27017, 6379), nor file-share ports (445, 2049) reachable externally.",
+        "expected_output": "Only documented service ports (e.g. 443, 25 on the mail relay) are open from the internet; no management ports (22, 3389, 5985, 8443-admin), DB ports (3306, 5432, 27017, 6379), nor file-share ports (445, 2049) reachable externally. Every public address is in the inventory: one that is not is insecure. An address that the scan left out is not answered yet.",
         "source": "CIS Controls v8 Control 12 Network Infrastructure Management"
       }
     ],
@@ -32,24 +32,24 @@
   {
     "option_name": "waf_active_blocking_on_public_web",
     "option_description": "Attests that a Web Application Firewall (cloud WAF, ModSecurity + OWASP CRS, or equivalent) sits in front of every public-facing HTTP application in BLOCKING mode (not DetectionOnly / monitor-only) with anomaly scoring at sensible thresholds — a WAF in monitor-only is telemetry, not a control.",
-    "security_impact": "References \"Exploit of public-facing application\" — one of its OR-conditions — firing when waf_active_blocking_on_public_web is false (ATT&CK T1190). When the WAF is monitor-only or absent, SQLi / XSS / deserialization / RCE payloads reach the origin and the perimeter offers no compensating filter against an unpatched application.",
+    "security_impact": "The exposure \"Exploit of public-facing application\" fires when this is false (T1190). When the WAF is monitor-only or absent, SQLi / XSS / deserialization / RCE payloads reach the origin and the perimeter offers no compensating filter against an unpatched application.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the ModSecurity engine mode from the WAF configuration.",
+        "instruction": "Do this for every public HTTP app. Read the ModSecurity engine mode from the WAF configuration. Then read in the web server's configuration which rule set is loaded (the Include lines) and whether a site sets its own SecRuleEngine. For a cloud WAF, read the mode of the policy in front of the app instead.",
         "command": "grep -E '^SecRuleEngine' /etc/modsecurity/modsecurity.conf",
         "file_path": "/etc/modsecurity/modsecurity.conf",
         "navigation": null,
-        "expected_output": "SecRuleEngine On (blocking). 'DetectionOnly' or 'Off' is insecure.",
+        "expected_output": "Secure: for every public app, SecRuleEngine is On (blocking), the OWASP CRS or an equivalent rule set is loaded, and no site sets SecRuleEngine to DetectionOnly or Off. 'DetectionOnly' or 'Off', or an engine without a rule set, is insecure. Cloud WAF: the policy has such a rule set in a blocking mode (Prevention or Block), not only Detection, Count or Log. A public app without a WAF is insecure.",
         "source": "OWASP CRS / ModSecurity documentation"
       },
       {
         "type": "network_test",
-        "instruction": "Send a known-malicious payload to a public endpoint and verify the WAF blocks it at the edge.",
-        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' \"https://<public_hostname>/?q=' OR 1=1--\"",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the WAF's policy, of their own request through the public address's WAF with a harmless test string that every rule set knows, such as a script tag with an alert, and of the same request without the string. The record needs only the two statuses, and whether the second answer was the WAF's block page or the normal page. Don't send the requests yourself. The policy of the step before comes first wherever it can decide, but a request with the string that wasn't blocked counts, whatever the policy says.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "WAF returns 403 (blocked). CRS default inbound anomaly threshold is 5; a single critical-severity match causes a block.",
+        "expected_output": "The plain request was answered and the one with the string got the WAF's refusal (403, 406 or its block page, also with status 200): the WAF blocks in front of this app. Both got the normal page: the WAF only monitors, so false. The plain request was refused too, got an error or got no answer: the test shows nothing, and the owner has to repeat it with a page that answers. It isn't clear whether the WAF blocked the one with the string, for example because the application itself can have refused it: the owner says it from the WAF's log; if nobody can, the record shows nothing. No record, or only an older one: the policy decides. If nobody can show the policy of an app, a good record for this app decides; without one, leave the question open, unless another app already means false.",
         "source": "OWASP CRS (crs-setup.conf.example — inbound_anomaly_score_threshold default 5)"
       }
     ],
@@ -62,7 +62,7 @@
   {
     "option_name": "remote_access_via_ztna_or_mfa_vpn",
     "option_description": "Attests that remote workforce access uses a Zero-Trust Network Access broker or, at minimum, a VPN that enforces phishing-resistant MFA, AND that the tunnel exits into a segmented zone with per-application authorization — not onto a flat internal LAN with broad east-west reachability.",
-    "security_impact": "References \"External remote service compromise without MFA\" — its sole OR-condition — firing when remote_access_via_ztna_or_mfa_vpn is false (ATT&CK T1133, T1078). Without MFA at the remote-access edge, stuffed / phished / infostealer-harvested credentials become initial access; without downstream segmentation, that initial access becomes the whole internal LAN.",
+    "security_impact": "The exposure \"External remote service compromise without MFA\" fires when this is false (T1133, T1078). Without MFA at the remote-access edge, stuffed / phished / infostealer-harvested credentials become initial access; without downstream segmentation, that initial access becomes the whole internal LAN.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -70,16 +70,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented architecture shows MFA required on every remote-access authentication; tunnel exits into a segmented zone with per-application policy, not into the office LAN with broad east-west reachability.",
+        "expected_output": "Documented architecture shows MFA required on every remote-access authentication, and for a VPN phishing-resistant MFA (FIDO2/WebAuthn or certificate-based); tunnel exits into a segmented zone with per-application policy, not into the office LAN with broad east-west reachability.",
         "source": "MITRE ATT&CK T1133 (External Remote Services — M1032 MFA, M1030 Network Segmentation)"
       },
       {
         "type": "command",
-        "instruction": "Inspect VPN/ZTNA authentication configuration and verify MFA assertions are present in successful-auth logs (vendor-specific).",
-        "command": "# vendor-specific: show authentication config / verify MFA assertion in VPN logs",
+        "instruction": "In the VPN or ZTNA product's web interface, read which authentication policy applies to remote access and whether it asks for a second factor, which kinds it accepts and which users are exempt, then check in one successful sign-in of a test account that the factor was recorded. Do not print the authentication configuration: it holds the shared secrets of the RADIUS and LDAP servers.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "VPN/ZTNA logs show every successful authentication included an MFA factor (TOTP, FIDO2, push); no users carry MFA-bypass exemptions.",
+        "expected_output": "The policy requires MFA for all users, without exemptions, and the test sign-in shows the factor. A VPN must accept only a phishing-resistant factor (FIDO2/WebAuthn or certificate-based): TOTP, SMS or push is not enough there.",
         "source": "NIST SP 800-207 Zero Trust Architecture"
       }
     ],
@@ -91,17 +91,17 @@
   },
   {
     "option_name": "edge_appliance_patched_within_sla",
-    "option_description": "Attests that every internet-facing edge appliance (VPN gateway, NGFW, load balancer, mail gateway) is on a vendor-supported non-EOL firmware build, with no CISA KEV-listed CVE past its remediation deadline — typically 15 days for internet-facing KEV entries per CISA BOD 22-01.",
-    "security_impact": "References \"Unpatched edge-appliance KEV chain\" — one of its OR-conditions — firing when edge_appliance_patched_within_sla is false (ATT&CK T1190, T1133, T1599). A mass-exploited n-day in a perimeter device (CVE-2024-3400 PAN-OS, CVE-2023-46805/CVE-2024-21887 Ivanti, CVE-2024-23113 FortiOS) gives the attacker a privileged position INSIDE the perimeter with no downstream control to defeat.",
+    "option_description": "Whether every edge appliance that can be reached from the internet (VPN gateway, NGFW, load balancer, mail gateway) runs firmware that its vendor still supports, and no flaw from CISA's list of exploited flaws (KEV) is left open longer than the organisation's own deadline, and never longer than 14 days after it was listed.",
+    "security_impact": "The exposure \"Unpatched edge-appliance KEV chain\" fires when this is false (T1190). A mass-exploited n-day in a perimeter device (CVE-2024-3400 PAN-OS, CVE-2023-46805/CVE-2024-21887 Ivanti, CVE-2024-21762 FortiOS) gives the attacker a privileged position INSIDE the perimeter with no downstream control to defeat.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Cross-reference the edge-appliance patch register against the CISA KEV catalog and vendor advisories.",
+        "instruction": "Compare the patch register of the edge appliances with CISA's list of exploited flaws (KEV) and with the vendors' advisories. Ask also for the organisation's own deadline for such flaws.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Patch register shows every edge appliance is on a vendor-supported, non-EOL firmware; no entry in the CISA KEV catalog applies to a running version past its remediation deadline (CISA BOD 22-01 floor: 15 days for internet-facing KEV vulns for federal agencies; private orgs commonly adopt 14-30 day SLA).",
-        "source": "CISA BOD 22-01 (Reducing the Significant Risk of Known Exploited Vulnerabilities)"
+        "expected_output": "Every edge appliance runs firmware that its vendor still supports, and no listed flaw that applies to a running version has been open longer than the organisation's own deadline, or longer than 14 days after it was listed: supports true, and the next step checks the running versions. If the organisation has no deadline of its own, the 14 days count. A longer deadline doesn't help. One appliance without vendor support, or one listed flaw that has been open longer: false. A listed flaw that is still open inside both limits doesn't mean false. Nobody can show the versions or the dates: leave the question open.",
+        "source": "CISA BOD 26-04 (Prioritizing Security Updates Based on Risk)"
       },
       {
         "type": "command",
@@ -109,7 +109,7 @@
         "command": "# vendor-specific: show version / get system status / pan-os request system info",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Running build matches the vendor's currently-supported security release; CVE-2024-3400 (PAN-OS), CVE-2024-21887/CVE-2023-46805 (Ivanti CS), CVE-2024-23113 (FortiOS) are not applicable.",
+        "expected_output": "Every running build is the one that the patch register names: the step before decides. Another build: repeat the comparison with it. Examples of flaws to look for are CVE-2024-3400 (PAN-OS), CVE-2024-21887 and CVE-2023-46805 (Ivanti CS) and CVE-2024-21762 (FortiOS).",
         "source": "CISA Known Exploited Vulnerabilities Catalog"
       }
     ],
@@ -122,15 +122,15 @@
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
     "option_description": "Attests that admin / management planes (firewall admin GUIs, hypervisor consoles, IPMI/BMC, cloud-provider admin APIs, Kubernetes API server, Jenkins, RDP/SSH jump hosts) bind only to the internal management VLAN and are not reachable from the public internet — admin access goes through a bastion or ZTNA tunnel.",
-    "security_impact": "References \"Unpatched edge-appliance KEV chain\" — one of its OR-conditions — firing when edge_management_interfaces_not_internet_reachable is false (ATT&CK T1190, T1133, T1599). Most weaponised edge-appliance CVEs (Ivanti CS, FortiOS, PAN-OS) are only exploitable because their management interfaces are publicly exposed; hiding the management plane reduces a critical RCE to a same-VLAN-only finding.",
+    "security_impact": "The exposure \"Unpatched edge-appliance KEV chain\" fires when this is false (T1190). Most weaponised edge-appliance CVEs (Ivanti CS, FortiOS, PAN-OS) are only exploitable because their management interfaces are publicly exposed; hiding the management plane reduces a critical RCE to a same-VLAN-only finding.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Scan the org's public IPs for the well-known admin ports of common edge appliances.",
-        "command": "nmap -Pn -p 22,3389,8443,9443,4443,10250 <external_public_ip>",
+        "instruction": "Ask the owner of the edge devices for the dated record, newer than the last change of the devices and their rules, of their own scan with this command from the internet: the org's public IPs on the well-known admin ports of common edge appliances, and on a device's real admin port if it is another one. The record says whether the devices answered from the management network at the same time. Don't scan them yourself. The next step comes first wherever it can decide, but an admin interface that answered in a fresh record counts, whatever that step shows.",
+        "command": "nmap -Pn -p 22,80,443,3389,4443,5985,5986,6443,8080,8443,9443,10250,10443 <external_public_ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All admin/management ports closed or filtered from the public internet; admin access reachable only via the bastion/ZTNA tunnel.",
+        "expected_output": "In the record, all admin/management ports closed or filtered from the public internet; admin access reachable only via the bastion/ZTNA tunnel: supports true. An open port 80, 443, 4443, 8080, 8443, 9443 or 10443 can belong to a public service or a VPN portal: the owner says what answers there. An admin sign-in page is insecure. So is any other open port of the list, unless the owner shows that no admin service answers there. No record, or only an older one: the next step decides.",
         "source": "CIS Controls v8 Control 12 Safeguard 12.8 (Maintain Dedicated Computing Resources for All Administrative Work)"
       },
       {
@@ -139,7 +139,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented operator runbook proves that admin UIs of edge appliances (Fortinet, Palo Alto, Ivanti, F5, Cisco) bind only to internal management VLAN, not the WAN interface.",
+        "expected_output": "Documented operator runbook proves that admin UIs of edge appliances (Fortinet, Palo Alto, Ivanti, F5, Cisco) bind only to internal management VLAN, not the WAN interface. Nobody can show the bindings of every device: a good fresh record in the first step decides if it covers all public addresses and the real admin port of every device, and the devices answered from the management network at the same time; without it, leave the question open, unless something already means false.",
         "source": "CIS Controls v8 Control 12 (Network Infrastructure Management)"
       }
     ],
@@ -152,7 +152,7 @@
   {
     "option_name": "ddos_protection_in_place",
     "option_description": "Attests that volumetric (L3/L4) and application-layer (L7) DDoS protection exists upstream of the org's bandwidth bottleneck — a CDN / scrubbing provider / cloud-native DDoS service — so an attack exceeding link capacity does not saturate the link itself, plus a documented runbook for engaging the scrubber during an active flood.",
-    "security_impact": "References \"Network denial of service\" — its sole OR-condition — firing when ddos_protection_in_place is false (ATT&CK T1498). When the flood exceeds the link capacity at the target, on-prem filtering cannot help — only upstream interception by ISP, CDN, or scrubbing services preserves availability.",
+    "security_impact": "The exposure \"Network denial of service\" fires when this is false (T1498). When the flood exceeds the link capacity at the target, on-prem filtering cannot help — only upstream interception by ISP, CDN, or scrubbing services preserves availability.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -160,16 +160,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Contract / config evidence of an upstream DDoS service (AWS Shield Advanced, Cloudflare, Akamai Prolexic, Azure DDoS Protection, GCP Cloud Armor) covering each public-facing entry point; runbook for engaging the scrubbing provider during an active flood.",
+        "expected_output": "Contract / config evidence of an upstream DDoS service (AWS Shield Advanced, Cloudflare, Akamai Prolexic, Azure DDoS Protection, GCP Cloud Armor) covering each public-facing entry point; runbook for engaging the scrubbing provider during an active flood. L3/L4 protection is needed at every entry point, and L7 protection at every one that serves HTTP or HTTPS. There, a service for L3/L4 only, such as Azure DDoS Protection, needs a WAF or CDN with protection against HTTP floods beside it; without one, insecure.",
         "source": "MITRE ATT&CK T1498 Network Denial of Service (M1037 Filter Network Traffic — upstream interception)"
       },
       {
         "type": "network_test",
-        "instruction": "Resolve each public hostname and inspect response headers for CDN/scrubbing-provider markers (the attacker's traffic should be terminating at the provider, not the origin).",
-        "command": "dig +short <public_hostname>; curl -sI https://<public_hostname> | grep -iE 'server|cf-ray|x-amz-cf'",
+        "instruction": "Resolve each public hostname with the first command: this is a public record. For the second command, ask the owner of the site for the dated record, newer than the last change of the DNS record or the provider, of their own request, which shows the response headers with the CDN/scrubbing-provider markers (the attacker's traffic should be terminating at the provider, not the origin). Don't send that request yourself.",
+        "command": "dig +short <public_hostname>; curl -sS -o /dev/null -D - https://<public_hostname> | grep -iE '^(HTTP/|server:|cf-ray:|x-amz-cf)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "DNS resolves to a CDN/scrubbing provider's IP range (Cloudflare, AWS CloudFront, Akamai) rather than directly to the origin; response headers show provider markers (cf-ray, x-amz-cf-id).",
+        "expected_output": "DNS resolves to a CDN/scrubbing provider's IP range (Cloudflare, AWS CloudFront, Akamai) rather than directly to the origin; in the record, the response headers show provider markers (cf-ray, x-amz-cf-id). A missing marker proves nothing: compare the addresses with the provider's own ranges. An address of the origin itself is no finding if the first step shows that a service such as AWS Shield Advanced or Azure DDoS Protection covers this address. No output or a curl error answers nothing. No record, or only an older one: the first step and the addresses decide. Nobody can show there which service covers an entry point: leave the question open, unless another entry point is known to have none.",
         "source": "MITRE ATT&CK T1498 mitigation guidance (provider solutions)"
       }
     ],
@@ -182,15 +182,15 @@
   {
     "option_name": "egress_default_deny_enforced",
     "option_description": "Attests that outbound traffic from internal networks is default-deny with an allowlist of legitimate destinations / FQDNs, and that client-side DNS-over-HTTPS to public resolvers (1.1.1.1 / 8.8.8.8) is blocked so corporate DNS inspection cannot be bypassed.",
-    "security_impact": "References \"Application-layer egress C2\" — its sole OR-condition — firing when egress_default_deny_enforced is false (ATT&CK T1071). Without egress filtering, established footholds beacon out over HTTPS/DNS/SMTP to attacker C2 and exfiltrate data; application-layer C2 blends with legitimate traffic and can only be defeated at the destination by an FQDN allowlist.",
+    "security_impact": "The exposure \"Application-layer egress C2\" fires when this is false (T1071). Without egress filtering, established footholds beacon out over HTTPS/DNS/SMTP to attacker C2 and exfiltrate data; application-layer C2 blends with legitimate traffic and can only be defeated at the destination by an FQDN allowlist.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From inside the internal segment, attempt to reach an arbitrary internet destination not on the allowlist.",
+        "instruction": "Ask the owner of the network for the dated record, newer than the last change of the egress rules, of their own test with this command: from inside the internal segment, they try to reach an internet destination of their choice that is not on the allowlist. Don't make the test yourself. The next step comes first wherever it can decide, but a destination that was reached in a fresh record counts, whatever that step shows.",
         "command": "# from inside the segment: curl -sS --max-time 5 https://<arbitrary-internet-host>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Arbitrary external destinations are blocked; only allowlisted FQDNs (package mirrors, vendor APIs, telemetry sinks) are reachable. DNS resolution for unlisted destinations does not succeed via the corporate resolver.",
+        "expected_output": "In the record, arbitrary external destinations are blocked; only allowlisted FQDNs (package mirrors, vendor APIs, telemetry sinks) are reachable. DNS resolution for unlisted destinations does not succeed via the corporate resolver: this supports true, but it doesn't show whether DNS-over-HTTPS is blocked, so the next step decides. An unlisted destination that answered: false. A block page or an error page of the proxy or the firewall is no such answer. No record, or only an older one: the next step decides.",
         "source": "MITRE ATT&CK T1071 Application Layer Protocol (M1037 Filter Network Traffic — egress)"
       },
       {
@@ -199,7 +199,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Egress proxy / NGFW config shows default-deny outbound; documented allowlist of categories/FQDNs; DNS-over-HTTPS only to approved enterprise resolvers (no client-side DoH to 1.1.1.1/8.8.8.8 bypassing inspection).",
+        "expected_output": "Egress proxy / NGFW config shows default-deny outbound; documented allowlist of FQDNs (allowing whole web categories is not enough); DNS-over-HTTPS only to approved enterprise resolvers (no client-side DoH to 1.1.1.1/8.8.8.8 bypassing inspection). Nobody can show the configuration: leave the question open, unless a fresh record in the first step already means false.",
         "source": "NIST SP 800-41 Rev.1 (default-deny firewall policy)"
       }
     ],
@@ -212,25 +212,34 @@
   {
     "option_name": "dns_hardened",
     "option_description": "Attests that authoritative DNS for the org's domains is hardened: DNSSEC signed with a valid DS record at the parent zone, no dangling CNAMEs pointing to deprovisioned cloud resources (continuous subdomain-takeover monitoring), SPF -all / DKIM / DMARC p=reject published, and the registrar account has MFA plus a registrar-lock against social-engineered hijack.",
-    "security_impact": "References \"DNS hijack or subdomain takeover\" — its sole OR-condition — firing when dns_hardened is false (ATT&CK T1584.002). Without DNSSEC, registrar MFA+lock, and dangling-CNAME monitoring, an attacker can serve content under the org's own domain — defeating TLS validation from the user's perspective.",
+    "security_impact": "The exposure \"DNS hijack or subdomain takeover\" fires when this is false (T1584.001). Without DNSSEC, registrar MFA+lock, and dangling-CNAME monitoring, an attacker can serve content under the org's own domain — defeating TLS validation from the user's perspective.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Verify DNSSEC chain-of-trust by checking the AD flag on the SOA response and the DS record at the parent TLD.",
-        "command": "dig +dnssec <domain> SOA; dig DS <domain> @<parent-tld-nameserver>",
+        "command": "dig +dnssec <domain> SOA @1.1.1.1; dig DS <domain> @<parent-tld-nameserver>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "AD flag set on the response; valid DS record present at the parent zone (proves DNSSEC chain-of-trust delegation, not just signing).",
+        "expected_output": "AD flag set on the response; valid DS record present at the parent zone (proves DNSSEC chain-of-trust delegation, not just signing). The AD flag counts only from a resolver that validates DNSSEC, such as 1.1.1.1. A timeout or a connection error answers nothing.",
         "source": "RFC 4033/4035 DNSSEC (canonical assessor procedure)"
       },
       {
         "type": "command",
-        "instruction": "Look up the SPF, DMARC, and DKIM TXT records published for the domain.",
-        "command": "dig TXT <domain>; dig TXT _dmarc.<domain>; dig TXT default._domainkey.<domain>",
+        "instruction": "Look up the SPF, DMARC, and DKIM TXT records published for the domain. Take the DKIM selector from the mail service's DKIM settings, or from s= in the DKIM-Signature header of a message that the domain sent.",
+        "command": "dig TXT <domain>; dig TXT _dmarc.<domain>; dig TXT <selector>._domainkey.<domain>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "v=spf1 ... -all (or ~all) hard-fail SPF; v=DMARC1; p=reject (or p=quarantine) with rua= reporting; DKIM key published.",
+        "expected_output": "v=spf1 ... -all hard-fail SPF (~all is not enough); v=DMARC1 with p=reject (p=quarantine or p=none is not enough); DKIM key published. No record for a guessed selector answers nothing, and neither does a timeout or a connection error. If the owner shows that the domain sends no mail, no DKIM key is needed: note that.",
         "source": "DMARC.org / RFC 7489"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the DNS owner to show the MFA setting of the registrar account, the lock of the domain, and the latest result of the monitoring for subdomain takeover.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "MFA is on for every user of the registrar account, the domain is locked (clientTransferProhibited or a registry lock), and the monitoring runs continuously and shows no open dangling CNAME. If one of these is missing, insecure. If nobody can show them, leave the question open, unless another step already means insecure.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -241,25 +250,25 @@
   },
   {
     "option_name": "cloud_objects_not_anonymously_public",
-    "option_description": "Attests that no object-storage bucket (S3, Azure Blob, GCS) or static-website endpoint is anonymously readable unless it is intentionally a public website asset, and that account-level public-access-block is enforced (S3 BlockPublic*=true, Azure allowBlobPublicAccess=false, GCS publicAccessPrevention=enforced).",
-    "security_impact": "References \"Cloud-object anonymous exposure\" — its sole OR-condition — firing when cloud_objects_not_anonymously_public is false (ATT&CK T1530). The boundary class deliberately covers the SaaS-edge surface, not only the firewall edge: a public bucket holding sensitive data is exfil via a single unauthenticated HTTPS GET.",
+    "option_description": "Attests that no object-storage bucket (S3, Azure Blob, GCS) or static-website endpoint is anonymously readable unless it is intentionally a public website asset, and that public access is blocked for the whole account, or for each bucket that holds non-public data (S3 BlockPublic*=true, Azure allowBlobPublicAccess=false, GCS publicAccessPrevention=enforced).",
+    "security_impact": "The exposure \"Cloud-object anonymous exposure\" fires when this is false (T1530). The boundary class deliberately covers the SaaS-edge surface, not only the firewall edge: a public bucket holding sensitive data is exfil via a single unauthenticated HTTPS GET.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Query the account-level and per-bucket public-access-block configuration on each cloud provider.",
-        "command": "aws s3api get-public-access-block --account-id <id> --bucket <bucket>; az storage account show -n <acct> --query 'allowBlobPublicAccess'",
+        "instruction": "Query the account-level and per-bucket public-access-block configuration on each cloud provider. The owner names every cloud account in use, and every bucket and storage account that holds non-public data. Run the first command for each AWS account. If an account isn't blocked as a whole, run the second command for each of these buckets in it. Run the commands for Azure and Google Cloud for each storage account and each bucket that the owner named.",
+        "command": "aws s3control get-public-access-block --account-id <id>; aws s3api get-public-access-block --bucket <bucket>; az storage account show -n <acct> --query 'allowBlobPublicAccess'; gcloud storage buckets describe gs://<bucket> --format='default(public_access_prevention)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "BlockPublicAcls=true, IgnorePublicAcls=true, BlockPublicPolicy=true, RestrictPublicBuckets=true on every bucket; Azure allowBlobPublicAccess=false. GCS bucket iamConfiguration.publicAccessPrevention=enforced.",
+        "expected_output": "S3: BlockPublicAcls=true, IgnorePublicAcls=true, BlockPublicPolicy=true, RestrictPublicBuckets=true at the account level (first command); this covers every bucket of the account, also one without a setting of its own, and also the next bucket that somebody makes. NoSuchPublicAccessBlockConfiguration from the first command means that the account has no such block. Then, or if one of the four isn't true there, the second command has to show all four as true for each bucket that holds non-public data. One of these buckets with another value, or with NoSuchPublicAccessBlockConfiguration from the second command: insecure. Azure allowBlobPublicAccess=false on each storage account that holds non-public data. An empty value or null there means that it was never set. On older accounts anonymous access is then allowed, so it counts like true (insecure), unless the owner shows that the account refuses anonymous access. This setting doesn't close a static website. Ask the owner whether the static website of one of these storage accounts is switched on and reachable from the internet. If it is off or can't be reached, it doesn't count. If it is on and can be reached, and its container $web holds non-public data: insecure. If the owner shows that $web holds only public content, it is fine in any case. Nobody can say what $web holds, and nobody can show that the website is off or can't be reached: leave the question open, unless something else already means insecure. GCS public_access_prevention is enforced for each bucket that holds non-public data; inherited counts only if the owner shows that an organization policy enforces it. Any other error answers nothing. Nobody can name all buckets and storage accounts with non-public data: leave the question open, unless one of them already means insecure, or public access is blocked as a whole for every account, on every cloud, that can hold such data, and no static website on Azure can be reached from the internet.",
         "source": "CIS Controls v8 Control 12 + vendor public-access-block reference"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt to fetch a non-public object via its anonymous public URL without credentials.",
+        "instruction": "Ask the owner for the dated record of a test with this command, made without credentials on the anonymous public URL of a non-public object. Don't make the test yourself. If there is no record that is newer than the last change of the access settings of the bucket or the object, the owner can make the test now. Step 1 comes first wherever it can decide, but a bad result in a fresh record counts, whatever step 1 shows. The record also says that the object exists. The owner confirms this first with their own sign-in: aws s3api head-object --bucket <bucket> --key <key>.",
         "command": "curl -sI https://<bucket>.s3.amazonaws.com/<key> # without credentials",
         "file_path": null,
         "navigation": null,
-        "expected_output": "HTTP 403 AccessDenied for any object not intended to be public. A 200 on a key holding non-public data is an exposure finding.",
+        "expected_output": "HTTP 403 for an object that exists: this object isn't public. It says nothing about other objects and buckets: step 1 decides. A 200 on a key holding non-public data is an exposure finding: insecure, whatever step 1 shows. A 403 for a key that doesn't exist, a 404, a redirect or no answer proves nothing. No record, or only an older one: no answer from this step, and step 1 decides.",
         "source": "AWS S3 public-access-block reference"
       }
     ],
@@ -272,15 +281,15 @@
   {
     "option_name": "perimeter_crossings_logged_and_centralized",
     "option_description": "Attests that every perimeter ingress and egress (edge-firewall ALLOW/DENY events, VPN session opens, WAF block events, cloud VPC flow logs) is shipped to a central tamper-resistant log store separate from the audited devices, with at least 90 days of online retention.",
-    "security_impact": "References \"Unmonitored perimeter crossings\" — its sole OR-condition — firing when perimeter_crossings_logged_and_centralized is false (ATT&CK T1562 Impair Defenses, T1070 Indicator Removal). Logs that live only on the edge device can be erased by an attacker who has just compromised that device — off-box centralisation per NIST AU-9(2) is the only integrity guarantee.",
+    "security_impact": "The exposure \"Unmonitored perimeter crossings\" fires when this is false (ATT&CK T1070 Indicator Removal). Logs that live only on the edge device can be erased by an attacker who has just compromised that device — off-box centralisation per NIST AU-9(2) is the only integrity guarantee.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Query the SIEM for the last 24h of edge-firewall, VPN, and WAF events and confirm every boundary device is reporting.",
-        "command": "# query SIEM for last 24h of edge firewall ALLOW/DENY events; VPN session-open events; WAF block events",
+        "instruction": "Query the SIEM for the last 24h of edge-firewall, VPN, and WAF events and cloud VPC flow logs, and confirm that every boundary device and every cloud VPC with internet access is reporting.",
+        "command": "# query SIEM for last 24h of edge firewall ALLOW/DENY events; VPN session-open events; WAF block events; cloud VPC flow logs",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Non-empty event stream from every boundary device covering the last 24h, with retention >= 90 days online + >= 12 months total.",
+        "expected_output": "Non-empty event stream from every boundary device and every cloud VPC with internet access covering the last 24h, with retention >= 90 days online.",
         "source": "CIS Controls v8 Control 8 Audit Log Management (8.9 centralization, 8.10 retention >=90d)"
       },
       {

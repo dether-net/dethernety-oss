@@ -23,7 +23,7 @@
       "edge_appliance_patched_within_sla": {
         "type": "boolean",
         "title": "Edge Appliances Patched Within SLA",
-        "description": "Every internet-facing edge appliance on vendor-supported non-EOL firmware; no KEV-listed CVE past CISA BOD 22-01 deadline (15d internet-facing).",
+        "description": "Every edge appliance that can be reached from the internet runs firmware that its vendor still supports. No flaw from CISA's list of exploited flaws (KEV) is left open longer than the organisation's own deadline, and never longer than 14 days after it was listed. The exposure fires when this is false.",
         "default": false
       },
       "edge_management_interfaces_not_internet_reachable": {
@@ -53,7 +53,7 @@
       "cloud_objects_not_anonymously_public": {
         "type": "boolean",
         "title": "Cloud Object Storage Not Anonymously Public",
-        "description": "No bucket (S3/Blob/GCS) holding non-public data permits anonymous read/write; account-level public-access-block enforced.",
+        "description": "No bucket (S3/Blob/GCS) holding non-public data permits anonymous read/write: public access is blocked for the whole account, or for each of these buckets.",
         "default": false
       },
       "perimeter_crossings_logged_and_centralized": {

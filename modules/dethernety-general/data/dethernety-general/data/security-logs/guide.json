@@ -2,15 +2,15 @@
   {
     "option_name": "audit_log_tamper_evident",
     "option_description": "Whether log records are protected against undetectable modification or deletion — append-only/WORM media, hash-chaining, or cryptographic signing — so any alteration of an existing record is detectable. The headline anti-cover-tracks property.",
-    "security_impact": "One of the OR-triggers for \"Logs not tamper-evident\" — fires when audit records are mutable flat files an attacker can edit or selectively delete without trace. Tamper-evidence (AU-9(1) write-once media, AU-9(3) cryptographic integrity) defeats ATT&CK Indicator Removal (T1070) and selective record tampering (T1565.001).",
+    "security_impact": "The exposure \"Logs not tamper-evident\" fires when this is false: audit records are mutable flat files an attacker can edit or selectively delete without trace. Tamper-evidence (AU-9(1) write-once media, AU-9(3) cryptographic integrity) defeats ATT&CK Indicator Removal (T1070) and selective record tampering.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm audit trails are written to hardware-enforced write-once media or that cryptographic integrity mechanisms protect audit records (write-once on initial generation and backup; cryptographic mechanisms to protect integrity of audit information and tools).",
+        "instruction": "Confirm audit trails are written to append-only or write-once (WORM) storage, or that cryptographic integrity mechanisms (a hash chain or a signature) protect audit records, and that access to the logs is monitored.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence of AU-9(1) write-once media and/or AU-9(3) cryptographic integrity protecting audit records. Absence of either = insecure.",
+        "expected_output": "One of these protects the records: append-only or write-once (WORM) storage (AU-9(1)), or a hash chain or signature (AU-9(3)). Access to the logs is also recorded and monitored. Both parts are there: true. No such mechanism, or nobody monitors access to the logs: false.",
         "source": "NIST SP 800-53 Rev 5 AU-9 / AU-9(1) / AU-9(3)"
       },
       {
@@ -32,7 +32,7 @@
   {
     "option_name": "file_integrity_monitoring_enabled",
     "option_description": "Whether file-integrity monitoring or change-detection software watches the log store such that existing log data cannot be changed without generating an alert.",
-    "security_impact": "One of the OR-triggers for \"Logs not tamper-evident\" — fires when no FIM/change-detection guards the log store, leaving record edits silent. FIM alerting on modification mitigates selective audit-record tampering (T1565.001) and in-transit modification at the destination.",
+    "security_impact": "The exposure \"Logs not tamper-evident\" fires when this is false: no FIM/change-detection guards the log store, leaving record edits silent. FIM alerting on modification mitigates selective audit-record tampering and in-transit modification at the destination.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -62,7 +62,7 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Whether audit records are stored in a repository on a physically different system or component than the one being audited, so a compromise of the monitored host cannot also erase its audit records.",
-    "security_impact": "One of the OR-triggers for \"Logs stored only locally — erased on host compromise\" — fires when logs live only on the generating host so a single host compromise lets the adversary clear the only copy (T1070.002). Off-host storage (AU-9(2)) and prompt backup to a difficult-to-alter central server defeat it.",
+    "security_impact": "The exposure \"Logs stored only locally — erased on host compromise\" fires when this is false: logs live only on the generating host so a single host compromise lets the adversary clear the only copy (T1070). Off-host storage (AU-9(2)) and prompt backup to a difficult-to-alter central server defeat it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -92,7 +92,7 @@
   {
     "option_name": "centralized_log_aggregation",
     "option_description": "Whether log collection and retention is centralized (e.g. a SIEM) across enterprise assets, so logs are aggregated off-host in near-real-time rather than remaining only on the source.",
-    "security_impact": "One of the OR-triggers for \"Logs stored only locally — erased on host compromise\" — fires when logs are siloed per-host with no off-host collection, so a host compromise can erase the only copy (T1070.002). Centralization (CIS 8.9) to a SIEM tier defeats it.",
+    "security_impact": "The exposure \"Logs stored only locally — erased on host compromise\" fires when this is false: logs are siloed per-host with no off-host collection, so a host compromise can erase the only copy (T1070). Centralization (CIS 8.9) to a SIEM tier defeats it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -100,7 +100,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A central aggregation tier (SIEM) exists and receives the asset's logs (Safeguard 8.9).",
+        "expected_output": "A central aggregation tier (SIEM) exists and receives the asset's logs in near real time (Safeguard 8.9): compare the time of a recent event with the time it arrived there. Logs that stay only on the host, or that arrive only in a batch, such as once a day: false.",
         "source": "CIS Controls v8 Control 8 Safeguard 8.9"
       },
       {
@@ -122,7 +122,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether read access to log data is limited to those with a business need and reviewed periodically — logs may contain sensitive data, and read access reveals what an attacker must erase.",
-    "security_impact": "One of the OR-triggers for \"Over-broad read/modify/delete access to logs\" — fires when logs are world-readable or broadly accessible. Least-privilege read access reviewed periodically (PCI 10.5.1, AU-9) mitigates unauthorized read access to the audit store (T1530) and reconnaissance of what to evade.",
+    "security_impact": "The exposure \"Over-broad read/modify/delete access to logs\" fires when this is false: logs are world-readable or broadly accessible. Least-privilege read access reviewed periodically (PCI 10.5.1, AU-9) mitigates unauthorized read access to the audit store and reconnaissance of what to evade.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -161,7 +161,7 @@
   {
     "option_name": "audit_management_restricted_to_privileged_subset",
     "option_description": "Whether access to management of the audit logging functionality is authorized only to a subset of privileged users, so general administrators cannot disable, reconfigure, or purge auditing.",
-    "security_impact": "One of the OR-triggers for \"Over-broad read/modify/delete access to logs\" — fires when audit management is broadly granted rather than restricted to a privileged subset (AU-9(4)), enabling adversaries to impair logging (T1562.002). Restricting audit-management defeats it.",
+    "security_impact": "The exposure \"Over-broad read/modify/delete access to logs\" fires when this is false: audit management is broadly granted rather than restricted to a privileged subset (AU-9(4)), enabling adversaries to impair logging. Restricting audit-management defeats it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -191,7 +191,7 @@
   {
     "option_name": "log_access_monitored",
     "option_description": "Whether all access to the logs is itself recorded and monitored, so an adversary reading or attempting to alter the audit trail is detected and unauthorized access/modification/deletion raises an alert.",
-    "security_impact": "One of the OR-triggers for \"Over-broad read/modify/delete access to logs\" — fires when there is no audit-of-the-audit, so tampering goes unseen. Recording and alerting on access to logs (PCI 10.2.3, AU-9) mitigates unauthorized read access (T1530) and impairing of defenses.",
+    "security_impact": "The exposure \"Over-broad read/modify/delete access to logs\" fires when this is false: there is no audit-of-the-audit, so tampering goes unseen. Recording and alerting on access to logs (PCI 10.2.3, AU-9) mitigates unauthorized read access and impairing of defenses.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -221,7 +221,7 @@
   {
     "option_name": "security_events_fully_logged",
     "option_description": "Whether the security-relevant event set is actually captured: authentication successes/failures, access-control/authorization failures, privileged/admin actions, account and auth-mechanism changes, access to audit logs, and audit-log start/stop/pause plus object create/delete.",
-    "security_impact": "One of the OR-triggers for \"Insufficient security-event coverage\" — fires when security-relevant event classes are partially or wholly uncaptured, letting malicious activity go unrecorded (T1562.006). Complete event selection (AU-2/AU-12, PCI 10.2.1-10.2.7) defeats it.",
+    "security_impact": "The exposure \"Insufficient security-event coverage\" fires when this is false: security-relevant event classes are partially or wholly uncaptured, letting malicious activity go unrecorded. Complete event selection (AU-2/AU-12, PCI 10.2.1-10.2.7) defeats it.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -251,7 +251,7 @@
   {
     "option_name": "required_record_fields_complete",
     "option_description": "Whether each audit record contains the fields needed to reconstruct an event: what happened, when, where, source, outcome, and the user/identity — without which records are unusable for investigation and correlation.",
-    "security_impact": "One of the OR-triggers for \"Insufficient security-event coverage\" — fires when records are sparse (missing identity, source address, or outcome), defeating investigation even when events are captured. Complete record content (AU-3, PCI 10.3, CIS 8.5) defeats it.",
+    "security_impact": "The exposure \"Insufficient security-event coverage\" fires when this is false: records are sparse (missing identity, source address, or outcome), defeating investigation even when events are captured. Complete record content (AU-3, PCI 10.3, CIS 8.5) defeats it.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -281,7 +281,7 @@
   {
     "option_name": "clocks_synced_to_trusted_time_source",
     "option_description": "Whether system clocks generating timestamps are accurate and synchronized to a trusted time source (UTC/atomic-based NTP), so records from multiple sources correlate into a single accurate timeline.",
-    "security_impact": "One of the OR-triggers for \"Unsynchronized clocks defeating correlation\" — fires when free-running or unsynced clocks make cross-source event sequencing impossible (T1070.006). Trusted time synchronization (PCI 10.6, CIS 8.4, AU-8) defeats it.",
+    "security_impact": "The exposure \"Unsynchronized clocks defeating correlation\" fires when this is false: free-running or unsynced clocks make cross-source event sequencing impossible. Trusted time synchronization (PCI 10.6, CIS 8.4, AU-8) defeats it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -294,11 +294,11 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm at least two synchronized time sources are configured across enterprise assets where supported, using approved NTP servers.",
+        "instruction": "Find out where the clocks get their time: from approved NTP servers, from an internal time server or a domain controller, or from the cloud provider's own time service. For an internal server or a domain controller, ask its administrator which source it follows itself.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "At least two approved NTP time sources configured where supported (Safeguard 8.4).",
+        "expected_output": "Every clock follows at least one approved source, directly or through an internal time server or a domain controller that follows one itself: true. The cloud provider's own time service counts as such a source. Two or more sources are better where supported (Safeguard 8.4), but not needed for true. A clock that follows no such source, or an internal server that follows none: false. If nobody can say which source a clock or an internal server follows, leave the question open.",
         "source": "CIS Controls v8 Control 8 Safeguard 8.4"
       },
       {
@@ -320,7 +320,7 @@
   {
     "option_name": "timestamps_in_utc",
     "option_description": "Whether audit-record timestamps are recorded in UTC (or with explicit timezone offset normalizing to UTC), so logs from different timezones merge into one unambiguous timeline.",
-    "security_impact": "One of the OR-triggers for \"Unsynchronized clocks defeating correlation\" — fires when local-timezone or ambiguous timestamps prevent reliable cross-source ordering during investigation (T1070.006). UTC/atomic-based timestamps (PCI 10.6) defeat it.",
+    "security_impact": "The exposure \"Unsynchronized clocks defeating correlation\" fires when this is false: local-timezone or ambiguous timestamps prevent reliable cross-source ordering during investigation. UTC/atomic-based timestamps (PCI 10.6) defeat it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -350,7 +350,7 @@
   {
     "option_name": "time_source_access_restricted",
     "option_description": "Whether access to time data is restricted and changes to time settings are logged, preventing an adversary from manipulating the clock to corrupt the timeline.",
-    "security_impact": "One of the OR-triggers for \"Unsynchronized clocks defeating correlation\" — fires when time-setting access is unrestricted, letting an attacker manipulate clocks to defeat correlation (T1070.006). Restricting time-data access and logging time changes (PCI 10.6.3) defeats it.",
+    "security_impact": "The exposure \"Unsynchronized clocks defeating correlation\" fires when this is false: time-setting access is unrestricted, letting an attacker manipulate clocks to defeat correlation. Restricting time-data access and logging time changes (PCI 10.6.3) defeats it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -380,7 +380,7 @@
   {
     "option_name": "log_retention_days",
     "option_description": "Number of days audit records are retained before rotation/disposal. Short retention destroys forensic evidence and lets slow or late-discovered intrusions age out of the record.",
-    "security_impact": "One of the OR-triggers for \"Short or absent retention destroying evidence\" — fires when retention falls below the required window (PCI 12 months with 3 months immediately available; CIS floor 90 days) so evidence is silently rotated away (T1070). Adequate retention (PCI 10.7, CIS 8.10, AU-11) defeats it.",
+    "security_impact": "The exposure \"Short or absent retention destroying evidence\" fires when the answer is below 365. If retention is shorter than the required window (PCI 12 months with 3 months immediately available; CIS floor 90 days), evidence is silently rotated away. Adequate retention (PCI 10.7, CIS 8.10, AU-11) prevents this.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -393,11 +393,11 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm audit logs are retained across enterprise assets for a minimum of 90 days — verify the aggregation-tier retention config meets the floor.",
+        "instruction": "Read the retention settings of the aggregation tier and of the archive behind it, and work out how long a record is kept in all.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Aggregation-tier retention config >= 90 days (Safeguard 8.10).",
+        "expected_output": "Enter the number of days after which a record is really gone, with the archive counted in: 90 days in the SIEM and then an archive up to one year is 365. If the logs are kept for different times, enter the shortest. An answer below 365 raises the finding, also if the CIS floor of 90 days (Safeguard 8.10) is met. If records are never deleted, enter a number well above 365, such as 3650, not 0.",
         "source": "CIS Controls v8 Control 8 Safeguard 8.10"
       },
       {
@@ -420,7 +420,7 @@
   {
     "option_name": "log_storage_sized_for_retention",
     "option_description": "Whether the log destination has sufficient storage to meet retention without premature rotation/overwrite that silently drops records — an availability/coverage failure an adversary can also induce by log flooding.",
-    "security_impact": "One of the OR-triggers for \"Short or absent retention destroying evidence\" — fires when an undersized store overwrites within the retention window, discarding genuine evidence. Adequate capacity sized to retention (CIS 8.3, AU-4) defeats it.",
+    "security_impact": "The exposure \"Short or absent retention destroying evidence\" fires when this is false: an undersized store overwrites within the retention window, discarding genuine evidence. Adequate capacity sized to retention (CIS 8.3, AU-4) defeats it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -450,7 +450,7 @@
   {
     "option_name": "log_flood_overflow_protection",
     "option_description": "Whether the pipeline guards against log-flooding that overruns storage and forces rotation/overwrite of genuine evidence within the retention window (rate-limiting, backpressure, or alerting on abnormal volume).",
-    "security_impact": "One of the OR-triggers for \"Short or absent retention destroying evidence\" — fires when an adversary can flood events to exhaust storage and induce overwrite (T1499), discarding evidence within the window. Adequate storage capacity (CIS 8.3, AU-4) plus pipeline-failure monitoring defeats it.",
+    "security_impact": "The exposure \"Short or absent retention destroying evidence\" fires when this is false: an adversary can flood events to exhaust storage and induce overwrite, discarding evidence within the window. Adequate storage capacity (CIS 8.3, AU-4) plus pipeline-failure monitoring defeats it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -479,25 +479,25 @@
   },
   {
     "option_name": "pii_excluded_from_logs",
-    "option_description": "Whether sensitive personal/payment data (PAN, health/government identifiers, sensitive PII) is kept OUT of log records — logs are broadly visible and long-lived, so capturing PII turns the audit store into a confidentiality liability.",
-    "security_impact": "One of the OR-triggers for \"Sensitive data captured in readable logs\" — fires when sensitive PII/PAN is captured in readable log text (T1552.001), turning the audit store into a breach/credential-harvest target. Excluding PII (OWASP) plus restricted read access and at-rest encryption defeats it.",
+    "option_description": "Whether sensitive personal/payment data (PAN, health/government identifiers, sensitive PII), secrets, tokens and session IDs are kept OUT of log records or masked there — logs are broadly visible and long-lived, so capturing such data turns the audit store into a confidentiality liability.",
+    "security_impact": "The exposure \"Sensitive data captured in readable logs\" fires when this is false: sensitive PII, payment data, secrets, tokens or session ids are captured in readable log text (T1552.001), turning the audit store into a breach/credential-harvest target. Excluding them (OWASP) plus restricted read access and at-rest encryption defeats it.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Sample records and confirm logs do NOT contain bank account or payment-card-holder data or sensitive PII (health/government identifiers), alongside other secrets.",
-        "command": null,
+        "instruction": "Have the owner of the logs count the lines that look like a card number, a bank account, a government identifier or a secret. The command shows it for card numbers. Don't print the lines. Ask the owner also whether other sensitive personal data, tokens or session IDs stand in the records, which of these kinds of data the logged systems handle, and which rules keep each kind out of the logs or mask it.",
+        "command": "grep -cE '(^|[^0-9])[0-9]{4}([ -]?[0-9]{4}){3}([^0-9]|$)' <exported-log-file>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Sampled records contain no PAN or sensitive PII.",
+        "expected_output": "1 or more: the count can also match other long numbers, so the log's owner looks and says whether it is such data; if so, false. 0, or only harmless matches, proves nothing alone, because a pattern doesn't know every kind: the owner's answers decide. Such data stands in the records: false. None was found, and each kind that the systems handle has a rule that leaves it out or masks it, or they handle none of these kinds: true. One kind has no rule, or nobody can say: leave the question open. An error means that nothing was read.",
         "source": "OWASP Logging Cheat Sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm PII captured in logs is identified and protected/minimized, since logs may inadvertently capture sensitive information and must be protected for confidentiality.",
+        "instruction": "Logs can take in sensitive data by accident. Have the owner of the logs explain how such data is noticed, and that it is then left out or masked. Don't have records shown. Restricted access or encryption protects the logs, but it isn't enough for this question.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "PII in logs identified, minimized, and protected (NIST SP 800-92/800-122).",
+        "expected_output": "Such data is noticed, and then left out or masked: supports true, but doesn't make up for data found in step 1 or for a kind without a rule. It stays in the records in clear text: false, also if the logs are protected. Nobody can explain it: step 1 decides. Good practice besides: PII in logs is identified, minimized and protected (NIST SP 800-92/800-122).",
         "source": "NIST SP 800-92; NIST SP 800-122"
       }
     ],
@@ -510,24 +510,24 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Whether secrets (passwords, session IDs, access tokens, connection strings, encryption keys) are masked or kept out of log records, so the broadly-visible audit store is not a credential-harvest target.",
-    "security_impact": "One of the OR-triggers for \"Sensitive data captured in readable logs\" — fires when authentication passwords, session values, tokens, connection strings, or keys appear in readable log text (T1552.001 unsecured credentials). Masking/excluding secrets (OWASP) defeats it.",
+    "security_impact": "The exposure \"Sensitive data captured in readable logs\" fires when this is false: authentication passwords, session values, tokens, connection strings, or keys appear in readable log text (T1552.001 unsecured credentials). Masking/excluding secrets (OWASP) defeats it.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Sample records and confirm logs do NOT contain authentication passwords, session identification values, access tokens, database connection strings, or encryption keys/primary secrets.",
+        "instruction": "Have the owner of the logs search the records for passwords, session IDs, access tokens, database connection strings and encryption keys, and say only whether a real one stands there in clear text. Don't have the records shown.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Sampled records show secrets absent or masked.",
+        "expected_output": "A real secret in clear text: false. None found proves nothing alone: the next step decides.",
         "source": "OWASP Logging Cheat Sheet"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm logs may inadvertently capture sensitive information (e.g. passwords) and are protected/minimized for confidentiality, with masking applied where secrets would otherwise appear.",
+        "instruction": "Logs can take in secrets such as passwords by accident. Confirm in the logging code or configuration that a redaction layer masks secrets before the record is written.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secret-masking controls in place; confidentiality protection per NIST SP 800-92.",
+        "expected_output": "A redaction layer masks secrets before the record is stored: true, if step 1 found none in clear text. Masking only in the display, only restricted access, or no redaction layer: false.",
         "source": "NIST SP 800-92; NIST SP 800-122"
       }
     ],
@@ -540,15 +540,15 @@
   {
     "option_name": "logging_failure_alerting_enabled",
     "option_description": "Whether failures in the logging pipeline (collection stops, forwarder down, audit service stopped/paused) raise an alert, so an adversary disabling or impairing logging is detected.",
-    "security_impact": "One of the OR-triggers for \"Logging-pipeline failures undetected\" — fires when pipeline failures or adversary disabling of logging (T1562.002) go unnoticed. Logging start/stop/pause of audit logs (PCI 10.2.6), alerting on audit-tool tampering (AU-9), and review cadence (CIS 8.11) defeat it.",
+    "security_impact": "The exposure \"Logging-pipeline failures undetected\" fires when this is false: pipeline failures or adversary disabling of logging go unnoticed. Logging start/stop/pause of audit logs (PCI 10.2.6), alerting on audit-tool tampering (AU-9), and review cadence (CIS 8.11) defeat it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm designated personnel/roles are alerted upon detection of unauthorized access, modification, or deletion of audit information — including impairment of the logging service.",
+        "instruction": "Confirm designated personnel/roles are alerted when the audit service is stopped, paused or reconfigured, and when the logging pipeline fails silently.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Alerting fires on audit-info/tool tampering and logging impairment (AU-9).",
+        "expected_output": "An alert fires when the audit service is stopped, paused or reconfigured, and also when the pipeline fails silently: a forwarder is down, or a source sends nothing for longer than expected. All of these raise an alert: true. One of them raises no alert: false.",
         "source": "NIST SP 800-53 Rev 5 AU-9"
       },
       {
@@ -569,16 +569,16 @@
   },
   {
     "option_name": "log_review_cadence_defined",
-    "option_description": "Whether logs are reviewed/analyzed on a defined cadence so tampering, gaps, and indicators of compromise are detected rather than only collected — the pipeline failure is silent if no one reviews.",
-    "security_impact": "One of the OR-triggers for \"Logging-pipeline failures undetected\" — fires when logs are collected but never reviewed, so anomalies and pipeline failures go undetected. A defined review cadence (PCI 10.6, CIS 8.11, AU-6) defeats it.",
+    "option_description": "Whether logs are reviewed/analyzed at least weekly, and daily where PCI DSS asks for it, by people or by rules whose alerts somebody handles, so tampering, gaps, and indicators of compromise are detected rather than only collected — the pipeline failure is silent if no one reviews.",
+    "security_impact": "The exposure \"Logging-pipeline failures undetected\" fires when this is false: logs are collected but not reviewed often enough, so anomalies and pipeline failures go undetected. A review at least weekly, and daily where PCI DSS asks for it (PCI DSS 4.0.1, 10.4; CIS 8.11; AU-6), defeats it.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm logs for systems handling sensitive data are reviewed at least daily and other logs reviewed periodically per risk assessment, with exceptions tracked.",
+        "instruction": "Ask the owner whether PCI DSS applies here. Where it asks for a daily review (4.0.1, 10.4.1), confirm that these logs are reviewed at least daily, by people or by rules whose alerts somebody handles.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Daily review for sensitive-data systems; periodic review with tracked exceptions (PCI 10.6).",
+        "expected_output": "Daily review, by people or by rules whose alerts somebody handles, where PCI DSS asks for it (PCI DSS 4.0.1, 10.4): supports true, and the next step decides about the other logs. A longer interval there: false. PCI DSS asks for no daily review here: the next step decides. Nobody can say whether it does: if all logs are reviewed daily, the next step decides. If not, leave the question open, unless the next step means false.",
         "source": "PCI DSS v4.0 Requirement 10.6"
       },
       {
@@ -587,7 +587,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Reviews conducted weekly or more often (Safeguard 8.11).",
+        "expected_output": "Reviews conducted weekly or more often, by people or by rules whose alerts somebody handles (Safeguard 8.11): true, unless the step before means false or leaves the question open. A longer interval, also a documented one: false. Nobody can show when the logs were reviewed: leave the question open.",
         "source": "CIS Controls v8 Control 8 Safeguard 8.11"
       },
       {
@@ -596,7 +596,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Review/analysis at defined frequency per AU-6.",
+        "expected_output": "Review/analysis at defined frequency per AU-6. Your own frequency counts only if it is at least weekly, and daily where PCI DSS asks for it.",
         "source": "NIST SP 800-53 Rev 5 AU-6"
       }
     ],

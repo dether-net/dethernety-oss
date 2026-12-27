@@ -22,10 +22,10 @@
       },
       "max_consecutive_failed_attempts": {
         "type": "integer",
+        "maximum": 100000,
         "title": "Max Consecutive Failed Login Attempts",
-        "description": "The documented cap on consecutive failed login attempts per account before throttle/challenge. NIST SP 800-63B Rev 4 §3.2.2 requires limiting consecutive failures to <=100. Insecure when greater than 100 (or effectively uncapped), giving an attacker a wide guessing window per account for spraying/stuffing. Secure baseline is <=100, so the gt-100 trigger stays silent on a hardened config.",
-        "minimum": 0,
-        "maximum": 100
+        "description": "The configured cap on consecutive failed login attempts per account before throttle/challenge. NIST SP 800-63B Rev 4 §3.2.2 requires limiting consecutive failures to <=100. Insecure above 100, and on 0, which means that there is no cap, giving an attacker a wide guessing window per account for spraying/stuffing. The exposure fires in both cases.",
+        "minimum": 0
       },
       "phishing_resistant_authenticator_required": {
         "type": "boolean",
@@ -40,7 +40,7 @@
           "sms_otp_push_only"
         ],
         "title": "Phishing-Resistant MFA Offered",
-        "description": "Attestation: which second-factor types the account offers. Only origin-bound FIDO/WebAuthn or PKI (webauthn_or_piv_offered) defeats an AiTM proxy; sms_otp_push_only is phishable/downgradable and the proxy relays or generates the approval. The condition fires on the insecure value sms_otp_push_only and stays silent on the secure webauthn_or_piv_offered."
+        "description": "Attestation: which second-factor types the account offers. Only origin-bound FIDO/WebAuthn or PKI (webauthn_or_piv_offered) defeats an AiTM proxy; sms_otp_push_only is phishable/downgradable and the proxy relays or generates the approval. The exposure fires on the insecure value sms_otp_push_only and doesn't fire on the secure webauthn_or_piv_offered."
       },
       "session_cookie_attributes": {
         "type": "string",
@@ -49,7 +49,7 @@
           "missing_attributes"
         ],
         "title": "Session Cookie Attributes (Composite)",
-        "description": "Attestation: whether the consumer session cookie sets Secure, HttpOnly, and SameSite as a composite verdict. AiTM proxies that capture the live session cookie bypass MFA entirely by riding the established session; weak cookie attributes (missing_attributes) widen the theft/replay surface. Secondary trigger for the session-theft facet of the phishing vector; fires on the insecure value."
+        "description": "Attestation: whether the consumer session cookie sets Secure, HttpOnly, and SameSite, judged together. AiTM proxies that capture the live session cookie bypass MFA entirely by riding the established session; weak cookie attributes (missing_attributes) widen the theft/replay surface. The exposure fires when this is \"missing_attributes\" and \"Session Revocation on Credential Change\" is \"sessions_survive\"."
       },
       "session_revocation_on_credential_change": {
         "type": "string",
@@ -58,7 +58,7 @@
           "sessions_survive"
         ],
         "title": "Session Revocation on Credential Change",
-        "description": "Attestation: whether active sessions are revoked on credential change and the user can terminate active sessions. When sessions_survive, a session cookie captured by an AiTM proxy keeps working even after the victim resets their password, so the stolen session cannot be evicted. Paired with weak cookie attributes it completes the session-theft branch of the phishing vector."
+        "description": "Attestation: whether active sessions are revoked on credential change and the user can terminate active sessions. When sessions_survive, a session cookie captured by an AiTM proxy keeps working even after the victim resets their password, so the stolen session cannot be evicted. The exposure fires when this is \"sessions_survive\" and \"Session Cookie Attributes (Composite)\" is \"missing_attributes\"."
       },
       "password_min_length": {
         "type": "integer",
@@ -68,12 +68,12 @@
       "password_max_length_cap_below_64": {
         "type": "boolean",
         "title": "Password Max-Length Capped Below 64",
-        "description": "Interpreted boolean: true when the account imposes a maximum password length below 64 characters, blocking the long passphrases NIST 800-63B §3.1.1 requires verifiers to accept (>=64). A low max-length cap is a legacy constraint that suppresses entropy. Fires when true (insecure); a policy that accepts >=64-char passphrases sets this false and stays silent."
+        "description": "True when the account imposes a maximum password length below 64 characters, blocking the long passphrases that verifiers should accept according to NIST SP 800-63B-4 §3.1.1.2 (a recommendation, \"SHOULD\": at least 64 characters). A low max-length cap is a legacy constraint that suppresses entropy. The exposure fires when this is true; a policy that accepts >=64-char passphrases sets this false and raises no finding."
       },
       "composition_rules_or_forced_rotation_imposed": {
         "type": "boolean",
         "title": "Composition Rules or Forced Rotation Imposed",
-        "description": "Interpreted boolean: true when the account imposes legacy memorized-secret rules NIST 800-63B Rev 4 §3.1.1 deprecates — mandatory character-class composition (forced symbol/number/case mix) and/or forced periodic rotation (e.g. 90-day expiry). These rules push users to predictable patterns that fall to guessing. Fires when true (insecure); a hardened policy with no composition mandate and no forced rotation sets this false and stays silent."
+        "description": "True when the account imposes legacy memorized-secret rules NIST 800-63B Rev 4 §3.1.1 deprecates — mandatory character-class composition (forced symbol/number/case mix) and/or forced periodic rotation (e.g. 90-day expiry). These rules push users to predictable patterns that fall to guessing. The exposure fires when this is true; a hardened policy with no composition mandate and no forced rotation sets this false and raises no finding."
       },
       "recovery_token_csprng_single_use_short_expiry": {
         "type": "boolean",
@@ -99,7 +99,7 @@
       "kba_security_questions_used": {
         "type": "boolean",
         "title": "KBA / Security Questions Used",
-        "description": "Attestation that security questions / knowledge-based answers (or an unauthenticated-readable password hint) are used as an authentication or account-recovery factor. Insecure-positive form: true fires this exposure because KBA answers are low-entropy, frequently public or socially harvested, and forbidden as a recovery factor (NIST 800-63B SHALL NOT use KBA; OWASP forbids security questions as a reset mechanism).",
+        "description": "Attestation that security questions / knowledge-based answers (or an unauthenticated-readable password hint) are used as an authentication or account-recovery factor. This includes the support desk: personal questions that are enough to get an account reset count too. Insecure-positive form: true fires this exposure because KBA answers are low-entropy, frequently public or socially harvested, and forbidden as a recovery factor (NIST 800-63B SHALL NOT use KBA; OWASP forbids security questions as a reset mechanism).",
         "default": false
       },
       "cookie_secure_flag": {
@@ -171,7 +171,7 @@
       "retention_schedule_enforced": {
         "type": "boolean",
         "title": "Retention Schedule Enforced",
-        "description": "Shared-workspace attestation: true when the declared retention limit is actually operationalised — PII is deleted/anonymised on schedule rather than merely policy-stated (GDPR Art 5(1)(e) storage limitation, enforcement). Fires the exposure when false — a retention limit may be defined on paper but never executed, so stale PII persists. Reuses the cross-component retention_schedule_enforced concept."
+        "description": "True when the declared retention limit is actually operationalised — PII is deleted/anonymised on schedule rather than merely policy-stated (GDPR Art 5(1)(e) storage limitation, enforcement). The exposure fires when this is false: a retention limit may be defined on paper but never executed, so stale PII persists."
       }
     },
     "required": [

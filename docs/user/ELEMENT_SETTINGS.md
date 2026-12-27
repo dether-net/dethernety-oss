@@ -39,6 +39,14 @@ Selecting another element while this one has unsaved changes asks *Discard unsav
 
 On the right edge of the window are its own buttons: save and delete, then, under a thin line, **Add issue** (a warning triangle with a plus) and **Add risk** (scales), both on the element. See [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) and [Managing Risks](MANAGING_RISKS.md).
 
+## Attributes
+
+The Attributes tab holds the questions the element's class asks. **Open expanded view**, beside the form, shows them with a **Guide** column, which explains the questions of the category you open.
+
+On a data flow, the guide can also show help from the products at both ends of the flow. Under **For this flow's ends**, above **General steps**, click **To** or **From** and the element's name to open its help. A row appears only when that element's class has help for the question.
+
+If a line says that the help of an element could not be read, close the expanded view and open it again to retry.
+
 ## What the Data, Controls and Exposures tables share
 
 The three tables work the same way:

@@ -4,7 +4,7 @@
     "description": "All attributes set to insecure values — no countermeasures should fire",
     "input": {
       "automated_backups_configured": false,
-      "backup_rpo_hours": 0,
+      "backup_rpo_hours": 169,
       "data_recovery_process_documented": false,
       "backups_encrypted": false,
       "backups_encrypted_in_transit": false,
@@ -16,7 +16,7 @@
       "backup_access_restricted": false,
       "mfa_delete_enabled": false,
       "restoration_tested_rto": false,
-      "restore_test_interval_days": 0,
+      "restore_test_interval_days": 91,
       "backup_integrity_verification": false,
       "object_versioning_enabled": false,
       "point_in_time_recovery_enabled": false,
@@ -52,11 +52,11 @@
       "backup_failure_alerting_enabled": true
     },
     "expectedCountermeasures": [
-      "Isolated / air-gapped copy (3-2-1)",
       "Backup immutability (WORM / Object Lock)",
-      "Automated backups at adequate frequency (RPO)",
+      "Isolated / air-gapped copy (3-2-1)",
       "Restoration regularly tested (RTO) with integrity verification",
       "Backup access restricted to a separate trust domain with MFA-delete",
+      "Automated backups at adequate frequency (RPO)",
       "Backups encrypted at rest and in transit",
       "Backup job monitoring and failure alerting"
     ]
@@ -88,9 +88,9 @@
     },
     "expectedCountermeasures": [
       "Isolated / air-gapped copy (3-2-1)",
-      "Automated backups at adequate frequency (RPO)",
       "Restoration regularly tested (RTO) with integrity verification",
       "Backup access restricted to a separate trust domain with MFA-delete",
+      "Automated backups at adequate frequency (RPO)",
       "Backups encrypted at rest and in transit",
       "Backup job monitoring and failure alerting"
     ]

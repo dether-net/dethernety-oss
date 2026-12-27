@@ -8,7 +8,7 @@ _connection_cleartext_def := {
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
-    "score": 7.5,
+    "score": 8.1,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
@@ -181,7 +181,7 @@ _connection_server_not_authenticated_def := {
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
-    "score": 7.4,
+    "score": 8.1,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
@@ -469,7 +469,24 @@ _pii_secrets_in_messages_and_broker_logs_def := {
     "category": "",
     "criticality": "medium",
     "score": 6.5,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1654",
+            "attributes": {
+                "justification": "Where sensitive values are written unmasked into broker or consumer logs, anyone who can read the logs finds them (Log Enumeration, T1654)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552",
+            "attributes": {
+                "justification": "Where messages or log lines are kept for a long time or without a limit, an adversary with access to the broker or the logs can look for secrets in them (Unsecured Credentials, T1552)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 
@@ -496,8 +513,10 @@ _publicly_reachable_broker_listener_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
-            "attributes": {}
+            "value": "T1499.002",
+            "attributes": {
+                "justification": "An adversary on the internet floods the open listener until the broker can't serve its clients any more (Endpoint Denial of Service: Service Exhaustion Flood, T1499.002)."
+            }
         }
     ],
     "attack_vector": "NETWORK"

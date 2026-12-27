@@ -5,7 +5,7 @@
       "sso_with_phishing_resistant_mfa_enforced": {
         "type": "boolean",
         "title": "SSO With Phishing-Resistant MFA Enforced",
-        "description": "Whether human access to the repo/registry is gated by enterprise SSO (SAML/OIDC) with phishing-resistant MFA (WebAuthn/FIDO2/passkey) enforced org-wide, rather than local accounts with optional or SMS-based MFA. Secure when true; when false a phished or sprayed credential yields a valid-account foothold at the supply-chain root.",
+        "description": "Whether human access to the repo/registry is gated by enterprise SSO (SAML/OIDC) with phishing-resistant MFA (WebAuthn/FIDO2/passkey) enforced org-wide, rather than local accounts with optional or SMS-based MFA. A personal account that people keep beside it, as on GitHub.com, is fine if no member can reach a private repository of the organization, or change any of its repositories, with it without having signed in through the single sign-on. Outside collaborators, deploy keys and installed apps don't go through it: each of them has to be on a list and still needed. Secure when true; when false a phished or sprayed credential yields a valid-account foothold at the supply-chain root.",
         "default": false
       },
       "mfa_available": {
@@ -33,7 +33,7 @@
       "no_anonymous_access_to_private_repos": {
         "type": "boolean",
         "title": "No Anonymous Access to Private Repos",
-        "description": "Whether repositories and artifact registries meant to be private or internal reject unauthenticated read and write, with no anonymous pull on a private registry. Unauthenticated read of those exposes source, secrets and intellectual property from the central repository. Answer true when this element's repositories are public on purpose: that case is answered on repository_visibility, and this attribute covers only repositories meant to be private or internal. True when every repository meant to be private or internal rejects unauthenticated access, or the repositories are public on purpose; false when any of them can be read or written without authentication.",
+        "description": "Whether repositories and artifact registries meant to be private or internal reject unauthenticated read and write, with no anonymous pull on a private registry. Unauthenticated read of those exposes source, secrets and intellectual property from the central repository. Answer true when this element's repositories are public on purpose: that case is answered in \"Repository Visibility\", and this question covers only repositories meant to be private or internal. True when every repository meant to be private or internal rejects unauthenticated access, or the repositories are public on purpose; false when any of them can be read or written without authentication.",
         "default": false
       },
       "repository_visibility": {
@@ -140,13 +140,13 @@
       "internal_packages_scoped_no_public_fallback": {
         "type": "boolean",
         "title": "Internal Package Scope Bound and Owned",
-        "description": "Whether internal packages are published under a scope or namespace the organisation controls (for example @org/*), that scope is bound in .npmrc or the registry configuration to the private registry, and the organisation owns the same scope on the public registry, so no one else can publish under it. Whether a public registry can still supply internal names through fallback, merged repositories or public upstreams is answered on internal_names_public_resolution_permitted. True when all three hold; false when internal packages are unscoped, the scope is not bound to the private registry, or the scope is not owned on the public registry.",
+        "description": "Whether internal packages are published under a scope or namespace the organisation controls (for example @org/*), that scope is bound in .npmrc or the registry configuration to the private registry, and the organisation owns the same scope on the public registry, so no one else can publish under it. Whether a public registry can still supply internal names through fallback, merged repositories or public upstreams is answered in \"Internal Names Public Resolution Permitted\". True when all three hold; false when internal packages are unscoped, the scope is not bound to the private registry, or the scope is not owned on the public registry.",
         "default": false
       },
       "internal_names_public_resolution_permitted": {
         "type": "boolean",
         "title": "Internal Names Public Resolution Permitted",
-        "description": "Whether a public registry can supply an internal package name to builds that resolve through this element. True when any of these applies: the registry falls back to a public registry when an internal name is not found; a merged, virtual or group repository, or a client given several indexes (such as pip with --extra-index-url), serves the highest version of a name across private and public sources; or a public upstream or member is configured and no exclude or routing rule keeps internal names off it. False when none applies; a registry with no public upstream or member answers false. Secure value false. Whether internal packages are scoped, the scope is bound to the private registry and the scope is owned on the public registry is answered on internal_packages_scoped_no_public_fallback."
+        "description": "Whether a public registry can supply an internal package name to builds that resolve through this element. True when any of these applies: the registry falls back to a public registry when an internal name is not found; a merged, virtual or group repository, or a client given several indexes (such as pip with --extra-index-url), serves the highest version of a name across private and public sources; or a public upstream or member is configured and no exclude or routing rule keeps internal names off it. False when none applies; a registry with no public upstream or member answers false. Secure value false. Whether internal packages are scoped, the scope is bound to the private registry and the scope is owned on the public registry is answered in \"Internal Package Scope Bound and Owned\"."
       },
       "dependency_versions_pinned_lockfile": {
         "type": "boolean",

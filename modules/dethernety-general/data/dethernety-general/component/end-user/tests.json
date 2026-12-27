@@ -6,7 +6,7 @@
       "breached_password_screening_enabled": false,
       "mfa_available": false,
       "rate_limiting_or_lockout_enabled": false,
-      "max_consecutive_failed_attempts": 100,
+      "max_consecutive_failed_attempts": 100000,
       "phishing_resistant_authenticator_required": false,
       "phishing_resistant_mfa_offered": "sms_otp_push_only",
       "session_cookie_attributes": "missing_attributes",
@@ -50,7 +50,7 @@
       "breached_password_screening_enabled": true,
       "mfa_available": true,
       "rate_limiting_or_lockout_enabled": true,
-      "max_consecutive_failed_attempts": 0,
+      "max_consecutive_failed_attempts": 1,
       "phishing_resistant_authenticator_required": true,
       "phishing_resistant_mfa_offered": "webauthn_or_piv_offered",
       "session_cookie_attributes": "secure_httponly_samesite",
@@ -114,6 +114,7 @@
       "retention_schedule_enforced": true
     },
     "expectedExposures": [
+      "Credential stuffing / password spraying",
       "Phishing / AiTM credential and session theft",
       "Weak password policy without breach screening"
     ]

@@ -71,7 +71,7 @@ _phishing_resistant_authenticator_required_for_high_value_access_def := {
     "description": "Privileged and high-assurance access mandates an origin-bound, phishing-resistant authenticator (FIDO2/WebAuthn or PIV/PKI smart card) on the strength ladder, rather than accepting phishable factors. Presence defeats phishing and adversary-in-the-middle relay, which proxy passwords, OTP codes, and push approvals against the real domain.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.8,
     "responds_with": [
         {
@@ -168,10 +168,10 @@ countermeasures contains _weak_phishable_factors_disabled_demoted_def if {
 
 _no_mfa_bypass_fail_closed_legacy_auth_blocked_exclusions_minimized_def := {
     "name": "No MFA bypass \u2014 fail-closed, legacy auth blocked, exclusions minimized",
-    "description": "The MFA system fails closed on service error (no password-only fallback), legacy/basic-auth protocols that skip modern MFA are blocked tenant-wide, and conditional-access exclusions are restricted to a single documented break-glass account. Presence denies the post-foothold bypass paths an adversary uses to defeat MFA by modification rather than satisfying it.",
+    "description": "The MFA system fails closed on service error (no password-only fallback), legacy/basic-auth protocols that skip modern MFA are blocked tenant-wide, and conditional-access exclusions are restricted to a few documented emergency accounts, each with a phishing-resistant sign-in of its own and an alert on every use, the directory sync's own account, limited to the sync server's location, devices that the directory knows as compliant or hybrid joined, and what another policy that is switched on covers with MFA. Presence denies the post-foothold bypass paths an adversary uses to defeat MFA by modification rather than satisfying it.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.6,
     "responds_with": [
         {
@@ -323,14 +323,7 @@ _step_up_re_auth_and_bounded_mfa_session_lifetime_def := {
 
 step_up_re_auth_and_bounded_mfa_session_lifetime[_step_up_re_auth_and_bounded_mfa_session_lifetime_def] if {
     input.step_up_reauth_for_sensitive_actions == true
-}
-
-step_up_re_auth_and_bounded_mfa_session_lifetime[_step_up_re_auth_and_bounded_mfa_session_lifetime_def] if {
     input.mfa_session_lifetime_bounded == true
-}
-
-step_up_re_auth_and_bounded_mfa_session_lifetime[_step_up_re_auth_and_bounded_mfa_session_lifetime_def] if {
-    input.session_idle_timeout_minutes <= 30
 }
 
 countermeasures contains _step_up_re_auth_and_bounded_mfa_session_lifetime_def if {

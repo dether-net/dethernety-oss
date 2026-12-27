@@ -4,39 +4,48 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "config_file",
         "instruction": "Read the Mosquitto listener lines and see which carry certfile/keyfile.",
-        "command": "grep -E '^listener|^certfile|^keyfile' /etc/mosquitto/mosquitto.conf",
+        "command": "grep -rnE --include='*.conf' '^(listener|port|certfile|keyfile|include_dir)[[:space:]]' /etc/mosquitto/",
         "file_path": "/etc/mosquitto/mosquitto.conf",
         "navigation": null,
-        "expected_output": "Only listeners with certfile/keyfile (MQTTS, usually 8883) means Required. A bare 'listener 1883' without TLS beside a TLS listener means Optional (plaintext still accepted); bare listeners only means None.",
+        "expected_output": "Only listeners with certfile/keyfile (MQTTS, usually 8883) means Required. A bare 'listener 1883' without TLS beside a TLS listener means Optional (plaintext still accepted); bare listeners only means None. certfile and keyfile belong to the listener line above them, or to the default listener (port) if there is none above. None of these lines, with no error, means the default, port 1883 without TLS: None. Only mosquitto.conf and the files in include_dir that end in .conf count; if include_dir names another folder, read that too. An error about a file that ends in .conf, or about the folder it stands in, means that this file was not read.",
         "source": "Mosquitto mosquitto.conf manual"
       },
       {
         "type": "config_file",
         "instruction": "Read the Kafka broker listeners and the clients' security.protocol.",
-        "command": "grep -E 'listeners|listener.security.protocol.map|security.protocol' server.properties client.properties",
+        "command": "grep -noE '^[[:space:]]*(listeners|advertised\\.listeners|listener\\.security\\.protocol\\.map|security\\.protocol)[[:space:]]*=[^#]*' server.properties client.properties",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Clients on SSL or SASL_SSL and no PLAINTEXT or SASL_PLAINTEXT listener open to them means Required. A PLAINTEXT or SASL_PLAINTEXT listener still open to clients beside a TLS one means Optional (plaintext still accepted); clients on PLAINTEXT or SASL_PLAINTEXT means None.",
+        "expected_output": "Clients on SSL or SASL_SSL and no PLAINTEXT or SASL_PLAINTEXT listener open to them means Required. A PLAINTEXT or SASL_PLAINTEXT listener still open to clients beside a TLS one means Optional (plaintext still accepted); clients on PLAINTEXT or SASL_PLAINTEXT means None. Commented-out lines are left out. An error means that nothing was read. No line for listeners, or for the client's security.protocol, means the default, PLAINTEXT. No advertised.listeners line means the same as listeners. No listener.security.protocol.map line means that the listeners' names are the protocols; look up a custom name, such as CLIENT, in the map. The two files usually stand on different hosts: an error for one means that its settings are unknown, not that they have the default.",
         "source": "Confluent Security Tutorial (SASL_SSL listeners)"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Cleartext and Server not authenticated are rated 8.1, high, on this flow: it carries the event data in bulk, and the credentials its clients use to sign in to the broker, so whoever reads the connection, or poses as the broker, gets both.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
       }
     ],
     "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
@@ -54,11 +63,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -88,11 +97,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -121,11 +130,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -139,11 +148,11 @@
       },
       {
         "type": "config_file",
-        "instruction": "Kafka: confirm the clients have a truststore configured, so they validate the broker's certificate chain.",
-        "command": "grep -E 'ssl.truststore.location' client.properties",
+        "instruction": "Kafka: confirm the clients have a truststore configured, so they validate the broker's certificate chain, and that they check the broker's name.",
+        "command": "grep -nE '^[[:space:]]*ssl\\.(truststore\\.location|endpoint\\.identification\\.algorithm)' client.properties",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A truststore path holding the CA that signs the broker's certificate means Trusted CA (public or your own), unless the client's TLS settings switch verification off. A client that accepts any certificate means Self-signed or not validated.",
+        "expected_output": "A truststore path holding the CA that signs the broker's certificate means Trusted CA (public or your own), unless the client's TLS settings switch verification off. A client that accepts any certificate means Self-signed or not validated. ssl.endpoint.identification.algorithm with an empty value means that the broker's name is not checked: Self-signed or not validated. No line for it means the default, https, which checks the name. No truststore line and no error: a Java client uses the CA store of its Java runtime. That is Trusted CA too, if the broker's certificate comes from a CA in it and the name is checked. Clients built on librdkafka use other names, so read their own settings: enable.ssl.certificate.verification = false, or ssl.endpoint.identification.algorithm = none, means Self-signed or not validated. The default for their name check depends on the version, so the owner shows it. With both checks on, and the CA that signs the broker's certificate in the CA file or CA store that they use: Trusted CA. An error means that nothing was read.",
         "source": "Confluent Kafka security tutorial"
       },
       {
@@ -152,7 +161,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "verify_peer with the CA that signs the broker's certificate means Trusted CA (public or your own); verify_none, which accepts any presented certificate, means Self-signed or not validated.",
+        "expected_output": "verify_peer with the CA that signs the broker's certificate means Trusted CA (public or your own) if the client also checks the broker's name, which its owner shows. If it doesn't check the name: Self-signed or not validated; verify_none, which accepts any presented certificate, means Self-signed or not validated.",
         "source": "RabbitMQ TLS Support documentation"
       }
     ],
@@ -171,16 +180,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -203,11 +212,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -224,34 +233,43 @@
   {
     "option_name": "broker_client_authentication_required",
     "option_description": "Attests that every produce/consume listener authenticates the producer/consumer before accepting traffic (Kafka SASL_SSL/mTLS, RabbitMQ user/X.509, NATS account/nkey/JWT, MQTT password/cert, Pulsar authenticationEnabled), with no anonymous/PLAINTEXT listener accepting unauthenticated clients.",
-    "security_impact": "Primary OR-trigger of \"Anonymous / unauthenticated broker access\" — fires when broker_client_authentication_required is false: any client can connect and publish/consume without proving identity, enabling injection, replay and tampering.",
+    "security_impact": "The exposure \"Anonymous / unauthenticated broker access\" fires when this is false: any client can connect and publish/consume without proving identity, enabling injection, replay and tampering.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the Kafka broker listener/SASL config and confirm listeners use SASL_SSL/SSL with a SASL mechanism set and no PLAINTEXT listener.",
-        "command": "grep -E 'listeners|sasl.enabled.mechanisms|security.inter.broker.protocol' server.properties",
+        "instruction": "Read the Kafka broker's listener settings and check that every client listener asks the client to sign in.",
+        "command": "grep -E '^(listeners|advertised\\.listeners|listener\\.security\\.protocol\\.map|sasl\\.enabled\\.mechanisms|security\\.inter\\.broker\\.protocol|(.*\\.)?ssl\\.client\\.auth) *=' server.properties",
         "file_path": "server.properties",
         "navigation": null,
-        "expected_output": "listeners use SASL_SSL/SSL (e.g. SASL_SSL://:9094); sasl.enabled.mechanisms set to SCRAM/GSSAPI/OAUTHBEARER (PLAINTEXT listener absent = secure)",
+        "expected_output": "Every client listener is SASL_SSL or SASL_PLAINTEXT, or SSL with ssl.client.auth=required (secure). SASL_PLAINTEXT asks for a sign-in but does not encrypt: the question about encryption covers that. A PLAINTEXT listener, no listeners line at all (the default is PLAINTEXT), or SSL without ssl.client.auth=required lets unauthenticated clients in (insecure). An error message means nothing was read.",
         "source": "Confluent Security Tutorial (SASL_SSL listeners)"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt to produce to a topic without supplying any credentials and observe whether the broker rejects the unauthenticated client.",
-        "command": "kafka-console-producer --bootstrap-server BROKER:9092 --topic t   # without credentials",
+        "instruction": "Ask the broker's owner for the dated record, newer than the last change of the listeners, of their own test with this command: it asks the broker for its topic names without supplying any credentials, and the broker should reject the unauthenticated client. The command writes nothing. The record says only whether names came back, or an empty list with no error, or which error came, not the names. Don't connect yourself. The listener settings in the step before come first wherever they can decide, but a listener that took an anonymous client in a fresh record counts, whatever they show.",
+        "command": "kafka-topics --bootstrap-server BROKER:9092 --list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection rejected / SASL authentication required (secure); accepted and message produced (insecure anonymous listener)",
+        "expected_output": "In the record, topic names, or an empty list with no error: the listener takes anonymous clients (insecure). A disconnect or a timeout: the listener asks for authentication, or it is a TLS listener or the wrong port, so the listeners setting (the step before) decides. So it does without a record, or with only an older one. Nobody can show the settings: leave the question open, unless a fresh record already means insecure.",
         "source": "Confluent Security Tutorial (SASL_SSL listeners)"
       },
       {
         "type": "command",
-        "instruction": "Enumerate RabbitMQ users and attempt a guest login over a non-loopback connection to confirm unauthenticated access is refused.",
-        "command": "rabbitmqctl list_users   # then attempt guest login on a non-loopback connection",
+        "instruction": "List the RabbitMQ users by name. If guest is among them, read whether it is limited to the server itself: grep -rnoE 'loopback_users(\\.[a-z]+)?[[:space:]]*[=,][[:space:]]*(\\[[^]]*\\]|[a-z]+)' /etc/rabbitmq/ (this also reads conf.d and advanced.config). Do not try its password.",
+        "command": "rabbitmqctl list_users",
         "file_path": null,
         "navigation": null,
-        "expected_output": "guest absent or loopback-only; non-loopback anonymous login refused (secure)",
+        "expected_output": "No guest user, or guest with no loopback_users line, which is the default and limits it to the server itself (secure). guest with loopback_users = none, or loopback_users.guest = false: it can sign in from the network, and its password is well known (insecure). In advanced.config, loopback_users with an empty list, [], means the same as none. An error means nothing was read.",
         "source": "RabbitMQ Access Control"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Mosquitto and NATS: use the steps of \"Anonymous Broker Access Disabled\". Every listener refuses clients without a sign-in: true. One listener takes them: false. The exception is a Mosquitto listener with require_certificate true: it takes only clients with a valid certificate, so it counts as asking for a sign-in.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -263,25 +281,34 @@
   {
     "option_name": "anonymous_broker_access_disabled",
     "option_description": "Attests that anonymous and default-credential access is explicitly disabled (Mosquitto allow_anonymous false; RabbitMQ guest deleted or loopback-only and ANONYMOUS mechanism removed; NATS no anonymous user).",
-    "security_impact": "OR-trigger of \"Anonymous / unauthenticated broker access\" — fires when anonymous_broker_access_disabled is false: allow_anonymous true or a remotely reachable default guest/guest lets any client connect without credentials.",
+    "security_impact": "The exposure \"Anonymous / unauthenticated broker access\" fires when this is false: allow_anonymous true or a remotely reachable default guest/guest lets any client connect without credentials.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the Mosquitto allow_anonymous directive to confirm anonymous MQTT clients are refused.",
-        "command": "grep -E '^allow_anonymous' /etc/mosquitto/mosquitto.conf",
+        "command": "grep -rnE --include='*.conf' '^(allow_anonymous|listener|port|per_listener_settings|include_dir)[[:space:]]' /etc/mosquitto/",
         "file_path": "/etc/mosquitto/mosquitto.conf",
         "navigation": null,
-        "expected_output": "allow_anonymous false (secure); true or absent-with-no-listener-default (insecure)",
+        "expected_output": "allow_anonymous false for every listener (secure); true for a listener (insecure). No allow_anonymous line: before version 2.0 the default lets anonymous clients in (insecure). From version 2.0, a broker with a listener line refuses them by default (secure). With no listener and no port line, it takes only clients on its own host, without a sign-in: secure only if no client of this flow runs there. mosquitto -h prints the version. Only mosquitto.conf and the files in include_dir that end in .conf count; if include_dir names another folder, read that too. An error about a file that ends in .conf, or about the folder it stands in, means that this file was not read.",
         "source": "Mosquitto mosquitto.conf manual"
       },
       {
         "type": "command",
-        "instruction": "List RabbitMQ users and check rabbitmq.conf for anonymous_login_user / auth_mechanisms to confirm guest is removed/loopback-only and ANONYMOUS is disabled.",
-        "command": "rabbitmqctl list_users   # and check rabbitmq.conf for anonymous_login_user / auth_mechanisms",
+        "instruction": "List the RabbitMQ users, and read the two settings in force on the broker, to confirm that guest is removed or loopback-only and that ANONYMOUS is disabled. The commands change nothing.",
+        "command": "rabbitmqctl list_users\nrabbitmqctl eval 'application:get_env(rabbit, loopback_users).'\nrabbitmqctl eval 'application:get_env(rabbit, auth_mechanisms).'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "guest deleted or restricted to loopback_users; ANONYMOUS not in enabled auth mechanisms (secure)",
-        "source": "RabbitMQ Access Control"
+        "expected_output": "No guest user, or guest in loopback_users, and no 'ANONYMOUS' in auth_mechanisms (secure). guest in the user list but not in loopback_users, or 'ANONYMOUS' in auth_mechanisms (insecure). An error means that nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "NATS: read which sign-in settings the server's file has, and in which block they stand. The command prints only their names, not the values. Run it also on every file that an include line names. Kafka has no default account: answer as in \"Broker Client Authentication Required\".",
+        "command": "grep -noiE '^[[:space:]]*\"?(authorization|accounts|operator|no_auth_user|include|cluster|gateway|leafnodes|websocket|mqtt)' nats-server.conf",
+        "file_path": "nats-server.conf",
+        "navigation": null,
+        "expected_output": "no_auth_user in any block: a client without credentials gets that user (insecure). None of authorization, accounts and operator, and no error: every client can connect (insecure), unless the owner shows that the server's start command sets a sign-in, without showing its value. An authorization that stands inside a cluster, gateway or leafnodes block is for other servers and doesn't count for clients. authorization, accounts or operator is there for clients, and no no_auth_user: secure, if the owner shows with the settings or a dated test record that the server refuses a client without credentials, on its websocket and mqtt ports too. Nobody can show it: leave the question open. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -292,8 +319,8 @@
   },
   {
     "option_name": "topic_authorization_enforced",
-    "option_description": "Attests that an authorizer is active and denies-by-default so an authenticated client cannot read/write topics/queues/subjects it has no explicit grant for (Kafka authorizer.class.name set; RabbitMQ per-vhost perms; NATS permissions{}; Mosquitto acl_file present; Pulsar authorizationEnabled).",
-    "security_impact": "Primary OR-trigger of \"Wildcard / missing topic authorization\" — fires when topic_authorization_enforced is false: no authorizer governs the flow so any authenticated client gains full read/write.",
+    "option_description": "Attests that an authorizer is active and denies-by-default so an authenticated client cannot read/write topics/queues/subjects it has no explicit grant for (Kafka authorizer.class.name set; RabbitMQ per-vhost perms; NATS permissions{}; Mosquitto with an acl_file, or an authorization plugin such as dynamic security, that refuses what no rule allows; Pulsar authorizationEnabled).",
+    "security_impact": "The exposure \"Wildcard / missing topic authorization\" fires when this is false: no authorizer governs the flow so any authenticated client gains full read/write.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -301,25 +328,25 @@
         "command": "grep -E 'authorizer.class.name|allow.everyone.if.no.acl.found' server.properties",
         "file_path": "server.properties",
         "navigation": null,
-        "expected_output": "authorizer.class.name set (e.g. StandardAuthorizer/AclAuthorizer) and allow.everyone.if.no.acl.found=false (secure); key absent or =true (insecure default-allow)",
+        "expected_output": "authorizer.class.name set (e.g. StandardAuthorizer/AclAuthorizer), and allow.everyone.if.no.acl.found=false or absent, because the default is false (secure). No authorizer.class.name, or allow.everyone.if.no.acl.found=true (insecure). A line that starts with # does not count. An error means that nothing was read.",
         "source": "Confluent Kafka Authorization (ACLs)"
       },
       {
         "type": "config_file",
-        "instruction": "Confirm Mosquitto has an acl_file pointing at per-topic ACL rules (absence means all authenticated clients see all topics).",
-        "command": "grep -E '^acl_file' /etc/mosquitto/mosquitto.conf",
+        "instruction": "Confirm Mosquitto has an acl_file pointing at per-topic ACL rules, or an authorization plugin such as dynamic security (without either, all authenticated clients see all topics). The command finds only the acl_file: ask the broker's owner about a plugin.",
+        "command": "grep -rnE --include='*.conf' '^(acl_file|include_dir)[[:space:]]' /etc/mosquitto/",
         "file_path": "/etc/mosquitto/mosquitto.conf",
         "navigation": null,
-        "expected_output": "acl_file present pointing at topic ACL rules (secure); absent = all authenticated clients see all topics (insecure)",
+        "expected_output": "acl_file present pointing at topic ACL rules (secure). Absent: the broker's owner shows whether an authorization plugin, such as dynamic security, is in use, and what it does when no rule matches. It refuses what no rule allows: secure. It allows that, or there is no such plugin either: insecure, because all authenticated clients see all topics. Nobody can say: leave the question open. Only mosquitto.conf and the files in include_dir that end in .conf count; if include_dir names another folder, read that too. An error about a file that ends in .conf, or about the folder it stands in, means that this file was not read.",
         "source": "Mosquitto mosquitto.conf manual"
       },
       {
         "type": "process_audit",
-        "instruction": "List the broker's grant set to confirm explicit per-principal grants exist scoped to needed resources rather than an empty default-allow ruleset.",
-        "command": "kafka-acls --list   # / rabbitmqctl list_permissions -p VHOST   # / inspect NATS user permissions{}",
+        "instruction": "List the broker's grant set to confirm explicit per-principal grants exist scoped to needed resources rather than an empty default-allow ruleset. The command below is for Kafka. RabbitMQ: rabbitmqctl list_permissions -p <vhost>. NATS: read each user's permissions block in an editor, and do not print the file: the password stands next to it. Pulsar: read the authorizationEnabled line in broker.conf.",
+        "command": "kafka-acls --bootstrap-server <broker> --list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "explicit per-principal grants exist scoped to needed topics/queues/subjects (secure); empty ruleset with default-allow (insecure)",
+        "expected_output": "explicit per-principal grants exist scoped to needed topics/queues/subjects (secure); empty ruleset with default-allow (insecure). NATS: for a user without a permissions block, ask the broker's owner what it may do. If nothing limits it: insecure. Nobody can say: leave the question open. Pulsar: authorizationEnabled=true (secure); false or absent (insecure). A line that starts with # does not count. A message that no authorizer is configured means that nothing is enforced (insecure). Any other error means nothing was read. If the Kafka broker asks for TLS or a sign-in, add --command-config <file> with an administrator's client settings. Don't show the file: it can hold a password.",
         "source": "Confluent Kafka Authorization (ACLs)"
       }
     ],
@@ -331,8 +358,8 @@
   },
   {
     "option_name": "default_allow_authorizer",
-    "option_description": "Attests whether the authorizer falls back to ALLOW when no matching ACL is found (Kafka allow.everyone.if.no.acl.found=true; Mosquitto with no acl_file). Interpreted boolean — secure value is false (default-deny).",
-    "security_impact": "OR-trigger of \"Wildcard / missing topic authorization\" — fires when default_allow_authorizer is true: any authenticated client gains full read/write absent an explicit deny.",
+    "option_description": "Attests whether the authorizer falls back to ALLOW when no matching ACL is found (Kafka allow.everyone.if.no.acl.found=true; Mosquitto with neither an acl_file nor an authorization plugin, such as dynamic security, that refuses what no rule allows). Interpreted boolean — secure value is false (default-deny).",
+    "security_impact": "The exposure \"Wildcard / missing topic authorization\" fires when this is true: any authenticated client gains full read/write absent an explicit deny.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -340,16 +367,16 @@
         "command": "grep -E 'authorizer.class.name|allow.everyone.if.no.acl.found' server.properties",
         "file_path": "server.properties",
         "navigation": null,
-        "expected_output": "allow.everyone.if.no.acl.found=false (secure default-deny); key absent or =true (insecure default-allow)",
+        "expected_output": "authorizer.class.name set, and allow.everyone.if.no.acl.found=false or absent, because the default is false: default-deny (secure, value false). allow.everyone.if.no.acl.found=true, or no authorizer.class.name at all: everything is allowed (insecure, value true). A line that starts with # does not count. An error means that nothing was read.",
         "source": "Confluent Kafka Authorization (ACLs)"
       },
       {
         "type": "config_file",
-        "instruction": "Confirm Mosquitto has an acl_file present — absence means default-allow (all authenticated clients see all topics).",
-        "command": "grep -E '^acl_file' /etc/mosquitto/mosquitto.conf",
+        "instruction": "Confirm Mosquitto has an acl_file present, or an authorization plugin such as dynamic security. Without either, it is default-allow (all authenticated clients see all topics). The command finds only the acl_file: ask the broker's owner about a plugin.",
+        "command": "grep -rnE --include='*.conf' '^(acl_file|include_dir)[[:space:]]' /etc/mosquitto/",
         "file_path": "/etc/mosquitto/mosquitto.conf",
         "navigation": null,
-        "expected_output": "acl_file present (secure default-deny); absent = all authenticated clients see all topics (insecure default-allow)",
+        "expected_output": "acl_file present: default-deny (secure, value false). Absent: the broker's owner shows whether an authorization plugin, such as dynamic security, is in use, and what it does when no rule matches. It refuses what no rule allows: default-deny (secure, value false). It allows that, or there is no such plugin either: all authenticated clients see all topics (insecure default-allow, value true). Nobody can say: leave the question open. Only mosquitto.conf and the files in include_dir that end in .conf count; if include_dir names another folder, read that too. An error about a file that ends in .conf, or about the folder it stands in, means that this file was not read.",
         "source": "Mosquitto mosquitto.conf manual"
       }
     ],
@@ -362,15 +389,15 @@
   {
     "option_name": "wildcard_topic_acl_present",
     "option_description": "Attests whether a universal/wildcard authorization grant exists (Kafka User:* / Topic:* LITERAL:* ALLOW; RabbitMQ '.*'/'.*'/'.*' configure/write/read regex; NATS bare '>' publish or subscribe). Interpreted boolean — secure value is false (scoped per-topic grants only).",
-    "security_impact": "OR-trigger of \"Wildcard / missing topic authorization\" — fires when wildcard_topic_acl_present is true: a universal grant defeats least-privilege, giving any authenticated client full read/write across all topics.",
+    "security_impact": "The exposure \"Wildcard / missing topic authorization\" fires when this is true: a universal grant defeats least-privilege, giving any authenticated client full read/write across all topics.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "List Kafka ACLs and grep for universal principal/resource grants.",
-        "command": "kafka-acls --list | grep -E 'User:\\*|Topic:\\*|:LITERAL:\\*'",
+        "instruction": "List Kafka ACLs and look for universal principal/resource grants.",
+        "command": "kafka-acls --bootstrap-server <broker> --list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "no ALLOW entries with principal User:* or resource Topic:* (secure); a universal wildcard grant present (insecure)",
+        "expected_output": "Look for entries with permissionType=ALLOW under \"resourceType=TOPIC, name=*\", or with \"principal=User:*\". Neither is there: no wildcard grant (secure). One is there: insecure. A message that no authorizer is configured means that every client may do everything, which is the same as a wildcard (insecure). Any other error means that nothing was read. If the broker asks for TLS or a sign-in, add --command-config <file> with an administrator's client settings. Don't show the file: it can hold a password.",
         "source": "Confluent Kafka Authorization (ACLs)"
       },
       {
@@ -384,11 +411,11 @@
       },
       {
         "type": "config_file",
-        "instruction": "Inspect NATS user publish/subscribe permissions for a bare '>' subject wildcard.",
-        "command": "inspect NATS authorization users[].permissions.publish/subscribe for '>'",
+        "instruction": "Look for a bare '>' subject in the NATS permissions. The command prints line numbers only: open them in an editor, and do not print the entries, because the user's password stands next to them.",
+        "command": "grep -noE '[\"'\"'\"'][[:space:]]*>[[:space:]]*[\"'\"'\"']' nats-server.conf",
         "file_path": "nats-server.conf",
         "navigation": null,
-        "expected_output": "subjects are namespaced (e.g. 'orders.>'); a bare '>' publish or subscribe grants all subjects (insecure)",
+        "expected_output": "No output with no error: no bare '>' (subjects are namespaced, e.g. 'orders.>'). A listed line that belongs to an allow list for publish or subscribe grants all subjects (insecure). An error message means nothing was read, so it answers nothing. Check also that every user has a permissions block: without one, and with no default_permissions, a user may publish and subscribe to everything, which is the same as a wildcard.",
         "source": "NATS Authorization"
       }
     ],
@@ -401,24 +428,24 @@
   {
     "option_name": "shared_static_broker_credential_in_use",
     "option_description": "Attests whether a single shared static broker credential (SASL user/password, NATS nkey, or token) is reused across all producer/consumer services on this flow. Interpreted boolean — secure value is false (each service has its own principal).",
-    "security_impact": "OR-trigger of \"Shared static broker credential theft\" — fires when shared_static_broker_credential_in_use is true: one credential authenticates every client, so a leak grants any holder the full access of every service with no per-service scoping.",
+    "security_impact": "The exposure \"Shared static broker credential theft\" fires when this is true: one credential authenticates every client, so a leak grants any holder the full access of every service with no per-service scoping.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Enumerate distinct broker principals and compare against the number of services; one credential used by every client is the insecure state.",
-        "command": "kafka-configs --describe --entity-type users   # / rabbitmqctl list_users   # enumerate distinct principals",
+        "instruction": "Enumerate the broker's principals and compare them with the services on this flow; one credential used by every client is the insecure state. The command lists the names of the users Kafka stores, not their credentials. On RabbitMQ, use rabbitmqctl list_users. Clients that sign in with a certificate or an outside identity are not in the list: read their names in the access rules (kafka-acls --bootstrap-server <broker> --list).",
+        "command": "kafka-configs --bootstrap-server <broker> --describe --entity-type users | grep -oE \"user-principal '[^']+'\" | sort -u",
         "file_path": null,
         "navigation": null,
-        "expected_output": "distinct per-service principals, each with scoped ACLs (secure); one credential used by every client (insecure)",
+        "expected_output": "Distinct per-service principals, each with scoped ACLs (secure). One name used by every client (insecure). No output, or an error, does not mean that there are no users: read the access rules instead. If the Kafka broker asks for TLS or a sign-in, add --command-config <file> to both Kafka commands, after the broker's address, with an administrator's client settings. Don't show the file: it can hold a password.",
         "source": "OpenStack Messaging Security"
       },
       {
         "type": "config_file",
-        "instruction": "Grep deploy manifests for a single hardcoded SASL/nkey/token secret shared across services.",
-        "command": "grep -RiE 'sasl.jaas.config|password|nkey|token' deploy/  # check for hardcoded shared secret",
+        "instruction": "List the deploy manifests that name a SASL, nkey or token setting, and see whether several services use the same secret. The command prints file names, not the lines. Open each file in an editor.",
+        "command": "grep -rlEi 'sasl\\.jaas\\.config|password|nkey|token' deploy/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "credentials injected from secret store/env per service, rotated (secure); same literal secret committed and shared (insecure)",
+        "expected_output": "Each service names a secret of its own, filled from a secret store, rotated (secure). Several services name the same secret, or hold the same literal (insecure). No output with no error: the credentials are set elsewhere, so ask where. An error message means nothing was read, so it answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -431,24 +458,24 @@
   {
     "option_name": "per_service_broker_credentials_used",
     "option_description": "Attests each producer/consumer service authenticates with its own per-service principal (distinct SASL user / X.509 cert / nkey / token), so grants are scoped per service and a compromised credential can be revoked without affecting other services.",
-    "security_impact": "OR-trigger of both \"Shared static broker credential theft\" and \"Mass unauthorized consumption\" — fires when per_service_broker_credentials_used is false: no per-service scoping means a compromised credential cannot be revoked in isolation and any principal can read broadly.",
+    "security_impact": "The exposure \"Shared static broker credential theft\" fires when this is false: no per-service scoping means a compromised credential cannot be revoked in isolation and any principal can read broadly.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm distinct per-service principals each with scoped ACLs, one per producer/consumer service.",
-        "command": "kafka-configs --describe --entity-type users   # / rabbitmqctl list_users   # enumerate distinct principals",
+        "instruction": "Confirm distinct per-service principals each with scoped ACLs, one per producer/consumer service. The command lists the names of the users Kafka stores, not their credentials. On RabbitMQ, use rabbitmqctl list_users. Clients that sign in with a certificate or an outside identity are not in the list: read their names in the access rules (kafka-acls --bootstrap-server <broker> --list).",
+        "command": "kafka-configs --bootstrap-server <broker> --describe --entity-type users | grep -oE \"user-principal '[^']+'\" | sort -u",
         "file_path": null,
         "navigation": null,
-        "expected_output": "distinct per-service principals, each with scoped ACLs (secure); one credential used by every client (insecure)",
+        "expected_output": "Distinct per-service principals, each with scoped ACLs (secure). One name used by every client (insecure). No output, or an error, does not mean that there are no users: read the access rules instead. If the Kafka broker asks for TLS or a sign-in, add --command-config <file> to both Kafka commands, after the broker's address, with an administrator's client settings. Don't show the file: it can hold a password.",
         "source": "OpenStack Messaging Security"
       },
       {
         "type": "config_file",
-        "instruction": "Grep deploy manifests to confirm credentials are injected per service from a secret store rather than a single shared literal.",
-        "command": "grep -RiE 'sasl.jaas.config|password|nkey|token' deploy/  # check for hardcoded shared secret",
+        "instruction": "List the deploy manifests that name a SASL, nkey or token setting, and see whether each service has its own secret. The command prints file names, not the lines. Open each file in an editor.",
+        "command": "grep -rlEi 'sasl\\.jaas\\.config|password|nkey|token' deploy/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "credentials injected from secret store/env per service, rotated (secure); same literal secret committed and shared (insecure)",
+        "expected_output": "Each service names a secret of its own, filled from a secret store, rotated (secure). Several services name the same secret, or hold the same literal (insecure). No output with no error: the credentials are set elsewhere, so ask where. An error message means nothing was read, so it answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -461,24 +488,24 @@
   {
     "option_name": "broker_credentials_externalized",
     "option_description": "Attests broker credentials are injected from a secret store / environment per service and rotated, rather than hardcoded/embedded in source, deploy manifests, or container images.",
-    "security_impact": "OR-trigger of \"Shared static broker credential theft\" — fires when broker_credentials_externalized is false: credentials embedded in code/images are the leak path that makes a shared static credential trivially stealable.",
+    "security_impact": "The exposure \"Shared static broker credential theft\" fires when this is false: credentials embedded in code/images are the leak path that makes a shared static credential trivially stealable.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep deploy/ and container images for literal broker secrets versus runtime injection from a secret manager.",
-        "command": "grep -RiE 'sasl.jaas.config|password|nkey|token' deploy/  # check for hardcoded shared secret",
+        "instruction": "List the deploy manifests that name a broker credential. The command prints file names, not the lines. The owner of each listed file looks and says only whether it holds a literal, or a reference that a secret store or the environment fills at run time. Check the container images with a secret scanner that masks values.",
+        "command": "grep -rlEi 'sasl\\.jaas\\.config|password|nkey|token' deploy/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "credentials injected from secret store/env per service, rotated (secure); same literal secret committed and shared (insecure)",
+        "expected_output": "Every listed file holds a reference that a secret store or the environment fills at run time, and the images are clean: supports true, together with the next step. A literal secret in one file or image (insecure, false). If an owner can't say, leave the question open. No output with no error: the credentials are set elsewhere, so ask where. An error message means nothing was read, so it answers nothing.",
         "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm with the deploy pipeline owners that broker credentials are sourced from a secret manager and rotated, not baked into images.",
+        "instruction": "Confirm with the deploy pipeline owners that each service gets its own broker credential at run time, from a secret manager or the environment, not baked into images, and that it is changed regularly.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "credentials resolved at runtime from a secret manager with a rotation policy (secure); literal credentials in image layers or manifests (insecure)",
+        "expected_output": "One credential for each service, filled in at run time and changed regularly (secure). Shared or never changed: insecure. Literal credentials in image layers or manifests: insecure. Nobody can say: leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -491,24 +518,24 @@
   {
     "option_name": "consumer_group_read_authorization_enforced",
     "option_description": "Attests READ access and consumer-group membership are explicitly authorized and scoped per consumer under default-deny (Kafka READ on Topic + READ on Group resource, RabbitMQ per-vhost read regex, NATS subscribe permissions, MQTT acl read topics).",
-    "security_impact": "Primary OR-trigger of \"Mass unauthorized consumption\" — fires when consumer_group_read_authorization_enforced is false: any authenticated client may join any consumer group and consume any topic, enabling exfiltration of the event stream.",
+    "security_impact": "The exposure \"Mass unauthorized consumption\" fires when this is false: any authenticated client may join any consumer group and consume any topic, enabling exfiltration of the event stream.",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "List Kafka group/read ACLs per consumer principal to confirm explicit READ grants on specific Topic and Group resources rather than default-allow.",
-        "command": "kafka-acls --list --group '*'   # and per consumer principal",
+        "command": "kafka-acls --bootstrap-server <broker> --list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "READ grants on specific Topic and Group resources per principal (secure); no group ACLs under default-allow (insecure mass-consumption)",
+        "expected_output": "Each consumer principal of this flow has READ on named topics (resourceType=TOPIC) and on its own group (resourceType=GROUP) (secure). READ or ALL is allowed for User:* or on name=*, or a consumer reads without such grants of its own (insecure). A message that no authorizer is configured means that nothing is enforced (insecure). Any other error means that nothing was read. Nobody can say which consumers this flow has, or which topics they need: leave the question open, unless something else already means insecure. If the broker asks for TLS or a sign-in, add --command-config <file> with an administrator's client settings. Don't show the file: it can hold a password.",
         "source": "Confluent Kafka Authorization (ACLs)"
       },
       {
         "type": "config_file",
-        "instruction": "Inspect NATS subscribe permissions / RabbitMQ read regex / MQTT acl 'read' topics to confirm read access is scoped per consumer.",
-        "command": "inspect NATS subscribe permissions / RabbitMQ read regex / MQTT acl 'read' topics",
+        "instruction": "Inspect NATS subscribe permissions / RabbitMQ read regex / MQTT acl 'read' topics to confirm read access is scoped per consumer. For RabbitMQ, run rabbitmqctl list_vhosts, and then rabbitmqctl list_permissions -p <vhost> for each vhost that it names. Read the NATS and MQTT files in an editor, and do not print them: a user's password can stand next to the permissions.",
+        "command": null,
         "file_path": "nats-server.conf",
         "navigation": null,
-        "expected_output": "subscribe/read scoped to required subjects/topics only (secure)",
+        "expected_output": "subscribe/read scoped to required subjects/topics only (secure). A consumer that can read more than it needs, for RabbitMQ in any vhost, such as with the read regex '.*': insecure. Nobody can say what a consumer needs to read: leave the question open, unless another consumer already means insecure. An error: nothing was read.",
         "source": "NATS Authorization"
       }
     ],
@@ -521,12 +548,12 @@
   {
     "option_name": "subscribe_scope_least_privilege",
     "option_description": "Attests subscribe/read grants are namespaced to required subjects/topics, not a broad wildcard that drains everything (no NATS bare '>' subscribe, no Kafka Topic:* READ for User:*, no RabbitMQ '.*' read regex). Interpreted boolean — secure value is true.",
-    "security_impact": "OR-trigger of \"Mass unauthorized consumption\" — fires when subscribe_scope_least_privilege is false: an authenticated-but-unscoped client subscribes broadly and reads topics it should never see.",
+    "security_impact": "The exposure \"Mass unauthorized consumption\" fires when this is false: an authenticated-but-unscoped client subscribes broadly and reads topics it should never see.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the subscribe permission set for NATS/RabbitMQ/MQTT to confirm read grants are namespaced to required subjects with no broad wildcard.",
-        "command": "inspect NATS subscribe permissions / RabbitMQ read regex / MQTT acl 'read' topics",
+        "instruction": "Inspect the subscribe permission set for NATS/RabbitMQ/MQTT to confirm read grants are namespaced to required subjects with no broad wildcard. Read the NATS and MQTT files in an editor, and do not print them: a user's password can stand next to the permissions.",
+        "command": null,
         "file_path": "nats-server.conf",
         "navigation": null,
         "expected_output": "subscribe/read scoped to required subjects/topics only (secure); a bare '>' / '.*' read grant (insecure broad subscribe)",
@@ -534,11 +561,11 @@
       },
       {
         "type": "process_audit",
-        "instruction": "List Kafka READ ACLs and confirm no Topic:* READ grant for User:* exists.",
-        "command": "kafka-acls --list | grep -E 'User:\\*|Topic:\\*|:LITERAL:\\*'",
+        "instruction": "List the Kafka ACLs and confirm that no READ grant on all topics exists, for User:* or for a client of this flow.",
+        "command": "kafka-acls --bootstrap-server <broker> --list",
         "file_path": null,
         "navigation": null,
-        "expected_output": "no universal READ wildcard; read grants scoped per topic (secure)",
+        "expected_output": "READ or ALL is allowed only on named topics or name prefixes (secure). It is allowed on \"resourceType=TOPIC, name=*\", for User:* or for a client of this flow (insecure). A grant for User:* on a named topic belongs to \"Consumer-Group Read Authorization Enforced\". A message that no authorizer is configured means that every client may read everything (insecure). Any other error means that nothing was read. If the broker asks for TLS or a sign-in, add --command-config <file> with an administrator's client settings. Don't show the file: it can hold a password.",
         "source": "Confluent Kafka Authorization (ACLs)"
       }
     ],
@@ -551,15 +578,15 @@
   {
     "option_name": "safe_deserialization_enforced",
     "option_description": "Attests consumed message bodies are deserialized only via a safe path that cannot instantiate arbitrary attacker-chosen types — no Java ObjectInputStream/readObject on untrusted bytes, no Jackson default typing, no jsonpickle/pickle on broker payloads.",
-    "security_impact": "Primary OR-trigger of \"Unsafe message deserialization -> RCE\" — fires when safe_deserialization_enforced is false: the consumer is left open to CWE-502 gadget-chain RCE (CVE-2024-53247-class).",
+    "security_impact": "The exposure \"Unsafe message deserialization -> RCE\" fires when this is false: the consumer is left open to CWE-502 gadget-chain RCE (CVE-2024-53247-class).",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Grep consumer source for gadget-prone deserialization APIs applied to broker message bodies.",
-        "command": "grep -RnE 'ObjectInputStream|enableDefaultTyping|jsonpickle.decode|pickle.loads|readObject' consumer-src/",
+        "command": "grep -RnE 'ObjectInputStream|readObject|(enable|activate)DefaultTyping|JsonTypeInfo|pickle' consumer-src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "no unsafe deserialization of broker message bodies; payloads validated against a registered schema before use (secure)",
+        "expected_output": "No unsafe deserialization of broker message bodies, here and in the deserializer that the consumer is configured with (secure). A hit that turns a message body into objects (insecure). JsonTypeInfo is unsafe only where the message names the Java class (Id.CLASS or Id.MINIMAL_CLASS), not where it picks from a fixed list of types. No hit shows only that these names are not in this source: read also which deserializer the consumer is configured with. An error means that nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -568,7 +595,7 @@
         "command": "verify a Schema Registry / Avro-JSON-Protobuf schema is enforced on produce and consume",
         "file_path": null,
         "navigation": null,
-        "expected_output": "schema validation rejects malformed/poisoned payloads (secure); free-form bytes deserialized into objects (insecure, CVE-2024-53247-class RCE)",
+        "expected_output": "Schema validation rejects malformed/poisoned payloads: supports true, together with the step before. No schema alone doesn't mean false: the step before decides. Free-form bytes deserialized into objects of a type that the message itself can choose (insecure, CVE-2024-53247-class RCE).",
         "source": "general-knowledge"
       }
     ],
@@ -581,15 +608,15 @@
   {
     "option_name": "unsafe_polymorphic_deserialization_used",
     "option_description": "Attests whether the consumer reflectively/polymorphically deserializes untrusted message bodies into arbitrary runtime types (Java ObjectInputStream, Jackson enableDefaultTyping, jsonpickle.decode, pickle.loads). Interpreted boolean — secure value is false.",
-    "security_impact": "OR-trigger of \"Unsafe message deserialization -> RCE\" — fires when unsafe_polymorphic_deserialization_used is true: a gadget-prone deserializer on broker payloads is the direct CWE-502 -> RCE trigger (CVE-2024-53247).",
+    "security_impact": "The exposure \"Unsafe message deserialization -> RCE\" fires when this is true: a gadget-prone deserializer on broker payloads is the direct CWE-502 -> RCE trigger (CVE-2024-53247).",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Grep consumer source for unsafe deserialization APIs applied to broker payloads; any hit on untrusted bodies is the insecure state.",
-        "command": "grep -RnE 'ObjectInputStream|enableDefaultTyping|jsonpickle.decode|pickle.loads|readObject' consumer-src/",
+        "command": "grep -RnE 'ObjectInputStream|readObject|(enable|activate)DefaultTyping|JsonTypeInfo|pickle' consumer-src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "no gadget-prone deserializer applied to broker bodies (secure, value false); a hit on untrusted message bytes (insecure, value true)",
+        "expected_output": "A hit on untrusted message bytes (insecure, value true). JsonTypeInfo is unsafe only where the message names the Java class (Id.CLASS or Id.MINIMAL_CLASS), not where it picks from a fixed list of types. No hit, or no hit that touches broker bodies, supports false but is not final: the next step decides. An error means that nothing was read.",
         "source": "general-knowledge"
       },
       {
@@ -611,7 +638,7 @@
   {
     "option_name": "message_schema_validation_enabled",
     "option_description": "Attests consumed payloads are validated against a registered schema (Schema Registry / Avro / JSON Schema / Protobuf) before being deserialized into application objects, so malformed or poisoned bodies are rejected at the boundary.",
-    "security_impact": "OR-trigger of \"Unsafe message deserialization -> RCE\" — fires when message_schema_validation_enabled is false: removing schema validation drops the guard that would reject a gadget-carrying payload before it reaches a reflective deserializer.",
+    "security_impact": "The exposure \"Unsafe message deserialization -> RCE\" fires when this is false: removing schema validation drops the guard that would reject a gadget-carrying payload before it reaches a reflective deserializer.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -641,15 +668,15 @@
   {
     "option_name": "sensitive_data_masking_enabled",
     "option_description": "Attests sensitive values are masked/redacted before being echoed into broker and consumer logs (no verbose payload logging that writes emails, tokens, or card numbers into log files readable by anyone with log access).",
-    "security_impact": "OR-trigger of \"PII / secrets in messages and broker logs\" — fires when sensitive_data_masking_enabled is false: verbose payload logging writes sensitive values into log files readable by anyone with log access.",
+    "security_impact": "The exposure \"PII / secrets in messages and broker logs\" fires when this is false: verbose payload logging writes sensitive values into log files readable by anyone with log access.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Sample broker/consumer logs for cleartext PII/secret patterns to confirm sensitive values are masked/redacted before logging.",
-        "command": "sample broker/consumer logs and a few payloads for PII/secret patterns (emails, tokens, card numbers)",
+        "instruction": "Count the broker or consumer log lines that match a token, a password setting, an email address or a card-like number. Do not print them.",
+        "command": "grep -cE '[Bb]earer +[A-Za-z0-9_.-]{20,}|eyJ[A-Za-z0-9_-]{10,}\\.|(password|passwd|secret|token)\"?[=:] *\"?[A-Za-z0-9]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\\.[A-Za-z]{2,}|(^|[^0-9])([0-9]{15,16}|([0-9]{4}[ -]){3}[0-9]{4})([^0-9]|$)' <broker-or-consumer-log>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "no sensitive values written to logs; values masked/redacted (secure); raw emails/tokens/card numbers in logs (insecure)",
+        "expected_output": "0: nothing matched (secure, if the log covers a normal day's traffic). Above 0: have someone cleared for the data look on the host: masked values are secure, raw emails, tokens or card numbers in logs are insecure, and a long id is neither. An error message means nothing was read, so it answers nothing.",
         "source": "OpenStack Messaging Security"
       },
       {
@@ -671,7 +698,7 @@
   {
     "option_name": "message_log_retention_bounded",
     "option_description": "Attests topic/queue and broker/audit log retention is bounded to business need (e.g. Kafka retention.ms / log.retention.hours set, not unbounded), so sensitive message data and echoed log lines do not accumulate indefinitely.",
-    "security_impact": "OR-trigger of \"PII / secrets in messages and broker logs\" — fires when message_log_retention_bounded is false: long/unbounded retention lets sensitive message data accumulate in a place readable by broker/log access.",
+    "security_impact": "The exposure \"PII / secrets in messages and broker logs\" fires when this is false: long/unbounded retention lets sensitive message data accumulate in a place readable by broker/log access.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -683,12 +710,12 @@
         "source": "general-knowledge"
       },
       {
-        "type": "config_file",
-        "instruction": "Read Kafka retention settings to confirm a bounded retention.ms / log.retention.hours is configured.",
-        "command": "grep -E 'retention.ms|log.retention.hours' server.properties",
-        "file_path": "server.properties",
+        "type": "command",
+        "instruction": "Kafka: read the retention in force for this flow's topic. It comes from the topic's own setting, the broker's setting or Kafka's default.",
+        "command": "kafka-configs --bootstrap-server <broker> --describe --all --entity-type topics --entity-name <topic> | grep -oE '^[[:space:]]*(retention\\.ms|cleanup\\.policy)=[^ ]+'",
+        "file_path": null,
         "navigation": null,
-        "expected_output": "a finite retention.ms / log.retention.hours set (secure); -1 / unset = unbounded (insecure)",
+        "expected_output": "retention.ms finite and within the business need (secure); -1 means unbounded (insecure). cleanup.policy=compact without delete keeps the last message of each key without a time limit, whatever retention.ms says (insecure). No output or an error means that nothing was read. If the broker asks for TLS or a sign-in, add --command-config <file>, after the broker's address, with an administrator's client settings. Don't show the file: it can hold a password.",
         "source": "general-knowledge"
       }
     ],
@@ -701,7 +728,7 @@
   {
     "option_name": "data_minimization_enforced",
     "option_description": "Supporting context: the flow only carries the minimum sensitive fields required for its business purpose (data minimization principle). Not itself a trigger for any rule.",
-    "security_impact": "Contextual evidence for \"PII / secrets in messages and broker logs\" — not a direct OR-trigger of any _def; it confirms the payload carries only the minimum sensitive fields, which bounds what log masking and retention have to protect.",
+    "security_impact": "This answer raises no finding by itself. True confirms that the payload carries only the minimum sensitive fields. This limits what log masking and retention have to protect.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -714,11 +741,11 @@
       },
       {
         "type": "log_analysis",
-        "instruction": "Sample representative payloads to confirm no superfluous sensitive fields beyond the documented contract are present.",
-        "command": "sample broker/consumer logs and a few payloads for PII/secret patterns (emails, tokens, card numbers)",
+        "instruction": "Compare the field names in the topic's schema (the schema registry, or the producer's message type) with the documented contract. Do not read messages for this: they hold the data itself.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "payloads contain only the minimal documented fields (secure); extra sensitive fields beyond purpose (insecure)",
+        "expected_output": "The schema holds only the documented fields (secure); extra sensitive fields beyond purpose (insecure). A free-form field, or no schema at all, can carry anything: ask the producer's owner what goes into it.",
         "source": "OpenStack Messaging Security"
       }
     ],
@@ -731,24 +758,24 @@
   {
     "option_name": "broker_listener_network_restricted",
     "option_description": "Attests the broker listener (Kafka 9092/9093, AMQP 5672/5671, MQTT 1883/8883, NATS 4222, Pulsar 6650) is bound to a private/internal interface or security-group restricted and is NOT reachable from the public internet.",
-    "security_impact": "OR-trigger of both \"Publicly reachable broker listener\" and \"Anonymous / unauthenticated broker access\" — fires when broker_listener_network_restricted is false: a publicly reachable listener makes anonymous access, default creds, and oversized payloads remotely exploitable.",
+    "security_impact": "The exposure \"Publicly reachable broker listener\" fires when this is false: a publicly reachable listener makes anonymous access, default creds, and oversized payloads remotely exploitable.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Scan the broker ports from an untrusted network to confirm they are filtered/closed from the public internet.",
+        "instruction": "Ask the broker's owner for the firewall or security-group rules of the broker ports, and for the dated record, newer than the last change of these rules and the listeners, of their own scan with this command from an untrusted network, which shows whether the ports are filtered/closed from the public internet. The record names the place that the scan came from, and says whether the broker answered an allowed client on its ports at the same time. Don't scan them yourself. The rules and the next step come first wherever they can decide, but an open port in a fresh record counts, whatever they show.",
         "command": "nmap -Pn -p 9092,9093,5672,5671,1883,8883,4222,6650 PUBLIC_BROKER_IP",
         "file_path": null,
         "navigation": null,
-        "expected_output": "broker ports filtered/closed from untrusted networks (secure); open from the public internet (insecure exposure)",
+        "expected_output": "The rules keep untrusted networks out, or in the record the broker ports are filtered/closed from untrusted networks: supports secure. Open from the public internet in the record: insecure exposure. The rules let the internet in: insecure, if the listener has a route from there. Filtered/closed counts only if the broker answered an allowed client on its ports at the same time: otherwise it may have been stopped or the port wrong. No record, or only an older one: the rules and the next step decide.",
         "source": "OpenStack Messaging Security"
       },
       {
         "type": "config_file",
         "instruction": "Read the broker listener/bind_address config to confirm it binds to a private/internal interface, not 0.0.0.0 with a public route.",
-        "command": "grep -E '^listener|bind_address' broker config   # confirm bind to private interface not 0.0.0.0",
+        "command": "grep -E '^[[:space:]]*(listeners[a-z0-9._]*|advertised\\.listeners|listener|bind_address|bindAddress|listen|host)([[:space:]=:]|$)' <broker-config>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "listener bound to a private/internal address (secure); bound 0.0.0.0 with public route (insecure)",
+        "expected_output": "listener bound to a private/internal address (secure, unless something with a public address, such as a load balancer, forwards to it and the rules in the step before let the internet in); bound 0.0.0.0 with public route (insecure). The rules in the step before keep the internet out: secure, also if the listener is bound 0.0.0.0 or nobody can show the binding. An error message means nothing was read, so it answers nothing. An address left out (://:9092, or a port alone) means every interface, like 0.0.0.0. No output with no error: the default applies, which is every interface for Kafka, RabbitMQ and NATS. If the rules don't already decide, and nobody can show the binding, or for a listener on every interface the rules: a good fresh record of the ports that the broker really uses decides; without it, leave the question open, unless something else already means insecure.",
         "source": "Mosquitto mosquitto.conf manual"
       }
     ],
@@ -761,24 +788,24 @@
   {
     "option_name": "broker_listener_internet_reachable",
     "option_description": "Interpreted boolean: the broker port is open to 0.0.0.0 and routable from the internet (the positive-insecure framing of network exposure). Secure value is false.",
-    "security_impact": "Primary OR-trigger of \"Publicly reachable broker listener\" — fires when broker_listener_internet_reachable is true: an internet-routable broker port turns every other weakness into a remotely exploitable one and invites resource-exhaustion DoS.",
+    "security_impact": "The exposure \"Publicly reachable broker listener\" fires when this is true: an internet-routable broker port turns every other weakness into a remotely exploitable one and invites resource-exhaustion DoS.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Scan the public broker IP for open broker ports; any open broker port confirms internet-reachability.",
+        "instruction": "Ask the broker's owner whether the broker has a public address, for the firewall or security-group rules of its ports, and for the dated record, newer than the last change of these rules and the listeners, of their own scan of that address with this command from the internet; any open broker port confirms internet-reachability. The record names the place that the scan came from, and says whether the broker answered an allowed client on its ports at the same time. Don't scan it yourself. The rules and the next step come first wherever they can decide, but an open port in a fresh record counts, whatever they show.",
         "command": "nmap -Pn -p 9092,9093,5672,5671,1883,8883,4222,6650 PUBLIC_BROKER_IP",
         "file_path": null,
         "navigation": null,
-        "expected_output": "broker ports filtered/closed from untrusted networks (secure, value false); open from the public internet (insecure, value true)",
+        "expected_output": "The broker has no public address and no public route leads to it, or the rules keep the internet out, or in the record the broker ports are filtered/closed from untrusted networks: supports secure (value false). Open from the public internet in the record: insecure (value true). The rules let the internet in: insecure, if the listener has a route from there. Filtered/closed counts only if the broker answered an allowed client on its ports at the same time: otherwise it may have been stopped or the port wrong. No record, or only an older one: the rules and the next step decide.",
         "source": "OpenStack Messaging Security"
       },
       {
         "type": "config_file",
         "instruction": "Read the broker bind config to confirm it is not bound to 0.0.0.0 with a public route.",
-        "command": "grep -E '^listener|bind_address' broker config   # confirm bind to private interface not 0.0.0.0",
+        "command": "grep -E '^[[:space:]]*(listeners[a-z0-9._]*|advertised\\.listeners|listener|bind_address|bindAddress|listen|host)([[:space:]=:]|$)' <broker-config>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "bound to a private/internal address (secure, value false); bound 0.0.0.0 with public route (insecure, value true)",
+        "expected_output": "bound to a private/internal address (secure, value false, unless something with a public address, such as a load balancer, forwards to it and the rules in the step before let the internet in); bound 0.0.0.0 with public route (insecure, value true). The rules in the step before keep the internet out: secure (value false), also if the listener is bound 0.0.0.0 or nobody can show the binding. An error message means nothing was read, so it answers nothing. An address left out (://:9092, or a port alone) means every interface, like 0.0.0.0. No output with no error: the default applies, which is every interface for Kafka, RabbitMQ and NATS. If the rules don't already decide, and nobody can show the binding, or for a listener on every interface the rules: a good fresh record of the ports that the broker really uses decides; without it, leave the question open, unless something else already means insecure.",
         "source": "Mosquitto mosquitto.conf manual"
       }
     ],
@@ -791,15 +818,15 @@
   {
     "option_name": "message_size_limit_bounded",
     "option_description": "Attests an explicit non-zero maximum message/packet size is enforced (Mosquitto message_size_limit / max_packet_size non-zero, Kafka message.max.bytes / max.message.bytes bounded) so a single oversized payload cannot exhaust broker memory/disk.",
-    "security_impact": "Secondary OR-trigger of \"Publicly reachable broker listener\" — fires when message_size_limit_bounded is false: unbounded payloads accepted (e.g. Mosquitto message_size_limit 0 = unlimited) combined with a reachable listener turn resource-exhaustion DoS into a remotely exploitable availability risk.",
+    "security_impact": "The exposure \"Publicly reachable broker listener\" fires when this is false and \"Broker Listener Network-Restricted\" is false: unbounded payloads accepted (e.g. Mosquitto message_size_limit 0 = unlimited) combined with a reachable listener turn resource-exhaustion DoS into a remotely exploitable availability risk.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the Mosquitto message_size_limit / max_packet_size directives to confirm a non-zero bound is set.",
-        "command": "grep -E '^message_size_limit|^max_packet_size' /etc/mosquitto/mosquitto.conf",
+        "command": "grep -rnE --include='*.conf' '^(message_size_limit|max_packet_size|include_dir)[[:space:]]' /etc/mosquitto/",
         "file_path": "/etc/mosquitto/mosquitto.conf",
         "navigation": null,
-        "expected_output": "message_size_limit non-zero and max_packet_size set to a sane bound (secure); message_size_limit 0 = unlimited (insecure)",
+        "expected_output": "message_size_limit or max_packet_size with a sane non-zero value (secure). Only 0, or neither line and no error: no explicit limit (insecure). Only mosquitto.conf and the files in include_dir that end in .conf count; if include_dir names another folder, read that too. An error about a file that ends in .conf, or about the folder it stands in, means that this file was not read.",
         "source": "Mosquitto mosquitto.conf manual"
       },
       {

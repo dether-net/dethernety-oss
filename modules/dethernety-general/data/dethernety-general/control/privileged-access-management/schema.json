@@ -38,7 +38,7 @@
       "no_standing_admin_privileges_jit_required": {
         "type": "boolean",
         "title": "JIT Elevation With Zero Standing Privilege",
-        "description": "Elevated privileges are granted just-in-time on request for a bounded task window and automatically revoked at task end or timeout, and no identity holds permanent membership in highly-privileged groups (Domain Admins, root, cloud Owner). The load-bearing control: admins carry no standing elevation between tasks, eliminating the standing-admin surface escalation abuse depends on.",
+        "description": "Elevated privileges are granted just-in-time on request for a bounded task window and automatically revoked at task end or timeout, and no identity holds permanent membership in highly-privileged groups (Domain Admins, root, cloud Owner). Documented emergency accounts, and built-in accounts that can't be removed, such as the root user of a cloud account, may keep a permanent right, if nobody uses them for daily work and every use raises an alert. The root or built-in administrator account of a host, or its default account with sudo rights, such as ec2-user, may also be used for daily work and without an alert, if people get the right to use it only for a limited time. A permanent sudo right of a person, or of an account that a person can use at any time, still counts as a permanent right. Admins carry no standing elevation between tasks, eliminating the standing-admin surface escalation abuse depends on.",
         "default": false
       },
       "max_elevation_window_hours": {
@@ -153,7 +153,7 @@
       "cipher_suites_strong_only": {
         "type": "boolean",
         "title": "Strong Cipher Suites Only",
-        "description": "Interpreted boolean: true when only strong AEAD cipher suites with ECDHE forward secrecy are permitted and weak suites (NULL/RC4/MD5/export) are disabled on the broker transport. Modeled as a boolean to avoid substring polarity traps on composite cipher strings.",
+        "description": "True when only strong AEAD cipher suites with ECDHE forward secrecy are permitted and weak suites (NULL/RC4/MD5/export) are disabled on the broker transport.",
         "default": false
       },
       "server_certificate_validated": {

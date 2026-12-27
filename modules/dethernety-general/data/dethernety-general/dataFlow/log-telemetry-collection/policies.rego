@@ -355,7 +355,7 @@ exposures contains _mitm_modification_of_events_in_transit_def if {
 
 _forwarder_masquerade_spoofed_log_source_def := {
     "name": "Forwarder masquerade / spoofed log source",
-    "description": "Forwarders share a cluster-wide secret or static token instead of each presenting its own cryptographic identity, so an attacker or a compromised workload pushes fabricated events to poison the SIEM or impersonate another workload's logs, defeating non-repudiation (OWASP ASVS V7) and enabling T1565.001.",
+    "description": "Forwarders share a cluster-wide secret or static token instead of each presenting its own cryptographic identity, so an attacker or a compromised workload pushes fabricated events to poison the SIEM or impersonate another workload's logs, defeating non-repudiation (OWASP ASVS V7).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -439,12 +439,21 @@ exposures contains _indicator_removal_at_destination_mutable_log_archive_def if 
 
 _silent_collection_failure_no_dead_man_switch_alarm_def := {
     "name": "Silent collection failure \u2014 no dead-man-switch alarm",
-    "description": "Adversary disables the local forwarder or chokes the pipeline (T1562.006 Indicator Blocking); without alerting on source silence / ingest-rate drop, the SIEM goes blind without anyone noticing. NIST AU-5 requires response to audit-processing failures.",
+    "description": "Adversary disables the local forwarder or chokes the pipeline; without alerting on source silence / ingest-rate drop, the SIEM goes blind without anyone noticing. NIST AU-5 requires response to audit-processing failures.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
     "score": 7.2,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1685",
+            "attributes": {
+                "justification": "An adversary switches off the local forwarder or chokes the pipeline, and nobody is told that the source has gone silent (Disable or Modify Tools, T1685)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 
@@ -458,12 +467,21 @@ exposures contains _silent_collection_failure_no_dead_man_switch_alarm_def if {
 
 _backdated_clock_skewed_events_break_correlation_def := {
     "name": "Backdated / clock-skewed events break correlation",
-    "description": "Without UTC timestamps and bounded NTP-synced clock skew, an attacker backdates evasion-window events or shifts timelines so cross-source correlation fails (T1070.006 timestomp-adjacent). NIST SP 800-92 \u00a74.4 mandates time sync.",
+    "description": "Without UTC timestamps and bounded NTP-synced clock skew, an attacker backdates evasion-window events or shifts timelines so cross-source correlation fails. NIST SP 800-92 \u00a74.4 mandates time sync.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
     "score": 5.5,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1070",
+            "attributes": {
+                "justification": "An adversary backdates events or shifts their times, so the records no longer show what happened when (Indicator Removal, T1070)."
+            }
+        }
+    ],
     "attack_vector": "LOCAL"
 }
 
@@ -481,7 +499,7 @@ exposures contains _backdated_clock_skewed_events_break_correlation_def if {
 
 _telemetry_flood_dos_of_siem_ingest_def := {
     "name": "Telemetry flood \u2014 DoS of SIEM ingest",
-    "description": "A compromised or noisy source emits at unbounded rate; absent rate limits, bounded queues, and backpressure (OpenTelemetry memory_limiter / sending_queue), the SIEM drops other tenants' signal or crashes (T1499) \u2014 an availability attack that doubles as evasion cover.",
+    "description": "A compromised or noisy source emits at unbounded rate; absent rate limits, bounded queues, and backpressure (OpenTelemetry memory_limiter / sending_queue), the SIEM drops other tenants' signal or crashes \u2014 an availability attack that doubles as evasion cover.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -490,8 +508,10 @@ _telemetry_flood_dos_of_siem_ingest_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1499.003",
-            "attributes": {}
+            "value": "T1499.002",
+            "attributes": {
+                "justification": "A compromised source can send telemetry at an unbounded rate until SIEM ingest drops other signals or crashes, because nothing protects it against overflow."
+            }
         }
     ],
     "attack_vector": "NETWORK"

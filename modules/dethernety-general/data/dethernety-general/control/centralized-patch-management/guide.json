@@ -2,7 +2,7 @@
   {
     "option_name": "automated_os_patch_management_enabled",
     "option_description": "Whether operating-system updates are deployed across enterprise assets through an automated patch-management capability on a configured schedule rather than ad-hoc manual patching (CIS Safeguard 7.3).",
-    "security_impact": "Satisfies \"Automated patch deployment on cadence\" — one of its AND-conditions, firing when automated_os_patch_management_enabled is true (alongside automated_application_patch_management_enabled true and os_patch_deployment_cadence_days <= 30). An active automated OS patch job closes the known-vulnerability window that exploit-known-vulnerability tactics (ATT&CK T1190 / mitigation M1051, D3FEND D3-SU Software Update) rely on, e.g. wormable OS-service RCE like SMBv1 EternalBlue (CVE-2017-0144).",
+    "security_impact": "The control \"Automated patch deployment on cadence\" counts when this is true, \"Automated Application Patch Management Enabled\" is true and \"OS Patch Deployment Cadence (Days)\" is 30 or less. An active automated OS patch job closes the known-vulnerability window that exploit-known-vulnerability tactics (ATT&CK T1190 / mitigation M1051, D3FEND D3-SU Software Update) rely on, e.g. wormable OS-service RCE like SMBv1 EternalBlue (CVE-2017-0144).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -25,13 +25,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "automated_application_patch_management_enabled",
     "option_description": "Whether third-party/application software updates (browsers, runtimes, agents, line-of-business apps) are deployed via automated patch management, not only the OS (CIS Safeguard 7.4).",
-    "security_impact": "Satisfies \"Automated patch deployment on cadence\" — one of its AND-conditions, firing when automated_application_patch_management_enabled is true (with automated_os_patch_management_enabled true and os_patch_deployment_cadence_days <= 30). Automated application patching removes the vulnerable data-tier/core-service surface attackers exploit, e.g. PostgreSQL CVE-2025-1094, Redis CVE-2025-49844 (D3FEND D3-SU, ATT&CK M1051).",
+    "security_impact": "The control \"Automated patch deployment on cadence\" counts when this is true, \"Automated OS Patch Management Enabled\" is true and \"OS Patch Deployment Cadence (Days)\" is 30 or less. Automated application patching removes the vulnerable data-tier/core-service surface attackers exploit, e.g. PostgreSQL CVE-2025-1094, Redis CVE-2025-49844 (D3FEND D3-SU, ATT&CK M1051).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -54,13 +55,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "os_patch_deployment_cadence_days",
     "option_description": "Interval in days at which the automated OS patch job runs; CIS requires monthly or more frequent (every 30 days or less).",
-    "security_impact": "Satisfies \"Automated patch deployment on cadence\" — one of its AND-conditions, firing when os_patch_deployment_cadence_days <= 30 (with both automated patch-management flags true). A short, enforced cadence is what shrinks the exposure window that exploit-known-vulnerability tactics depend on (ATT&CK M1051 recommends monthly OS schedules).",
+    "security_impact": "The control \"Automated patch deployment on cadence\" counts when the answer is 30 or less, \"Automated OS Patch Management Enabled\" is true and \"Automated Application Patch Management Enabled\" is true. A short, enforced cadence shrinks the exposure window that attacks on known vulnerabilities depend on (ATT&CK M1051 recommends monthly OS schedules).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -68,7 +70,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Patch-management software configured to run every 30 days or less; meets the bar = interval <=30d, fails = interval >30d or no scheduled run.",
+        "expected_output": "Patch-management software configured to run every 30 days or less; meets the bar = interval <=30d, fails = interval >30d. A monthly run: enter 30, also if it follows the vendor's monthly release day. Updates that install by themselves as soon as they appear: enter 1. If they install by themselves after a fixed delay, enter the delay in days, at least 1. Updates that only download by themselves and wait for somebody to install them don't count as this. Some systems are patched more seldom than others: the longest interval counts. If nothing is scheduled, and updates don't install by themselves either, for all systems or for some of them, don't enter 0: leave the question unanswered and note it. Nobody can say it: leave the question unanswered too.",
         "source": "CIS Controls v8 Control 7 (Safeguard 7.3 timing — configured to run every 30 days or less)"
       },
       {
@@ -77,7 +79,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Patch console > OS deployment policy > Schedule / Recurrence",
-        "expected_output": "Recurrence shows a monthly-or-more-frequent cycle (e.g. every 30 days, or aligned to monthly vendor release Tuesday), i.e. <=30.",
+        "expected_output": "Recurrence shows a monthly-or-more-frequent cycle (e.g. every 30 days, or aligned to monthly vendor release Tuesday), i.e. <=30: enter 30 for a monthly cycle. An interval of less than a day: enter 1. The console shows 0, \"never\" or no recurrence: don't enter 0. Ask the owner of the policy whether the updates install by themselves as soon as they appear. If they do, enter 1; if they do so after a fixed delay, enter the delay in days, at least 1; if they don't install by themselves, or nobody can say it, leave the question unanswered and note it.",
         "source": "general-knowledge"
       }
     ],
@@ -91,7 +93,7 @@
   {
     "option_name": "emergency_out_of_band_patch_path",
     "option_description": "Whether a defined emergency/out-of-band maintenance plan fast-tracks patches outside the routine cycle for actively-exploited vulnerabilities (e.g. CISA-KEV entries), targeting deployment within ~24h (ATT&CK M1051).",
-    "security_impact": "Satisfies \"Risk-based critical-SLA and emergency out-of-band patch path\" — one of its AND-conditions, firing when emergency_out_of_band_patch_path is true (with critical_patch_window_days <= 7). An exercisable out-of-band path is what mitigates ransomware-via-unpatched-appliance and KEV exploitation that wait-for-next-window cadences cannot (e.g. CVE-2024-3400, CVE-2024-21762; ATT&CK M1051 emergency protocols).",
+    "security_impact": "The control \"Risk-based critical-SLA and emergency out-of-band patch path\" counts when this is true and \"Critical Patch SLA Window (Days)\" is 7 or less. An exercisable out-of-band path is what mitigates ransomware-via-unpatched-appliance and KEV exploitation that wait-for-next-window cadences cannot (e.g. CVE-2024-3400, CVE-2024-21762; ATT&CK M1051 emergency protocols).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -114,13 +116,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "critical_patch_window_days",
     "option_description": "Maximum days the risk-based SLA allows between a critical/actively-exploited patch becoming available and being deployed; lower is more secure, secure value <=7.",
-    "security_impact": "Satisfies \"Risk-based critical-SLA and emergency out-of-band patch path\" — one of its AND-conditions, firing when critical_patch_window_days <= 7 (with emergency_out_of_band_patch_path true). A short committed critical SLA is the measurable commitment that closes the known-vulnerability exposure window (NIST SP 800-40r4 risk-based prioritization; ATT&CK M1051 ~24h for actively-exploited CVEs).",
+    "security_impact": "The control \"Risk-based critical-SLA and emergency out-of-band patch path\" counts when the answer is 7 or less and \"Emergency Out-of-Band Patch Path\" is true. A short committed critical SLA is the measurable commitment that closes the known-vulnerability exposure window (NIST SP 800-40r4 risk-based prioritization; ATT&CK M1051 ~24h for actively-exploited CVEs).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -128,7 +131,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A documented risk-based remediation timeline (SLA) that assigns shorter windows to higher-severity / actively-exploited vulnerabilities; meets bar = critical SLA defined and tracked (<=7d), fails = no SLA or critical fixes routinely exceed it.",
+        "expected_output": "A documented risk-based remediation timeline (SLA) that assigns shorter windows to higher-severity / actively-exploited vulnerabilities; meets bar = critical SLA defined and tracked (<=7d), fails = a longer SLA. Critical fixes routinely take longer than the SLA allows: enter the number in the SLA all the same, and note it. The SLA has different limits for critical and for actively exploited vulnerabilities, or for different systems: the longest one counts. For a part of the systems no limit is agreed: leave the question unanswered and note it. A limit in working days: enter the calendar days that it can take. A limit in hours: round it up to whole days, so 24 hours or less is 1. \"The same day\" is 1 too. A tool shows 0 or an empty field: ask the owner of the SLA what is agreed. If no such time limit is agreed, or only words without a number, such as \"as soon as possible\", don't enter 0: leave the question unanswered and note it. Nobody can show the SLA: leave the question unanswered too.",
         "source": "NIST SP 800-40 Rev 4 (risk-based prioritization and maintenance plans); ATT&CK M1051 (emergency protocols to address critical vulnerabilities within 24 hours)"
       }
     ],
@@ -142,7 +145,7 @@
   {
     "option_name": "documented_vulnerability_and_remediation_process",
     "option_description": "Whether a documented risk-based vulnerability-management and remediation process exists, assigns ownership, and is reviewed on cadence (CIS 7.1 annually / 7.2 monthly-or-more); it governs the SLA and emergency path and is a required input to compliance reporting.",
-    "security_impact": "Participates in two countermeasures: it is an AND-condition of \"Risk-based critical-SLA and emergency out-of-band patch path\" governance context, and a required AND-condition of \"Patch compliance reporting and metrics\" — firing (with patch_compliance_reporting_and_metrics true) when documented_vulnerability_and_remediation_process is true. A documented, reviewed process is what prevents the prolonged exposure window from an absent/slow patch process (ATT&CK T1190 / M1051).",
+    "security_impact": "The control \"Patch compliance reporting and metrics\" counts when this is true and \"Patch Compliance Reporting & Metrics\" is true. A documented, reviewed process prevents the prolonged exposure window that comes from an absent/slow patch process.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -156,13 +159,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "patch_coverage_of_inventory_complete",
     "option_description": "Patch coverage is reconciled against the authoritative asset (CIS 1) and software (CIS 2) inventory so every in-scope asset is enrolled; true when coverage gaps are near zero.",
-    "security_impact": "Satisfies \"Complete patch coverage across the asset and software inventory\" — one of its AND-conditions, firing when patch_coverage_of_inventory_complete is true (with firmware_and_network_device_patch_coverage and third_party_and_agent_patch_coverage true). An asset not enrolled in patch management is an unmanaged exposure where wormable RCE (e.g. CVE-2017-0144) propagates; full inventory reconciliation removes that gap (D3FEND D3-SU, ATT&CK M1051).",
+    "security_impact": "The control \"Complete patch coverage across the asset and software inventory\" counts when this is true, \"Firmware & Network Device Patch Coverage\" is true and \"Third-Party & Agent Patch Coverage\" is true. An asset not enrolled in patch management is an unmanaged exposure where wormable RCE (e.g. CVE-2017-0144) propagates; full inventory reconciliation removes that gap (D3FEND D3-SU, ATT&CK M1051).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -185,13 +189,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "firmware_and_network_device_patch_coverage",
     "option_description": "Firmware and network/edge appliances (NGFW, VPN gateways, switches, NAS) are tracked and patched, not only servers/endpoints; true when in scope and current.",
-    "security_impact": "Satisfies \"Complete patch coverage across the asset and software inventory\" — one of its AND-conditions, firing when firmware_and_network_device_patch_coverage is true (with patch_coverage_of_inventory_complete and third_party_and_agent_patch_coverage true). Covering firmware/appliances mitigates exploitation of unpatched infrastructure and ransomware-via-appliance (e.g. CVE-2023-20198, CVE-2022-40684, CVE-2021-28799; ATT&CK M1051 covers OS, applications, drivers, and firmware).",
+    "security_impact": "The control \"Complete patch coverage across the asset and software inventory\" counts when this is true, \"Patch Coverage Reconciled to Inventory\" is true and \"Third-Party & Agent Patch Coverage\" is true. Covering firmware/appliances mitigates exploitation of unpatched infrastructure and ransomware-via-appliance (e.g. CVE-2023-20198, CVE-2022-40684, CVE-2021-28799; ATT&CK M1051 covers OS, applications, drivers, and firmware).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -205,13 +210,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "third_party_and_agent_patch_coverage",
     "option_description": "Third-party/dependency software and management/security agents (including the patch agent itself) are enrolled and current; true when tracked and updated.",
-    "security_impact": "Satisfies \"Complete patch coverage across the asset and software inventory\" — one of its AND-conditions, firing when third_party_and_agent_patch_coverage is true (with patch_coverage_of_inventory_complete and firmware_and_network_device_patch_coverage true). Keeping third-party software and agents current removes the unmanaged dependency surface exploited in data-tier/core-service attacks (e.g. CVE-2024-53247; CIS 7.4, ATT&CK M1051).",
+    "security_impact": "The control \"Complete patch coverage across the asset and software inventory\" counts when this is true, \"Patch Coverage Reconciled to Inventory\" is true and \"Firmware & Network Device Patch Coverage\" is true. Keeping third-party software and agents current removes the unmanaged dependency surface exploited in data-tier/core-service attacks (e.g. CVE-2024-53247; CIS 7.4, ATT&CK M1051).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -225,13 +231,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "vulnerability_scanning_feeds_prioritization",
     "option_description": "Automated vulnerability scanning is in place AND its findings are connected to risk-based remediation/patch prioritization (CIS 7.5/7.6/7.7); the program patches what is actually exposed first.",
-    "security_impact": "Satisfies \"Vulnerability scanning feeds risk-based prioritization\" — its standalone OR-trigger group, firing when vulnerability_scanning_feeds_prioritization is true (the rule's second group fires on internal_scan_interval_days <= 90 AND external_scan_interval_days <= 30). Linking scan output to prioritization is what targets remediation at exposed/exploitable surface ahead of T1190 exploitation (D3FEND D3-SU, ATT&CK M1051).",
+    "security_impact": "The control \"Vulnerability scanning feeds risk-based prioritization\" counts when this is true, \"Internal Vulnerability Scan Interval (Days)\" is 90 or less and \"External Vulnerability Scan Interval (Days)\" is 30 or less. Linking scan output to prioritization targets remediation at the exposed/exploitable surface ahead of exploitation (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -239,19 +246,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Automated vulnerability scanners configured for internal assets every 3 months or less (authenticated + unauthenticated) and external assets every 30 days or less, with output linked to the remediation process; present = scans run on cadence and feed prioritization, absent = no scanning or disconnected from patching.",
+        "expected_output": "Automated vulnerability scanners configured for internal assets every 3 months or less (authenticated + unauthenticated) and external assets every 30 days or less, with output linked to the remediation process; present = scans run on cadence and feed prioritization, absent = no scanning or disconnected from patching. If nothing can be reached from the internet, and the owner shows it, no external scan is needed for a true. Add a note that says so and who showed it.",
         "source": "CIS Controls v8 Control 7 (Safeguards 7.5 internal scans <=quarterly, 7.6 external scans <=monthly, 7.7 remediate detected vulnerabilities)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "internal_scan_interval_days",
     "option_description": "Maximum interval in days between authenticated internal vulnerability scans; CIS 7.5 requires <=90, lower is more secure.",
-    "security_impact": "Satisfies \"Vulnerability scanning feeds risk-based prioritization\" — an AND-member of the rule's second OR-group, firing when internal_scan_interval_days <= 90 (together with external_scan_interval_days <= 30). A short internal scan cadence keeps the exposed-surface picture current so prioritization stays accurate (CIS 7.5; ATT&CK M1051).",
+    "security_impact": "The control \"Vulnerability scanning feeds risk-based prioritization\" counts when the answer is 90 or less, \"External Vulnerability Scan Interval (Days)\" is 30 or less and \"Vulnerability Scanning Feeds Prioritization\" is true. A short internal scan cadence keeps the exposed-surface picture current so prioritization stays accurate (CIS 7.5).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -259,7 +267,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Authenticated internal scans configured every 3 months or less; meets bar = interval <=90d, fails = >90d or no scheduled internal scan.",
+        "expected_output": "Authenticated internal scans configured every 3 months or less; meets bar = interval <=90d, fails = >90d. A monthly scan: enter 30. A quarterly scan, or one every 3 months: enter 90. Some systems are scanned more seldom than others: the longest interval counts. Some systems that belong in the internal scan are in no scheduled authenticated scan, also if a scan without sign-in covers them: leave the question unanswered and note it. An authenticated scan that runs all the time, or more than once a day: enter 1. If no authenticated internal scan is scheduled, for example because somebody starts it only by hand now and then, don't enter 0: leave the question unanswered and note it. The scheduler shows 0 or an empty field: ask its owner whether the scan runs all the time or not at all. Nobody can say it: leave the question unanswered too.",
         "source": "CIS Controls v8 Control 7 (Safeguards 7.5 internal scans <=quarterly, 7.6 external scans <=monthly, 7.7 remediate detected vulnerabilities)"
       }
     ],
@@ -273,7 +281,7 @@
   {
     "option_name": "external_scan_interval_days",
     "option_description": "Maximum interval in days between external-facing-asset vulnerability scans; CIS 7.6 requires <=30, lower is more secure.",
-    "security_impact": "Satisfies \"Vulnerability scanning feeds risk-based prioritization\" — an AND-member of the rule's second OR-group, firing when external_scan_interval_days <= 30 (together with internal_scan_interval_days <= 90). Frequent external scanning surfaces internet-exposed weaknesses before they are exploited (CIS 7.6; ATT&CK T1190 / M1051).",
+    "security_impact": "The control \"Vulnerability scanning feeds risk-based prioritization\" counts when the answer is 30 or less, \"Internal Vulnerability Scan Interval (Days)\" is 90 or less and \"Vulnerability Scanning Feeds Prioritization\" is true. Frequent external scanning surfaces internet-exposed weaknesses before they are exploited (CIS 7.6; ATT&CK T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -281,7 +289,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "External-asset scans configured every 30 days or less; meets bar = interval <=30d, fails = >30d or no scheduled external scan.",
+        "expected_output": "External-asset scans configured every 30 days or less; meets bar = interval <=30d, fails = >30d. A monthly scan: enter 30. Some systems are scanned more seldom than others: the longest interval counts. Some systems that can be reached from outside are in no scheduled scan at all: leave the question unanswered and note it. Nothing can be reached from the internet, and the owner shows it: enter 30, with a note that says so and who showed it. Only then is 30 also right if a scan from outside runs less often than every 30 days. A VPN gateway that answers from the internet can be reached. A vulnerability scan that runs all the time, or more than once a day: enter 1. If something can be reached from the internet, or nobody can show that nothing can, and no external scan is scheduled, for example because somebody starts it only by hand now and then, don't enter 0: leave the question unanswered and note it. The scheduler shows 0 or an empty field: ask its owner whether the scan runs all the time or not at all. Nobody can say it: leave the question unanswered too.",
         "source": "CIS Controls v8 Control 7 (Safeguards 7.5 internal scans <=quarterly, 7.6 external scans <=monthly, 7.7 remediate detected vulnerabilities)"
       }
     ],
@@ -295,7 +303,7 @@
   {
     "option_name": "remediation_rate_measured_between_scans",
     "option_description": "Supporting evidence (CIS 7.7) that remediation rate is measured between consecutive scans; context only, not a standalone trigger.",
-    "security_impact": "Supporting context for \"Vulnerability scanning feeds risk-based prioritization\" (CONTEXTUAL_EVIDENCE) — it is not itself a condition operand in the rule's condition_groups, so it does not directly fire the countermeasure; it corroborates that the scan-to-remediation loop is measured (CIS 7.7), backing M1051 compliance reporting.",
+    "security_impact": "This answer doesn't count as protection by itself. It corroborates that the loop from scan to remediation is measured (CIS 7.7), and it backs compliance reporting.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -309,13 +317,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "patch_tested_in_staging_before_production",
     "option_description": "Patches pass a documented test/staging ring (or canary group) before broad production rollout (NIST SP 800-40r4).",
-    "security_impact": "Satisfies \"Patch testing, staged rollout, and rollback\" — one of its AND-conditions, firing when patch_tested_in_staging_before_production is true (with patch_rollback_path_exists true). A pre-production test step keeps patching from causing outages that pressure teams to disable it, sustaining the protection (NIST SP 800-40r4 test and verify installation).",
+    "security_impact": "The control \"Patch testing, staged rollout, and rollback\" counts when this is true and \"Patch Rollback Path Exists\" is true. A pre-production test step keeps patching from causing outages that pressure teams to disable it, sustaining the protection (NIST SP 800-40r4 test and verify installation).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -329,13 +338,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "patch_rollback_path_exists",
     "option_description": "A documented rollback/recovery to a known-good configuration (snapshots, image restore, package downgrade) lets a bad patch be reverted (NIST SP 800-128).",
-    "security_impact": "Satisfies \"Patch testing, staged rollout, and rollback\" — one of its AND-conditions, firing when patch_rollback_path_exists is true (with patch_tested_in_staging_before_production true). A usable rollback path lets the program keep deploying patches aggressively without fear of unrecoverable failure, sustaining the protection (NIST SP 800-128 recoverability to a known-good configuration).",
+    "security_impact": "The control \"Patch testing, staged rollout, and rollback\" counts when this is true and \"Patch Tested in Staging Before Production\" is true. A usable rollback path lets the program keep deploying patches aggressively without fear of unrecoverable failure, sustaining the protection (NIST SP 800-128 recoverability to a known-good configuration).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -349,13 +359,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "patch_change_control_enforced",
     "option_description": "Patch deployments flow through documented change control with security-impact analysis and authorization (NIST CM-3), producing an auditable record for every push.",
-    "security_impact": "Satisfies \"Change-controlled deployment from a verified update source\" — one of its AND-conditions, firing when patch_change_control_enforced is true (with update_source_integrity_verified true). Managed, authorized, auditable deployment ensures patches are applied in a controlled way (NIST SP 800-53 CM-3 change control with security-impact analysis; SP 800-128).",
+    "security_impact": "The control \"Change-controlled deployment from a verified update source\" counts when this is true and \"Update Source Integrity Verified\" is true. Managed, authorized, auditable deployment ensures patches are applied in a controlled way (NIST SP 800-53 CM-3 change control with security-impact analysis; SP 800-128).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -369,13 +380,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "update_source_integrity_verified",
     "option_description": "Patches are delivered only from an integrity-verified, signed update source (NIST CM-14); packages are signature-verified before install (GPG/code-signing/repo trust).",
-    "security_impact": "Satisfies \"Change-controlled deployment from a verified update source\" — one of its AND-conditions, firing when update_source_integrity_verified is true (with patch_change_control_enforced true). Verifying the update channel mitigates the patch supply-chain / unverified-update-channel attack where a spoofed source delivers a backdoored 'patch' (e.g. CVE-2023-28434; NIST CM-14).",
+    "security_impact": "The control \"Change-controlled deployment from a verified update source\" counts when this is true and \"Patch Change Control Enforced\" is true. Verifying the update channel mitigates the patch supply-chain / unverified-update-channel attack where a spoofed source delivers a backdoored 'patch' (NIST CM-14).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -383,19 +395,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The update source/repository is integrity-verified (signed packages, trusted update server) with signature verification enforced; present = source-verified, absent = unverified update channel.",
+        "expected_output": "Every update source is trusted and signs its packages, and the signature is checked before each installation: true. One source isn't trusted or delivers unsigned packages, or the check is switched off for one source or on some machines: false. If nobody can show it, leave the question open, unless something else already means false.",
         "source": "NIST SP 800-53 Rev 5 CM-3 (change control with security-impact analysis), CM-14 (prevent unsigned-component install); NIST SP 800-128 (security-focused configuration management)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "patch_compliance_reporting_and_metrics",
-    "option_description": "The program produces regular patch-compliance metrics — percent patched, mean-time-to-remediate, remediation rate between scans (CIS 7.7; M1051) — that are reviewed.",
-    "security_impact": "Satisfies \"Patch compliance reporting and metrics\" — one of its AND-conditions, firing when patch_compliance_reporting_and_metrics is true (with documented_vulnerability_and_remediation_process true). Visible metrics make the exposure window measurable and gaps actionable, preventing the prolonged-exposure-window failure (CIS 7.7; ATT&CK M1051 generate compliance reports).",
+    "option_description": "The program produces regular patch-compliance metrics — percent patched, mean-time-to-remediate, remediation rate between scans (CIS 7.7) — that are reviewed.",
+    "security_impact": "The control \"Patch compliance reporting and metrics\" counts when this is true and \"Documented Vulnerability & Remediation Process\" is true. Visible metrics and compliance reports make the exposure window measurable and gaps actionable. This prevents a prolonged exposure window (CIS 7.7).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -409,7 +422,8 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   }
 ]

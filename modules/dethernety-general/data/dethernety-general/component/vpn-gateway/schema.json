@@ -17,46 +17,46 @@
       "days_since_last_firmware_update": {
         "type": "integer",
         "title": "Days Since Last Firmware Update",
-        "description": "Number of days since the gateway firmware was last updated. Internet-facing VPN appliances are mass-exploited shortly after disclosure, so a stale patch cadence is itself an exposure proxy. SECURE state is a small value (recently patched); the exposure fires when the value exceeds the 90-day patch-currency threshold."
+        "description": "Number of days since the gateway firmware was last updated. Internet-facing VPN appliances are mass-exploited shortly after disclosure, so a long time without an update is a warning by itself. SECURE state is a small value (recently patched). Above 90 days, the firmware counts as unpatched until \"Unpatched Known-Exploited CVE Present\" and \"Firmware End-of-Support\" are both answered with false. After that, the age alone raises only \"Firmware not updated for more than 90 days\"."
       },
       "session_idle_timeout_minutes": {
         "type": "integer",
         "title": "Session Idle Timeout (minutes)",
-        "description": "Idle timeout (minutes) for an established authenticated VPN/admin session before it is terminated. A long or absent idle timeout widens the window in which a stolen session token (e.g. Citrix Bleed CVE-2023-4966) can be replayed. Fires when above a tight bound (>15 min). Grounded in FortiGate SSL-VPN 'set idle-timeout' / 'set admintimeout'; secure value is short (~5 min).",
+        "description": "Idle timeout (minutes) for an established authenticated VPN/admin session before it is terminated. A long or absent idle timeout widens the window in which a stolen session token (e.g. Citrix Bleed CVE-2023-4966) can be replayed. The exposure fires above 15 minutes, and on 0, which means that an idle session never times out. There are two idle timeouts, for the VPN and for the admin sign-in; the longer one counts. On FortiGate they are 'set idle-timeout' for the SSL VPN and 'set admintimeout' for the admin sign-in. The secure answer is 1 to 15 minutes, better about 5.",
         "minimum": 0,
         "maximum": 86400
       },
       "max_session_lifetime_hours": {
         "type": "integer",
         "title": "Max Session Lifetime (hours)",
-        "description": "Maximum absolute lifetime (hours) of an authenticated session/token regardless of activity. Long-lived or never-expiring sessions let a hijacked token persist indefinitely after the leak, even post-patch. Fires when above a bounded maximum (>24h). Grounded in SSL-VPN 'set auth-timeout'; secure value is a bounded re-authentication interval.",
+        "description": "Maximum absolute lifetime (hours) of an authenticated session/token regardless of activity. Long-lived or never-expiring sessions let a hijacked token persist indefinitely after the leak, even post-patch. The exposure fires above 24 hours, and on 0, which means that a session has no maximum lifetime. On FortiGate this is 'set auth-timeout' of the SSL VPN. The secure answer is 1 to 24 hours.",
         "minimum": 0
       },
       "session_monitoring_enabled": {
         "type": "boolean",
         "title": "Active Session Monitoring Enabled",
-        "description": "Whether active VPN sessions are monitored for anomalous source/geo/parallel use and exported to SIEM so a hijacked session can be detected and revoked. Fires when monitoring is absent (is_false). SECURE value is true."
+        "description": "Whether active VPN sessions are monitored for anomalous source/geo/parallel use and exported to SIEM so a hijacked session can be detected and revoked. The exposure fires when monitoring is absent. SECURE value is true."
       },
       "concurrent_session_limit_enforced": {
         "type": "boolean",
         "title": "Concurrent Session Limit Enforced",
-        "description": "Whether a per-user concurrent-session cap is enforced, constraining a hijacked-token attacker logging in parallel with the legitimate user and aiding detection of anomalous duplicate sessions. Fires when no cap is enforced (is_false). SECURE value is true."
+        "description": "Whether a per-user concurrent-session cap is enforced, constraining a hijacked-token attacker logging in parallel with the legitimate user and aiding detection of anomalous duplicate sessions. The exposure fires when no cap is enforced. SECURE value is true."
       },
       "mfa_enforced_for_vpn_login": {
         "type": "boolean",
         "title": "MFA Enforced for VPN Login",
-        "description": "TRUE when multi-factor (ideally phishing-resistant) authentication is enforced for ALL remote-access VPN logins with no exception groups. SECURE value true. Fires (insecure) when login is single-factor/password-only or MFA is optional/bypassable, so stolen, sprayed, or stuffed credentials alone grant External Remote Services access. Per CISA Phishing-Resistant MFA / NIST SP 800-63B AAL2+.",
+        "description": "TRUE when multi-factor (ideally phishing-resistant) authentication is enforced for ALL remote-access VPN logins with no exception groups. SECURE value true. The exposure fires when login is single-factor/password-only or MFA is optional/bypassable, so stolen, sprayed, or stuffed credentials alone grant External Remote Services access. Per CISA Phishing-Resistant MFA / NIST SP 800-63B AAL2+.",
         "default": false
       },
       "rate_limiting_or_lockout_enabled": {
         "type": "boolean",
         "title": "Brute-Force Lockout / Login Throttling Enabled",
-        "description": "TRUE when account lockout / login throttling (non-zero lockout threshold + duration, bounded SSH grace time) is configured on the public VPN portal and admin interface. SECURE value true. Fires (insecure) when there is no lockout / unlimited attempts, allowing unblunted password spraying and credential stuffing against the public-facing login. Derived from admin-lockout-threshold/duration (FortiGate) or vendor equivalent."
+        "description": "TRUE when account lockout / login throttling (non-zero lockout threshold + duration, bounded SSH grace time) is configured on the public VPN portal and admin interface. SECURE value true. The exposure fires when there is no lockout / unlimited attempts, allowing unblunted password spraying and credential stuffing against the public-facing login. Derived from admin-lockout-threshold/duration (FortiGate) or vendor equivalent."
       },
       "failed_auth_alerting_enabled": {
         "type": "boolean",
         "title": "Failed-Auth Alerting Enabled",
-        "description": "TRUE when authentication events (including failures) are forwarded to a central SIEM/syslog with failed-auth burst alerting and anomalous-session-source alerting enabled. SECURE value true. Fires (insecure) when logging is disabled/local-only or no failed-auth alerting exists, so credential spraying and post-exploit reverse-tunneling go unnoticed."
+        "description": "TRUE when authentication events (including failures) are forwarded to a central SIEM/syslog with failed-auth burst alerting and anomalous-session-source alerting enabled. SECURE value true. The exposure fires when logging is disabled/local-only or no failed-auth alerting exists, so credential spraying and post-exploit reverse-tunneling go unnoticed."
       },
       "vpn_auth_source": {
         "type": "string",
@@ -67,7 +67,7 @@
           "local_appliance_accounts"
         ],
         "title": "VPN Authentication Source",
-        "description": "Which identity store the VPN authenticates against. Secure values bind to a central IdP / directory / certificate CA enabling central MFA, deprovisioning and audit. Fires (insecure) on local_appliance_accounts, which permits shared/local accounts that bypass central MFA and lifecycle controls and are a leading valid-account abuse path. Derived from the authentication-backend integration."
+        "description": "Which identity store the VPN authenticates against. Secure values bind to a central IdP / directory / certificate CA enabling central MFA, deprovisioning and audit. The exposure fires on \"local_appliance_accounts\", which permits shared/local accounts that bypass central MFA and lifecycle controls and are a leading valid-account abuse path. Derived from the authentication-backend integration."
       },
       "vpn_ikev1_aggressive_mode_disabled": {
         "type": "boolean",
@@ -84,13 +84,13 @@
       "permit_any_from_vpn_pool": {
         "type": "boolean",
         "title": "Permit-Any Rule from VPN Pool",
-        "description": "Whether a broad 'permit any-any' firewall rule exists from the VPN pool/SSL-VPN interface into internal trust zones, granting every admitted session flat reachability of the internal network. INSECURE value true: a permit-any rule collapses the segmentation the gateway is meant to enforce. Modelled as an interpreted boolean (secure value false, non-firing).",
+        "description": "Whether a broad 'permit any-any' firewall rule exists from the VPN pool/SSL-VPN interface into internal trust zones, granting every admitted session flat reachability of the internal network. INSECURE value true: a permit-any rule collapses the segmentation the gateway is meant to enforce.",
         "default": false
       },
       "vpn_pool_to_trust_segmentation_enforced": {
         "type": "boolean",
         "title": "VPN-Pool-to-Trust Segmentation Enforced",
-        "description": "Supporting context: whether network segmentation (VLAN/zone separation, internal microsegmentation, or a downstream segmentation firewall) constrains traffic originating from the VPN pool so that even a broadly-permitted session cannot freely pivot across the trusted zone. Defense-in-depth evidence alongside the per-user access policy; not itself the primary trigger."
+        "description": "Supporting context: whether network segmentation (VLAN/zone separation, internal microsegmentation, or a downstream segmentation firewall) constrains traffic originating from the VPN pool so that even a broadly-permitted session cannot freely pivot across the trusted zone. Defense-in-depth evidence alongside the per-user access policy; it raises no finding by itself."
       },
       "management_ui_internet_exposed": {
         "type": "boolean",
@@ -101,24 +101,24 @@
       "default_accounts_removed_or_changed": {
         "type": "boolean",
         "title": "Default Credentials Changed",
-        "description": "TRUE when the factory default admin password has been rotated and no vendor backdoor/maintenance accounts use shipped defaults. Default vendor credentials remain a top remote-access compromise path against the public-facing login. SECURE value true; fires (exposure) when false — defaults still valid.",
+        "description": "TRUE when the factory default admin password has been rotated and no vendor backdoor/maintenance accounts use shipped defaults. Default vendor credentials remain a top remote-access compromise path against the public-facing login. SECURE value true; the exposure fires when this is false — defaults still valid.",
         "default": false
       },
       "admin_access_ip_restricted": {
         "type": "boolean",
         "title": "Admin Access IP-Restricted",
-        "description": "TRUE when administrative access is restricted to trusted source IPs/CIDRs (e.g. FortiGate trustedhost, management ACL) rather than reachable from any source. Fires (exposure) when false — admin login served to arbitrary internet sources, enabling brute-force/default-credential attacks."
+        "description": "TRUE when administrative access is restricted to trusted source IPs/CIDRs (e.g. FortiGate trustedhost, management ACL) rather than reachable from any source. The exposure fires when this is false — admin login served to arbitrary internet sources, enabling brute-force/default-credential attacks."
       },
       "auth_events_logged": {
         "type": "boolean",
         "title": "Connection & Auth Events Logged",
-        "description": "Interpreted from the VPN gateway's logging configuration: VPN connect/disconnect and authentication events — both success and failure — are recorded. SECURE value is true (events logged); the exposure fires when false, meaning credential abuse and anomalous sessions leave no record.",
+        "description": "Read from the VPN gateway's logging configuration: VPN connect/disconnect and authentication events — both success and failure — are recorded. SECURE value is true (events logged); the exposure fires when this is false, meaning credential abuse and anomalous sessions leave no record.",
         "default": false
       },
       "external_siem_forwarding_enabled": {
         "type": "boolean",
         "title": "Logs Forwarded to SIEM",
-        "description": "Interpreted from the gateway's remote-syslog/log-forwarding configuration: connection and authentication logs are exported off-box to a central SIEM/syslog target (not local-only). SECURE value is true (forwarded); fires when false, because a compromised gateway can impair its own local logging to evade detection (ATT&CK T1562.008) when records never leave the device.",
+        "description": "Read from the gateway's remote-syslog/log-forwarding configuration: connection and authentication logs are exported off-box to a central SIEM/syslog target (not local-only). SECURE value is true (forwarded); the exposure fires when this is false, because a compromised gateway can impair its own local logging to evade detection (ATT&CK T1685) when records never leave the device.",
         "default": false
       },
       "client_posture_check_enabled": {

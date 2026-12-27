@@ -2,15 +2,15 @@
   {
     "option_name": "keys_managed_in_hsm_or_kms",
     "option_description": "Whether the IdP's token/assertion signing private keys are protected by an HSM or KMS as non-exportable material rather than stored as plaintext key files on disk.",
-    "security_impact": "Triggers \"Signing-key compromise / golden token / golden SAML\" — one of its OR-conditions — firing when keys_managed_in_hsm_or_kms is false. A disk-resident static signing key an attacker can steal yields golden-token / golden-SAML forgery for any user across every federated RP (T1606.002 / T1649).",
+    "security_impact": "The exposure \"Signing-key compromise / golden token / golden SAML\" fires when this is false. A disk-resident static signing key an attacker can steal yields golden-token / golden-SAML forgery for any user across every federated RP (T1606.002).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Keycloak: list the realm's keys and note the provider of each active signing key.",
-        "command": "kcadm.sh get keys -r {realm}",
+        "instruction": "Keycloak: list the realm's keys and its key providers, and note the provider of each active signing key.",
+        "command": "kcadm.sh get keys -r {realm}\nkcadm.sh get components -r {realm} -q type=org.keycloak.keys.KeyProvider --fields id,name,providerId",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each key shows providerId, status and use. Secure: the ACTIVE key with use SIG comes from a key provider that signs inside an HSM or cloud KMS and cannot export the private key (a vendor HSM plugin or a custom key provider). Insecure: the active signing key comes from rsa-generated or ecdsa-generated (a software key that Keycloak generates and holds itself) or from rsa or java-keystore (a private key imported from a PEM value or a keystore file).",
+        "expected_output": "In the first output, each key shows providerId, status and use. This providerId is only an ID: find the entry with this id in the second output, whose providerId names the type, such as rsa-generated. If no entry has this id, this step doesn't answer for that key. Secure: the ACTIVE key with use SIG comes from a key provider that signs inside an HSM or cloud KMS and cannot export the private key (a vendor HSM plugin or a custom key provider). Insecure: the active signing key comes from rsa-generated or ecdsa-generated (a software key that Keycloak generates and holds itself) or from rsa or java-keystore (a private key imported from a PEM value or a keystore file).",
         "source": "Keycloak Server Administration Guide - Admin CLI (Listing the realm keys); Configuring realm keys"
       },
       {
@@ -32,15 +32,15 @@
   {
     "option_name": "key_rotation_enabled",
     "option_description": "Whether the realm signing keys (JWKS) are rotated on a schedule with superseded keys retired to passive, bounding the forgery window of a leaked key.",
-    "security_impact": "Triggers \"Signing-key compromise / golden token / golden SAML\" — one of its OR-conditions — firing when key_rotation_enabled is false. A single static key never rotated gives a stolen signing key indefinite golden-token capability (T1606.002).",
+    "security_impact": "The exposure \"Signing-key compromise / golden token / golden SAML\" fires when this is false. A single static key never rotated gives a stolen signing key indefinite golden-token capability (T1606.002).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Inspect the realm Keys providers for scheduled rotation with superseded keys retired to passive.",
+        "instruction": "Ask the owner for the rotation schedule of the signing keys (a job or a documented procedure) and the dates of the last rotations. Then check in the realm's Keys that superseded keys are passive or removed.",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Realm Settings > Keys > Providers",
-        "expected_output": "An rsa/rsa-generated provider with rotation; old keys shown as passive, not a single permanent active key",
+        "expected_output": "Keycloak: this page shows the keys, not a schedule, so it alone can't show true. There is a schedule, every rotation that was due has been done, and the superseded keys are passive or removed: true. No schedule, a rotation that was due and wasn't done, or a superseded key that is still active: false.",
         "source": "Keycloak Server Administration Guide (regularly rotate keys); OWASP Key Management Cheat Sheet"
       }
     ],
@@ -53,7 +53,7 @@
   {
     "option_name": "signing_key_high_entropy",
     "option_description": "Whether the token/assertion signing key is generated with adequate cryptographic strength and entropy (adequate asymmetric key size from a strong RNG, FIPS 140 backed per NIST SP 800-63C).",
-    "security_impact": "Triggers \"Signing-key compromise / golden token / golden SAML\" — one of its OR-conditions — firing when signing_key_high_entropy is false. A weak/low-entropy signing key can be recovered or brute-forced, enabling token/assertion forgery (T1606).",
+    "security_impact": "The exposure \"Signing-key compromise / golden token / golden SAML\" fires when this is false. A weak/low-entropy signing key can be recovered or brute-forced, enabling token/assertion forgery (T1606).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -83,24 +83,24 @@
   {
     "option_name": "signature_algorithm_pinned_server_side",
     "option_description": "Whether the IdP/verifier pins an expected asymmetric signing algorithm (RS256/ES256/PS256) server-side per RFC 8725 instead of trusting the token's own 'alg' header, and never advertises or accepts 'alg:none' or symmetric HS256.",
-    "security_impact": "An OR-trigger of TWO exposures (fires when signature_algorithm_pinned_server_side is false): \"Signing-key compromise / golden token / golden SAML\" and \"JWT algorithm confusion / alg:none / RS256->HS256\". Header-driven algorithm selection enables RS256->HS256 key-confusion and alg:none forgery (T1606 / T1134.003).",
+    "security_impact": "The exposures \"Signing-key compromise / golden token / golden SAML\" and \"JWT algorithm confusion / alg:none / RS256->HS256\" fire when this is false. Letting the token's own header choose the algorithm enables RS256->HS256 key confusion and alg:none forgery (T1606).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Read the per-client Access/ID Token Signature Algorithm and confirm an asymmetric algorithm is fixed (the verifier does not select from the token's own alg header).",
+        "instruction": "First ask the owner whether this identity provider issues or accepts JWTs, also for the product's own clients, such as an admin console. If it does neither, let them show both. Otherwise, read the per-client Access/ID Token Signature Algorithm and confirm an asymmetric algorithm is fixed (the verifier does not select from the token's own alg header).",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Clients > {client} > Advanced > Fine Grain OpenID Connect Configuration > Access Token / ID Token Signature Algorithm",
-        "expected_output": "RS256 or ES256; HS256/none is insecure",
+        "expected_output": "The owner shows that this identity provider issues and accepts no JWTs, not even for the product's own clients, such as an admin console: true, and the other steps aren't needed. Note that there are no JWTs and who showed it, and answer again if that changes. That nobody uses them isn't enough: the identity provider must neither issue nor accept one. If this fits only a part, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the settings of each client: RS256, ES256 or PS256, and the verifier doesn't take the algorithm from the token's own alg header: true, unless the next step shows something else. The value \"none\" or any HS* (HS256, HS384, HS512) is insecure: false. The verifier takes the algorithm from the token's own alg header: false, whatever the settings show. Nobody can say where the verifier takes it from: leave the question open, unless something else already means false. Keycloak: the case without JWTs never fits a realm. Every realm signs its refresh and action tokens with a shared secret of its own (HS512), and if that secret is deleted, the server makes a new one. You can look this up in Realm settings > Keys, which shows no secret value. This secret doesn't count here, because only Keycloak itself checks these tokens: the algorithm of the access and ID tokens decides. Access and ID tokens use RS256 by default, but each client can choose another algorithm, so check every client.",
         "source": "Keycloak Server Administration Guide; RFC 8725 JWT BCP"
       },
       {
         "type": "command",
-        "instruction": "Inspect the OIDC discovery document for the advertised signing algorithms; presence of HS256/none indicates the verifier may not pin an asymmetric algorithm.",
+        "instruction": "As a cross-check, ask the owner of the identity provider for the dated output of this command, newer than the last change of its settings: it reads the advertised signing algorithms from the OIDC discovery document. Presence of HS256/none indicates the verifier may not pin an asymmetric algorithm. Don't send the request yourself.",
         "command": "curl -s {iss}/.well-known/openid-configuration | jq .id_token_signing_alg_values_supported",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Includes RS256/ES256; presence of HS256/none as an advertised/acceptable value is a concern",
+        "expected_output": "The list includes RS256, ES256 or PS256: this fits the settings in the step before, which decide. If none or an HS* value is in the list, ask the owner whether it is accepted anywhere (Keycloak: its own refresh and action tokens don't count, see the step before): if so, false; if nobody can say, leave the question open. No output or null means that the list was not read, so it answers nothing. Then, and without a fresh output, the step before decides alone.",
         "source": "OpenID Connect Core / Discovery"
       }
     ],
@@ -113,15 +113,15 @@
   {
     "option_name": "federation_trust_validated",
     "option_description": "Whether inbound federation trusts (identity-provider / SAML SP relationships and their signing certificates) are explicitly validated and pinned, so a rogue trust cannot inject attacker-controlled signing material.",
-    "security_impact": "Triggers \"Signing-key compromise / golden token / golden SAML\" — one of its OR-conditions — firing when federation_trust_validated is false. The rogue-trust path of golden SAML (SolarWinds/UNC2452) lets an attacker forge assertions for any user (T1606.002).",
+    "security_impact": "The exposure \"Signing-key compromise / golden token / golden SAML\" fires when this is false. The rogue-trust path of golden SAML (SolarWinds/UNC2452) lets an attacker forge assertions for any user (T1606.002).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Review each configured Identity Provider brokering entry and its signing certificate; confirm trusts are explicitly pinned and metadata is not auto-accepted from attacker-supplied sources.",
+        "instruction": "First ask the owner whether another identity provider is connected. If none is, let them show that, and that only named administrators can connect one. Otherwise, review each configured Identity Provider brokering entry and its signing certificate; confirm trusts are explicitly pinned and metadata is not auto-accepted from attacker-supplied sources.",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Identity Providers > {provider} (signing certificate / validate signature settings)",
-        "expected_output": "Each inbound trust has a pinned/validated signing certificate; no auto-accept of unverified federation metadata",
+        "expected_output": "The owner shows that no other identity provider is connected, and that only named administrators can connect one: true, and the other steps aren't needed. Note that none is connected and who showed it, and answer again if that changes. A connected provider that nobody uses still counts as connected. If this fits only a part, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the settings, each inbound trust has a pinned/validated signing certificate; no auto-accept of unverified federation metadata",
         "source": "general-knowledge"
       },
       {
@@ -143,24 +143,24 @@
   {
     "option_name": "redirect_uri_exact_match_enforced",
     "option_description": "Whether the IdP enforces exact-string matching of each client's Valid Redirect URIs (no wildcard '*', no overly-broad host/path, no http://localhost or 127.0.0.1 entries in production) per RFC 9700.",
-    "security_impact": "Triggers \"Lax redirect_uri / open-redirect code theft\" — its sole OR-condition — firing when redirect_uri_exact_match_enforced is false. Wildcard/loopback/path-traversable redirect URIs let an attacker exfiltrate the authorization code/token (account takeover; Keycloak CVE-2024-8883 / CVE-2024-1132 / CVE-2023-6927; T1528).",
+    "security_impact": "The exposure \"Lax redirect_uri / open-redirect code theft\" fires when this is false. Wildcard/loopback/path-traversable redirect URIs let an attacker exfiltrate the authorization code/token (account takeover; Keycloak CVE-2024-8883 / CVE-2024-1132 / CVE-2023-6927; T1528).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Inspect each client's Valid Redirect URIs and confirm every entry is a single exact absolute https URI.",
+        "instruction": "First ask the owner whether any client has a redirect address, the product's own clients included, such as an admin console. The address to which a SAML client gets its assertions counts as one. If no client has one, let them show it. Otherwise, inspect each client's Valid Redirect URIs and confirm every entry is a single exact absolute https URI. For a SAML client, read its ACS fields too.",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Clients > {client} > Settings > Valid Redirect URIs",
-        "expected_output": "Each entry is a single exact URI; no '*' segments and no localhost/127.0.0.1 entries",
+        "expected_output": "The owner shows that no client, the product's own included, has a redirect address, and no SAML client has an address for its assertions, for example because all clients are services that sign in with client credentials: true, and the other steps aren't needed. Note that there is no redirect address and who showed it, and answer again if that changes. An address that nobody uses still counts as one. If this fits only a part of the clients, check the others as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the settings: Each entry is a single exact absolute https URI, with no '*', no traversable path and no localhost/127.0.0.1 or other loopback host: true. One entry that differs: false. Keycloak: the case without any redirect address doesn't fit a realm with SAML clients. If a SAML request names an address, Keycloak compares it only with \"Valid redirect URIs\", also when the request is signed. The ACS fields count only if the request names none. Judge an address there like an entry: one that isn't an exact absolute https URI, or that has a loopback host, means false too. A star at the end means \"starts with\", and a star alone accepts every address. So a client with a star there has no exact match, whatever its ACS fields say: false.",
         "source": "Keycloak Server Administration Guide (Mitigating Security Threats — unspecific redirect URIs)"
       },
       {
-        "type": "api",
-        "instruction": "Read the per-client redirectUris allow-list via the admin REST API and check no element is a wildcard or loopback host in production.",
-        "command": "GET {admin}/admin/realms/{realm}/clients?clientId={id} -> redirectUris[]",
+        "type": "command",
+        "instruction": "Read the allowed redirect addresses of every client, with one run for each client ID, and only those fields: the full client record also holds the client secret.",
+        "command": "kcadm.sh get clients -r {realm} -q clientId={id} --fields clientId,redirectUris",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No element contains '*' or a localhost host in production",
+        "expected_output": "Every address is a single exact absolute https URI, with no '*', no traversable path and no loopback host: supports true, if it is so for every client. One address that differs: false. An empty list without a clientId means no such client in this realm: it answers nothing, so check the client's ID and the realm. A client that is shown with an empty redirectUris has no address in this list, so there is nothing to fault here. An error means nothing was read: if step 1 doesn't decide either, leave the question open.",
         "source": "RFC 9700 OAuth 2.0 Security BCP (exact redirect_uri matching)"
       }
     ],
@@ -173,20 +173,20 @@
   {
     "option_name": "accepts_alg_none",
     "option_description": "Whether the IdP issues or accepts JWTs whose JOSE 'alg' header is 'none' (unsigned tokens). RFC 8725 requires rejecting 'none'.",
-    "security_impact": "Triggers \"JWT algorithm confusion / alg:none / RS256->HS256\" — one of its OR-conditions — firing when accepts_alg_none is true. Honouring unsigned tokens lets an attacker strip the signature and forge arbitrary tokens (T1606 / T1134.003).",
+    "security_impact": "The exposure \"JWT algorithm confusion / alg:none / RS256->HS256\" fires when this is true. Honouring unsigned tokens lets an attacker strip the signature and forge arbitrary tokens (T1606).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect the OIDC discovery document — an advertised/acceptable 'none' value signals the verifier may honour unsigned tokens.",
+        "instruction": "Ask the owner of the identity provider to show whether unsigned tokens are issued, and the owner of the verifier to show its list of accepted algorithms in its settings or code. Ask also for the dated output of this command, newer than the last change of these settings: it reads the OIDC discovery document, where an advertised/acceptable 'none' value signals the verifier may honour unsigned tokens. Don't send the request yourself.",
         "command": "curl -s {iss}/.well-known/openid-configuration | jq .id_token_signing_alg_values_supported",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Includes RS256/ES256; presence of HS256/none as an advertised/acceptable value is a concern",
+        "expected_output": "Only \"none\" counts here, not HS256. \"none\" in the output: ask the owner whether unsigned tokens are issued or accepted anywhere. If so: true (insecure). Without \"none\", the output supports false, but it doesn't show what is accepted: the verifier's list decides. \"none\" is accepted there: true. It isn't accepted there, and no unsigned tokens are issued: false. Nobody can show what is accepted: leave the question open, unless the next step shows it. Nobody can show whether unsigned tokens are issued: leave it open too, unless something already means true. No output, null or only an older output answers nothing: the settings decide.",
         "source": "OpenID Connect Core / Discovery"
       },
       {
         "type": "command",
-        "instruction": "Craft a test token with the JOSE header set to {\"alg\":\"none\"} (signature stripped) and present it to a protected endpoint; confirm the verifier rejects it.",
+        "instruction": "Send a request with a token whose header says {\"alg\":\"none\"} and whose signature is empty. First check that the unchanged token is accepted: without that, a refusal proves nothing. Use a test account and a test client. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -203,20 +203,20 @@
   {
     "option_name": "rs256_to_hs256_confusion_possible",
     "option_description": "Whether the verifier selects the HMAC/RSA verification routine from the token's own 'alg' header rather than a pinned expected algorithm, permitting an RS256->HS256 switch signed with the IdP's public key.",
-    "security_impact": "Triggers \"JWT algorithm confusion / alg:none / RS256->HS256\" — one of its OR-conditions — firing when rs256_to_hs256_confusion_possible is true. Header-driven routine selection lets an attacker forge tokens by signing HS256 with the known public key (T1606 / T1134.003).",
+    "security_impact": "The exposure \"JWT algorithm confusion / alg:none / RS256->HS256\" fires when this is true. Header-driven routine selection lets an attacker forge tokens by signing HS256 with the known public key (T1606).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Confirm the per-client signature algorithm is a fixed asymmetric value (RS*/ES*/PS*) so the verifier cannot be steered to HMAC by the token's alg header.",
+        "instruction": "Read the per-client signature algorithm. Then find out in the verifier's settings or code whether the expected algorithm is fixed there, or whether the token's alg header can steer the verifier to HMAC.",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Clients > {client} > Advanced > Fine Grain OpenID Connect Configuration > Access Token / ID Token Signature Algorithm",
-        "expected_output": "RS256 or ES256; HS256/none is insecure",
+        "expected_output": "The setting shows only how the IdP signs, so RS256 there doesn't show that the attack is impossible. The verifier has the expected algorithm fixed in its settings or code: false (secure). It takes the algorithm from the token's alg header: true (insecure). The owner shows that this identity provider issues and accepts no JWTs, not even for the product's own clients, such as an admin console: false, with a note that says so and who showed it. This case never fits a Keycloak realm. Nobody can show any of this: leave the question open, unless the next step shows that such a token is accepted.",
         "source": "Keycloak Server Administration Guide; RFC 8725 JWT BCP"
       },
       {
         "type": "command",
-        "instruction": "Take an RS256 token, re-sign it as HS256 using the IdP's published JWKS public key as the HMAC secret, and present it; confirm the verifier rejects the algorithm switch.",
+        "instruction": "Send a token signed with HS256, with the issuer's public RSA key as the HMAC secret. Try the key as PEM text, with and without the last line break. First check that the unchanged token is accepted: without that, a refusal proves nothing. Use a test account and a test client. Do this only on a test system that has the production settings, with its owner's agreement. A refusal alone does not prove it: read the verifier's algorithm list in the code as well.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -233,24 +233,24 @@
   {
     "option_name": "access_token_signature_algorithm",
     "option_description": "Per-client access/ID token signature algorithm. Asymmetric RS*/ES*/PS* are secure (RPs verify via public JWKS); symmetric HS* enables RS256->HS256 key-confusion forgery and 'none' is never acceptable.",
-    "security_impact": "Triggers \"JWT algorithm confusion / alg:none / RS256->HS256\" — one of its OR-conditions — firing when access_token_signature_algorithm is in [HS256, HS384, HS512, none]. A symmetric/none algorithm enables forgery against every RP that trusts the IdP (T1606 / T1134.003).",
+    "security_impact": "The exposure \"JWT algorithm confusion / alg:none / RS256->HS256\" fires when the answer is \"HS256\", \"HS384\", \"HS512\" or \"none\". A symmetric/none algorithm enables forgery against every RP that trusts the IdP (T1606).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Read the per-client token signature algorithm under Fine Grain OpenID Connect Configuration.",
+        "instruction": "Read the token signature algorithm of every client under Fine Grain OpenID Connect Configuration. If a field is empty, read the realm's default.",
         "command": null,
         "file_path": null,
-        "navigation": "Admin Console > Clients > {client} > Advanced > Fine Grain OpenID Connect Configuration > Access Token / ID Token Signature Algorithm",
-        "expected_output": "RS256 or ES256; HS256/none is insecure",
+        "navigation": "Admin Console > Clients > {client} > Advanced > Fine Grain OpenID Connect Configuration > Access Token / ID Token Signature Algorithm; Admin Console > Realm Settings > Tokens > Default Signature Algorithm",
+        "expected_output": "The value of the field is the answer. An empty field means the realm's default signature algorithm (RS256 unless changed). If one client has an HS* value or none, answer that value (insecure). If the clients have different RS*, ES* or PS* values, answer one of them: all of these are secure.",
         "source": "Keycloak Server Administration Guide; RFC 8725 JWT BCP"
       },
       {
         "type": "command",
-        "instruction": "Read the advertised signing algorithms from OIDC discovery as a realm-wide cross-check.",
+        "instruction": "As a realm-wide cross-check, ask the owner of the identity provider for the dated output of this command, newer than the last change of the realm: it reads the advertised signing algorithms from OIDC discovery. Don't send the request yourself.",
         "command": "curl -s {iss}/.well-known/openid-configuration | jq .id_token_signing_alg_values_supported",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Includes RS256/ES256; presence of HS256/none as an advertised/acceptable value is a concern",
+        "expected_output": "This list shows what the server can use, not what a client uses, so it doesn't change the answer from step 1. Keycloak lists HS256, HS384 and HS512 by default, whatever the clients use. The algorithm that step 1 found should be in the list: if it isn't, check that you read the right realm. No output or null means that the list was not read: step 1 decides alone. Nobody can show the settings of step 1: leave the question open, unless one client already has an insecure value.",
         "source": "OpenID Connect Core / Discovery"
       }
     ],
@@ -266,15 +266,15 @@
   {
     "option_name": "pkce_required",
     "option_description": "Whether Proof Key for Code Exchange (PKCE) is enforced for the OAuth/OIDC authorization-code flow on this client. RFC 9700 mandates PKCE for ALL client types.",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when pkce_required is false. Without PKCE an intercepted authorization code can be redeemed by an attacker (T1528).",
+    "security_impact": "The exposure \"Insecure OAuth flow / authorization-code interception without PKCE\" fires when this is false. Without PKCE an intercepted authorization code can be redeemed by an attacker (T1528).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Confirm the per-client PKCE Code Challenge Method is set (not blank), enforcing PKCE for the authorization-code flow.",
+        "instruction": "First ask the owner whether any client may use the authorization-code flow, the product's own clients included, such as an admin console. If none may, let them show it. Otherwise, for every client that may use it, confirm the per-client PKCE Code Challenge Method is set (not blank), enforcing PKCE for the authorization-code flow. Keycloak: check the built-in clients too. For a client with a blank field, ask the owner whether an active client policy with the executor pkce-enforcer covers it, and let them show that the client meets every condition of that policy. Leave out clients with bearerOnly: true. A read shows standardFlowEnabled: true there, although nobody can use the flow.",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Clients > {client} > Advanced > Advanced Settings > Proof Key for Code Exchange Code Challenge Method",
-        "expected_output": "S256 (secure); blank means PKCE not enforced for this client",
+        "expected_output": "The owner shows that no client of this identity provider, the product's own included, may use the authorization-code flow: true. Note that no client may use the flow and who showed it, and answer again if that changes. That nobody uses the flow isn't enough: it has to be switched off for every client. If this fits only a part of the clients, check the others as usual. If the owner says so but can't show it, this case doesn't count: the settings of the clients decide as usual, and if nobody can show them, leave the question open. For each client that may use the flow: S256 or plain means that PKCE is enforced for this client; whether plain is good enough is asked in \"PKCE S256 Method Required\". Blank means PKCE not enforced for this client, unless Keycloak has an active client policy with the executor pkce-enforcer that covers the client: such a policy enforces PKCE too. Every client that may use the flow has S256 or plain, or is covered by such a policy: true. One client with a blank field and without such a policy is enough for false. If nobody can show the settings of a client, or say whether a policy covers it, leave the question open, unless another client already means false. Keycloak: in a new realm, the built-in client account is public, may use the flow and has no PKCE method, so it means false as long as that stays so and no such policy covers it. account-console and security-admin-console have S256.",
         "source": "Keycloak Server Administration Guide; RFC 7636 PKCE"
       }
     ],
@@ -287,15 +287,15 @@
   {
     "option_name": "pkce_method_s256_required",
     "option_description": "Whether PKCE is enforced specifically with the S256 (SHA-256) code-challenge method rather than the weak 'plain' method.",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when pkce_method_s256_required is false. The 'plain' method transmits the verifier-equivalent in the clear, removing the code-binding protection (T1528).",
+    "security_impact": "The exposure \"Insecure OAuth flow / authorization-code interception without PKCE\" fires when this is false. The 'plain' method transmits the verifier-equivalent in the clear, removing the code-binding protection (T1528).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Confirm the per-client Code Challenge Method is fixed to S256 (not 'plain').",
+        "instruction": "First ask the owner whether any client may use the authorization-code flow, the product's own clients included, such as an admin console. If none may, let them show it. Otherwise, for every client that may use it, confirm the per-client Code Challenge Method is fixed to S256 (not 'plain'). Keycloak: check the built-in clients too. For a client with a blank field or with plain, ask the owner whether an active client policy with the executor pkce-enforcer covers it, and let them show that the client meets every condition of that policy. Leave out clients with bearerOnly: true. A read shows standardFlowEnabled: true there, although nobody can use the flow.",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Clients > {client} > Advanced > Advanced Settings > Proof Key for Code Exchange Code Challenge Method",
-        "expected_output": "S256 (secure); blank means PKCE not enforced for this client",
+        "expected_output": "The owner shows that no client of this identity provider, the product's own included, may use the authorization-code flow: true. Note that no client may use the flow and who showed it, and answer again if that changes. That nobody uses the flow isn't enough: it has to be switched off for every client. If this fits only a part of the clients, check the others as usual. If the owner says so but can't show it, this case doesn't count: the settings of the clients decide as usual, and if nobody can show them, leave the question open. For each client that may use the flow: S256 (secure); blank means PKCE not enforced for this client. An active client policy in Keycloak with the executor pkce-enforcer that covers the client is secure too, because it refuses a request without PKCE and one with plain. Every client that may use the flow has S256 or is covered by such a policy: true. One client with a blank field or with plain, and without such a policy, is enough for false. If nobody can show the settings of a client, or say whether a policy covers it, leave the question open, unless another client already means false. Keycloak: in a new realm, the built-in client account is public, may use the flow and has no PKCE method, so it means false as long as that stays so and no such policy covers it. account-console and security-admin-console have S256.",
         "source": "Keycloak Server Administration Guide; RFC 7636 PKCE"
       }
     ],
@@ -308,20 +308,20 @@
   {
     "option_name": "code_challenge_method_plain_accepted",
     "option_description": "Whether the IdP accepts the deprecated 'plain' PKCE code-challenge method (alongside or instead of S256). 'plain' offers no protection against a passive observer of the challenge.",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when code_challenge_method_plain_accepted is true. Accepting 'plain' negates PKCE's defence against code interception (T1528).",
+    "security_impact": "The exposure \"Insecure OAuth flow / authorization-code interception without PKCE\" fires when this is true. Accepting 'plain' negates PKCE's defence against code interception (T1528).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Confirm the per-client Code Challenge Method is fixed to S256 so 'plain' is not an accepted method.",
+        "instruction": "For every client that may use the authorization-code flow, confirm the per-client Code Challenge Method is fixed to S256 so 'plain' is not an accepted method. Keycloak: check the built-in clients too. For a client with a blank field or with plain, ask the owner whether an active client policy with the executor pkce-enforcer covers it, and let them show that the client meets every condition of that policy. Leave out clients with bearerOnly: true. A read shows standardFlowEnabled: true there, although nobody can use the flow.",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Clients > {client} > Advanced > Advanced Settings > Proof Key for Code Exchange Code Challenge Method",
-        "expected_output": "S256 (secure); blank means PKCE not enforced for this client",
+        "expected_output": "Every client that may use the flow has S256 or is covered by such a policy, which refuses plain: false (secure). One client with plain or with a blank field, and without such a policy: true (insecure). With a blank field, Keycloak accepts the method that the request names, plain included. If the owner shows that no client may use the flow: false, with a note that says so and who showed it. If nobody can show the settings of a client, or say whether a policy covers it, leave the question open, unless another client already means true.",
         "source": "Keycloak Server Administration Guide; RFC 7636 PKCE"
       },
       {
         "type": "command",
-        "instruction": "Initiate an authorization-code request with code_challenge_method=plain and confirm the IdP refuses it.",
+        "instruction": "Initiate an authorization-code request with code_challenge_method=plain and confirm the IdP refuses it. Use a test client. First check that the same address with correct values reaches the sign-in page: any other mistake in it is refused too. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -338,7 +338,7 @@
   {
     "option_name": "implicit_or_ropc_grant_enabled",
     "option_description": "Whether either the deprecated Implicit grant (token in URL fragment, no PKCE) or the Resource Owner Password Credentials (ROPC / Direct Access Grants) grant is enabled on this client. RFC 9700 deprecates both.",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when implicit_or_ropc_grant_enabled is true. Implicit exposes tokens in the URL with no code-exchange protection (T1528). ROPC makes the client handle the raw password and bypasses MFA/consent/federation.",
+    "security_impact": "The exposure \"Insecure OAuth flow / authorization-code interception without PKCE\" fires when this is true. Implicit exposes tokens in the URL with no code-exchange protection (T1528). ROPC makes the client handle the raw password and bypasses MFA/consent/federation.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -368,15 +368,15 @@
   {
     "option_name": "oauth_state_bound_and_verified",
     "option_description": "Whether the OAuth 'state' parameter is generated, bound to the user's session, and verified on the authorization-response callback (RFC 6749 CSRF defence on the redirect endpoint).",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when oauth_state_bound_and_verified is false. An unbound/unverified state enables login-CSRF on the redirect endpoint.",
+    "security_impact": "The exposure \"Insecure OAuth flow / authorization-code interception without PKCE\" fires when this is false. An unbound/unverified state enables login-CSRF on the redirect endpoint.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Capture the authorization request/response for the client and confirm a unique 'state' is sent and that tampering with or omitting it on the callback is rejected.",
+        "instruction": "First ask the owner whether any client may use an OAuth or OpenID Connect flow with a redirect address, the product's own clients included, such as an admin console, and whether this identity provider itself signs users in through another provider with OAuth or OpenID Connect. If neither is so, let them show both. Otherwise, test every application that uses such a flow, because the application checks the state, not the identity provider. If the identity provider itself signs users in through another provider, it counts as such an application too. Use a test account and the application's own test installation, not a client that was made for the test. First show that an unchanged callback signs in. Then change the state on the callback, in another try leave it out, and in a third one put in the state of a sign-in that was started in another browser. Start a new sign-in for each try. Do this only on test systems that have the production settings, with their owners' agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A unique state is present on the request and the callback rejects a mismatched/missing state",
+        "expected_output": "The owner shows that no client of this identity provider, the product's own included, may use an OAuth or OpenID Connect flow with a redirect address, and that it doesn't itself sign users in through another provider with OAuth or OpenID Connect: true, and the other steps aren't needed. Note that there is no such flow and who showed it, and answer again if that changes. That nobody uses such a flow isn't enough: it has to be switched off for every client. If this fits only a part, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the test, every application sends a new state with each sign-in, the unchanged callback signs in, and a changed state, a missing one and the one from another browser are refused: supports true. One application that sends no state, that sends the same state with every sign-in, or that accepts one of these three: false. If the unchanged callback of an application doesn't sign in either, its test answers nothing: the next step decides for it.",
         "source": "general-knowledge"
       },
       {
@@ -385,7 +385,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RP code generates and verifies a session-bound state per RFC 6749",
+        "expected_output": "The code of every application generates the state, binds it to the session and verifies it on the callback, per RFC 6749: supports true. The code of one doesn't: false. Neither this step nor the test shows it for one of them: leave the question open, unless another application already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -398,15 +398,15 @@
   {
     "option_name": "oidc_nonce_validated",
     "option_description": "Whether the OIDC 'nonce' claim is sent on the authentication request and validated against the returned ID token, defeating ID-token replay (OIDC Core requirement).",
-    "security_impact": "Triggers \"Insecure OAuth flow / authorization-code interception without PKCE\" — one of its OR-conditions — firing when oidc_nonce_validated is false. Without nonce validation an ID token can be replayed.",
+    "security_impact": "The exposure \"Insecure OAuth flow / authorization-code interception without PKCE\" fires when this is false. Without nonce validation an ID token can be replayed.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Capture an OIDC authentication request and the returned ID token; confirm a nonce is sent and matches the 'nonce' claim in the ID token the RP validates.",
+        "instruction": "First ask the owner whether any client gets an ID token, the product's own clients included, such as an admin console, and whether this identity provider accepts ID tokens from another provider. If neither is so, let them show both. Otherwise ask the owner of each client for the dated record, newer than the last change of the client, of their own check with a test account: they looked at an OIDC authentication request and the returned ID token, whether a nonce is sent and matches the 'nonce' claim in the ID token the RP validates. The record says only whether a nonce was sent, whether the same one came back, and if not, whether the client signed the user in all the same. It holds no token. Don't sign in yourself.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The request carries a nonce and the RP validates it against the ID token's nonce claim",
+        "expected_output": "The owner shows that no client of this identity provider, the product's own included, gets an ID token, and that it accepts none from another provider: true, and the other steps aren't needed. Note that there are no ID tokens and who showed it, and answer again if that changes. That nobody uses ID tokens isn't enough: no client may be able to get one. If this fits only a part, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the record: no nonce in the request: false. A nonce in the request, but none or another one in the ID token: false if the client signed the user in all the same, because then it doesn't check it; otherwise the next step decides. A nonce in the request and the same one in the ID token show only that it is sent and comes back: the next step decides whether the client (RP) checks it. So it does without a record, or with only an older one.",
         "source": "general-knowledge"
       },
       {
@@ -415,7 +415,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RP code sends and validates the nonce per OIDC Core",
+        "expected_output": "Every client (RP) that gets an ID token, and this identity provider itself if it accepts ID tokens from another provider, sends the nonce and validates it per OIDC Core: true. One that doesn't: false. If nobody can show it, leave the question open, unless the step before already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -428,24 +428,24 @@
   {
     "option_name": "saml_assertion_signature_verified",
     "option_description": "Whether the IdP signs SAML assertions AND the relying party cryptographically verifies that signature over the full assertion with XML signature-wrapping defences.",
-    "security_impact": "Triggers \"SAML assertion forgery / signature-wrapping / replay\" — one of its OR-conditions — firing when saml_assertion_signature_verified is false. Unsigned/unverified assertions can be forged or signature-wrapped to impersonate any user (golden SAML; T1606.002 / T1134.003).",
+    "security_impact": "The exposure \"SAML assertion forgery / signature-wrapping / replay\" fires when this is false. Unsigned/unverified assertions can be forged or signature-wrapped to impersonate any user (golden SAML; T1606.002).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Inspect the SAML client's signing capabilities — confirm Sign Assertions and Client signature required are On.",
+        "instruction": "First ask the owner whether any application is set up for SAML at this identity provider, and whether it accepts SAML sign-ins from another identity provider. If neither is so, let them show both. Otherwise, inspect the SAML client's signing capabilities — confirm Sign Assertions and Client signature required are On.",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Clients > {saml-client} > Settings > SAML capabilities: Sign Assertions / Sign Documents / Client signature required / Encrypt Assertions",
-        "expected_output": "Sign Assertions On; signature required On; assertions encrypted where confidentiality required",
+        "expected_output": "The owner shows that no application is set up for SAML at this identity provider, and that it accepts no SAML sign-in from another identity provider: true, and the other steps aren't needed. Note that there is no SAML and who showed it, and answer again if that changes. A SAML application that nobody uses still counts as set up. If only one of the two is so, check the other as usual. For SAML sign-ins from another identity provider, this identity provider is itself the SP: check there what the steps say about the SP. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. For each SAML client: Sign Assertions On; signature required On. Encrypt the assertions where confidentiality is required, but that doesn't change this answer. Keycloak: if a SAML request names an address for the assertion, it is compared only with \"Valid redirect URIs\", also when the request is signed. The question \"Redirect URI Exact-Match Enforced\" judges these entries, not this one.",
         "source": "OWASP SAML Security Cheat Sheet; NIST SP 800-63C-4 (FAL1 signed / FAL2 encrypted)"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the SP verifies the signature over the full assertion with signature-wrapping defences (canonical reference resolution, single-assertion enforcement).",
+        "instruction": "Confirm in the SP's settings or code that it verifies the signature over the full assertion with signature-wrapping defences (canonical reference resolution, single-assertion enforcement). Test it only on a test system that has the production settings, with its owner's agreement and a test account.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SP rejects assertions whose signature does not cover the full assertion / contains injected sibling assertions",
+        "expected_output": "Every SP rejects an assertion whose signature does not cover the full assertion, and a response with injected sibling assertions: true, if the step before was good for every SAML client too. One SP that doesn't: false. Nobody can show it for an SP: leave the question open, unless something else already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -458,33 +458,33 @@
   {
     "option_name": "saml_audience_restriction_strict",
     "option_description": "Whether every issued assertion carries an AudienceRestriction naming the specific intended SP EntityID and the SP rejects assertions whose audience does not exactly match itself.",
-    "security_impact": "Triggers \"SAML assertion forgery / signature-wrapping / replay\" — one of its OR-conditions — firing when saml_audience_restriction_strict is false. An assertion minted for one SP can be replayed at another to impersonate the user (NIST SP 800-63C; T1606.002).",
+    "security_impact": "The exposure \"SAML assertion forgery / signature-wrapping / replay\" fires when this is false. An assertion minted for one SP can be replayed at another to impersonate the user (NIST SP 800-63C; T1606.002).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Capture a SAML response: in the browser's developer tools, keep the network log, sign in to the SP, and copy the SAMLResponse form value posted to the SP's ACS URL.",
+        "instruction": "First ask the owner whether any application is set up for SAML at this identity provider, and whether it accepts SAML sign-ins from another identity provider. If neither is so, let them show both. Otherwise ask the owner to show in the IdP's client settings which audience goes into the assertions for each SP. Ask also for the dated record, newer than the last change of these settings, of their own look at a SAML response: in the browser's developer tools, they keep the network log, sign in to the SP with a test account, and take the SAMLResponse form value posted to the SP's ACS URL for the next step. Don't sign in yourself, and don't take the value: it names the user and can be replayed until it expires.",
         "command": null,
         "file_path": null,
         "navigation": "Browser developer tools > Network (Preserve log) > POST to the SP's ACS URL > Payload > SAMLResponse",
-        "expected_output": "A base64 SAMLResponse value. If the assertion is encrypted (EncryptedAssertion), read the decrypted assertion from the SP's debug log instead.",
+        "expected_output": "The owner shows that no application is set up for SAML at this identity provider, and that it accepts no SAML sign-in from another identity provider: true, and the other steps aren't needed. Note that there is no SAML and who showed it, and answer again if that changes. A SAML application that nobody uses still counts as set up. If only one of the two is so, check the other as usual. For SAML sign-ins from another identity provider, this identity provider is itself the SP: check there what the steps say about the SP. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. Keycloak: if a SAML request names an address for the assertion, it is compared only with \"Valid redirect URIs\", also when the request is signed. The question \"Redirect URI Exact-Match Enforced\" judges these entries, not this one. By the settings, each SP's assertions name only this SP's EntityID: supports true, and the last step decides about the SP. An audience shared by several SPs, or none: false. For the record, the owner has a base64 SAMLResponse value. If the assertion is encrypted (EncryptedAssertion), they leave out the command of the next step, and the IdP's client settings decide.",
         "source": "OWASP SAML Security Cheat Sheet"
       },
       {
         "type": "command",
-        "instruction": "Decode the captured SAMLResponse (Linux or macOS) and read the Conditions of the Assertion.",
-        "command": "printf '%s' '{saml_response}' | base64 --decode | xmllint --format -",
+        "instruction": "For the record, the owner saves the SAMLResponse value of the test account, URL-decoded, to a file, reads only its Audience with this command (Linux or macOS) and gives you only that. The response names the user and can be replayed until it expires: they do not paste it on a command line or into a website, and delete the file afterwards. The settings in the step before come first wherever they can decide, but an insecure audience in a fresh record counts, whatever they show.",
+        "command": "base64 --decode < <saml-response-file> | xmllint --xpath \"//*[local-name()='AudienceRestriction']/*[local-name()='Audience']/text()\" -",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: Conditions holds an AudienceRestriction whose Audience equals this SP's EntityID (in Keycloak, the SAML client's Client ID). Insecure: no AudienceRestriction, an empty Audience, or an Audience shared by several SPs.",
+        "expected_output": "In the record, secure: the Audience equals this SP's EntityID (in Keycloak, the SAML client's Client ID). Insecure: an Audience shared by several SPs, or \"XPath set is empty\", which means no AudienceRestriction or an empty one. With an encrypted assertion it is empty too: then the IdP's client settings decide. A parser error means the file was not decoded. No record, or only an older one: the settings in the step before decide.",
         "source": "OASIS SAML 2.0 Core, section 2.5.1.4 (AudienceRestriction and Audience)"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the SP rejects assertions whose Audience does not exactly match its own EntityID (per-RP audience binding enforced at the consumer).",
+        "instruction": "Confirm in the SP's settings or code that it rejects assertions whose Audience does not exactly match its own EntityID (per-RP audience binding enforced at the consumer). Test it only on a test system that has the production settings, with its owner's agreement and a test account.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: the SP rejects an assertion whose AudienceRestriction names a different SP. Insecure: the SP accepts it, or does not check the audience at all.",
+        "expected_output": "Secure: the SP rejects an assertion whose AudienceRestriction names a different SP. Insecure: the SP accepts it, or does not check the audience at all. True needs a secure result in the settings of the first step or in a fresh record of the step before, and here, for every SP; one insecure result is enough for false. If nobody can show it for an SP, leave the question open, unless there is an insecure result.",
         "source": "OWASP SAML Security Cheat Sheet"
       }
     ],
@@ -497,24 +497,24 @@
   {
     "option_name": "saml_recipient_inresponseto_matched",
     "option_description": "Whether the SP binds each assertion to its originating request by validating SubjectConfirmationData Recipient == its ACS URL and InResponseTo == the in-flight AuthnRequest ID, rejecting unsolicited/mismatched responses.",
-    "security_impact": "Triggers \"SAML assertion forgery / signature-wrapping / replay\" — one of its OR-conditions — firing when saml_recipient_inresponseto_matched is false. An attacker can inject an unsolicited or stolen assertion at the SP (forced-login / assertion-injection; T1606.002 / T1134.003).",
+    "security_impact": "The exposure \"SAML assertion forgery / signature-wrapping / replay\" fires when this is false. An attacker can inject an unsolicited or stolen assertion at the SP (forced-login / assertion-injection; T1606.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the SP's SAML response handling and confirm it validates Recipient == its ACS URL and InResponseTo == the in-flight AuthnRequest ID, rejecting unsolicited responses.",
+        "instruction": "First ask the owner whether any application is set up for SAML at this identity provider, and whether it accepts SAML sign-ins from another identity provider. If neither is so, let them show both. Otherwise, review the SP's SAML response handling and confirm it validates Recipient == its ACS URL and InResponseTo == the in-flight AuthnRequest ID, rejecting unsolicited responses.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SP rejects responses with a mismatched Recipient/InResponseTo or with no matching outstanding AuthnRequest",
+        "expected_output": "The owner shows that no application is set up for SAML at this identity provider, and that it accepts no SAML sign-in from another identity provider: true, and the other steps aren't needed. Note that there is no SAML and who showed it, and answer again if that changes. A SAML application that nobody uses still counts as set up. If only one of the two is so, check the other as usual. For SAML sign-ins from another identity provider, this identity provider is itself the SP: check there what the steps say about the SP. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the review, the SP rejects responses with a mismatched Recipient/InResponseTo or with no matching outstanding AuthnRequest. Keycloak: if a SAML request names an address for the assertion, it is compared only with \"Valid redirect URIs\", also when the request is signed; the ACS fields count only if the request names none. The question \"Redirect URI Exact-Match Enforced\" judges these entries. Here it counts what the SP checks.",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Replay a captured assertion to the SP's ACS with no matching outstanding AuthnRequest and confirm it is refused.",
+        "instruction": "Send an assertion of a test account to the SP's ACS with no matching outstanding AuthnRequest and confirm it is refused. First check that a normal sign-in with this account and tool works: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SP refuses the unsolicited/injected assertion",
+        "expected_output": "The SP refuses the unsolicited assertion: this shows only the check of InResponseTo. The step before has to show the check of the Recipient: if it shows that the Recipient isn't checked, false; if it shows neither, leave the question open. The SP accepts it: false, whatever the step before showed.",
         "source": "general-knowledge"
       }
     ],
@@ -527,24 +527,24 @@
   {
     "option_name": "saml_assertion_replay_cache_active",
     "option_description": "Whether the SP maintains a replay cache keyed on assertion ID (and enforces NotBefore/NotOnOrAfter Conditions) so a previously-consumed, still-valid assertion cannot be presented twice.",
-    "security_impact": "Triggers \"SAML assertion forgery / signature-wrapping / replay\" — one of its OR-conditions — firing when saml_assertion_replay_cache_active is false. A captured valid assertion can be replayed to re-authenticate as the victim (NIST SP 800-63C; T1606.002).",
+    "security_impact": "The exposure \"SAML assertion forgery / signature-wrapping / replay\" fires when this is false. A captured valid assertion can be replayed to re-authenticate as the victim (NIST SP 800-63C; T1606.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the SP maintains an assertion-ID replay cache and enforces NotBefore/NotOnOrAfter Conditions (one-time use within the validity window).",
+        "instruction": "First ask the owner whether any application is set up for SAML at this identity provider, and whether it accepts SAML sign-ins from another identity provider. If neither is so, let them show both. Otherwise, confirm the SP maintains an assertion-ID replay cache and enforces NotBefore/NotOnOrAfter Conditions (one-time use within the validity window).",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "SP rejects a second presentation of the same assertion ID and assertions outside the Conditions window",
+        "expected_output": "The owner shows that no application is set up for SAML at this identity provider, and that it accepts no SAML sign-in from another identity provider: true, and the other steps aren't needed. Note that there is no SAML and who showed it, and answer again if that changes. A SAML application that nobody uses still counts as set up. If only one of the two is so, check the other as usual. For SAML sign-ins from another identity provider, this identity provider is itself the SP: check there what the steps say about the SP. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the check, the SP rejects a second presentation of the same assertion ID and assertions outside the Conditions window. Keycloak: if a SAML request names an address for the assertion, it is compared only with \"Valid redirect URIs\", also when the request is signed. The question \"Redirect URI Exact-Match Enforced\" judges these entries, not this one.",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Present the same still-valid assertion twice to the SP and confirm the second presentation is rejected.",
+        "instruction": "Present the same still-valid assertion twice to the SP and confirm the second presentation is rejected. Use a test account. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Second presentation of the assertion is refused (replay blocked)",
+        "expected_output": "Second presentation of the assertion is refused, and the SP's log gives the repeated assertion ID as the reason: the replay cache works. Step 1 still has to show that NotBefore/NotOnOrAfter are enforced: if it shows that they aren't, false; if nobody can say, leave the question open. If it is accepted: false. A refusal for another reason, such as an unknown InResponseTo, doesn't show a replay cache: then step 1 decides.",
         "source": "general-knowledge"
       }
     ],
@@ -557,15 +557,24 @@
   {
     "option_name": "audience_claim_validated",
     "option_description": "Whether every assertion/token the IdP mints carries a per-RP audience (aud) bound to the specific requesting client/RP, and that audience is the binding all RPs check.",
-    "security_impact": "Triggers \"Missing audience restriction / cross-RP token replay\" — one of its OR-conditions — firing when audience_claim_validated is false. A token minted for one RP can be replayed at another (NIST SP 800-63C; T1550.001 / T1606.002).",
+    "security_impact": "The exposure \"Missing audience restriction / cross-RP token replay\" fires when this is false. A token minted for one RP can be replayed at another (NIST SP 800-63C; T1550.001).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Decode an issued access/ID token and confirm the 'aud' claim is the specific requesting client_id (not missing/empty or shared/wildcard).",
-        "command": "Decode an issued access/ID token (e.g. jwt decode) and inspect aud, iss, exp claims",
+        "instruction": "For each client, decode one ID token and one access token, as far as it gets them, and read the 'aud' claim of both. If the IdP issues SAML assertions, read the Audience of one for each SP too: \"SAML Audience Restriction Strict\" says how. Use a local decoder and a test account's token: do not paste a token or an assertion into a website.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "aud == the specific client_id/RP; iss == IdP issuer URL; exp present and short",
+        "expected_output": "The aud of every ID token names only the client that asked for it, and the aud of every access token names only the API that it is for: supports true, if the next step is good too. One aud is missing, empty, or a value that several RPs accept: false. In Keycloak, an access token names a general audience such as account, or none, until an audience is set up for the client: false. An access token that can't be decoded shows no aud, and that alone doesn't mean false: ask the owner to show for which API it is valid, for example in the answer of the introspection endpoint. Judge that like an aud. Nobody can show it: leave the question open, unless something else already means false. SAML: the Audience names only the SP that the assertion is for: supports true, if the next step is good too. It is missing, empty or shared by several SPs: false. If the IdP issues both kinds, both have to be good.",
+        "source": "NIST SP 800-63C-4 (audience restriction, signed assertions); OpenID Connect Core ID Token validation"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Confirm in the settings or code of each RP that it rejects a token or assertion whose audience isn't its own.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every RP rejects such a token or assertion: true, if step 1 was good. One RP that doesn't: false. If nobody can show it for an RP, leave the question open, unless something else already means false.",
         "source": "NIST SP 800-63C-4 (audience restriction, signed assertions); OpenID Connect Core ID Token validation"
       }
     ],
@@ -578,15 +587,15 @@
   {
     "option_name": "issuer_claim_validated",
     "option_description": "Whether issued assertions/tokens carry the IdP issuer (iss) claim and the signature covers iss, so a token cannot be passed off as originating from a different trusted issuer.",
-    "security_impact": "Triggers \"Missing audience restriction / cross-RP token replay\" — one of its OR-conditions — firing when issuer_claim_validated is false. Absent/unsigned iss weakens the iss/aud/sub/exp signed binding NIST SP 800-63C requires (T1550.001 / T1606.002).",
+    "security_impact": "The exposure \"Missing audience restriction / cross-RP token replay\" fires when this is false. An absent or unsigned iss claim weakens the signed iss/aud/sub/exp binding that NIST SP 800-63C requires (T1550.001).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Decode an issued token and confirm an 'iss' claim is present and equals the IdP issuer URL (and is covered by the signature).",
-        "command": "Decode an issued access/ID token (e.g. jwt decode) and inspect aud, iss, exp claims",
+        "instruction": "Decode an issued token and confirm an 'iss' claim is present and equals the IdP issuer URL (and is covered by the signature). If the IdP issues SAML assertions, read the Issuer and the signature of one too: \"SAML Audience Restriction Strict\" says how to capture it. Use a local decoder and a test account's token: do not paste a token or an assertion into a website.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "aud == the specific client_id/RP; iss == IdP issuer URL; exp present and short",
+        "expected_output": "iss equals the IdP's issuer URL, the alg in the header isn't none, and the signature verifies with the IdP's key (the signature of a JWT covers all its claims): true. No iss, another issuer, or no valid signature: false. SAML: the Issuer in the assertion is the IdP's entity ID, and a valid signature of the IdP covers the assertion: true. No Issuer, another one, or no such signature: false. An encrypted assertion (EncryptedAssertion) shows neither its Issuer nor its signature in the captured response: that is no answer. Let the owner show both in the IdP's client settings, or in an assertion of a test account that the SP has decrypted. Nobody can: leave the question open, unless something else already means false. If the IdP issues both kinds, both have to be good. aud and exp don't count here.",
         "source": "NIST SP 800-63C-4 (audience restriction, signed assertions); OpenID Connect Core ID Token validation"
       }
     ],
@@ -599,15 +608,15 @@
   {
     "option_name": "expiry_claim_validated",
     "option_description": "Whether issued assertions/tokens carry an expiration (exp) claim covered by the issuer signature, so a captured token cannot be replayed indefinitely.",
-    "security_impact": "Triggers \"Missing audience restriction / cross-RP token replay\" — one of its OR-conditions — firing when expiry_claim_validated is false. Missing/unsigned exp removes the time bound on a replayable token (T1550.001 / T1606.002).",
+    "security_impact": "The exposure \"Missing audience restriction / cross-RP token replay\" fires when this is false. Missing/unsigned exp removes the time bound on a replayable token (T1550.001).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Decode an issued token and confirm an 'exp' claim is present (short-lived) and covered by the signature.",
-        "command": "Decode an issued access/ID token (e.g. jwt decode) and inspect aud, iss, exp claims",
+        "instruction": "Decode an issued token and confirm an 'exp' claim is present and covered by the signature. If the IdP issues SAML assertions, read NotOnOrAfter and the signature of one too: \"SAML Audience Restriction Strict\" says how to capture it. Use a local decoder and a test account's token: do not paste a token or an assertion into a website.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "aud == the specific client_id/RP; iss == IdP issuer URL; exp present and short",
+        "expected_output": "exp is present, the alg in the header isn't none, and the signature verifies with the IdP's key (the signature of a JWT covers all its claims): true. No exp, or no valid signature: false. SAML: the assertion has a NotOnOrAfter time, and a valid signature of the IdP covers the assertion: true. No such time, or no such signature: false. An encrypted assertion (EncryptedAssertion) shows neither this time nor its signature in the captured response: that is no answer. Let the owner show both in the IdP's client settings, or in an assertion of a test account that the SP has decrypted. Nobody can: leave the question open, unless something else already means false. If the IdP issues both kinds, both have to be good. aud and the length of the lifetime don't count here.",
         "source": "NIST SP 800-63C-4 (audience restriction, signed assertions); OpenID Connect Core ID Token validation"
       }
     ],
@@ -620,7 +629,7 @@
   {
     "option_name": "mfa_available",
     "option_description": "Whether multi-factor authentication is configured/available and required in the IdP login browser flow rather than password-only.",
-    "security_impact": "Triggers \"Weak / phishable MFA and credential brute force on the IdP\" — one of its OR-conditions — firing when mfa_available is false. Password-only login leaves the front door open to credential stuffing and brute force (T1110 / T1621 / T1598.003).",
+    "security_impact": "The exposure \"Weak / phishable MFA and credential brute force on the IdP\" fires when this is false. Password-only login leaves the front door open to credential stuffing and brute force (T1110 / T1621 / T1598.003).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -628,7 +637,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > (end-user realm) > Authentication > Flows (browser flow); Authentication > Required actions",
-        "expected_output": "Secure: an MFA step (OTP Form or WebAuthn Authenticator) runs for every end user, because it is REQUIRED or because a default required action makes every user enrol a second factor. Insecure: the default 'Browser - Conditional 2FA' sub-flow is left as shipped, so the OTP Form runs only for users who already set up OTP and everyone else signs in with a password alone; or the MFA step is Disabled.",
+        "expected_output": "Secure: an MFA step (OTP Form or WebAuthn Authenticator) runs for every end user, because it is REQUIRED, or because a REQUIRED sub-flow holds only MFA steps, of which the user has to do one. In both cases it is not inside a conditional sub-flow. A default required action to set up a second factor reaches only users created after it was set: it is enough only if the owner shows that every existing user has a second factor or this required action too. Insecure: without that, the default 'Browser - Conditional 2FA' sub-flow is left as shipped, so the OTP Form runs only for users who already set up OTP and everyone else signs in with a password alone; or the MFA step is Disabled.",
         "source": "NIST SP 800-63B Rev 4 (AAL2); Keycloak Server Administration Guide - Authentication flows"
       }
     ],
@@ -641,7 +650,7 @@
   {
     "option_name": "phishing_resistant_authenticator_required",
     "option_description": "Whether the IdP requires a phishing-resistant authenticator (FIDO2/WebAuthn or PKI) rather than accepting phishable factors (SMS OTP / push).",
-    "security_impact": "Triggers \"Weak / phishable MFA and credential brute force on the IdP\" — one of its OR-conditions — firing when phishing_resistant_authenticator_required is false. Phishable-only MFA lets an AiTM proxy harvest password + OTP/push and mint an IdP session (T1598.003 / T1621).",
+    "security_impact": "The exposure \"Weak / phishable MFA and credential brute force on the IdP\" fires when this is false. Phishable-only MFA lets an AiTM proxy harvest password + OTP/push and mint an IdP session (T1598.003 / T1621).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -649,7 +658,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > (end-user realm) > Authentication > Flows (browser flow)",
-        "expected_output": "Secure: for end users the second step is a WebAuthn Authenticator or WebAuthn Passwordless Authenticator step (or X.509 client-certificate sign-in) and no OTP Form is offered beside it. Insecure: OTP Form is the second factor, or WebAuthn is ALTERNATIVE beside OTP Form so a phishable code still completes sign-in. Administrators are answered on admin_phishing_resistant_mfa_enforced.",
+        "expected_output": "Secure: for end users the second step is a WebAuthn Authenticator or WebAuthn Passwordless Authenticator step (or X.509 client-certificate sign-in) and no OTP Form is offered beside it. Insecure: OTP Form is the second factor, or WebAuthn is ALTERNATIVE beside OTP Form so a phishable code still completes sign-in. Administrators are answered on \"Phishing-Resistant MFA for Admins\".",
         "source": "NIST SP 800-63B Rev 4 (AAL3, phishing-resistant); CISA Implementing Phishing-Resistant MFA; Keycloak Server Administration Guide - W3C Web Authentication (WebAuthn)"
       }
     ],
@@ -662,15 +671,15 @@
   {
     "option_name": "admin_mfa_enforced",
     "option_description": "Whether MFA is REQUIRED (not Alternative/Disabled) in the authentication flow used by realm/admin accounts.",
-    "security_impact": "Triggers \"Weak / phishable MFA and credential brute force on the IdP\" — one of its OR-conditions — firing when admin_mfa_enforced is false. IdP admin compromise yields golden-token control of the whole federation, so admin MFA is the highest-value facet (T1110 / T1621).",
+    "security_impact": "The exposure \"Weak / phishable MFA and credential brute force on the IdP\" fires when this is false. The compromise of an IdP admin yields golden-token control of the whole federation, so MFA matters most on admin accounts (T1110 / T1621).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Confirm MFA is set to Required (not Alternative/Disabled) in the realm/admin authentication flow.",
+        "instruction": "Confirm MFA is set to Required (not Alternative/Disabled) in the realm/admin authentication flow. Keycloak: check the flow of the master realm and of every realm whose users hold realm-management roles. In each of these realms, check also which clients that administrators can use, admin-cli included, have Direct access grants switched on. Check also whether any client that administrators can use has a flow of its own in place of the realm's flow (authentication flow override). Then judge that flow too.",
         "command": null,
         "file_path": null,
-        "navigation": "Admin Console > Authentication > Flows (browser flow) — WebAuthn/OTP required; Required Actions: Configure OTP / WebAuthn enabled",
-        "expected_output": "An MFA execution is REQUIRED (not Alternative/Disabled) in the flow used by admins",
+        "navigation": "Admin Console > (administrators' realm) > Authentication > Flows (browser flow, direct grant flow); Clients > {client} > Settings > Capability config > Direct access grants",
+        "expected_output": "Every administrator has to complete an MFA step (OTP, WebAuthn, or the administrator's own certificate beside the password) in each of these flows, because the step is REQUIRED, or because a REQUIRED sub-flow holds only MFA steps, of which the user has to do one. The step isn't Disabled, isn't an alternative to a sign-in without MFA, and isn't inside a conditional sub-flow, unless the owner shows that its condition holds for every administrator: true. One flow that lets administrators in without that: false. Keycloak: in the default 'Browser - Conditional 2FA' sub-flow, the step runs only for users who already set up a second factor, even if it reads Required: false, unless the owner shows that every administrator has set one up, and that each new one has to do so at the first sign-in. An enabled required action such as Configure OTP doesn't enforce MFA by itself. Keycloak's direct grant flow counts too if a client that administrators can use, admin-cli included, has Direct access grants switched on. As shipped, that flow asks for a one-time code only from users who have set one up: false, unless the owner shows that the flow refuses administrators, or that an MFA step is required there in the same way. Nobody can say whether such a client has it switched on: leave the question open, unless another flow already means false. No such client has it switched on: that flow doesn't count.",
         "source": "NIST SP 800-63B Rev 4 (AAL2/AAL3, phishing-resistant); CISA Implementing Phishing-Resistant MFA"
       }
     ],
@@ -682,7 +691,7 @@
   },
   {
     "option_name": "admin_phishing_resistant_mfa_enforced",
-    "option_description": "Whether every administrator (any account that can change sign-on or authentication policy, add identity providers or domains, assign applications, or reset other users' factors) must complete a phishing-resistant second factor, such as a FIDO2 security key, passkey or certificate, before using admin privileges, rather than a password alone or a phishable factor such as SMS, voice, a one-time code or a push notification (number-matching push included). If this is true, admin_mfa_enforced is true as well.",
+    "option_description": "Whether every administrator (any account that can change sign-on or authentication policy, add identity providers or domains, assign applications, or reset other users' factors) must complete a phishing-resistant second factor, such as a FIDO2 security key, passkey or certificate, before using admin privileges, rather than a password alone or a phishable factor such as SMS, voice, a one-time code or a push notification (number-matching push included). If this is true, \"Admin MFA Enforced\" is true as well.",
     "security_impact": "Raises \"Weak / phishable MFA and credential brute force on the IdP\" when this is false or not answered. An administrator who can sign in with push, SMS, voice or a one-time code can be flooded with push prompts until one is approved (T1621 Multi-Factor Authentication Request Generation), or led to a fake sign-in page that relays the password and code (T1598.003 Spearphishing Link). Either gives the attacker an administrator session on the IdP and, through it, every federated application. The exposure also carries T1110 Brute Force for its password-only, lockout and breached-password conditions; this attribute does not lead to it.",
     "how_to_obtain": [
       {
@@ -700,25 +709,25 @@
         "command": null,
         "file_path": null,
         "navigation": "Microsoft Entra admin center > Entra ID > Conditional Access > Policies",
-        "expected_output": "Secure: an enabled policy (On, not Report-only) that includes the administrator directory roles (at least Global, Privileged Role, Privileged Authentication, Authentication, Helpdesk, Password, User, Security, Application, Cloud Application and Conditional Access Administrator), excludes only emergency-access accounts, targets All resources, and grants access with 'Require authentication strength' = 'Phishing-resistant MFA strength'. Insecure: no such policy, Report-only, a plain 'Require multifactor authentication' grant, or administrators who hold only custom or administrative-unit-scoped roles, which a role-based policy does not cover.",
+        "expected_output": "Secure: an enabled policy (On, not Report-only) that includes the administrator directory roles (at least Global, Privileged Role, Privileged Authentication, Authentication, Authentication Policy, Helpdesk, Password, User, Security, Application, Cloud Application, Conditional Access, External Identity Provider, Domain Name and Hybrid Identity Administrator), excludes only emergency-access accounts, targets All resources, and grants access with 'Require authentication strength' = 'Phishing-resistant MFA strength'. Insecure: no such policy, Report-only, a plain 'Require multifactor authentication' grant, or administrators who hold only custom or administrative-unit-scoped roles, if no policy with the same settings targets them by user or group, because a role-based policy does not cover them.",
         "source": "Microsoft Learn - Require phishing-resistant MFA for Microsoft Entra administrator roles; Overview of Conditional Access authentication strengths"
       },
       {
         "type": "command",
-        "instruction": "Keycloak: read which flow the master realm uses for browser sign-in. Repeat with -r for every realm whose users hold realm-management roles, and check the security-admin-console client for a browser flow override.",
+        "instruction": "Keycloak: read which flow the master realm uses for browser sign-in. Repeat with realms/{realm} in place of realms/master for every realm whose users hold realm-management roles (in the next step, change the realm after -r), and check every client that administrators can use, security-admin-console included, for a browser flow override. Judge such a flow in the next step too.",
         "command": "kcadm.sh get realms/master --fields browserFlow",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The alias of the browser flow (default 'browser'). Use it in the next step.",
+        "expected_output": "The alias of the browser flow (default 'browser'). Use it in the next step. An error or an empty output means that nothing was read.",
         "source": "Keycloak Server Administration Guide - Admin CLI; Authentication flows"
       },
       {
         "type": "command",
-        "instruction": "Keycloak: list the steps of that flow and their requirement.",
+        "instruction": "Keycloak: list the steps of that flow and their requirement. Write each space in the alias as %20, for example authentication/flows/Copy%20of%20browser/executions. In the Admin Console, check also whether a client of this realm that administrators can use, admin-cli included, has Direct access grants switched on (Clients > {client} > Settings > Capability config). If one has, ask the owner which flow this sign-in uses, and whether that flow refuses administrators or requires the administrator's own certificate.",
         "command": "kcadm.sh get authentication/flows/{flow-alias}/executions -r master --fields displayName,requirement,level",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: a WebAuthn Authenticator or WebAuthn Passwordless Authenticator step runs for every administrator (REQUIRED) and no OTP Form is offered beside it. Insecure: OTP Form is the second factor; WebAuthn is ALTERNATIVE beside OTP Form; or the second factor sits in the default conditional sub-flow, which runs only for users who have already configured it.",
+        "expected_output": "Secure: a WebAuthn Authenticator or WebAuthn Passwordless Authenticator step, or a step that asks for the administrator's own certificate, runs for every administrator (REQUIRED), no OTP Form and no other step with a code is offered beside it, and no client that administrators can use has Direct access grants switched on, unless the owner shows that the flow of this sign-in refuses administrators or requires the administrator's own certificate. Insecure: OTP Form is the second factor; WebAuthn is ALTERNATIVE beside OTP Form or another step with a code; the second factor sits in the default conditional sub-flow, which runs only for users who have already configured it; or a client that administrators can use, admin-cli included, has Direct access grants switched on, and the flow of this sign-in neither refuses administrators nor requires the administrator's own certificate, because that sign-in then asks for a password and at most a one-time code. A certificate that several users share, such as one of an application, isn't the administrator's own. An error or an empty output means that nothing was read. Nobody can say whether such a client has it switched on, or what the flow of this sign-in asks for: leave the question open, unless something else already means insecure.",
         "source": "Keycloak Server Administration Guide - Authentication flows; W3C Web Authentication (WebAuthn)"
       }
     ],
@@ -780,7 +789,7 @@
       },
       {
         "type": "command",
-        "instruction": "Keycloak: read whether the master realm offers Forgot password. Repeat with -r for every realm whose users hold realm-management roles.",
+        "instruction": "Keycloak: read whether the master realm offers Forgot password. Repeat with realms/{realm} in place of realms/master for every realm whose users hold realm-management roles.",
         "command": "kcadm.sh get realms/master --fields resetPasswordAllowed",
         "file_path": null,
         "navigation": null,
@@ -806,7 +815,7 @@
   {
     "option_name": "rate_limiting_or_lockout_enabled",
     "option_description": "Whether brute-force detection (temporary lockout / increasing backoff) or upstream rate limiting is enabled on the IdP login/token endpoints.",
-    "security_impact": "An OR-trigger of TWO exposures (fires when rate_limiting_or_lockout_enabled is false): \"Weak / phishable MFA and credential brute force on the IdP\" (T1110) and \"IdP availability / DoS (single point of failure)\" (T1498 / T1499.003). Without it, login attempts are unlimited (credential stuffing) and request volume is unbounded (application-layer DoS).",
+    "security_impact": "The exposures \"Weak / phishable MFA and credential brute force on the IdP\" and \"IdP availability / DoS (single point of failure)\" fire when this is false. Without rate limiting or lockout, login attempts are unlimited (credential stuffing, T1110) and request volume is unbounded (application-layer DoS, T1499).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -836,7 +845,7 @@
   {
     "option_name": "breached_password_screening_enabled",
     "option_description": "Whether the IdP password policy screens proposed/credential passwords against known-breached corpora so credential reuse is blocked at the source.",
-    "security_impact": "Triggers \"Weak / phishable MFA and credential brute force on the IdP\" — one of its OR-conditions — firing when breached_password_screening_enabled is false. Permitting known-breached passwords raises credential-stuffing success against the IdP (T1110 / NIST SP 800-63B blocklist).",
+    "security_impact": "The exposure \"Weak / phishable MFA and credential brute force on the IdP\" fires when this is false. Permitting known-breached passwords raises credential-stuffing success against the IdP (T1110 / NIST SP 800-63B blocklist).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -844,7 +853,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Authentication > Policies > Password policy",
-        "expected_output": "A breached/compromised-password (or 'not recently used' / blocklist) policy entry is present per NIST SP 800-63B",
+        "expected_output": "Keycloak: a 'Password Blacklist' entry is present and its file holds known-breached passwords (ask the owner where the list comes from), or an extension checks new passwords against a breach database: true. Neither: false. 'Not Recently Used' only stops users from taking their own earlier passwords again, so it doesn't count.",
         "source": "general-knowledge"
       }
     ],
@@ -857,15 +866,15 @@
   {
     "option_name": "refresh_token_rotation_enabled",
     "option_description": "Whether the IdP rotates the refresh token on each use with reuse-detection (Keycloak 'Revoke Refresh Token' On with a small Refresh Token Reuse Count).",
-    "security_impact": "Triggers \"Refresh-token theft without rotation\" — appearing in two of its OR-groups (firing when refresh_token_rotation_enabled is false, including the AND-group with sender_constrained false). Without rotation a replayed stolen token is never flagged as compromise (RFC 9700; T1550.001 / T1528).",
+    "security_impact": "The exposure \"Refresh-token theft without rotation\" fires when this is false. Without rotation, a replayed stolen token is never flagged as compromise (RFC 9700; T1550.001 / T1528).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Confirm 'Revoke Refresh Token' is enabled at the realm Tokens settings with a small allowed reuse count (rotation + reuse detection).",
+        "instruction": "First ask the owner whether this identity provider gives out refresh tokens to any client. If it gives out none, let them show that, and that none given out earlier still works. Otherwise, confirm 'Revoke Refresh Token' is enabled at the realm Tokens settings with a small allowed reuse count (rotation + reuse detection).",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Realm Settings > Tokens > Revoke Refresh Token",
-        "expected_output": "Enabled, with a small allowed Refresh Token Reuse Count",
+        "expected_output": "The owner shows that this identity provider gives out no refresh tokens to any client, and that none given out earlier still works: true. Note that there are no refresh tokens and who showed it, and answer again if that changes. That nobody uses them isn't enough: no client may get one. If this fits only a part of the clients, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the setting decides as usual, and if nobody can show it, leave the question open. In the setting: Enabled, with a small allowed Refresh Token Reuse Count",
         "source": "Keycloak Server Administration Guide; RFC 9700 (refresh-token rotation with reuse detection)"
       }
     ],
@@ -878,24 +887,24 @@
   {
     "option_name": "server_side_revocation_supported",
     "option_description": "Whether the IdP can revoke an issued refresh token server-side (token revocation / session-bound invalidation) so a detected-compromised or reused token is actively killed.",
-    "security_impact": "Triggers \"Refresh-token theft without rotation\" — one of its OR-conditions — firing when server_side_revocation_supported is false. Without it even a flagged refresh token remains valid until natural expiry, sustaining indefinite stolen-token access (T1550.001 / T1528).",
+    "security_impact": "The exposure \"Refresh-token theft without rotation\" fires when this is false. Without server-side revocation, even a flagged refresh token remains valid until its natural expiry. This sustains indefinite access with a stolen token (T1550.001 / T1528).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm the IdP advertises a token revocation endpoint in OIDC discovery and that revoking a refresh token there immediately invalidates it.",
+        "instruction": "First ask the owner whether this identity provider gives out refresh tokens to any client. If it gives out none, let them show that, and that none given out earlier still works. Otherwise, confirm the IdP advertises a token revocation endpoint in OIDC discovery and that revoking a refresh token there immediately invalidates it. Try this only with a test account's token, on a test system that has the production settings, with its owner's agreement.",
         "command": "curl -s {iss}/.well-known/openid-configuration | jq .revocation_endpoint",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A revocation_endpoint URL is present and revoking a refresh token there kills subsequent use",
+        "expected_output": "The owner shows that this identity provider gives out no refresh tokens to any client, and that none given out earlier still works: true, and the other steps aren't needed. Note that there are no refresh tokens and who showed it, and answer again if that changes. That nobody uses them isn't enough: no client may get one. If this fits only a part of the clients, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the steps decide as usual, and if they can't, leave the question open. In the check, a revocation_endpoint URL is present and revoking a refresh token there kills subsequent use. null means that no such endpoint is advertised: then the next step decides. No output means that nothing was read.",
         "source": "general-knowledge"
       },
       {
         "type": "gui",
-        "instruction": "Confirm server-side session invalidation is available (admin can log out a user's sessions, killing associated refresh tokens).",
+        "instruction": "Confirm server-side session invalidation is available (admin can log out a user's sessions, killing associated refresh tokens). Use only a test account for this; don't log out a real user.",
         "command": null,
         "file_path": null,
         "navigation": "Admin Console > Users > {user} > Sessions (Logout) / Realm Settings > Sessions",
-        "expected_output": "Admin logout invalidates the user's sessions and bound refresh tokens",
+        "expected_output": "Admin logout invalidates the user's sessions and bound refresh tokens: true, also if the step before found no endpoint. The refresh token still works after each way that the identity provider offers, or it offers none: false. If nobody can show it, leave the question open, unless the step before already shows that a revoked token stops working.",
         "source": "general-knowledge"
       }
     ],
@@ -908,15 +917,15 @@
   {
     "option_name": "sender_constrained",
     "option_description": "Whether issued tokens are sender-constrained (DPoP per RFC 9449 or mTLS per RFC 8705) so a bearer token exfiltrated from a legitimate client cannot be presented from an attacker's machine.",
-    "security_impact": "Triggers \"Refresh-token theft without rotation\" — it is one half of that exposure's AND-group (firing when sender_constrained is false AND refresh_token_rotation_enabled is false). A non-sender-constrained token is a pure bearer credential usable anywhere (RFC 9449/8705; T1550.001 / T1528).",
+    "security_impact": "The exposure \"Refresh-token theft without rotation\" fires when this is false and \"Refresh Token Rotation Enabled\" is false. This answer never changes the result, because the exposure already fires whenever \"Refresh Token Rotation Enabled\" is false. A token that is not sender-constrained is a pure bearer credential usable anywhere (RFC 9449/8705; T1550.001 / T1528).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check OIDC discovery for DPoP support (dpop_signing_alg_values_supported) and inspect whether issued tokens carry a cnf (confirmation) claim binding them to a key.",
+        "instruction": "Ask the owner of the identity provider whether the issued tokens carry a cnf (confirmation) claim binding them to a key, and for the dated output of this command, newer than the last change of the settings: it reads from OIDC discovery whether DPoP (dpop_signing_alg_values_supported) and mTLS-bound tokens are supported. For the claim, they look at a token of a test account alone and say only whether the claim is there. Nobody gives you a token. Don't send the request yourself.",
         "command": "curl -s {iss}/.well-known/openid-configuration | jq '{dpop: .dpop_signing_alg_values_supported, mtls: .tls_client_certificate_bound_access_tokens}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "DPoP algorithms advertised and/or mTLS-bound tokens enabled; issued tokens carry a cnf claim",
+        "expected_output": "DPoP algorithms advertised and/or mTLS-bound tokens enabled show only that the server can do it. The owner shows that issued tokens carry a cnf claim: supports true, and the next step decides whether this holds for every client. They carry none: false. No output, null or only an older output answers nothing",
         "source": "general-knowledge"
       },
       {
@@ -925,7 +934,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Clients documented as DPoP- or mTLS-bound (RFC 9449 / RFC 8705)",
+        "expected_output": "Clients documented as DPoP- or mTLS-bound (RFC 9449 / RFC 8705): true, if the tokens of every client that gets them are bound. One client that gets plain bearer tokens: false. Nobody can show it: leave the question open, unless the step before already means false",
         "source": "general-knowledge"
       }
     ],
@@ -938,7 +947,7 @@
   {
     "option_name": "full_scope_allowed_clients",
     "option_description": "Whether at least one OAuth/OIDC client has 'Full Scope Allowed' enabled, so its tokens carry every realm role regardless of need.",
-    "security_impact": "Triggers \"Over-broad client scopes / over-privileged clients\" — one of its OR-conditions — firing when full_scope_allowed_clients is true. A single such client's compromise yields broad federated access, violating least privilege (T1078 / T1550.001).",
+    "security_impact": "The exposure \"Over-broad client scopes / over-privileged clients\" fires when this is true. A single such client's compromise yields broad federated access, violating least privilege (T1550.001).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -959,7 +968,7 @@
   {
     "option_name": "scopes_least_privilege",
     "option_description": "Whether per-client scopes/roles are explicitly mapped to only what each client needs, rather than every client receiving the full set of realm roles.",
-    "security_impact": "Triggers \"Over-broad client scopes / over-privileged clients\" — one of its OR-conditions — firing when scopes_least_privilege is false. Over-privileged clients carry tokens far beyond need so one client's compromise yields broad access (T1078 / T1550.001).",
+    "security_impact": "The exposure \"Over-broad client scopes / over-privileged clients\" fires when this is false. Over-privileged clients carry tokens far beyond need so one client's compromise yields broad access (T1550.001).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -980,7 +989,7 @@
   {
     "option_name": "software_version_patched",
     "option_description": "Whether the IdP software is running at or above the fixed release for all applicable published advisories (e.g. Keycloak >= 25.0.6 / 24.0.8 / 22.0.13 for CVE-2024-8883).",
-    "security_impact": "Triggers \"IdP software exploitation (unpatched CVE)\" — one of its OR-conditions — firing when software_version_patched is false. An unpatched internet-facing IdP is a prime exploitation target for redirect bypass / auth bypass / RCE (T1190 / T1212).",
+    "security_impact": "The exposure \"IdP software exploitation (unpatched CVE)\" fires when this is false. An unpatched internet-facing IdP is a prime exploitation target for redirect bypass / auth bypass / RCE (T1190).",
     "how_to_obtain": [
       {
         "type": "api",
@@ -1001,7 +1010,7 @@
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "Whether this internet-facing IdP has had vendor security patches applied within the organization's defined patch SLA (e.g. critical CVEs within the committed remediation window).",
-    "security_impact": "Triggers \"IdP software exploitation (unpatched CVE)\" — one of its OR-conditions — firing when edge_appliance_patched_within_sla is false. Overdue patching governs how promptly published advisories (CVE-2024-8883 and companions) are remediated on an internet-facing IdP (T1190 / T1212).",
+    "security_impact": "The exposure \"IdP software exploitation (unpatched CVE)\" fires when this is false. Overdue patching governs how promptly published advisories (CVE-2024-8883 and companions) are remediated on an internet-facing IdP (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1031,7 +1040,7 @@
   {
     "option_name": "unpatched_known_rce_cve",
     "option_description": "Whether the deployed IdP release is subject to at least one published, exploitable CVE (redirect-validation bypass, auth bypass, info disclosure, or RCE) for which no patch has been applied.",
-    "security_impact": "Triggers \"IdP software exploitation (unpatched CVE)\" — one of its OR-conditions — firing when unpatched_known_rce_cve is true. An unremediated known-exploitable advisory matching the running version is directly exploitable (T1190 / T1212).",
+    "security_impact": "The exposure \"IdP software exploitation (unpatched CVE)\" fires when this is true. An unremediated known-exploitable advisory matching the running version is directly exploitable (T1190).",
     "how_to_obtain": [
       {
         "type": "api",
@@ -1052,7 +1061,7 @@
   {
     "option_name": "clustered_ha_deployed",
     "option_description": "Whether the IdP runs as a multi-instance HA cluster (>=2 replicas) behind a load balancer with health probes, rather than a single instance.",
-    "security_impact": "Triggers \"IdP availability / DoS (single point of failure)\" — one of its OR-conditions — firing when clustered_ha_deployed is false. The IdP gates all federated authentication, so a single node is a single point of failure whose loss denies authentication to every RP (T1498 / T1499.003).",
+    "security_impact": "The exposure \"IdP availability / DoS (single point of failure)\" fires when this is false. The IdP gates all federated authentication, so a single node is a single point of failure whose loss denies authentication to every RP (T1499).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1060,7 +1069,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Deployment topology shows >=2 IdP replicas, LB health probes, and rate limiting on the public auth/token endpoints",
+        "expected_output": "The deployment topology shows 2 or more IdP replicas behind a load balancer with health probes: true. A single instance: false. Rate limiting doesn't count here: it is asked in \"Rate Limiting or Lockout Enabled\".",
         "source": "Keycloak Server Administration Guide (clustering); OWASP (availability)"
       }
     ],
@@ -1073,7 +1082,7 @@
   {
     "option_name": "ddos_protection_in_place",
     "option_description": "Whether volumetric/network DoS protection (upstream WAF/CDN/scrubbing or provider DDoS mitigation) fronts the public auth/token endpoints.",
-    "security_impact": "Triggers \"IdP availability / DoS (single point of failure)\" — one of its OR-conditions — firing when ddos_protection_in_place is false. Without it a network DoS against the internet-facing IdP denies authentication federation-wide (T1498 / T1499.003).",
+    "security_impact": "The exposure \"IdP availability / DoS (single point of failure)\" fires when this is false. Without DDoS protection, a network DoS against the internet-facing IdP denies authentication federation-wide (T1499).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1095,11 +1104,11 @@
       },
       {
         "type": "command",
-        "instruction": "Azure: list the DDoS protection plans and the virtual networks linked to them.",
+        "instruction": "Azure: list the DDoS protection plans and the virtual networks linked to them. If no plan covers the IdP's virtual network, check in the Azure portal whether its public IP has DDoS IP Protection, which needs no plan.",
         "command": "az network ddos-protection list --query \"[].{name:name, vnets:virtualNetworks[].id}\"",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: a plan whose virtual networks include the one that holds the IdP's public IP or load balancer. Insecure: no plan, or the IdP's virtual network is not linked to one.",
+        "expected_output": "Secure: a plan whose virtual networks include the one that holds the IdP's public IP or load balancer, or DDoS IP Protection on that public IP. Insecure: neither of these, and step 1 found no other mitigating edge.",
         "source": "Azure CLI reference - az network ddos-protection"
       }
     ],

@@ -34,7 +34,7 @@ exposures contains _unpatched_known_vulnerability_exposure_window_def if {
 
 _local_privilege_escalation_to_root_system_def := {
     "name": "Local privilege escalation to root/SYSTEM",
-    "description": "An unprivileged on-host user escalates to root via a vulnerable sudo (Baron Samedit / sudoedit), a writable or unexpected setuid binary, an unrestricted unprivileged user namespace (Linux), or \u2014 on Windows \u2014 an unquoted service path, weak service-binary ACL, or disabled UAC. The boundary fails to keep unprivileged user-space separated from ring-0/SYSTEM. OS-specific facets are gated by host_os_family.",
+    "description": "An unprivileged on-host user escalates to root via a sudo that lacks a published fix, a writable or unexpected setuid binary, an unrestricted unprivileged user namespace (Linux), or \u2014 on Windows \u2014 an unquoted service path, weak service-binary ACL, or disabled UAC. The boundary fails to keep unprivileged user-space separated from ring-0/SYSTEM. OS-specific facets are gated by host_os_family.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -114,7 +114,7 @@ exposures contains _kernel_isolation_bypass_enabler_def if {
 
 _on_host_credential_secret_exposure_def := {
     "name": "On-host credential / secret exposure",
-    "description": "On-host credential stores are readable from a low-privilege or admin foothold \u2014 the Unix shadow store / SSH private keys group/world-readable, or Windows LSASS dumpable because LSA Protection and Credential Guard are off. The boundary fails on-host credential isolation, enabling offline cracking and pass-the-hash lateral movement. OS-specific facets are gated by host_os_family.",
+    "description": "On-host credential stores are readable from a low-privilege or admin foothold \u2014 the Unix shadow store / SSH private keys group/world-readable, or Windows LSASS dumpable because LSA Protection or Credential Guard is off. The boundary fails on-host credential isolation, enabling offline cracking and pass-the-hash lateral movement. OS-specific facets are gated by host_os_family.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -158,7 +158,7 @@ exposures contains _on_host_credential_secret_exposure_def if {
 
 _cloud_instance_credential_theft_via_imds_def := {
     "name": "Cloud instance-credential theft via IMDS",
-    "description": "On a cloud compute instance the link-local metadata endpoint (169.254.169.254) answers a plain GET under IMDSv1, so an SSRF or any low-priv on-host process exfiltrates the instance IAM role credentials. The boundary fails to require IMDSv2 session tokens and a hop limit of 1, voiding cloud-host credential isolation.",
+    "description": "On a cloud compute instance the link-local metadata endpoint (169.254.169.254) answers a plain GET under IMDSv1, or on Azure or Google Cloud something on the host forwards requests to it, so an SSRF or any low-priv on-host process exfiltrates the instance IAM role credentials. On AWS, the boundary fails to require IMDSv2 session tokens and a hop limit of 1, voiding cloud-host credential isolation.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -281,7 +281,16 @@ _at_rest_disk_exposure_detached_snapshotted_volume_def := {
     "category": "",
     "criticality": "medium",
     "score": 5.9,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1005",
+            "attributes": {
+                "justification": "Whoever gets hold of the disk or a snapshot of it reads its files in clear, with credentials and personal data (Data from Local System, T1005)."
+            }
+        }
+    ],
     "attack_vector": "PHYSICAL"
 }
 

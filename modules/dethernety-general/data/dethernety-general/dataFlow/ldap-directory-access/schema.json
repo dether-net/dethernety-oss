@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -200,7 +200,7 @@
       "directory_access_requires_authentication": {
         "type": "boolean",
         "title": "Directory Operations Require Authentication",
-        "description": "Attests that all directory operations require an authenticated identity ('require authc' / olcRequires: authc). Secure when true. Disabling anonymous BIND does not stop anonymous directory READS — when this is false the server still answers anonymous searches, exposing the whole tree to an unauthenticated client. This is the bypass path for anonymous_bind_disabled.",
+        "description": "True if an anonymous client can read nothing in the directory's own tree: through olcRequires: authc, or through access rules that give anonymous clients no read or search right on any entry there. The server's own root entry doesn't count. Secure when true. Disabling anonymous BIND does not stop anonymous directory READS — when this is false the server still answers anonymous searches, exposing the whole tree to an unauthenticated client. So a false answer here raises the exposure even when \"Anonymous Bind Disabled\" is true.",
         "default": false
       },
       "unauthenticated_empty_password_bind_rejected": {
@@ -212,7 +212,7 @@
       "ldap_search_filter_input_escaped": {
         "type": "boolean",
         "title": "Search-Filter Input Escaped (RFC 4515)",
-        "description": "Attestation: all user-supplied input concatenated into LDAP search filters on this flow is escaped per RFC 4515 (the four metacharacters * ( ) \\ and NUL) or bound via a filter encoder. When false, raw user input reaches the filter string unescaped, enabling injection of filter metachars (uid=*, )(uid=*) for authentication bypass or full-tree disclosure. Interpreted boolean (the raw filter directive is not pattern-matched), so the trigger is polarity-safe; secure value is true.",
+        "description": "Attestation: all user-supplied input concatenated into LDAP search filters on this flow is escaped per RFC 4515 (the four metacharacters * ( ) \\ and NUL) or bound via a filter encoder. When false, raw user input reaches the filter string unescaped, enabling injection of filter metachars (uid=*, )(uid=*) for authentication bypass or full-tree disclosure. The secure value is true.",
         "default": false
       },
       "parameterized_filter_templates_used": {
@@ -230,24 +230,24 @@
       "directory_acl_least_privilege": {
         "type": "boolean",
         "title": "Directory ACLs Least-Privilege",
-        "description": "Attested true when the directory's olcAccess/access ACLs scope read to only the principals that require it and every rule chain terminates in 'by * none' — no catch-all 'access to * by * read'. False (the firing/insecure state) means an over-permissive or catch-all read ACL exposes the whole DIT to anonymous/low-privilege clients for reconnaissance.",
+        "description": "Attested true when the directory's olcAccess/access ACLs scope read to only the principals that require it and every rule chain terminates in 'by * none' — no catch-all 'access to * by * read'. False (the insecure state) means an over-permissive or catch-all read ACL exposes the whole DIT to anonymous/low-privilege clients for reconnaissance.",
         "default": false
       },
       "userpassword_attribute_read_restricted": {
         "type": "boolean",
         "title": "userPassword Attribute Read-Restricted",
-        "description": "Attested true when a dedicated ACL gates the userPassword attribute (and other secrets) to 'by self =xw by anonymous auth by * none', preceding the generic read rule. False (the firing/insecure state) means userPassword falls through to a generic read clause and password hashes are readable by anonymous or low-privilege clients for offline cracking.",
+        "description": "True when a rule of its own lets nobody read userPassword (and other secrets) except the user and the directory's own administration and replication accounts, and ends in 'by * none', for example 'by self =xw by anonymous auth by * none' or 'by self write by anonymous auth by * none'. It stands before the generic read rule. False (the insecure state) means userPassword falls through to a generic read clause and password hashes are readable by anonymous or low-privilege clients for offline cracking.",
         "default": false
       },
       "whole_tree_anonymous_read_disabled": {
         "type": "boolean",
         "title": "Whole-Tree Anonymous Read Disabled",
-        "description": "Attested true when anonymous clients cannot read the full directory tree — i.e. anonymous read of the DIT is denied (no anonymous 'by * read' on '*'). False (the firing/insecure state) means an anonymous client can enumerate the entire tree, the precondition that turns an over-broad ACL into full-DIT disclosure."
+        "description": "Attested true when anonymous clients cannot read the full directory tree — i.e. anonymous read of the DIT is denied (no anonymous 'by * read' on '*'). False (the insecure state) means an anonymous client can enumerate the entire tree, the precondition that turns an over-broad ACL into full-DIT disclosure."
       },
       "bind_dn_credentials_stored_plaintext_in_config": {
         "type": "boolean",
         "title": "Bind-DN Credential Stored Plaintext in Config",
-        "description": "Attestation: the service bind-DN password is stored in plaintext in application config or environment files (e.g. a literal bindpw/ldap.password value rather than a runtime reference). Fires when true: a plaintext bind credential in config is a high-value secret whose leak grants the app's directory privileges (T1552.001 Credentials In Files). Secure (false) state: the credential is never written as cleartext in config/env. Verified by config/code audit (e.g. grep for bind.?(dn|pw|password)|ldap.*pass over the config dir).",
+        "description": "Attestation: the service bind-DN password is stored in plaintext in application config or environment files (e.g. a literal bindpw/ldap.password value rather than a runtime reference). Fires when true: a plaintext bind credential in config is a high-value secret whose leak grants the app's directory privileges (T1552.001 Credentials In Files). Secure (false) state: the credential is never written as cleartext in config/env. Verified by a config/code audit that lists each setting's name and file and whether it holds a literal or a reference, never the value.",
         "default": false
       },
       "bind_dn_credentials_externalized": {
@@ -271,7 +271,7 @@
       "search_size_and_time_limits_bounded": {
         "type": "boolean",
         "title": "Search Size and Time Limits Bounded",
-        "description": "Attests that directory search operations are bounded by enforced size and time limits (OpenLDAP olcSizeLimit/olcTimeLimit set, paged-result size.prtotal bounded, and tighter per-initiator olcLimits for anonymous/unprivileged clients). Secure value is true. When false, a single client can run unbounded searches to exhaust server resources or mass-exfiltrate the entire DIT in one query.",
+        "description": "Attests that directory search operations are bounded by enforced size and time limits (in OpenLDAP also paged results, size.prtotal). For OpenLDAP: olcSizeLimit and olcTimeLimit are bounded, their defaults included, and no olcLimits line lifts them for anonymous or unprivileged clients. Tighter limits for these clients are good practice, but not needed for true. Secure value is true. When false, a single client can run unbounded searches to exhaust server resources or mass-exfiltrate the entire DIT in one query.",
         "default": false
       }
     },

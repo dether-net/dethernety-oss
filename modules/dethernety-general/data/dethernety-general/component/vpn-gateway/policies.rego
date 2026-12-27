@@ -32,6 +32,12 @@ unpatched_kev_appliance_exploit_auth_bypass_rce_chain[_unpatched_kev_appliance_e
 
 unpatched_kev_appliance_exploit_auth_bypass_rce_chain[_unpatched_kev_appliance_exploit_auth_bypass_rce_chain_def] if {
     input.days_since_last_firmware_update > 90
+    not object.get(input, "unpatched_known_rce_cve", null) in [false]
+}
+
+unpatched_kev_appliance_exploit_auth_bypass_rce_chain[_unpatched_kev_appliance_exploit_auth_bypass_rce_chain_def] if {
+    input.days_since_last_firmware_update > 90
+    not object.get(input, "firmware_end_of_support", null) in [false]
 }
 
 exposures contains _unpatched_kev_appliance_exploit_auth_bypass_rce_chain_def if {
@@ -79,7 +85,15 @@ session_token_theft_bypassing_mfa[_session_token_theft_bypassing_mfa_def] if {
 }
 
 session_token_theft_bypassing_mfa[_session_token_theft_bypassing_mfa_def] if {
+    input.session_idle_timeout_minutes == 0
+}
+
+session_token_theft_bypassing_mfa[_session_token_theft_bypassing_mfa_def] if {
     input.max_session_lifetime_hours > 24
+}
+
+session_token_theft_bypassing_mfa[_session_token_theft_bypassing_mfa_def] if {
+    input.max_session_lifetime_hours == 0
 }
 
 session_token_theft_bypassing_mfa[_session_token_theft_bypassing_mfa_def] if {
@@ -252,7 +266,16 @@ _no_connection_auth_logging_to_siem_def := {
     "category": "",
     "criticality": "medium",
     "score": 5.3,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1685",
+            "attributes": {
+                "justification": "Where the logs stay only on the gateway, an adversary who controls it switches off or weakens the logging, and no central copy shows what happened (Disable or Modify Tools, T1685)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 
@@ -310,4 +333,25 @@ no_client_posture_device_compliance_gating[_no_client_posture_device_compliance_
 
 exposures contains _no_client_posture_device_compliance_gating_def if {
     count(no_client_posture_device_compliance_gating) > 0
+}
+
+_firmware_not_updated_for_more_than_90_days_def := {
+    "name": "Firmware not updated for more than 90 days",
+    "description": "The gateway's firmware hasn't been updated for more than 90 days. When somebody last checked, it still got fixes, and none of its flaws was known to be used by attackers. But VPN gateways are attacked soon after a flaw becomes public. Check whether both still hold, and whether there is a newer version.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.9,
+    "exploited_by": [],
+    "attack_vector": "NETWORK"
+}
+
+firmware_not_updated_for_more_than_90_days[_firmware_not_updated_for_more_than_90_days_def] if {
+    input.days_since_last_firmware_update > 90
+    input.unpatched_known_rce_cve == false
+    input.firmware_end_of_support == false
+}
+
+exposures contains _firmware_not_updated_for_more_than_90_days_def if {
+    count(firmware_not_updated_for_more_than_90_days) > 0
 }

@@ -2,7 +2,7 @@
   {
     "option_name": "segment_boundary_enforced",
     "option_description": "Attests that the segment's edge has a default-deny Policy Enforcement Point — stateful firewall, AWS NACL+SG, Azure NSG, K8s NetworkPolicy, or service-mesh authz — that actively drops cross-segment traffic not on an explicit allow-list. Paper-only / routing-only segmentation does NOT satisfy.",
-    "security_impact": "Triggers exposure \"Drawn-but-not-enforced segmentation\" — its sole OR-condition — firing when segment_boundary_enforced is false (mapped to ATT&CK T1021 Lateral Movement). A false attestation means diagrams show zones but the wire does not enforce them, so any compromised host fans out unimpeded.",
+    "security_impact": "The exposure \"Drawn-but-not-enforced segmentation\" fires when this is false (T1021). A false attestation means diagrams show zones but the wire does not enforce them, so any compromised host fans out unimpeded.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -15,8 +15,8 @@
       },
       {
         "type": "network_test",
-        "instruction": "From a host inside the segment under test, scan a host in a peer segment to confirm only allow-listed ports respond and everything else is filtered.",
-        "command": "nmap -Pn -sS -p- <target-in-peer-segment>",
+        "instruction": "Compare the ports that a host in a peer segment answers on, seen from inside the segment under test, with the allow-list. Read the result of the last authorized scan, and check that it is newer than the last change of the rules. If there is none, agree one with the network's owner: which addresses, which ports and when.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "Only the explicitly-allowed destination ports respond; everything else times out (filtered). Open ports beyond the documented allow-list indicate the boundary is not enforced.",
@@ -25,10 +25,10 @@
       {
         "type": "api",
         "instruction": "On AWS, enumerate the security-group rules and NACL entries guarding the segment's subnets and verify a default-deny posture with explicit allows.",
-        "command": "aws ec2 describe-security-groups --group-ids <sg-id> --query 'SecurityGroups[].IpPermissions' && aws ec2 describe-network-acls --filters Name=vpc-id,Values=<vpc-id> --query 'NetworkAcls[].Entries'",
+        "command": "aws ec2 describe-security-groups --group-ids <sg-id-1> <sg-id-2> --query 'SecurityGroups[].IpPermissions' && aws ec2 describe-network-acls --filters Name=association.subnet-id,Values=<subnet-id-1>,<subnet-id-2> --query 'NetworkAcls[].Entries'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "IpPermissions show narrowly-scoped allow rules; NACL entries terminate in a deny (rule 32767 *) with explicit numbered allows above. A 0.0.0.0/0 :: -1 allow anywhere fails the attestation.",
+        "expected_output": "Secure: every security group on the segment has only narrow allow rules (a security group denies everything else), or the NACL of the segment's subnets has only narrow numbered allow rules above its final deny (rule 32767). An allow-all NACL, such as the AWS default, doesn't fail when the security groups are narrow. Insecure: a broad allow in a security group that the NACL also lets through, such as all traffic (IpProtocol -1) from 0.0.0.0/0 or ::/0. An error answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -40,16 +40,16 @@
   },
   {
     "option_name": "vlan_hopping_prevention",
-    "option_description": "Attests that, where the segment rides on Ethernet/VLAN infrastructure, L2 attacks (DTP-driven trunk negotiation, double-tagging on the native VLAN, switch-spoofing) are blocked: access ports are statically configured 'access' with DTP off, the native VLAN is an unused tag carrying no user traffic, and BPDU Guard / Root Guard / port-security are on. N/A on pure cloud-VPC realisations.",
-    "security_impact": "Triggers exposure \"VLAN hopping / L2 trust bypass\" — its sole OR-condition — firing when vlan_hopping_prevention is false (mapped to ATT&CK T1199 Trusted Relationship, attack vector ADJACENT). A false attestation lets an adversary on any access port escape the segment at L2 without ever crossing the L3 PEP.",
+    "option_description": "Attests that, where the segment rides on Ethernet/VLAN infrastructure, L2 attacks (DTP-driven trunk negotiation, double-tagging on the native VLAN, switch-spoofing) are blocked: access ports are statically configured 'access' with DTP off, the native VLAN is an unused tag carrying no user traffic, and BPDU Guard / Root Guard / port-security are on. On pure cloud-VPC realisations there are no VLANs: answer true with a note.",
+    "security_impact": "The exposure \"VLAN hopping / L2 trust bypass\" fires when this is false. This lets an adversary on any access port escape the segment at L2 without ever crossing the L3 PEP. The adversary abuses a trusted relationship and attacks from an adjacent network.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "On each access-layer switch, dump the running-config for every access port and check the L2 hardening primitives are in place.",
-        "command": "show running-config interface <iface>",
+        "instruction": "On each access-layer switch, read the switchport and spanning-tree settings of every access port and the global PortFast settings, and check the L2 hardening primitives are in place.",
+        "command": "show running-config interface <iface> | include ^interface|switchport|spanning-tree\nshow running-config | include spanning-tree portfast",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each access port shows 'switchport mode access', 'switchport nonegotiate', 'spanning-tree bpduguard enable', and the trunk native VLAN is set to an unused, no-user-traffic VLAN. Ports left in dynamic/auto DTP mode, or carrying user traffic on the default native VLAN 1, fail this attestation.",
+        "expected_output": "Each access port shows 'switchport mode access' and 'switchport nonegotiate', BPDU Guard is on for it, and the trunk native VLAN is set to an unused, no-user-traffic VLAN. A switch that doesn't support DTP needs no 'switchport nonegotiate'. On other makes, look in the switch's own configuration for the settings with the same effect: fixed access mode, unused native VLAN, protection against BPDUs on access ports. BPDU Guard is on when the port shows 'spanning-tree bpduguard enable'. It is also on when the second command shows the global line 'spanning-tree portfast bpduguard default' (or 'spanning-tree portfast edge bpduguard default'), the port runs PortFast, and the port doesn't show 'spanning-tree bpduguard disable'. Ports left in dynamic/auto DTP mode, or carrying user traffic on the default native VLAN 1, fail this attestation. No output from the first command means nothing was read.",
         "source": "Cisco / CCNA L2 security guidance (VLAN hopping prevention)"
       },
       {
@@ -63,11 +63,11 @@
       },
       {
         "type": "process_audit",
-        "instruction": "If the segment is realised purely on a cloud-VPC / service mesh with no L2 trunking exposed to tenant workloads, mark this attestation N/A and record the rationale in the segment inventory.",
+        "instruction": "If the segment is realised purely on a cloud-VPC / service mesh with no L2 trunking exposed to tenant workloads, answer true and note that there are no VLANs here. The owner shows this in the architecture documents.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented architecture statement that the segment has no VLAN-trunked access ports under tenant control; attestation is not-applicable. A hybrid deployment with any on-prem L2 must still be evaluated above.",
+        "expected_output": "Documented architecture statement that the segment has no VLAN-trunked access ports under tenant control: true, with the note. A hybrid deployment with any on-prem L2 must still be evaluated above.",
         "source": "general-knowledge"
       }
     ],
@@ -80,33 +80,33 @@
   {
     "option_name": "east_west_within_segment_restricted",
     "option_description": "Attests that inside the segment, workloads cannot freely talk to every peer — microsegmentation (host firewalls, NetworkPolicy default-deny intra-namespace, SG with no intra-SG allow, mesh authz) constrains east-west reach so one compromised pod/host cannot trivially fan out across the tier.",
-    "security_impact": "Triggers exposure \"Lateral movement on a flat tier\" — its sole OR-condition — firing when east_west_within_segment_restricted is false (mapped to ATT&CK T1021, attack vector ADJACENT). A flat tier means a single foothold reaches every peer on SMB/SSH/RDP/Redis/DB without further effort.",
+    "security_impact": "The exposure \"Lateral movement on a flat tier\" fires when this is false (T1021). A flat tier means a single foothold reaches every peer on SMB/SSH/RDP/Redis/DB without further effort.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Enumerate Kubernetes NetworkPolicies across namespaces hosting segment workloads and confirm a default-deny baseline plus targeted allow policies.",
-        "command": "kubectl get networkpolicies -A -o yaml | grep -E 'podSelector|policyTypes|ingress|egress'",
+        "command": "kubectl get namespaces ; kubectl get networkpolicies -A -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,PODS:.spec.podSelector,TYPES:.spec.policyTypes,INGRESS:.spec.ingress,EGRESS:.spec.egress'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Namespaces hosting segment workloads carry at least one default-deny NetworkPolicy (empty podSelector + policyTypes [Ingress,Egress] with no allow rules) plus targeted allow policies; namespaces with zero NetworkPolicy objects are flat and insecure.",
-        "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
+        "expected_output": "Secure: each namespace that hosts segment workloads has a default-deny policy for ingress: PODS is map[] (all pods), TYPES names Ingress, and INGRESS is <none>. Other policies there allow only the needed connections from named peers. [map[]] under INGRESS allows all incoming traffic. Egress doesn't count here: \"Segment Egress Scoped\" asks about it. A namespace that stands in the first list but not in the second has no policy: it is flat and insecure, unless another control from step 2 restricts its workloads. Before you answer false, ask the cluster's owner whether the network plugin's own policy types (for example CiliumNetworkPolicy or Calico's NetworkPolicy) restrict these pods. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Verify per-workload firewall / NetworkPolicy default-deny is in place and run a positive test that two peer workloads in the segment with no business reason to communicate cannot reach each other.",
+        "instruction": "Verify that a default-deny per workload is in place (host firewall, NetworkPolicy, security group without an allow rule for its own members, or mesh authorization), and read the record of a test that two peer workloads in the segment with no business reason to communicate cannot reach each other.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per-workload firewall / NetworkPolicy default-deny is in place and a positive test shows that two peer workloads in the segment with no business reason to communicate cannot reach each other; a flat L2/L3 segment where every host can reach every other host fails this attestation.",
+        "expected_output": "Secure: the default-deny per workload is in place, and the test record, if there is one, doesn't contradict it (step 3 says how to read it). A flat L2/L3 segment where every host can reach every other host fails this attestation.",
         "source": "NIST SP 800-125B Secure Virtual Network Configuration for VM Protection"
       },
       {
         "type": "network_test",
-        "instruction": "From one workload inside the segment, attempt to reach a peer workload on a sensitive port that should not be permitted (e.g. 6379/Redis, 3306/MySQL, 22/SSH).",
-        "command": "nc -vz <peer-workload-ip> 22 6379 3306",
+        "instruction": "Read the result of the last authorized reachability test between two peer workloads of the segment, on sensitive ports that should not be permitted (e.g. 6379/Redis, 3306/MySQL, 22/SSH). Check that it is newer than the last change of the rules.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused / timeout on all probed ports between two workloads with no documented allow rule. A successful connection to a peer on an undocumented port indicates an unconstrained flat tier.",
+        "expected_output": "Blocked: the attempts timed out, or the firewall or mesh log shows them as denied. A successful connection to a peer on an undocumented port indicates an unconstrained flat tier. 'Connection refused' alone proves nothing, because the peer can be reachable with no service on that port. No test record, or an older one: answer from the rules in steps 1 and 2.",
         "source": "general-knowledge"
       }
     ],
@@ -119,7 +119,7 @@
   {
     "option_name": "inter_segment_traffic_filtered_by_identity",
     "option_description": "Attests that inter-segment allow rules are scoped by workload identity — SG-to-SG references, K8s podSelector, Istio AuthorizationPolicy principals, SPIFFE IDs, mTLS-authenticated peers — rather than CIDR alone. CIDR-only ACLs implicitly trust any host that lands in the source range.",
-    "security_impact": "Triggers exposure \"Trusted-relationship abuse via CIDR-only allow rules\" — its sole OR-condition — firing when inter_segment_traffic_filtered_by_identity is false (mapped to ATT&CK T1199 Trusted Relationship). A false attestation lets an attacker who lands anywhere in a 'trusted' source CIDR inherit access to the destination segment without proving identity.",
+    "security_impact": "The exposure \"Trusted-relationship abuse via CIDR-only allow rules\" fires when this is false. This lets an attacker who lands anywhere in a 'trusted' source CIDR abuse the trusted relationship and inherit access to the destination segment without proving identity.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -136,16 +136,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "For cloud-native segments, sidecar/API-gateway/workload-identity infrastructure (SPIFFE/SPIRE, cloud workload-identity) is in place and verifiable; service identity is presented and verified at the boundary in addition to network parameters.",
+        "expected_output": "For cloud-native segments, sidecar/API-gateway/workload-identity infrastructure (SPIFFE/SPIRE, cloud workload-identity) is in place and verifiable; service identity is presented and verified at the boundary in addition to network parameters. This step isn't needed when the allow rules already use SG-to-SG references or podSelector (steps 1 and 3).",
         "source": "NIST SP 800-207A ZTA Model for Cloud-Native Applications"
       },
       {
         "type": "api",
-        "instruction": "On AWS, sample security-group inter-segment allow rules and verify the source is a SG-id (UserIdGroupPairs) rather than a CIDR (IpRanges).",
-        "command": "aws ec2 describe-security-groups --group-ids <dst-sg-id> --query 'SecurityGroups[].IpPermissions[].{From:FromPort,To:ToPort,Cidrs:IpRanges,SrcSGs:UserIdGroupPairs}'",
+        "instruction": "On AWS, sample security-group inter-segment allow rules and verify the source is a SG-id (UserIdGroupPairs) rather than a CIDR (IpRanges, Ipv6Ranges) or a prefix list (PrefixListIds).",
+        "command": "aws ec2 describe-security-groups --group-ids <dst-sg-id> --query 'SecurityGroups[].IpPermissions[].{From:FromPort,To:ToPort,Cidrs:IpRanges,Cidrs6:Ipv6Ranges,PrefixLists:PrefixListIds,SrcSGs:UserIdGroupPairs}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Inter-segment allow rules populate SrcSGs (SG-to-SG reference) and leave Cidrs empty (or limited to narrow management ranges). Allow rules keyed on broad IpRanges (e.g. 10.0.0.0/8) with no SG source fail the attestation.",
+        "expected_output": "Inter-segment allow rules populate SrcSGs (SG-to-SG reference) and leave Cidrs, Cidrs6 and PrefixLists empty (or limited to narrow management ranges). A rule with a broad range there (e.g. 10.0.0.0/8 or ::/0) fails the attestation, also when it names an SG source as well. An error answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -158,15 +158,15 @@
   {
     "option_name": "inter_segment_crossings_logged",
     "option_description": "Attests that every accepted or denied crossing of the segment boundary is captured in flow logs / mesh access logs with adequate retention and tamper-resistance, so lateral-movement attempts and exfiltration remain observable and investigable.",
-    "security_impact": "Triggers exposure \"Unmonitored east-west and flow-log tampering\" — its sole OR-condition — firing when inter_segment_crossings_logged is false (mapped to ATT&CK T1562 Impair Defenses and T1070 Indicator Removal). A false attestation means lateral movement proceeds undetected because flow logs are off, under-retained, or never reviewed.",
+    "security_impact": "The exposure \"Unmonitored east-west and flow-log tampering\" fires when this is false. Lateral movement then proceeds undetected because flow logs are off, under-retained, or not protected from tampering. The exposure also covers attackers who impair the defenses or remove their traces (ATT&CK T1070 Indicator Removal).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Check that AWS VPC Flow Logs are enabled and active for the VPC hosting the segment, logging both ACCEPT and REJECT to a retained destination.",
-        "command": "aws ec2 describe-flow-logs --filter Name=resource-id,Values=<vpc-id> --query 'FlowLogs[].{Id:FlowLogId,Status:FlowLogStatus,Traffic:TrafficType,Dest:LogDestination}'",
+        "instruction": "Check that AWS VPC Flow Logs are enabled and active for the VPC hosting the segment or for every subnet of the segment, logging both ACCEPT and REJECT to a retained destination.",
+        "command": "aws ec2 describe-flow-logs --filter Name=resource-id,Values=<vpc-id>,<subnet-id-1>,<subnet-id-2> --query 'FlowLogs[].{Id:FlowLogId,Resource:ResourceId,Status:FlowLogStatus,Traffic:TrafficType,Dest:LogDestination}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Returns at least one FlowLog entry with FlowLogStatus=ACTIVE and TrafficType=ALL (or both ACCEPT and REJECT logs) writing to a retained destination (CloudWatch Logs / S3). An empty array means VPC Flow Logs are not enabled for this VPC and the boundary is unobservable.",
+        "expected_output": "Secure: the VPC, or every subnet of the segment, stands under Resource with Status ACTIVE and Traffic ALL (or with one ACCEPT and one REJECT log), writing to a retained destination (CloudWatch Logs / S3). If neither is the case, run the command again with the ids of the segment's network interfaces (eni-...), because flow logs can also be set there. Insecure: a part of the segment has no flow log on its VPC, its subnet or its interfaces, so its crossings are unobservable. An error answers nothing.",
         "source": "AWS VPC Flow Logs — Work with flow logs"
       },
       {
@@ -197,7 +197,7 @@
   {
     "option_name": "segmentation_drift_detected",
     "option_description": "Attests that the segment's enforcement rules (firewall ACLs, SGs, NetworkPolicies, NACLs) are managed as version-controlled IaC and continuously verified against that baseline; out-of-band console edits are detected, alerted, and reconciled.",
-    "security_impact": "Triggers exposure \"Segmentation drift via out-of-band changes\" — its sole OR-condition — firing when segmentation_drift_detected is false (mapped to ATT&CK T1599 Network Boundary Bridging). A false attestation lets emergency-change console edits accumulate cross-segment paths absent from the IaC baseline.",
+    "security_impact": "The exposure \"Segmentation drift via out-of-band changes\" fires when this is false. Console edits from emergency changes can then accumulate cross-segment paths that are absent from the IaC baseline. Such paths bridge the network boundary.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -219,11 +219,11 @@
       },
       {
         "type": "command",
-        "instruction": "Run a drift-detection plan against the live state for the segment's IaC root and confirm zero diff.",
-        "command": "terraform plan -refresh=true -detailed-exitcode",
+        "instruction": "Run a drift-detection plan against the live state for the segment's IaC root and confirm zero diff. The command prints the action and the address of each changed resource, not its settings, because a plan can show passwords there.",
+        "command": "terraform plan -input=false -lock=false -json | jq -r 'if .type==\"resource_drift\" or .type==\"planned_change\" then \"\\(.type) \\(.change.action) \\(.change.resource.addr)\" elif .type==\"change_summary\" or .\"@level\"==\"error\" then .\"@message\" else empty end'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Exit code 0 (no changes). A non-zero exit code with pending changes to SG / NACL / NetworkPolicy resources indicates live drift from baseline; absent a regular schedule of this run, the attestation fails.",
+        "expected_output": "'Plan: 0 to add, 0 to change, 0 to destroy' and no other line: no drift. A resource_drift or planned_change line for an SG, NACL or NetworkPolicy resource: live drift from the baseline. Without a regular schedule of this run, the attestation fails. An error, or no summary line, answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -236,7 +236,7 @@
   {
     "option_name": "private_link_for_managed_services",
     "option_description": "Attests that when the segment must reach a managed cloud service (S3, RDS, KMS, vendor SaaS), the crossing uses PrivateLink / Private Endpoint / Private Service Connect rather than a public-internet endpoint, so the segment's egress allow-list need not open the public internet for the service.",
-    "security_impact": "Triggers exposure \"Data egress via public endpoint when PrivateLink absent\" — its sole OR-condition — firing when private_link_for_managed_services is false (mapped to ATT&CK T1567 Exfiltration Over Web Service). A false attestation forces public egress for managed-service consumption, broadening the exfiltration surface.",
+    "security_impact": "The exposure \"Data egress via public endpoint when PrivateLink absent\" fires when this is false. The use of managed services then forces public egress. This broadens the surface for exfiltration over a web service.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -258,11 +258,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "From a workload in the segment, resolve the managed-service endpoint and confirm the returned address is a private (RFC1918) ENI address rather than the public service IP.",
+        "instruction": "For a service with an Interface endpoint: ask the owner of the segment whether private DNS is switched on for it, or for the dated output of this command, newer than the last change of the endpoint: from a workload in the segment, it resolves the managed-service endpoint, and the returned address should be a private (RFC1918) ENI address rather than the public service IP. Don't run it in the workload yourself. For S3 or DynamoDB with a Gateway endpoint, read the route tables of the segment's subnets instead.",
         "command": "dig +short <service>.<region>.amazonaws.com",
         "file_path": null,
         "navigation": null,
-        "expected_output": "DNS resolves to the PrivateLink ENI's private IP inside the VPC (e.g. 10.x / 172.16-31.x / 192.168.x). A public address indicates traffic egresses the VPC to the public endpoint.",
+        "expected_output": "Interface endpoint: in the output, DNS resolves to the PrivateLink ENI's private IP inside the VPC (e.g. 10.x / 172.16-31.x / 192.168.x): secure for this service, also where private DNS is switched off, because the address that the workload gets is what counts. A public address in the output indicates traffic egresses the VPC to the public endpoint, also where private DNS is switched on, unless the owner shows that the workload's calls go to the endpoint's private address all the same. No output, or only an older one: private DNS that is switched on is secure for this service, and private DNS that is switched off means the same as a public address. Nobody can show either: leave the question open, unless the steps before already mean false. Gateway endpoint: a public address is normal. Secure there: the route tables of the segment's subnets have a route from the service's prefix list (pl-...) to the endpoint (vpce-...). Without that route, the traffic goes to the public endpoint.",
         "source": "general-knowledge"
       }
     ],
@@ -275,7 +275,7 @@
   {
     "option_name": "segment_egress_scoped",
     "option_description": "Attests that the segment's outbound traffic is allow-listed to explicit FQDNs/IPs/services with a default-deny terminator; the segment cannot freely reach the internet or peer segments. This blocks C2 beaconing and proxy-pivot via legitimately-allowed crossing hosts.",
-    "security_impact": "Triggers exposure \"Internal-proxy pivot through allowed crossing\" — its sole OR-condition — firing when segment_egress_scoped is false (mapped to ATT&CK T1090 Proxy). A false attestation lets an adversary use a legitimately-allowed crossing host (jump box, build runner) as an internal proxy to bridge segments not directly reachable from their foothold.",
+    "security_impact": "The exposure \"Internal-proxy pivot through allowed crossing\" fires when this is false. A false attestation lets an adversary use a legitimately-allowed crossing host (jump box, build runner) as an internal proxy to bridge segments not directly reachable from their foothold (ATT&CK T1090 Proxy).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -297,11 +297,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "From a workload inside the segment, attempt to reach an unrelated public destination (e.g. example.com on 443) and confirm the connection is blocked at the egress PEP.",
+        "instruction": "Ask the owner of the segment for the dated record, newer than the last change of the egress rules, of their own test with this command: from a workload inside the segment, they try to reach an unrelated public destination (e.g. example.com on 443), and the connection should be blocked at the egress PEP. Don't make the test yourself. The steps before come first wherever they can decide, but a destination that was reached in a fresh record counts, whatever they show.",
         "command": "curl -v --max-time 5 https://example.com/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection times out or is refused at the egress proxy / NAT gateway; egress proxy logs record the denied attempt. A successful 200 response indicates unscoped egress.",
+        "expected_output": "In the record, the connection times out or is refused at the egress proxy / NAT gateway; egress proxy logs record the denied attempt: supports true, and the steps before decide. An answer from the destination, with any status, indicates unscoped egress: false. An error page of the egress proxy is no such answer. No record, or only an older one: the steps before decide. Nobody can show the rules there: leave the question open, unless a fresh record already means false.",
         "source": "general-knowledge"
       }
     ],

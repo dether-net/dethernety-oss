@@ -2,7 +2,7 @@
   {
     "option_name": "vendor_security_attestations_reviewed",
     "option_description": "Whether the third party holds a current, scope-relevant independent security attestation (SOC 2 Type II / ISO 27001) that has been reviewed within the assessment cycle, with the consumed service explicitly in scope.",
-    "security_impact": "One of the OR-triggers for \"Trusted-relationship supply-chain pivot\" — fires when false (no attestation, expired report, or a report whose scope excludes the consumed service), because without independent assurance the provider protects what it handles, a provider compromise can pivot inward (T1199) with no prior verification of the chain of trust.",
+    "security_impact": "The exposure \"Trusted-relationship supply-chain pivot\" fires when this is false (no attestation, expired report, or a report whose scope excludes the consumed service), because without independent assurance the provider protects what it handles, a provider compromise can pivot inward (T1199) with no prior verification of the chain of trust.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -32,7 +32,7 @@
   {
     "option_name": "service_provider_inventoried",
     "option_description": "Whether this third party is recorded in the maintained service-provider inventory with a data-sensitivity classification and a designated enterprise contact/owner.",
-    "security_impact": "One of the OR-triggers for \"Trusted-relationship supply-chain pivot\" — fires when false (absent from inventory, or present without classification/owner), because trust granted to an uninventoried provider is unmanaged and unmonitored, so a provider compromise pivots inward unnoticed.",
+    "security_impact": "The exposure \"Trusted-relationship supply-chain pivot\" fires when this is false (absent from inventory, or present without classification/owner), because trust granted to an uninventoried provider is unmanaged and unmonitored, so a provider compromise pivots inward unnoticed.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -62,7 +62,7 @@
   {
     "option_name": "dpa_and_subprocessors_reviewed",
     "option_description": "Whether the executed agreement embeds security-requirement clauses and, where personal data is shared, a Data Processing Addendum (sub-processor, breach-notification, and data-location terms) is on file.",
-    "security_impact": "An OR-trigger for both \"Trusted-relationship supply-chain pivot\" and \"Excessive data exposure across the data-sharing boundary\" — fires when false (no security clauses / no DPA despite PII sharing), leaving the trust relationship contractually unbounded with no breach-notification obligation to surface a provider compromise and no contractual control over shared-PII handling.",
+    "security_impact": "The exposures \"Trusted-relationship supply-chain pivot\" and \"Excessive data exposure across the data-sharing boundary\" fire when this is false (no security clauses / no DPA despite PII sharing). This leaves the trust relationship contractually unbounded with no breach-notification obligation to surface a provider compromise and no contractual control over shared-PII handling.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -92,7 +92,7 @@
   {
     "option_name": "installed_integrations_reviewed_approved",
     "option_description": "Whether organizational oversight and user roles for the external service are documented and a pre-reliance risk assessment was performed and approved by the designated authority before outsourcing the function.",
-    "security_impact": "One of the OR-triggers for \"Trusted-relationship supply-chain pivot\" — fires when false (no defined owner, no approved pre-reliance risk assessment), because the trust was extended without evaluating chain-of-trust confidence, widening the supply-chain pivot exposure.",
+    "security_impact": "The exposure \"Trusted-relationship supply-chain pivot\" fires when this is false (no defined owner, no approved pre-reliance risk assessment), because the trust was extended without evaluating chain-of-trust confidence, widening the supply-chain pivot exposure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -122,7 +122,7 @@
   {
     "option_name": "api_keys_stored_in_secret_manager",
     "option_description": "Attestation that the third-party API credential resolves at runtime from a secrets manager / injected environment, never hard-coded in source or committed to the repository.",
-    "security_impact": "One of the OR-triggers for \"Stolen or over-scoped API credential abuse\" — fires when false, because a hard-coded or committed key is directly exfiltratable and replayable (T1552) with no extra access required.",
+    "security_impact": "The exposure \"Stolen or over-scoped API credential abuse\" fires when this is false, because a hard-coded or committed key is directly exfiltratable and replayable with no extra access required.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -135,11 +135,11 @@
       },
       {
         "type": "command",
-        "instruction": "Grep the source tree and repo history for committed live key material.",
-        "command": "git grep -nE '(sk_live_|api[_-]?key|bearer )' -- . || trufflehog filesystem .",
+        "instruction": "Scan the source tree and the repository history for committed keys, with the values hidden.",
+        "command": "gitleaks detect --no-banner --redact --report-path <file-outside-the-repo>.json",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No live secret-key material found committed in the repository (a hit indicates an insecure-stored third-party credential)",
+        "expected_output": "\"no leaks found\" is the secure result. \"leaks found\" with a number means credentials are committed: the report names the file, line and commit of each, with the value hidden. \"partial scan\", an error line, or neither message means that the scan stopped, so it answers nothing. The report also names the committers, so do not share it.",
         "source": "cheatsheetseries-owasp-org-cheatsheets-secrets-management-cheat-sheet-html"
       }
     ],
@@ -152,15 +152,15 @@
   {
     "option_name": "api_keys_rotated_regularly",
     "option_description": "Attestation that the third-party API credential is rotated on a defined schedule and on staff offboarding.",
-    "security_impact": "One of the OR-triggers for \"Stolen or over-scoped API credential abuse\" — fires when false, because a never-rotated credential remains valid indefinitely once stolen, removing any natural blast-radius bound (T1552).",
+    "security_impact": "The exposure \"Stolen or over-scoped API credential abuse\" fires when this is false, because a never-rotated credential remains valid indefinitely once stolen, removing any natural blast-radius bound.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm a documented rotation schedule exists and is enforced, including the secret-manager-resolved storage best practice.",
+        "instruction": "Confirm a documented rotation schedule exists and is enforced, and that the key is also rotated when someone who had access to it leaves.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Key resolves from a secrets manager / env injected at runtime, not committed; rotation schedule on record. Stripe key best-practice: never embed in code, rotate periodically, revoke on compromise",
+        "expected_output": "The documentation requires both, and records show that both are followed (for the second, if someone with access has left): supports true, together with the next step. One of the two is missing or not followed: false. If the owner shows that there is no static credential for this service at all, answer true. Note that and who showed it, and answer again if that changes; the next step isn't needed then.",
         "source": "docs-stripe-com-keys-best-practices"
       },
       {
@@ -182,7 +182,7 @@
   {
     "option_name": "third_party_app_scope_least_privilege",
     "option_description": "Attestation that the OAuth scopes / API-key permissions granted to the provider are constrained to the integration's actually-used endpoints.",
-    "security_impact": "An OR-trigger for both \"Stolen or over-scoped API credential abuse\" and \"Over-broad outbound token scope\" — fires when false, because broad or default scopes let a stolen or misused credential act with excessive privilege across the provider API (NIST AC-6, RFC 9700 narrowest-scope).",
+    "security_impact": "The exposures \"Stolen or over-scoped API credential abuse\" and \"Over-broad outbound token scope\" fire when this is false, because broad or default scopes let a stolen or misused credential act with excessive privilege across the provider API (NIST AC-6, RFC 9700 narrowest-scope).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -212,15 +212,15 @@
   {
     "option_name": "full_scope_allowed_clients",
     "option_description": "Attestation that the credential is an unrestricted full-access secret key / shared account / broad basic-auth credential rather than a restricted least-privilege key or OAuth client_credentials with minimal scopes.",
-    "security_impact": "One of the OR-triggers for \"Stolen or over-scoped API credential abuse\" — fires when true (inverted: the secure value is false), because a full-access key maximizes the blast radius when replayed (T1552).",
+    "security_impact": "The exposure \"Stolen or over-scoped API credential abuse\" fires when this is true, because a full-access key maximizes the blast radius when replayed.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "In the provider dashboard, determine whether the credential is a full/admin secret key or a restricted least-privilege key.",
+        "instruction": "In the provider dashboard, determine whether the credential is a full/admin secret key or a restricted least-privilege key. Also ask the owner how the integration signs in: a shared account or basic auth is not on the page of the API keys.",
         "command": null,
         "file_path": null,
         "navigation": "Provider dashboard > API keys > key type (Secret vs Restricted)",
-        "expected_output": "Provider dashboard shows the key as a Restricted key with only required resource permissions enabled (Stripe: restricted-key scopes; not a full secret key)",
+        "expected_output": "A restricted key with only the required permissions: supports false, the secure value. A full or admin secret key, a shared account, basic auth with broad rights, or OAuth with full or administrative scopes: true. If the owner shows that there is no credential for this service at all, answer false, which is the secure value here. Note that and who showed it, and answer again if that changes; the next step isn't needed then.",
         "source": "docs-stripe-com-keys-restricted-api-keys"
       },
       {
@@ -242,7 +242,7 @@
   {
     "option_name": "outbound_token_scope_breadth",
     "option_description": "Classification of the breadth of scopes/permissions granted to the third-party token, from least_privilege through full_access.",
-    "security_impact": "The OR-trigger for \"Over-broad outbound token scope\" — fires on the insecure complement (write_all / full_access), where broad OAuth scopes / key permissions granted by default exceed the integration's need; the least-privilege baseline values stay silent.",
+    "security_impact": "The exposure \"Over-broad outbound token scope\" fires when the answer is \"write_all\" or \"full_access\". With these values, broad OAuth scopes / key permissions granted by default exceed the integration's need. The least-privilege values \"least_privilege\", \"read_only\" and \"scoped\" are the secure answers.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -274,7 +274,7 @@
   {
     "option_name": "api_credential_age_days",
     "option_description": "Age in days of the currently-active third-party API credential since its last rotation.",
-    "security_impact": "One of the OR-triggers for \"Stolen or over-scoped API credential abuse\" — fires when greater than the 90-day rotation maximum, because a long-lived static secret stays exploitable for the full window after exfiltration (T1552).",
+    "security_impact": "The exposure \"Stolen or over-scoped API credential abuse\" fires when the answer is above 90. The rotation maximum is 90 days, because a long-lived static secret stays exploitable for the full window after exfiltration.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -305,7 +305,7 @@
   {
     "option_name": "offboarding_credential_revocation_enforced",
     "option_description": "Attestation that a documented decommissioning process revokes the integration credential and removes access on staff departure / relationship termination.",
-    "security_impact": "One of the OR-triggers for \"Stolen or over-scoped API credential abuse\" — fires when false, because lingering, unrevoked credentials remain an exploitable foothold after offboarding (T1078, T1552).",
+    "security_impact": "The exposure \"Stolen or over-scoped API credential abuse\" fires when this is false, because lingering, unrevoked credentials remain an exploitable foothold after offboarding.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -335,24 +335,24 @@
   {
     "option_name": "webhook_signature_verified",
     "option_description": "Whether the inbound callback/webhook handler cryptographically verifies the provider's signature header (HMAC over the raw unmodified body) against the signing secret before acting on the payload, rejecting on mismatch.",
-    "security_impact": "One of the OR-triggers for \"Forged or replayed inbound webhook / federation assertion\" — fires when false, because the endpoint then accepts forged webhook payloads (e.g. a fake payment-success event) driving fraudulent state changes (T1190).",
+    "security_impact": "The exposure \"Forged or replayed inbound webhook / federation assertion\" fires when this is false, because the endpoint then accepts forged webhook payloads (e.g. a fake payment-success event) driving fraudulent state changes.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the handler verifies the provider signature header over the raw body against the signing secret before acting and rejects on mismatch.",
+        "instruction": "First ask the owner whether this service sends webhooks or other callbacks, also through the user's browser, and whether any of our endpoints accepts them. If neither is so, let them show both. Otherwise confirm the handler verifies the provider signature header over the raw body against the signing secret before acting and rejects on mismatch.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Handler verifies the provider signature header against the endpoint signing secret over the RAW unmodified body before acting (Stripe: Stripe-Signature header, whsec_ secret, t=/v1= scheme); rejects on mismatch",
+        "expected_output": "If the owner shows that this service sends no webhooks or other callbacks, also none through the user's browser, and that none of our endpoints accepts them, answer true. Note that there are no callbacks and who showed it, and answer again if that changes. It isn't enough that an endpoint for them is unused: it has to be switched off or refuse them. If only a part of the system has none, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the two steps decide as usual, and if they can't, leave the question open. For an endpoint that accepts callbacks: Handler verifies the provider signature header against the endpoint signing secret over the RAW unmodified body before acting (Stripe: Stripe-Signature header, whsec_ secret, t=/v1= scheme), and rejects on mismatch: true, unless the test in the next step shows that the application acted on a made-up event; then false. It checks no signature, checks it over a changed body or only after it acted, or goes on after a mismatch: false.",
         "source": "docs-stripe-com-webhooks-signature"
       },
       {
         "type": "network_test",
-        "instruction": "POST an unsigned forged payload to the callback endpoint and confirm it is rejected, not processed.",
-        "command": "curl -X POST https://app.example/webhooks/provider -d '{\"forged\":true}' -H 'Content-Type: application/json'",
+        "instruction": "First send the callback endpoint a test event with a correct signature, made with the test endpoint's secret, and check that it is accepted. Then send it a made-up event twice, once with no signature header and once with a made-up signature, and look in the application for whether it acted on either. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Request without a valid signature header is rejected (401/400), not processed",
+        "expected_output": "This step isn't needed if the first step showed that there are no callbacks. Otherwise: The event with the correct signature is accepted, and both made-up ones are refused because of their signature, for example with 400 or 401, and not processed: supports true. The application acted on a made-up one: false. A 2xx alone isn't enough for false: the owner shows whether the event was processed. It was dropped because of its signature: supports true too. Nobody can say whether it was processed: the test answers nothing. If the event with the correct signature is refused too, or nobody can say whether the signature is the reason for a refusal, the test answers nothing: the step before decides, and if it can't, leave the question open.",
         "source": "docs-stripe-com-webhooks-signature"
       }
     ],
@@ -365,24 +365,24 @@
   {
     "option_name": "webhook_replay_timestamp_tolerance_enforced",
     "option_description": "Whether the inbound callback handler enforces a timestamp/replay window (validating the signed t= timestamp and rejecting stale or previously-seen events) so a once-valid signed payload cannot be replayed.",
-    "security_impact": "One of the OR-triggers for \"Forged or replayed inbound webhook / federation assertion\" — fires when false, because a captured legitimate webhook can then be replayed (T1190).",
+    "security_impact": "The exposure \"Forged or replayed inbound webhook / federation assertion\" fires when this is false, because a captured legitimate webhook can then be replayed.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the handler validates the signed timestamp against a tolerance window and rejects stale / already-seen events, alongside signature verification.",
+        "instruction": "First ask the owner whether this service sends webhooks or other callbacks, also through the user's browser, and whether any of our endpoints accepts them. If neither is so, let them show both. Otherwise confirm the handler validates the signed timestamp against a tolerance window and rejects stale / already-seen events, alongside signature verification.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Handler verifies the provider signature header against the endpoint signing secret over the RAW unmodified body before acting (Stripe: Stripe-Signature header, whsec_ secret, t=/v1= scheme); rejects on mismatch",
+        "expected_output": "If the owner shows that this service sends no webhooks or other callbacks, also none through the user's browser, and that none of our endpoints accepts them, answer true. Note that there are no callbacks and who showed it, and answer again if that changes. It isn't enough that an endpoint for them is unused: it has to be switched off or refuse them. If only a part of the system has none, check the rest as usual. If the owner says so but can't show it, this case doesn't count: the two steps decide as usual, and if they can't, leave the question open. For an endpoint that accepts callbacks: Handler validates the signed timestamp (Stripe: t= in the Stripe-Signature header) against a tolerance window and rejects stale or already-seen events, alongside signature verification: true. It checks no time window, or the timestamp isn't covered by a signature that it verifies: false.",
         "source": "docs-stripe-com-webhooks-signature"
       },
       {
         "type": "network_test",
-        "instruction": "Replay a previously-captured valid webhook (or one with an old t= timestamp) and confirm it is rejected as stale.",
-        "command": "curl -X POST https://app.example/webhooks/provider --data-binary @captured-event.json -H 'Stripe-Signature: <captured old t= signature>'",
+        "instruction": "Send the endpoint a test event whose signed timestamp is older than the tolerance, signed with the test endpoint's secret. The provider's library can often build such a test signature with a timestamp of your choice. Do not use the provider's resend function: it signs each delivery again with a new time. First check that an event with the current time, signed in the same way but with another event ID, is accepted. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Replayed event with a stale timestamp is rejected (400/401); a 2xx indicates no replay window is enforced",
+        "expected_output": "This step isn't needed if the first step showed that there are no callbacks. Otherwise: The event with the current time is accepted, and the one with a stale timestamp is rejected (400/401): supports true. A 2xx for the stale one isn't enough for false: the owner shows whether it was processed. It was processed: no replay window is enforced, so false. It was dropped because of its old timestamp: supports true too. If nobody can say it, or if the event with the current time is refused too, the test answers nothing: the step before decides, and if it can't, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -395,15 +395,15 @@
   {
     "option_name": "saml_assertion_signature_verified",
     "option_description": "Where the third party is an identity-federation partner, whether the relying party validates the assertion/token signature against the partner's pinned signing certificate, rejecting unsigned or wrong-signer assertions.",
-    "security_impact": "One of the OR-triggers for \"Forged or replayed inbound webhook / federation assertion\" — fires when false, because forged (Golden SAML) assertions are then accepted, granting unauthorized cross-federation access (T1606.002).",
+    "security_impact": "The exposure \"Forged or replayed inbound webhook / federation assertion\" fires when this is false, because forged (Golden SAML) assertions are then accepted, granting unauthorized cross-federation access (T1606).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the relying party validates the assertion signature against the partner's pinned signing certificate and rejects unsigned / wrong-signer assertions.",
+        "instruction": "First ask the owner whether this third party is an identity-federation partner, and whether any system still accepts an assertion or token from it. If neither is so, let them show both. Otherwise confirm the relying party validates the assertion signature against the partner's pinned signing certificate and rejects unsigned / wrong-signer assertions.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RP validates SAML assertion signature, Issuer, AudienceRestriction, NotOnOrAfter, and recipient; signing certificate matches the federation partner. NIST 800-63C federation assurance applied",
+        "expected_output": "If the owner shows that this third party is no identity-federation partner, and that no system still accepts an assertion or token from it, answer true. Note that there is no federation with it and who showed it, and answer again if that changes. It isn't enough that a federation is unused: it has to be switched off or refused. If only some of the systems accept nothing from it, check the others as usual. If the owner says so but can't show it, this case doesn't count: the two steps decide as usual, and if they can't, leave the question open. For every system that accepts an assertion or token from it: the relying party validates the signature against the partner's pinned signing certificate and rejects unsigned or wrong-signer ones: true. One that doesn't: false. If the third party is itself the relying party, because it accepts assertions or tokens from our identity provider, the same counts for its check of our signature; if nobody can show that, leave the question open. Issuer, audience and expiry have their own questions. Background: NIST 800-63C.",
         "source": "SP-800-63C-4"
       },
       {
@@ -412,7 +412,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per OWASP SAML cheat sheet: enforce signed assertions, validate against the expected IdP cert, reject unsigned/expired assertions; prevents forged/replayed assertions",
+        "expected_output": "This step isn't needed if the first step showed that there is no federation with this third party. Otherwise, per OWASP SAML cheat sheet: signed assertions are enforced and validated against the expected IdP certificate, and unsigned or wrong-signer ones are rejected: supports true. Unsigned or wrong-signer ones are accepted: false.",
         "source": "cheatsheetseries-owasp-org-cheatsheets-saml-security-cheat-sheet-html"
       }
     ],
@@ -425,15 +425,15 @@
   {
     "option_name": "audience_claim_validated",
     "option_description": "Whether the relying party validates the assertion AudienceRestriction / recipient (or OIDC aud claim) so a token minted for another service cannot be replayed against this one.",
-    "security_impact": "One of the OR-triggers for \"Forged or replayed inbound webhook / federation assertion\" — fires when false, because a stolen or cross-audience token then grants unauthorized cross-federation access (T1606.002).",
+    "security_impact": "The exposure \"Forged or replayed inbound webhook / federation assertion\" fires when this is false, because a stolen or cross-audience token then grants unauthorized cross-federation access (T1606).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the relying party validates the AudienceRestriction / aud claim against this service's expected identifier.",
+        "instruction": "First ask the owner whether this third party is an identity-federation partner, and whether any system still accepts an assertion or token from it. If neither is so, let them show both. Otherwise confirm the relying party validates the AudienceRestriction / aud claim against this service's expected identifier.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RP validates SAML assertion signature, Issuer, AudienceRestriction, NotOnOrAfter, and recipient; signing certificate matches the federation partner. NIST 800-63C federation assurance applied",
+        "expected_output": "If the owner shows that this third party is no identity-federation partner, and that no system still accepts an assertion or token from it, answer true. Note that there is no federation with it and who showed it, and answer again if that changes. It isn't enough that a federation is unused: it has to be switched off or refused. If only some of the systems accept nothing from it, check the others as usual. If the owner says so but can't show it, this case doesn't count: the two steps decide as usual, and if they can't, leave the question open. For every system that accepts an assertion or token from it: the relying party validates AudienceRestriction or the aud claim against this service's expected identifier and rejects one for another audience: true. One that doesn't: false. If the third party is itself the relying party, because it accepts assertions or tokens from our identity provider, the same counts for its check of the audience; if nobody can show that, leave the question open. Signature, issuer and expiry have their own questions. Background: NIST 800-63C.",
         "source": "SP-800-63C-4"
       },
       {
@@ -442,7 +442,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per OWASP SAML cheat sheet: enforce signed assertions, validate against the expected IdP cert, reject unsigned/expired assertions; prevents forged/replayed assertions",
+        "expected_output": "This step isn't needed if the first step showed that there is no federation with this third party. Otherwise, the config names this service's own audience/entity-id as the expected one, and assertions for other audiences are rejected: supports true. No expected audience, or others are accepted: false",
         "source": "cheatsheetseries-owasp-org-cheatsheets-saml-security-cheat-sheet-html"
       }
     ],
@@ -455,15 +455,15 @@
   {
     "option_name": "issuer_claim_validated",
     "option_description": "Whether the relying party validates the assertion Issuer (or OIDC iss claim) against the expected federation partner identifier.",
-    "security_impact": "One of the OR-triggers for \"Forged or replayed inbound webhook / federation assertion\" — fires when false, because an assertion from an unexpected or attacker-controlled issuer can then be accepted (T1606.002).",
+    "security_impact": "The exposure \"Forged or replayed inbound webhook / federation assertion\" fires when this is false, because an assertion from an unexpected or attacker-controlled issuer can then be accepted (T1606).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the relying party validates the assertion Issuer / iss claim against the expected federation partner identifier.",
+        "instruction": "First ask the owner whether this third party is an identity-federation partner, and whether any system still accepts an assertion or token from it. If neither is so, let them show both. Otherwise confirm the relying party validates the assertion Issuer / iss claim against the expected federation partner identifier.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RP validates SAML assertion signature, Issuer, AudienceRestriction, NotOnOrAfter, and recipient; signing certificate matches the federation partner. NIST 800-63C federation assurance applied",
+        "expected_output": "If the owner shows that this third party is no identity-federation partner, and that no system still accepts an assertion or token from it, answer true. Note that there is no federation with it and who showed it, and answer again if that changes. It isn't enough that a federation is unused: it has to be switched off or refused. If only some of the systems accept nothing from it, check the others as usual. If the owner says so but can't show it, this case doesn't count: the two steps decide as usual, and if they can't, leave the question open. For every system that accepts an assertion or token from it: the relying party validates the Issuer or the iss claim against the expected federation partner identifier and rejects any other issuer: true. One that doesn't: false. If the third party is itself the relying party, because it accepts assertions or tokens from our identity provider, the same counts for its check of our issuer; if nobody can show that, leave the question open. Signature, audience and expiry have their own questions. Background: NIST 800-63C.",
         "source": "SP-800-63C-4"
       },
       {
@@ -472,7 +472,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per OWASP SAML cheat sheet: enforce signed assertions, validate against the expected IdP cert, reject unsigned/expired assertions; prevents forged/replayed assertions",
+        "expected_output": "This step isn't needed if the first step showed that there is no federation with this third party. Otherwise, the config pins the partner's issuer/entity-id, and the relying party checks against it: supports true. No expected issuer is set, or it isn't checked: false",
         "source": "cheatsheetseries-owasp-org-cheatsheets-saml-security-cheat-sheet-html"
       }
     ],
@@ -485,15 +485,15 @@
   {
     "option_name": "expiry_claim_validated",
     "option_description": "Whether the relying party enforces assertion/token freshness (NotOnOrAfter / exp) so an expired or replayed assertion is rejected.",
-    "security_impact": "One of the OR-triggers for \"Forged or replayed inbound webhook / federation assertion\" — fires when false, because expired or replayed assertions are then honored (T1606.002).",
+    "security_impact": "The exposure \"Forged or replayed inbound webhook / federation assertion\" fires when this is false, because expired or replayed assertions are then honored (T1606).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the relying party enforces NotOnOrAfter / exp freshness and rejects expired assertions.",
+        "instruction": "First ask the owner whether this third party is an identity-federation partner, and whether any system still accepts an assertion or token from it. If neither is so, let them show both. Otherwise confirm the relying party enforces NotOnOrAfter / exp freshness and rejects expired assertions.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RP validates SAML assertion signature, Issuer, AudienceRestriction, NotOnOrAfter, and recipient; signing certificate matches the federation partner. NIST 800-63C federation assurance applied",
+        "expected_output": "If the owner shows that this third party is no identity-federation partner, and that no system still accepts an assertion or token from it, answer true. Note that there is no federation with it and who showed it, and answer again if that changes. It isn't enough that a federation is unused: it has to be switched off or refused. If only some of the systems accept nothing from it, check the others as usual. If the owner says so but can't show it, this case doesn't count: the two steps decide as usual, and if they can't, leave the question open. For every system that accepts an assertion or token from it: the relying party enforces NotOnOrAfter or exp and rejects expired ones: supports true, together with the next step. One that doesn't: false. If the third party is itself the relying party, because it accepts assertions or tokens from our identity provider, the same counts for its check of their expiry; if nobody can show that, leave the question open. Signature, issuer and audience have their own questions. Background: NIST 800-63C.",
         "source": "SP-800-63C-4"
       },
       {
@@ -502,7 +502,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per OWASP SAML cheat sheet: enforce signed assertions, validate against the expected IdP cert, reject unsigned/expired assertions; prevents forged/replayed assertions",
+        "expected_output": "This step isn't needed if the first step showed that there is no federation with this third party. Otherwise, per OWASP SAML cheat sheet: expired assertions are rejected, and the clock-skew tolerance is bounded: supports true. Expired assertions are accepted, or the clock-skew tolerance has no bound: false. If neither step shows it for one of the systems, leave the question open, unless another system already means false.",
         "source": "cheatsheetseries-owasp-org-cheatsheets-saml-security-cheat-sheet-html"
       }
     ],
@@ -515,7 +515,7 @@
   {
     "option_name": "webhook_source_ip_allowlisted",
     "option_description": "Whether the callback endpoint restricts source traffic to the provider's published IP egress ranges as defense-in-depth alongside (not instead of) signature verification.",
-    "security_impact": "Supporting context for \"Forged or replayed inbound webhook / federation assertion\" — it strengthens the defense layer but the cryptographic verification facets are the load-bearing triggers; an open callback endpoint widens the forged/replayed inbound surface.",
+    "security_impact": "This answer raises no finding by itself. An IP allowlist strengthens the defense, but the questions on cryptographic verification are the ones that decide. An open callback endpoint widens the surface for forged/replayed inbound callbacks.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -528,11 +528,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "From an IP outside the provider's published ranges, POST to the callback path and confirm it is blocked at the network layer.",
-        "command": "curl -v -X POST https://app.example/webhooks/provider -d '{}' -H 'Content-Type: application/json'",
+        "instruction": "From an address outside the provider's published ranges, open a connection to the callback path with an empty body. First check that the provider's own test event arrives. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection from a non-allowlisted source is refused/dropped (connection reset or 403 at the edge) before reaching the handler",
+        "expected_output": "The connection is refused or dropped, or answered with 403 at the edge (secure). An answer from the application itself, even a 400 or 401, means that no address filter is in front of it.",
         "source": "general-knowledge"
       }
     ],
@@ -545,7 +545,7 @@
   {
     "option_name": "pii_minimized_to_purpose",
     "option_description": "Whether only the minimum necessary data (especially PII) is shared with the provider, with sensitive fields excluded or tokenized where not functionally required.",
-    "security_impact": "One of the OR-triggers for \"Excessive data exposure across the data-sharing boundary\" — fires when false, because full records / unnecessary PII leaving the boundary widen the blast radius of a provider breach and create compliance exposure (T1213).",
+    "security_impact": "The exposure \"Excessive data exposure across the data-sharing boundary\" fires when this is false, because full records / unnecessary PII leaving the boundary widen the blast radius of a provider breach and create compliance exposure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -575,7 +575,7 @@
   {
     "option_name": "subprocessor_list_reviewed",
     "option_description": "Whether the provider's sub-processor list is disclosed and has been reviewed and accepted.",
-    "security_impact": "One of the OR-triggers for \"Excessive data exposure across the data-sharing boundary\" — fires when false, because undisclosed sub-processors extend data exposure to fourth parties outside the org's control (T1213).",
+    "security_impact": "The exposure \"Excessive data exposure across the data-sharing boundary\" fires when this is false, because undisclosed sub-processors extend data exposure to fourth parties outside the org's control.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -605,15 +605,15 @@
   {
     "option_name": "data_residency_restriction",
     "option_description": "Whether the provider's processing/storage/service location is constrained per requirement (restricted_documented / restricted_undocumented / unrestricted).",
-    "security_impact": "One of the OR-triggers for \"Excessive data exposure across the data-sharing boundary\" — fires on the insecure value 'unrestricted', where data may leave the required jurisdiction, creating GDPR/PII residency exposure outside the org's control (T1213).",
+    "security_impact": "The exposure \"Excessive data exposure across the data-sharing boundary\" fires when the answer is \"unrestricted\", where data may leave the required jurisdiction, creating GDPR/PII residency exposure outside the org's control.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the provider's processing/storage location is contractually restricted and documented per NIST SA-9(5).",
+        "instruction": "Confirm the provider's processing/storage location is contractually restricted and documented per NIST SA-9(5). If nothing limits it, ask the owner whether a law, a contract or a rule of your own limits where this data may be.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "NIST SA-9(5) processing/storage/service-location restriction documented; DPA sub-processor list reviewed; CSA CCM data-residency / supply-chain controls mapped",
+        "expected_output": "The contract or DPA limits processing and storage to the locations that you require: restricted_documented. Something else limits them to these locations, such as a region setting, but the contract does not: restricted_undocumented. Nothing limits them, even if the data is in the right region today: unrestricted, unless the owner shows that no law, contract or rule of your own limits where this data may be, and that the place doesn't matter for it, for example because it is public. Then leave the question unanswered and note why; the next step isn't needed. If nobody can show that, the answer stays unrestricted.",
         "source": "csf-tools-nist-sp-800-53-r5-sa-9"
       },
       {
@@ -636,15 +636,15 @@
   {
     "option_name": "request_timeout_configured",
     "option_description": "Whether outbound calls to the third-party provider are bounded by explicit connect/read timeouts.",
-    "security_impact": "One of the OR-triggers for \"Availability dependency / cascading outage\" — fires when false, because an unbounded call to a stalled provider blocks dependent threads and cascades the outage (T1499).",
+    "security_impact": "The exposure \"Availability dependency / cascading outage\" fires when this is false, because an unbounded call to a stalled provider blocks dependent threads and cascades the outage.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the client configures connect/read timeouts (alongside a circuit breaker and fallback path).",
+        "instruction": "Confirm that every client that calls the provider configures connect and read timeouts.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Client configures connect/read timeouts and a CircuitBreaker (failureRateThreshold, slidingWindow, waitDurationInOpenState) with a fallback path; per Resilience4j config a tripped breaker fails fast instead of cascading",
+        "expected_output": "Every client that calls the provider sets a connect and a read timeout: true. One of them is missing, or left at an unbounded default: false. If the owner shows that we make no calls to this service, answer true. Note that and who showed it, and answer again if that changes; the next step isn't needed then. A circuit breaker and a fallback have their own questions, \"Circuit Breaker Enabled\" and \"Graceful Degradation Enabled\".",
         "source": "resilience4j-readme-io-docs-circuitbreaker"
       },
       {
@@ -665,16 +665,16 @@
   },
   {
     "option_name": "circuit_breaker_enabled",
-    "option_description": "Whether calls to the third-party provider are wrapped in a circuit breaker (failure-rate threshold, sliding window, open-state wait) that trips to fail fast on sustained provider failure.",
-    "security_impact": "One of the OR-triggers for \"Availability dependency / cascading outage\" — fires when false, because a hard single-vendor dependency with no breaker lets a provider outage or rate-limit cascade into the dependent system (T1499).",
+    "option_description": "Whether calls to the third-party provider are wrapped in a circuit breaker that opens on sustained failure of the provider, by a failure rate or after a set number of failures in a row, and then fails fast for a set time.",
+    "security_impact": "The exposure \"Availability dependency / cascading outage\" fires when this is false, because a hard single-vendor dependency with no breaker lets a provider outage or rate-limit cascade into the dependent system.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm provider calls are wrapped in a circuit breaker with a failure-rate threshold, sliding window, and open-state behavior.",
+        "instruction": "Confirm provider calls are wrapped in a circuit breaker. Read when it opens, by a failure rate or after a number of failures in a row, and for how long it then fails fast.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Client configures connect/read timeouts and a CircuitBreaker (failureRateThreshold, slidingWindow, waitDurationInOpenState) with a fallback path; per Resilience4j config a tripped breaker fails fast instead of cascading",
+        "expected_output": "Calls to the provider go through a circuit breaker that opens by a failure rate (in Resilience4j: failureRateThreshold, slidingWindow) or after a set number of failures in a row, and then fails fast for a set time (in Resilience4j: waitDurationInOpenState): true. Istio's outlier detection counts for a provider with a single host only with maxEjectionPercent 100 and minHealthPercent 0. With the defaults, it never takes a single host out, so it doesn't count there. No breaker, one that is switched off, or calls to the provider that go around it: false. If nobody can show it, leave the question open. If the owner shows that we make no calls to this service, answer true. Note that and who showed it, and answer again if that changes; the next step isn't needed then. Timeouts and a fallback have their own questions, \"Request Timeout Configured\" and \"Graceful Degradation Enabled\".",
         "source": "resilience4j-readme-io-docs-circuitbreaker"
       },
       {
@@ -696,7 +696,7 @@
   {
     "option_name": "graceful_degradation_enabled",
     "option_description": "Whether a fallback / graceful-degradation path exists so the dependent system continues in a reduced mode when the third-party provider is unavailable.",
-    "security_impact": "One of the OR-triggers for \"Availability dependency / cascading outage\" — fires when false, because with no fallback a provider outage or SLA breach halts the dependent system (T1499).",
+    "security_impact": "The exposure \"Availability dependency / cascading outage\" fires when this is false, because with no fallback a provider outage or SLA breach halts the dependent system.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -704,7 +704,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Client configures connect/read timeouts and a CircuitBreaker (failureRateThreshold, slidingWindow, waitDurationInOpenState) with a fallback path; per Resilience4j config a tripped breaker fails fast instead of cascading",
+        "expected_output": "When the provider is unavailable, the dependent system goes on in a reduced mode, for example with cached data, a queue or a second provider: true. It stops, or only returns the error faster: false. Timeouts and a circuit breaker have their own questions, \"Request Timeout Configured\" and \"Circuit Breaker Enabled\".",
         "source": "resilience4j-readme-io-docs-circuitbreaker"
       },
       {
@@ -726,15 +726,15 @@
   {
     "option_name": "third_party_interaction_logging_enabled",
     "option_description": "Whether outbound calls to and inbound callbacks from the third party are logged with correlation IDs and retained per policy.",
-    "security_impact": "One of the OR-triggers for \"Unmonitored third-party interactions\" — fires when false, because unlogged interactions blind anomaly detection and incident response, so credential abuse, forged callbacks, or provider compromise go undetected.",
+    "security_impact": "The exposure \"Unmonitored third-party interactions\" fires when this is false, because unlogged interactions blind anomaly detection and incident response, so credential abuse, forged callbacks, or provider compromise go undetected.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Inspect logs for third-party request/response metadata with correlation IDs and retention.",
+        "instruction": "Inspect the logs for the outbound calls to the third party and the inbound callbacks from it, with correlation IDs and retention.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Logs show third-party request/response metadata (endpoint, status, latency, correlation id) with Authorization/keys redacted; CIS 15.6 continuous monitoring evidence present",
+        "expected_output": "The logs show the outbound calls and, if the third party sends any, the inbound callbacks, each with endpoint, status and correlation ID: supports true, together with the next step. One of the two is in use but not logged, or logged without a correlation ID: false. Whether credentials are hidden in the logs is asked in \"Secrets Masked in Logs\".",
         "source": "cis-controls-v8-control-15"
       },
       {
@@ -756,7 +756,7 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Whether credentials (Authorization headers, API keys, tokens) are redacted from third-party interaction logs.",
-    "security_impact": "One of the OR-triggers for \"Unmonitored third-party interactions\" — fires when false, because secrets logged in cleartext (CWE-532) turn the log store into a credential-leak source.",
+    "security_impact": "The exposure \"Unmonitored third-party interactions\" fires when this is false, because secrets logged in cleartext (CWE-532) turn the log store into a credential-leak source.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -786,7 +786,7 @@
   {
     "option_name": "provider_security_monitoring_enabled",
     "option_description": "Whether the provider's security advisories, release notes, and breach/dark-web signals are continuously monitored.",
-    "security_impact": "One of the OR-triggers for \"Unmonitored third-party interactions\" — fires when false, because provider incidents and known-vulnerable integration code then go unnoticed (CIS 15.6 continuous monitoring).",
+    "security_impact": "The exposure \"Unmonitored third-party interactions\" fires when this is false, because provider incidents and known-vulnerable integration code then go unnoticed (CIS 15.6 continuous monitoring).",
     "how_to_obtain": [
       {
         "type": "process_audit",

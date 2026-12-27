@@ -3,8 +3,8 @@
   "name": "dethernety-hidden-edges",
   "displayName": "Dethernety Hidden Edges",
   "description": "The classes of inferred attack paths (\"hidden edges\") a threat model does not declare, which an operator accepts after review. Each carries one generic policy that turns its path techniques into exposures in category Inferred Path.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tags": [],
   "classCount": 4,
-  "contentHash": "sha256:b82f4ed03e591a1c6df5d2fc0e09311d64a5d8f50133a3d035214ba22a7dc604"
+  "contentHash": "sha256:50ec292b136750c819f3541d07aea26c39d7542a43738d0ae7f7546b879a2140"
 }

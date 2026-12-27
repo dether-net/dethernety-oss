@@ -2,7 +2,7 @@
   {
     "option_name": "host_os_family",
     "option_description": "The OS-family discriminator (linux/macos/bsd/windows) that selects which OS-specific hardening attestations are evaluated for this host.",
-    "security_impact": "Not itself an exposure trigger — it GATES the OS-specific facets of three exposures: \"Local privilege escalation to root/SYSTEM\", \"Kernel-isolation bypass enabler (MAC not enforcing / unprivileged userns)\", and \"On-host credential / secret exposure\". Linux evaluates SELinux/AppArmor + user-namespaces + sudo/setuid + shadow-file perms; Windows evaluates UAC + LSASS; macOS/BSD evaluate the Unix arm (sudo/setuid/credential-file perms). Setting it correctly is what prevents a Linux host being false-flagged by Windows controls and vice-versa.",
+    "security_impact": "The exposure \"Kernel-isolation bypass enabler (MAC not enforcing / unprivileged userns)\" fires when the answer is \"linux\" and either \"Host MAC (SELinux/AppArmor) loaded and enforcing\" or \"Unprivileged user-namespace creation restricted\" is false. The exposure \"Local privilege escalation to root/SYSTEM\" fires only together with other answers. For \"linux\", \"macos\" and \"bsd\", it is enough that \"Sudo least-privilege and LPE-patched\" or \"Setuid/setgid inventory minimal and non-writable\" is false. For \"linux\", it is also enough that \"Unprivileged user-namespace creation restricted\" is false. For \"windows\", \"Windows SYSTEM/Admin privilege boundary enforced\" must be false. The exposure \"On-host credential / secret exposure\" fires when the answer is \"linux\", \"macos\" or \"bsd\" and \"On-host credential files restricted to root/owner\" is false. It also fires when the answer is \"windows\" and \"Windows LSASS credential material protected from dumping\" is false. So Linux is checked for SELinux/AppArmor, user-namespaces, sudo/setuid and shadow-file permissions, Windows for UAC and LSASS, and macOS/BSD for sudo/setuid and credential-file permissions. The right answer prevents a Linux host from being falsely flagged by Windows controls and vice-versa.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -22,15 +22,36 @@
   },
   {
     "option_name": "host_patch_level_current",
-    "option_description": "Host kernel + privileged packages at/above vendor-fixed builds, no pending security updates.",
-    "security_impact": "OR-trigger for \"Unpatched known-vulnerability exposure window\" — fires when false (T1190). Cross-platform.",
+    "option_description": "Host kernel + privileged packages at/above vendor-fixed builds, no pending security updates, and sudo, if the host has it, has every published fix for a flaw that gives more rights. On macOS and BSD too, no security update of the system waits to be installed.",
+    "security_impact": "The exposure \"Unpatched known-vulnerability exposure window\" fires when this is false: the host kernel or privileged OS packages are below the vendor-fixed builds, or security updates are pending. This applies to every platform.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "List pending security updates + privileged-binary versions.",
-        "command": "apt-get -s upgrade|grep -i security  # or dnf updateinfo list security --available ; uname -r ; sudo --version",
-        "expected_output": "no pending security updates; sudo>=1.9.5p2 (secure)",
-        "source": "NIST SP 800-40 Rev. 4"
+        "instruction": "Linux: list the pending security updates (Debian and Ubuntu with apt-get, RHEL and Fedora with dnf, SLES and openSUSE with zypper, Alpine with apk), the running and the installed kernels, and the sudo version. The list of apk shows all updates: look up in the distribution's advisories which of them are security updates. Ask the owner whether packages are on hold for which a security update waits, and whether somebody built the host's sudo themselves. If the output says 'no known package manager' on Linux, use the list of open updates of the host's own package manager in the same way.",
+        "command": "if command -v apt-get >/dev/null; then apt-get -s dist-upgrade | grep -i security; elif command -v dnf >/dev/null; then dnf updateinfo list --security --available; elif command -v zypper >/dev/null; then zypper list-patches --category security; elif command -v apk >/dev/null; then apk list --upgradable; else echo 'no known package manager'; fi ; uname -r ; ls /lib/modules ; sudo --version",
+        "expected_output": "Secure: no pending security updates, and sudo has every published fix for a flaw that gives more rights. For a sudo from the distribution, the list of waiting updates decides, not the version number: the distribution often has the fix under an older one. A sudo that somebody built themselves isn't in this list: it has to be the newest release of sudo, with its later fixes, and the owner shows this. If it isn't: insecure. If the output names sudo-rs, the same rules hold for it, but with the releases and fixes of sudo-rs, not those of sudo. If sudo isn't installed, only the updates and the kernel count. No updates in the output counts only if the command ran without an error and the owner shows that the package lists were refreshed recently. A package on hold for which a security update waits: insecure, even if the output doesn't show it. Nobody can say whether there is one: leave the question open, unless something else already means insecure. With dnf, the owner also shows that the package sources mark security updates; if they don't, the owner shows it with the distribution's advisories. An empty list also counts only if the vendor still delivers security updates for this release, as \"Host OS/kernel is past end-of-life\" asks. If the vendor no longer does, an empty list shows nothing: insecure, unless the owner shows with the vendor's advisories that no known security fault is unfixed. This exception doesn't help a host whose sudo comes from this release: a sudo that no longer gets security updates is insecure. An error, or nobody can show one of these points: leave the question open, unless another one already means insecure. If /lib/modules lists a newer kernel than uname -r shows, the host still runs the old one: insecure if the newer kernel fixes a security fault that isn't fixed in the running one. If live patching is on, kpatch list or canonical-livepatch status shows the active fixes: they count as installed.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Windows: list the updates that aren't installed yet, in PowerShell. The command only searches and installs nothing.",
+        "command": "(New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search('IsInstalled=0').Updates | Select-Object Title,MsrcSeverity,@{n='Categories';e={($_.Categories | ForEach-Object Name) -join ', '}}",
+        "expected_output": "Secure: no security update in the list, and no error, if this host still gets security updates from Microsoft for its release. After the end of support, this holds only if the owner shows that Microsoft's extended security updates are active on this host and still run. If the host gets none any more, an empty list shows nothing: insecure, as in step 1. Insecure: an update with the category Security Updates or with a value under MsrcSeverity. If the host gets its updates from an internal server such as WSUS, the list shows only what was approved there. Then the owner also shows that no security update waits there for approval; one that waits is insecure. The same holds if a policy of the organization defers updates on this host. An error, or nobody can show one of these points: leave the question open, unless another one already means insecure.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "macOS: the first command shows the installed version. Read all lines of its output: a letter such as (a), after the version or in a line of its own, belongs to the version and stands for a small update from Apple. If Apple lists the version with a letter, and the output shows none or an earlier one, the installed version is the older one. Compare the version with the newest version that Apple lists for the installed major version. The second command lists the updates that aren't installed yet, but it can leave out a waiting update. Both commands only read and install nothing. Look up at Apple which updates fix security faults. Ask the owner whether the organization holds updates back on this Mac, and whether it has a sudo that didn't come with macOS, and where that came from.",
+        "command": "sw_vers\nsoftwareupdate --list",
+        "expected_output": "Secure: the installed version is the newest one that Apple lists for this major version, no security update is in the list, there is no error, and Apple still delivers security updates for this major version. An empty list alone proves nothing. The installed version is older than the newest one for this major version: insecure, whatever the list shows, unless Apple's notes show that the newer ones fix no security fault. If Apple no longer delivers security updates for this major version: insecure, as in step 1. If the list also offers a new major version, that doesn't count by itself, as long as Apple still delivers security updates for the installed one and none of these waits. If the organization holds updates back, the owner also shows that no security update waits there. For a sudo that comes with the system, the points above decide, not its version number. If sudo came from a package manager, the owner shows that no security update for it waits there and that it still gets them; if one waits, or it gets none any more: insecure. A sudo that somebody built themselves counts as in step 1. Insecure: a security update in the list, or one that is held back. An error, or a Mac that can't reach its update server, answers nothing. Then, or if nobody can show one of these points, leave the question open, unless another one already means insecure.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "BSD: check whether updates of the system wait to be installed. The first line is for FreeBSD, the second for OpenBSD: run only the one for your system. On FreeBSD, the owner fetches the updates first, because the command shows only what was fetched. If the base system of this FreeBSD comes as packages, leave the command out: the owner shows with pkg which updates of the base system wait. On NetBSD or another BSD, the owner shows with the project's security advisories whether a fix is missing. Ask the owner on every BSD whether sudo is installed, and where it came from.",
+        "command": "freebsd-update updatesready\nsyspatch -c",
+        "expected_output": "Secure: no security update of the system waits, there is no error, and on FreeBSD the owner shows that the updates were fetched recently. This counts only if the project still delivers security updates for this release. If it no longer does: insecure, as in step 1. An update of the kernel counts only if the host was restarted after it: the owner shows this. If sudo is installed, its version number alone decides nothing. The owner shows that no security update for it waits where it came from, the system or its packages, and that it still gets them there; if one waits, or it gets none any more: insecure. A sudo that somebody built themselves counts as in step 1. Insecure: an update waits, unless the owner shows with the project's advisories that it fixes no security fault. An error answers nothing. Nobody can show one of these points: leave the question open, unless another one already means insecure.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -42,13 +63,27 @@
   {
     "option_name": "host_kernel_eol",
     "option_description": "Whether the running kernel/OS release is past vendor EOL. Inverted: true=EOL=insecure.",
-    "security_impact": "OR-trigger for \"Unpatched known-vulnerability exposure window\" — fires when true (T1190). Cross-platform.",
+    "security_impact": "The exposure \"Unpatched known-vulnerability exposure window\" fires when this is true: a release past its end of life gets no more security fixes, so it can never be patched current. This applies to every platform.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read OS/kernel release vs vendor maintenance window.",
+        "instruction": "Linux and BSD: read the OS release and the kernel, and compare them with the vendor's end-of-support date.",
         "command": "cat /etc/os-release ; uname -r",
-        "expected_output": "within vendor maintenance window (secure, false)",
+        "expected_output": "Within the vendor's maintenance window: false (secure). Past the end-of-support date: true (insecure), unless the owner shows that the vendor's extended security updates are active on this host and still run: then false.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Windows: read the edition, version and build in PowerShell, and compare them with Microsoft's end-of-support date.",
+        "command": "Get-ComputerInfo | Select-Object OsName,OsVersion,OsBuildNumber",
+        "expected_output": "Before the end-of-support date of this edition and build: false (secure). Past that date: true (insecure), unless the owner shows that Microsoft's extended security updates are active on this host and still run: then false.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "macOS: read the version, and check whether Apple's latest security updates still cover it.",
+        "command": "sw_vers",
+        "expected_output": "The version still gets security updates: false (secure). It gets no more security updates: true (insecure).",
         "source": "general-knowledge"
       }
     ],
@@ -60,15 +95,15 @@
   },
   {
     "option_name": "sudo_least_privilege_configured",
-    "option_description": "Sudo narrowly scoped + patched against LPE CVEs. Unix-like hosts (gated to linux/macos/bsd).",
-    "security_impact": "OR-trigger (Unix facet) for \"Local privilege escalation to root/SYSTEM\" — fires when false on a Unix host (T1068).",
+    "option_description": "Sudo narrowly scoped, and with every published fix for a flaw that gives more rights. Unix-like hosts (gated to linux/macos/bsd).",
+    "security_impact": "The exposure \"Local privilege escalation to root/SYSTEM\" fires when this is false and \"Host operating-system family\" is \"linux\", \"macos\" or \"bsd\" (T1068).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Search sudoers for broad grants + check version.",
-        "command": "sudo grep -RInE 'NOPASSWD|ALL=\\(ALL' /etc/sudoers /etc/sudoers.d/ ; sudo --version",
-        "expected_output": "narrow grants + sudo>=1.9.5p2/1.9.12p2 (secure)",
-        "source": "Qualys CVE-2021-3156; Red Hat CVE-2023-22809"
+        "instruction": "Read all active sudoers rules and the sudo version. Ask the owner where this sudo came from: the distribution, the operating system or a package manager. Look for sudo in the list of waiting updates there: \"Host security patch level is current\" shows how to get this list. Ask the owner whether sudo still gets security updates from there, whether it is on hold there, and whether somebody built this sudo themselves. On FreeBSD the files are /usr/local/etc/sudoers and /usr/local/etc/sudoers.d/. If an include line names another file or folder, read that too. Ask the owner whether sudo rules also come from a central directory. If so, have these rules shown too. If a Defaults line says !authenticate, ask the administrator whether users then need no password.",
+        "command": "sudo grep -RnvE '^[[:space:]]*(#([^i0-9]|$)|$)' /etc/sudoers /etc/sudoers.d/ ; sudo --version",
+        "expected_output": "Secure needs both: none of the insecure rules below, and a sudo with every published fix for a flaw that gives more rights. A version number alone decides nothing, because the distribution often has the fix under an older one. For a sudo from the distribution, the operating system or a package manager, no update with such a fix waits there, also none that is on hold, and security updates for it still come from there. If they no longer come, an empty list proves nothing: insecure. The list counts only if it was read without an error and the owner shows that it is recent. A sudo that somebody built themselves isn't in this list: it has to be the newest release of sudo, with its later fixes, and the owner shows this. If it isn't: insecure. Insecure: NOPASSWD with ALL commands for any user or group, also for an administrator or an account that a service uses, NOPASSWD for a shell or an editor (which amounts to the same), a wildcard in a command that lets the user reach other commands or files as root, or a sudo that lacks such a fix. Rules from a central directory count in the same way. If users need no password because of a Defaults line with !authenticate, it counts like NOPASSWD. Nobody can say whether users need no password because of such a line, or whether a directory adds rules: leave the question open, unless something else already means insecure. Nobody can show one of the points about the fixes of sudo: leave the question open, unless something else already means insecure. If the output names sudo-rs, the same rules hold for it, but with the releases and fixes of sudo-rs, not those of sudo. The standard line for the admin group with a password, such as '%sudo ALL=(ALL:ALL) ALL', isn't a fault by itself. If sudo isn't installed, and the owner shows this, answer true with a note. Any other error, or no rules at all, answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -80,14 +115,14 @@
   {
     "option_name": "setuid_binaries_minimized_and_protected",
     "option_description": "Minimal, root-owned, non-writable setuid/setgid set. Unix-like hosts.",
-    "security_impact": "OR-trigger (Unix facet) for \"Local privilege escalation to root/SYSTEM\" — fires when false on a Unix host (T1068).",
+    "security_impact": "The exposure \"Local privilege escalation to root/SYSTEM\" fires when this is false and \"Host operating-system family\" is \"linux\", \"macos\" or \"bsd\" (T1068).",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Enumerate setuid/setgid files.",
-        "command": "find / -xdev \\( -perm -4000 -o -perm -2000 \\) -type f 2>/dev/null -printf '%M %u %p\\n'",
-        "expected_output": "short vendor-expected root-owned list, no world-write (secure)",
-        "source": "WeHaveServers CIS-style Linux hardening checklist"
+        "command": "sudo find / \\( -path /proc -o -path /sys \\) -prune -o -type f \\( -perm -4000 -o -perm -2000 \\) -exec ls -ld {} +",
+        "expected_output": "Secure: only expected vendor files, all owned by root, none writable by group or others, and no interpreter or shell (such as python, perl or bash) among them. Files in stored container images, such as under /var/lib/docker, and on file systems mounted with nosuid don't count; the owner shows which file systems are mounted with nosuid. Insecure: any other file that breaks one of these rules. If you don't know a file, the owner shows which package of the system it belongs to. If it belongs to none: insecure, unless the owner shows which vendor it comes from and what needs it. Nobody can say whether it belongs to a package: leave the question open, unless another file already means insecure. An error for a folder means that this folder wasn't read: the owner shows whether it holds such files. Nobody can: leave the question open, unless another file already means insecure. Empty output answers nothing, because every normal system has some of these files.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -99,14 +134,21 @@
   {
     "option_name": "windows_privilege_boundary_enforced",
     "option_description": "Windows UAC on + no weak/unquoted service paths. Windows-only (gated).",
-    "security_impact": "OR-trigger (Windows facet) for \"Local privilege escalation to root/SYSTEM\" — fires when false on a Windows host (T1068).",
+    "security_impact": "The exposure \"Local privilege escalation to root/SYSTEM\" fires when this is false and \"Host operating-system family\" is \"windows\" (T1068).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read UAC + audit service ACLs.",
+        "instruction": "Read UAC + audit the rights on the services themselves.",
         "command": "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' EnableLUA,ConsentPromptBehaviorAdmin ; accesschk.exe -wuvc *",
-        "expected_output": "EnableLUA=1, no standard-user-writable service binaries (secure)",
+        "expected_output": "Secure: EnableLUA=1, ConsentPromptBehaviorAdmin isn't 0 (0 raises admins without a prompt), and accesschk shows no write access (W or RW) to a service for Users, Everyone or Authenticated Users. The answer is true only if step 2 is secure too. An error answers nothing.",
         "source": "CIS Windows Benchmark; HackTricks Windows privesc"
+      },
+      {
+        "type": "command",
+        "instruction": "Read the program path of each service and the rights on the program file, in an elevated PowerShell.",
+        "command": "Get-CimInstance Win32_Service | Where-Object PathName | ForEach-Object { $q = $_.PathName -match '^\"'; $p = if ($q) { ($_.PathName -split '\"')[1] } else { $_.PathName -replace '(?i)(\\.exe).*$','$1' }; [pscustomobject]@{ Name=$_.Name; Unquoted=(-not $q -and $p -match ' '); Path=$p; Acl=(Get-Acl -LiteralPath $p -ErrorAction SilentlyContinue).AccessToString } } | Format-List",
+        "expected_output": "Secure: no service with Unquoted True, and no Write, Modify or FullControl for Users, Everyone or Authenticated Users under Acl. Unquoted True means a path with a space and without quotation marks. If the only space stands before an argument, it doesn't count. An empty Acl means that the file wasn't read: check its rights by hand.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -118,13 +160,13 @@
   {
     "option_name": "unprivileged_user_namespaces_restricted",
     "option_description": "Unprivileged user-namespace creation restricted. Linux-only kernel feature (gated to linux).",
-    "security_impact": "OR-trigger for \"Local privilege escalation to root/SYSTEM\" and \"Kernel-isolation bypass enabler\" — fires when false on Linux; prerequisite for many LPE CVEs/escapes (T1068/T1611).",
+    "security_impact": "The exposures \"Local privilege escalation to root/SYSTEM\" and \"Kernel-isolation bypass enabler (MAC not enforcing / unprivileged userns)\" fire when this is false and \"Host operating-system family\" is \"linux\". Unrestricted user namespaces are a prerequisite for many LPE CVEs (T1068) and many escapes to the host.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Read the userns sysctls.",
         "command": "sysctl kernel.unprivileged_userns_clone 2>/dev/null ; sysctl user.max_user_namespaces ; sysctl kernel.apparmor_restrict_unprivileged_userns 2>/dev/null",
-        "expected_output": "clone=0 or apparmor restriction=1 (secure)",
+        "expected_output": "Secure: kernel.unprivileged_userns_clone=0, or kernel.apparmor_restrict_unprivileged_userns=1, or user.max_user_namespaces set to 0 or to a deliberately low limit. The kernel's own default for user.max_user_namespaces is in the thousands and doesn't count as a limit. Insecure: none of the three. A setting that the kernel doesn't have prints nothing.",
         "source": "systemshardening.com — Restricting Unprivileged User Namespaces"
       }
     ],
@@ -137,7 +179,7 @@
   {
     "option_name": "mandatory_access_control_enforcing",
     "option_description": "SELinux/AppArmor loaded + enforcing. Linux-only (gated to linux).",
-    "security_impact": "OR-trigger for \"Kernel-isolation bypass enabler\" — fires when false on Linux; removes the confinement blocking CVE-2022-0492 (T1611).",
+    "security_impact": "The exposure \"Kernel-isolation bypass enabler (MAC not enforcing / unprivileged userns)\" fires when this is false and \"Host operating-system family\" is \"linux\". Without an enforcing MAC, the confinement that blocks CVE-2022-0492, an escape to the host, is missing.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -155,15 +197,22 @@
   },
   {
     "option_name": "host_credential_files_access_restricted",
-    "option_description": "Unix shadow store root-only + SSH keys 0600. Unix-like hosts (gated to linux/macos/bsd).",
-    "security_impact": "OR-trigger (Unix facet) for \"On-host credential / secret exposure\" — fires when false on a Unix host (T1003).",
+    "option_description": "Unix shadow store root-only + SSH private keys 0600. Host keys that the system ships as 0640 with the group ssh_keys are fine, if this group has no members. Unix-like hosts (gated to linux/macos/bsd).",
+    "security_impact": "The exposure \"On-host credential / secret exposure\" fires when this is false and \"Host operating-system family\" is \"linux\", \"macos\" or \"bsd\" (T1003).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read perms of shadow store + SSH keys.",
-        "command": "stat -c '%a %U:%G %n' /etc/shadow /etc/gshadow ; find / -name 'id_*' -o -name 'ssh_host_*_key' 2>/dev/null | xargs -r stat -c '%a %n'",
-        "expected_output": "shadow 0640+ and keys 0600 (secure)",
-        "source": "WeHaveServers CIS-style Linux hardening checklist"
+        "instruction": "Linux: read the permissions of the shadow store, the .ssh folders and the SSH private keys. Ask the owner about private keys with other names, and read their permissions too. If a host key is at 0640 with the group ssh_keys, ask the owner to show whether this group has members, also users who have it as their main group.",
+        "command": "sudo stat -c '%a %U:%G %n' /etc/shadow /etc/gshadow ; sudo find / \\( -path /proc -o -path /sys \\) -prune -o \\( -type d -name .ssh -o -type f \\( -name 'id_*' -o -name 'ssh_host_*_key' \\) ! -name '*.pub' \\) -exec stat -c '%a %U:%G %n' {} +",
+        "expected_output": "Secure: shadow and gshadow belong to root and are at 0640 with group shadow or root, or stricter (0600, 0400, 0000); private keys are at 0600 or 0400, or, only for host keys that the system ships this way, at 0640 with owner root and the group ssh_keys, if this group has no members; every .ssh folder is at 0700 or stricter. Insecure: any of these is wider, or a host key is at 0640 with another group or with a group ssh_keys that has a member. Nobody can say whether it has one: leave the question open, unless another file already means insecure. The output leaves out leading zeros, so 0600 shows as 600 and 0000 as 0. A file named id_* that isn't a key doesn't count. If /etc/shadow doesn't appear, nothing was read. An error about a home folder or about /etc/ssh means that the keys there weren't read: leave the question open, unless another file already means insecure. If only /etc/gshadow is missing and the error says that there is no such file, it doesn't count.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "macOS and BSD: read the same permissions. Ask the owner about private keys with other names, and read their permissions too.",
+        "command": "sudo stat -f '%Lp %Su:%Sg %N' /etc/master.passwd ; sudo find / -path /proc -prune -o \\( -type d -name .ssh -o -type f \\( -name 'id_*' -o -name 'ssh_host_*_key' \\) ! -name '*.pub' \\) -exec stat -f '%Lp %Su:%Sg %N' {} +",
+        "expected_output": "Secure: /etc/master.passwd belongs to root and is at 0600 or stricter; private keys are at 0600 or 0400; every .ssh folder is at 0700 or stricter. Insecure: any of these is wider. macOS keeps its password hashes in Directory Services and not in this file, so there the keys and the .ssh folders decide. On macOS, 'Operation not permitted' for folders that the system protects doesn't count, as long as /etc/ssh and all home folders could be read. Any other error about /etc/master.passwd on BSD, about /etc/ssh, or about a home folder itself or its .ssh folder means that these weren't read: leave the question open, unless another file already means insecure. Other errors of find don't count.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -174,14 +223,14 @@
   },
   {
     "option_name": "windows_lsass_credential_protection_enabled",
-    "option_description": "LSA Protection (RunAsPPL) + Credential Guard. Windows-only (gated).",
-    "security_impact": "OR-trigger (Windows facet) for \"On-host credential / secret exposure\" — fires when false on a Windows host (T1003.001).",
+    "option_description": "LSA Protection (RunAsPPL) and, where the hardware and the Windows edition support it, Credential Guard. On a domain controller, LSA protection alone is enough. Windows-only (gated).",
+    "security_impact": "The exposure \"On-host credential / secret exposure\" fires when this is false and \"Host operating-system family\" is \"windows\" (T1003.001).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read RunAsPPL + Credential Guard state.",
+        "instruction": "Read RunAsPPL + Credential Guard state. If RunAsPPL is 1 or 2, ask the owner whether the host was restarted after it was set. If Credential Guard isn't running, read also the Windows edition with Get-ComputerInfo | Select-Object OsName, and ask the owner whether the host is a domain controller. If RunAsPPL is missing, look in the System log for the event of the source Wininit with ID 12, 'LSASS.exe was started as a protected process', since the last start of the host.",
         "command": "Get-ItemProperty HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa RunAsPPL ; (Get-CimInstance Win32_DeviceGuard -Namespace root\\Microsoft\\Windows\\DeviceGuard).SecurityServicesRunning",
-        "expected_output": "RunAsPPL=1 and Credential Guard running (secure)",
+        "expected_output": "Secure: LSA protection is on, and SecurityServicesRunning contains 1 (Credential Guard). LSA protection is on if RunAsPPL is 1 (or 2, enabled without UEFI lock) and the host was restarted after it was set, or if the value is missing and the log has the event. The value 2 in SecurityServicesRunning is memory integrity, not Credential Guard. LSA protection alone is enough in three cases: the host's hardware doesn't support virtualization-based security (VBS), which Credential Guard needs, and the owner shows this; the host is a domain controller; or the Windows edition lacks Credential Guard. Windows Pro and Pro Education lack it. For another edition, the owner shows it with Microsoft's documentation. Insecure: RunAsPPL is 0, or it is set but the host wasn't restarted since, or it is missing and the log has no such event, or Credential Guard isn't running and none of the three cases holds. An error of Get-ItemProperty that only says that RunAsPPL doesn't exist means that the value is missing. Any other error answers nothing. If the System log doesn't go back to the last start of the host, a missing event shows nothing. Nobody can say whether LSA protection is on, or whether one of the three cases holds: leave the question open, unless another point already means insecure.",
         "source": "Microsoft Security Blog — preventing LSASS credential dumping"
       }
     ],
@@ -193,14 +242,14 @@
   },
   {
     "option_name": "instance_metadata_service_hardened",
-    "option_description": "Cloud IMDS requires session tokens (IMDSv2) + low hop limit. N/A-secure off-cloud. Cross-platform.",
-    "security_impact": "Trigger for \"Cloud instance-credential theft via IMDS\" — fires when false (T1552.005).",
+    "option_description": "Cloud IMDS requires session tokens (IMDSv2) + low hop limit. On Azure and Google Cloud, the header that the endpoint demands is enough, if nothing forwards requests to it. N/A-secure off-cloud. Cross-platform.",
+    "security_impact": "The exposure \"Cloud instance-credential theft via IMDS\" fires when this is false (T1552.005).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Read IMDS metadata options.",
-        "command": "aws ec2 describe-instances --instance-id <id> --query 'Reservations[].Instances[].MetadataOptions'",
-        "expected_output": "HttpTokens=required, HopLimit=1 (secure)",
+        "instruction": "AWS: read the IMDS metadata options of the host. Azure, GCP and hosts outside a cloud need no command, see the result. On Azure and GCP, ask the owner whether something on the host, such as a proxy or an application, forwards requests to the metadata address.",
+        "command": "aws ec2 describe-instances --instance-ids <id> --query 'Reservations[].Instances[].MetadataOptions'",
+        "expected_output": "Secure: HttpEndpoint=disabled, or HttpTokens=required with HttpPutResponseHopLimit=1. Insecure: HttpEndpoint=enabled with HttpTokens=optional or a higher hop limit. An error or empty output answers nothing. Azure and GCP: the service answers only requests with its metadata header, which is enough if the owner shows that nothing on the host forwards requests to it: true. Something forwards them: false. Another cloud: true if the owner shows that the service gives nothing to a plain request and that nothing on the host forwards requests to it; false if one of the two isn't so. Nobody can say it: leave the question open. No cloud metadata service on the host, and the owner shows this: true.",
         "source": "Hacking The Cloud — Steal EC2 Metadata Credentials via SSRF"
       }
     ],
@@ -213,14 +262,28 @@
   {
     "option_name": "remote_admin_access_hardened",
     "option_description": "SSH/RDP/WinRM key-only/no-root/NLA + bastion-gated. Cross-platform.",
-    "security_impact": "Trigger for \"Exposed/weak remote administrative access\" — fires when false (T1110).",
+    "security_impact": "The exposure \"Exposed/weak remote administrative access\" fires when this is false (T1110).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read effective sshd + admin-port exposure.",
-        "command": "sudo sshd -T | grep -iE 'permitrootlogin|passwordauthentication' ; ss -tlnp | grep -E ':22|:3389|:5985|:5986'",
-        "expected_output": "permitrootlogin no, passwordauthentication no, admin ports allowlisted (secure)",
-        "source": "goteleport.com OpenSSH bastion hardening"
+        "instruction": "Linux, macOS and BSD: read the effective sshd settings, the Match blocks, which sshd -T leaves out, and the admin ports that listen. Read each Match block to its end; if an Include line names another file, read that too. For the ports, use netstat -an | grep LISTEN on macOS and sockstat -l on FreeBSD in place of ss. Ask the owner on which ports SSH, RDP and WinRM listen. If one isn't the usual port, look for that one too and judge it in step 3.",
+        "command": "sudo sshd -T | grep -iE 'permitrootlogin|passwordauthentication|kbdinteractiveauthentication|challengeresponseauthentication|permitemptypasswords|authenticationmethods' ; sudo grep -RniA20 '^[[:space:]]*Match' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/ ; ss -tlnp | grep -E ':22|:3389|:5985|:5986'",
+        "expected_output": "Secure: permitrootlogin, passwordauthentication and permitemptypasswords are no, and kbdinteractiveauthentication (challengeresponseauthentication in older versions) is no too. If keyboard-interactive is yes, it can accept the account password, so every list under authenticationmethods must then contain publickey, for example publickey,keyboard-interactive. Insecure too: a Match block that turns password or root login on again for some users or addresses, or that lets them use keyboard-interactive without publickey in every list under authenticationmethods. No output from the second command means that there is no Match block, and a missing folder sshd_config.d doesn't count as an error. If no SSH server is installed, or if it is switched off and no SSH port listens (on macOS: Remote Login is off), and the owner shows this, the SSH settings don't count. The ports that listen are judged in step 3. Nobody can name the ports: leave the question open, unless something else already means insecure. Any other error answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Windows: read whether RDP requires NLA, and which admin ports listen, in PowerShell. Ask the owner on which ports SSH, RDP and WinRM listen. If one isn't the usual port, look for that one too and judge it in step 3.",
+        "command": "Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services' UserAuthentication ; Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp' UserAuthentication ; Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 22,3389,5985,5986",
+        "expected_output": "Secure: UserAuthentication is 1, or RDP is switched off and its port doesn't listen. Insecure: the value that counts is 0 and RDP is on. If a policy sets the value (first command), it goes before the one of RDP-Tcp (second command). An error of the first command that the path or the property doesn't exist means that no policy sets it: then the value of RDP-Tcp counts. If port 22 or another port of SSH listens, the SSH settings from step 1 are needed here too. The ports that listen are judged in step 3. Nobody can name the ports: leave the question open, unless something else already means insecure. Any other error answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For each admin port that listens on an address other than loopback, read the inbound rules of the host firewall and of the network firewall or security group in front of the host. Read the rules for IPv4 and, if the host has IPv6 addresses, those for IPv6. They can be two separate lists.",
+        "command": null,
+        "expected_output": "Secure: the rules together let only the bastion, the VPN or ZTNA, or the listed admin addresses reach the port. Insecure: any other source can reach it, for example 0.0.0.0/0, ::/0 or 'any'. A firewall that lets in only what its rules name, and names nothing for IPv6, lets nobody in over IPv6: that is fine. If no firewall in front of the port filters IPv6 at all, and others can reach the host over IPv6: insecure. No admin port listens on such an address: this step finds nothing insecure. Nobody can show the rules: leave the question open, unless a step before already means insecure. The answer is true only if the settings in steps 1 and 2 that apply to the host are secure too.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -231,15 +294,36 @@
   },
   {
     "option_name": "boot_chain_integrity_protected",
-    "option_description": "UEFI Secure Boot + signed modules (TPM measured boot). Cross-platform.",
-    "security_impact": "OR-trigger for \"Host integrity / boot-chain tamper and rootkit persistence\" — fires when false (T1542/T1014).",
+    "option_description": "UEFI Secure Boot + signed modules (TPM measured boot). On a Mac, the platform's own secure boot at its full setting counts; a Mac with neither Apple silicon nor a T2 chip means false. On BSD, UEFI Secure Boot if the system supports it, otherwise false, and no kernel module can be loaded after the start. Cross-platform.",
+    "security_impact": "The exposure \"Host integrity / boot-chain tamper and rootkit persistence\" fires when this is false (T1542.003, T1014).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read Secure Boot state.",
-        "command": "mokutil --sb-state ; mokutil --list-enrolled  # Linux | Confirm-SecureBootUEFI  # Windows",
-        "expected_output": "'SecureBoot enabled' / True (secure)",
+        "instruction": "Linux: read the Secure Boot state, the enrolled keys and whether the kernel refuses unsigned modules.",
+        "command": "mokutil --sb-state ; mokutil --list-enrolled ; cat /sys/module/module/parameters/sig_enforce ; sudo cat /sys/kernel/security/lockdown",
+        "expected_output": "Secure: 'SecureBoot enabled' with no line saying that validation is disabled in shim, every enrolled key belongs to the vendor or to your organization, and unsigned modules can't load: sig_enforce is Y, or lockdown shows [integrity] or [confidentiality]. If the host has a TPM, the owner also shows that measured boot is in use. Insecure: Secure Boot is disabled, an enrolled key is unknown, the host has a TPM and the owner shows that measured boot isn't in use, or sig_enforce is N and lockdown shows [none]. 'EFI variables are not supported on this system' means that the host doesn't start through UEFI, so it has no Secure Boot: false, unless the owner shows that it does. Any other error, such as a missing command or file, answers nothing. An enrolled key that the owner can't place counts as unknown. Nobody can show one of the other points: leave the question open, unless another one already means insecure.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Windows: read the Secure Boot state in an elevated PowerShell.",
+        "command": "Confirm-SecureBootUEFI",
+        "expected_output": "Secure: True. If the host has a TPM, the owner also shows that measured boot is in use. Insecure: False, or the host has a TPM and the owner shows that measured boot isn't in use. 'Cmdlet not supported on this platform' means that the host doesn't start through UEFI, so it has no Secure Boot: insecure too. 'Access denied' answers nothing, and neither does any other error. Nobody can show one of these points: leave the question open, unless another one already means insecure.",
         "source": "Red Hat — Secure Boot; Microsoft Learn"
+      },
+      {
+        "type": "command",
+        "instruction": "macOS: ask the owner whether the Mac has Apple silicon, a T2 chip or neither. With Apple silicon, read the security mode with the command. Use bputil only with -d, because its other options change the machine. With a T2 chip, leave the command out: the owner shows the setting under Secure Boot in the startup security utility.",
+        "command": "sudo bputil -d | grep -iE 'security mode|kexts status'",
+        "expected_output": "Apple silicon: Security Mode: Full means secure, any other mode insecure. Only the word after 'Security Mode:' counts: 'Full (smb0): absent' is the full mode too. The number of blanks in the line can differ. The line with the Kexts Status doesn't change the answer. T2 chip: Full Security means secure, Medium Security or No Security insecure. The setting under Allowed Boot Media doesn't change the answer. A Mac with neither Apple silicon nor a T2 chip: false (insecure). An error, or an output without a line for the Security Mode, answers nothing. Nobody can say which Mac it is, or show the setting: leave the question open.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "BSD: ask the owner to show whether the host starts with UEFI Secure Boot, and whose keys are enrolled. FreeBSD supports it only with keys of your own. For the kernel modules on FreeBSD and NetBSD, read the level with the command, and ask the owner to show that it is set at every start. On FreeBSD, kern_securelevel_enable and kern_securelevel in rc.conf set it. OpenBSD has no loadable modules, so leave the command out there.",
+        "command": "sysctl kern.securelevel",
+        "expected_output": "Secure: UEFI Secure Boot is on, every enrolled key belongs to the vendor or to your organization, and no kernel module can be loaded: on FreeBSD and NetBSD, the level is 1 or higher and is set at every start; on OpenBSD, there are no loadable modules. If the system supports measured boot with the host's TPM, the owner also shows that it is in use. Insecure: Secure Boot is off, the system doesn't support it, an enrolled key is unknown, on FreeBSD and NetBSD the level is below 1 or isn't set at every start, or the system supports measured boot with the host's TPM and the owner shows that it isn't in use. An error answers nothing. An enrolled key that the owner can't place counts as unknown. Nobody can show one of the other points: leave the question open, unless another one already means insecure.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -251,14 +335,21 @@
   {
     "option_name": "host_integrity_monitoring_and_audit_enabled",
     "option_description": "FIM (AIDE) + host audit/EDR (auditd/Sysmon). Cross-platform.",
-    "security_impact": "OR-trigger for \"Host integrity / boot-chain tamper and rootkit persistence\" — fires when false (T1014/T1547).",
+    "security_impact": "The exposure \"Host integrity / boot-chain tamper and rootkit persistence\" fires when this is false (T1014, T1547.006).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm auditd+AIDE (Linux) / Sysmon+auditpol (Windows).",
-        "command": "systemctl is-active auditd ; ls -l /var/lib/aide/aide.db.gz  # Linux | Get-Service Sysmon* ; auditpol /get /category:*  # Windows",
-        "expected_output": "auditd active + AIDE baseline / Sysmon running (secure)",
-        "source": "Harry The DevOps Guy — Linux CIS hardening; TrustedSec — Sysmon"
+        "instruction": "Linux: check auditd, the AIDE baseline and the schedule of its check, and ask the owner for the last report of that check.",
+        "command": "systemctl is-active auditd ; sudo auditctl -s ; sudo ls -l /var/lib/aide/ ; systemctl list-timers --all | grep -i aide ; sudo grep -rl aide /etc/cron* /var/spool/cron",
+        "expected_output": "Secure: auditd is active with enabled 1 or 2, or an EDR is running, and there is a file-integrity baseline (for AIDE the file aide.db or aide.db.gz) with a scheduled check and a recent report. Another file-integrity tool counts too, if the owner shows its baseline and its last report. Insecure: no audit logging and no EDR, no baseline, or a baseline that nothing compares against.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Windows: check Sysmon and the audit policy in an elevated PowerShell. Ask the owner which file-integrity tool covers the system files, and see its last report.",
+        "command": "Get-Service Sysmon* ; auditpol /get /category:*",
+        "expected_output": "Secure: Sysmon or an EDR is running, auditpol shows auditing turned on and not 'No Auditing' everywhere, and a file-integrity tool with a baseline and a recent report covers the system files. Insecure: one of these is missing. Sysmon alone isn't enough.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -269,15 +360,36 @@
   },
   {
     "option_name": "host_disk_encryption_at_rest_enabled",
-    "option_description": "Full-disk encryption (LUKS/BitLocker/FileVault). Cross-platform.",
-    "security_impact": "Trigger for \"At-rest disk exposure of a detached/snapshotted volume\" — fires when false (T1005/T1530).",
+    "option_description": "Full-disk encryption (LUKS/BitLocker/FileVault), or for a cloud host or a virtual machine the encryption of the volume and its snapshots by the provider, the hypervisor or the storage system. Cross-platform.",
+    "security_impact": "The exposure \"At-rest disk exposure of a detached/snapshotted volume\" fires when this is false.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm LUKS/BitLocker/FileVault.",
-        "command": "lsblk -f | grep -i crypto_LUKS  # Linux | manage-bde -status C:  # Windows | fdesetup status  # macOS",
-        "expected_output": "crypto_LUKS / Protection On / FileVault On (secure)",
-        "source": "Red Hat Security Hardening — LUKS; Microsoft Learn — manage-bde"
+        "instruction": "Linux: list all volumes and check that each one with data lies under LUKS.",
+        "command": "lsblk -f",
+        "expected_output": "Secure: every volume that holds data lies under a crypto_LUKS device. Insecure: one data volume in plaintext. On a cloud host or a virtual machine, step 4 decides about such a volume, because the host doesn't show an encryption outside it. /boot and the EFI partition don't count as data. An error answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Windows: read the BitLocker state of all volumes in an elevated prompt.",
+        "command": "manage-bde -status",
+        "expected_output": "Secure: every volume that holds data shows Protection On and Fully Encrypted. Used Space Only Encrypted counts like Fully Encrypted, if the owner shows that the disk held no data before it was encrypted. If it held data before, the volume counts as not fully encrypted. If nobody can say, this step doesn't decide about the volume: leave the question open, unless something else decides it. Insecure: one data volume with Protection Off or not fully encrypted. If manage-bde is missing, BitLocker isn't installed: insecure, unless the owner shows another encryption of these volumes. On a cloud host or a virtual machine, step 4 decides in both cases, because the host doesn't show an encryption outside it. Any other error answers nothing.",
+        "source": "Microsoft Learn — manage-bde"
+      },
+      {
+        "type": "command",
+        "instruction": "macOS: read the FileVault state. Ask the owner whether the host has other volumes with data, and see their encryption state too.",
+        "command": "fdesetup status",
+        "expected_output": "Secure: FileVault is On, and every other volume with data is encrypted. Insecure: FileVault is Off, or one data volume is in plaintext. On a cloud host or a virtual machine, step 4 decides about such a volume, because the host doesn't show an encryption outside it. An error answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Only for a cloud host or a virtual machine with a data volume that the steps before don't show as encrypted: read in the console of the provider, the hypervisor or the storage system whether this volume and its snapshots are encrypted. BitLocker with Protection Off doesn't count as encrypted in the system. If you have no access, the owner of that system shows it.",
+        "command": null,
+        "expected_output": "Secure: each of these volumes and its snapshots are encrypted there. Insecure: one of these volumes, or a snapshot of it, isn't encrypted there either. If nobody can show it, or nobody can say which volumes belong to this host, leave the question open, unless another volume already means insecure.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",

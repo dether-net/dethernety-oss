@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -247,7 +247,7 @@
       "saml_assertion_signature_verified": {
         "type": "boolean",
         "title": "SAML Assertion Signature Verified",
-        "description": "Attestation: the SP verifies the IdP's XML-DSig signature on the SAML Assertion (and ideally the Response) using a pinned IdP certificate, with signature-wrapping defences (canonicalisation + reference validation rejecting wrapped/duplicate Assertions). False triggers SAML signature-wrapping exposure (CVE-2022-23607, CVE-2024-45409).",
+        "description": "Attestation: the SP verifies the IdP's XML-DSig signature on the SAML Assertion (and ideally the Response) using a pinned IdP certificate, with signature-wrapping defences (canonicalisation + reference validation rejecting wrapped/duplicate Assertions). False triggers SAML signature-wrapping exposure (CVE-2020-5390 in pysaml2 before 5.0.0, CVE-2024-45409 in ruby-saml).",
         "default": false
       },
       "saml_audience_restriction_strict": {
@@ -277,7 +277,7 @@
       "sender_constrained": {
         "type": "boolean",
         "title": "Tokens Sender-Constrained",
-        "description": "Attestation: access tokens (and where supported, session cookies) issued on the handshake are sender-constrained — mTLS-bound (RFC 8705, cnf.x5t#S256) or DPoP-bound (RFC 9449, cnf.jkt) — so a token harvested by an AiTM proxy, XSS, log leak, or malicious browser extension cannot be replayed from a different sender. False means plain bearer tokens usable from any sender once stolen.",
+        "description": "Attestation: access tokens (and where supported, session cookies) issued on the handshake are sender-constrained — mTLS-bound (RFC 8705, cnf.x5t#S256) or DPoP-bound (RFC 9449, cnf.jkt) — so a token harvested by an AiTM proxy, XSS, log leak, or malicious browser extension cannot be replayed from a different sender. False means plain bearer tokens usable from any sender once stolen. If the sign-in gives out no access token, as with SAML only, the application's session cookie decides: true only if it can't be used from another device.",
         "default": false
       },
       "rate_limiting_or_lockout_enabled": {
@@ -307,7 +307,7 @@
       "access_token_ttl_minutes": {
         "type": "integer",
         "title": "Access Token TTL (minutes)",
-        "description": "Time-to-live of access tokens issued on this authentication flow, in minutes. Long-lived unbound bearer tokens dramatically widen the replay window after theft. RFC 9700 §4.x recommends short-lived access tokens (commonly ≤60 minutes) paired with refresh-token rotation; this rule fires when the TTL exceeds 60 minutes."
+        "description": "Time-to-live of access tokens issued on this authentication flow, in minutes. Long-lived unbound bearer tokens dramatically widen the replay window after theft. RFC 9700 §4.x recommends short-lived access tokens (commonly ≤60 minutes) paired with refresh-token rotation; the exposure fires when the TTL exceeds 60 minutes."
       }
     },
     "required": [

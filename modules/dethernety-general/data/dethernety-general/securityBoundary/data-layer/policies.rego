@@ -14,7 +14,9 @@ _data_store_direct_public_exposure_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1190",
-            "attributes": {}
+            "attributes": {
+                "justification": "A misconfigured security group or a public IP puts the data store on the internet, where an attacker can exploit it directly."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -34,12 +36,29 @@ exposures contains _data_store_direct_public_exposure_def if {
 
 _shared_credential_crossing_def := {
     "name": "Anonymous/shared-credential crossing of the boundary",
-    "description": "Per-request workload identity fails: a shared DB superuser credential is reused across all app instances and baked into images/IaC/.env.",
+    "description": "Per-request workload identity fails: a shared DB superuser credential is reused across all app instances, or a password works for longer than 7 days, such as one baked into images/IaC/.env.",
     "type": "EXPOSURE",
     "category": "NETWORK",
     "criticality": "high",
     "score": 8.6,
-    "exploited_by": [],
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1078",
+            "attributes": {
+                "justification": "Where the app's instances share one superuser credential, whoever gets it from any of them crosses the boundary as that existing account (Valid Accounts, T1078)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1552.001",
+            "attributes": {
+                "justification": "Where a password is baked into an image, infrastructure code or an .env file, whoever gets that file can read it (Unsecured Credentials: Credentials In Files, T1552.001)."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 

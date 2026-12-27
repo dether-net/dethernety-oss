@@ -2,15 +2,15 @@
   {
     "option_name": "mfa_enforced_for_admin",
     "option_description": "Whether multi-factor authentication is mandatory for every administrative / privileged sign-in (CIS 6.5) — the highest-risk login class.",
-    "security_impact": "Satisfies \"MFA enforced on all high-risk access\" — one of its OR-conditions — the countermeasure fires when mfa_enforced_for_admin is true, mitigating credential-theft / valid-account reuse against privileged accounts (D3-MFA, ATT&CK M1032 / T1078).",
+    "security_impact": "The control \"MFA enforced on all high-risk access\" counts when this is true, \"MFA Enforced for VPN / Remote Login\" is true and \"MFA Enforced for Internet-Exposed Apps\" is true. MFA on admin access mitigates credential-theft / valid-account reuse against privileged accounts (D3-MFA, ATT&CK M1032 / T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Enumerate every privileged/admin account in the IdP/directory and confirm each is in scope of an enforced MFA policy with no exception.",
+        "instruction": "Enumerate every privileged/admin account in the IdP/directory and confirm each is in scope of an enforced MFA policy, with no exception other than one documented break-glass account.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Enumerate every privileged/admin account in the IdP/directory and confirm each is in scope of an enforced MFA policy with no exception. Secure: 100% of admin accounts MFA-required; insecure: any admin account password-only or excluded.",
+        "expected_output": "Secure: every admin account is MFA-required, except at most one documented break-glass account; insecure: any other admin account password-only or excluded.",
         "source": "CIS Controls v8 Control 6 (6.5)"
       },
       {
@@ -25,13 +25,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "mfa_enforced_for_vpn_login",
     "option_description": "Whether MFA is required for remote network access (VPN, remote desktop, zero-trust gateway) — CIS 6.4 — so there is no password-only remote entry into the network.",
-    "security_impact": "Satisfies \"MFA enforced on all high-risk access\" — one of its OR-conditions — the countermeasure fires when mfa_enforced_for_vpn_login is true, blocking password-only remote access (D3-MFA, ATT&CK M1032 / T1133).",
+    "security_impact": "The control \"MFA enforced on all high-risk access\" counts when this is true, \"MFA Enforced for Admin Access\" is true and \"MFA Enforced for Internet-Exposed Apps\" is true. MFA on remote login blocks password-only remote access (D3-MFA, ATT&CK M1032).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -39,19 +40,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Review the VPN/remote-access gateway authentication profile: each remote-access path requires a second factor. Secure: MFA on all remote-access methods; insecure: any password-only remote path.",
+        "expected_output": "Review the VPN/remote-access gateway authentication profile: each remote-access path requires a second factor. Secure: MFA on all remote-access methods; insecure: any password-only remote path. If the owner shows that there is no VPN or other remote access, choose true, and note what is missing and who showed it.",
         "source": "CIS Controls v8 Control 6 (6.4)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "mfa_enforced_for_externally_exposed_apps",
     "option_description": "Whether MFA is enforced on every internet-exposed enterprise application (CIS 6.3) so external app logins require a second factor.",
-    "security_impact": "Satisfies \"MFA enforced on all high-risk access\" — one of its OR-conditions — the countermeasure fires when mfa_enforced_for_externally_exposed_apps is true, gating internet-facing apps against credential reuse (D3-MFA, ATT&CK M1032 / T1078).",
+    "security_impact": "The control \"MFA enforced on all high-risk access\" counts when this is true, \"MFA Enforced for Admin Access\" is true and \"MFA Enforced for VPN / Remote Login\" is true. MFA on internet-facing apps gates them against credential reuse (D3-MFA, ATT&CK M1032 / T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -65,13 +67,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "phishing_resistant_authenticator_required",
     "option_description": "The strongest authenticator class required for high-value/admin access on the ladder [sms_otp < email_otp < totp_app < push_number_matching < fido2_or_piv]. Secure value fido2_or_piv mandates an origin-bound, phishing-resistant authenticator (NIST AAL3-aligned).",
-    "security_impact": "Satisfies \"Phishing-resistant authenticator required for high-value access\" — the sole condition — the countermeasure fires when phishing_resistant_authenticator_required equals fido2_or_piv, defeating phishing / AiTM credential relay because FIDO2/PIV are origin-bound (D3-MFA, ATT&CK M1032 / T1566).",
+    "security_impact": "The control \"Phishing-resistant authenticator required for high-value access\" counts when the answer is \"fido2_or_piv\". This defeats phishing / AiTM credential relay because FIDO2/PIV are origin-bound (ATT&CK M1032).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -79,7 +82,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Determine the minimum authenticator accepted for admin/high-value access on the ladder [sms_otp < email_otp < totp_app < push_number_matching < fido2_or_piv]. Secure: fido2_or_piv required for privileged access; insecure: sms_otp/email_otp accepted.",
+        "expected_output": "Determine the minimum authenticator accepted for admin/high-value access on the ladder [sms_otp < email_otp < totp_app < push_number_matching < fido2_or_piv]. Secure: only FIDO2 or PIV is accepted for this access: fido2_or_piv. Insecure: any factor that can be phished is still accepted, such as an SMS or e-mail code, a TOTP code, or a push, also with number matching: sms_otp_or_push.",
         "source": "NIST SP 800-63B Rev 4 (AAL ladder, phishing-resistant authenticators); CISA Implementing Phishing-Resistant MFA fact sheet"
       }
     ],
@@ -91,7 +94,7 @@
   {
     "option_name": "phishing_resistant_mfa_enabled",
     "option_description": "Whether at least one phishing-resistant authenticator (FIDO2/WebAuthn or PIV/PKI smart card) is provisioned and accepted in the environment — supporting context for whether the authenticator-strength requirement is technically achievable.",
-    "security_impact": "Supporting context for \"Phishing-resistant authenticator required for high-value access\" — this CONTEXTUAL_EVIDENCE attribute is not itself an OR-trigger of that rule's condition (the rule fires on phishing_resistant_authenticator_required = fido2_or_piv); it records whether a phishing-resistant authenticator is available at all.",
+    "security_impact": "This answer doesn't count as protection by itself. It records whether a phishing-resistant authenticator is available at all. This is supporting context for \"Phishing-Resistant Authenticator Required\", where \"fido2_or_piv\" is the secure answer.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -99,19 +102,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Confirm FIDO2/WebAuthn security keys/passkeys or PIV/PKI smart-card auth are enrolled and accepted. Secure: phishing-resistant authenticator available and used for high-value access; insecure: only SMS-OTP/email/app-code/push available.",
+        "expected_output": "Confirm FIDO2/WebAuthn security keys/passkeys or PIV/PKI smart-card auth are enrolled and accepted. True: at least one phishing-resistant authenticator is provisioned and accepted, whoever uses it; false: only SMS-OTP/email/app-code/push available.",
         "source": "CISA Implementing Phishing-Resistant MFA fact sheet; NIST SP 800-63B Rev 4 (AAL2/AAL3 phishing-resistant)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "weak_sms_voice_mfa_disabled",
     "option_description": "Whether phishable/spoofable factors (SMS-OTP, voice call) are disabled/demoted for high-value accounts, given SS7-interception and SIM-swap exposure.",
-    "security_impact": "Satisfies \"Weak phishable factors disabled / demoted\" — the sole condition — the countermeasure fires when weak_sms_voice_mfa_disabled is true, preventing downgrade to an interceptable factor (D3-MFA, ATT&CK M1032 / T1111).",
+    "security_impact": "The control \"Weak phishable factors disabled / demoted\" counts when this is true. This prevents downgrade to an interceptable factor (D3-MFA, ATT&CK M1032 / T1111).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -125,13 +129,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "mfa_fail_closed",
     "option_description": "Whether the MFA system denies access when the MFA service is unreachable or errors, rather than failing open and granting access on password alone.",
-    "security_impact": "Satisfies \"No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized\" — one of its OR-conditions — the countermeasure fires when mfa_fail_closed is true, closing the fail-open MFA-bypass path (D3-MFA, ATT&CK M1032 / T1556.006).",
+    "security_impact": "The control \"No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized\" counts when this is true, \"Legacy Auth Protocols Disabled\" is true and \"Conditional-Access Exclusions Minimized\" is true. Failing closed removes the fail-open MFA-bypass path (D3-MFA, ATT&CK M1032 / T1556.006).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -145,13 +150,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "legacy_auth_protocols_disabled",
     "option_description": "Whether legacy/basic-authentication protocols that bypass modern interactive MFA (basic auth, IMAP/POP/SMTP-AUTH legacy endpoints, legacy ActiveSync) are blocked tenant-wide.",
-    "security_impact": "Satisfies \"No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized\" — one of its OR-conditions — the countermeasure fires when legacy_auth_protocols_disabled is true, closing the legacy-auth MFA-skip path (D3-MFA, ATT&CK M1032 / T1556.006).",
+    "security_impact": "The control \"No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized\" counts when this is true, \"MFA Fails Closed\" is true and \"Conditional-Access Exclusions Minimized\" is true. Blocking legacy protocols closes the legacy-auth MFA-skip path (D3-MFA, ATT&CK M1032 / T1556.006).",
     "how_to_obtain": [
       {
         "type": "api",
@@ -165,33 +171,35 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "conditional_access_exclusions_minimized",
-    "option_description": "Whether MFA conditional-access exclusions are tightly scoped (single documented, monitored break-glass account) rather than broad user/group/trusted-network carve-outs that let attackers skip MFA.",
-    "security_impact": "Satisfies \"No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized\" — one of its OR-conditions — the countermeasure fires when conditional_access_exclusions_minimized is true, shrinking the CA-exclusion MFA-bypass surface (D3-MFA, ATT&CK M1032 / T1556.006).",
+    "option_description": "Whether MFA conditional-access exclusions are tightly scoped rather than broad user/group/trusted-network carve-outs that let attackers skip MFA. Only a few documented emergency accounts may be left out, each with a phishing-resistant sign-in of its own and an alert on every use, and the directory sync's own account, if it can sign in only from a named location that holds the sync server. Devices that the directory knows as compliant or hybrid joined may be left out too, but not a whole kind of device. Where Azure Virtual Desktop is used, its application \"Azure Virtual Desktop ARM Provider\" may be left out too. Anything else may be left out only if another policy that is switched on asks for MFA there.",
+    "security_impact": "The control \"No MFA bypass — fail-closed, legacy auth blocked, exclusions minimized\" counts when this is true, \"MFA Fails Closed\" is true and \"Legacy Auth Protocols Disabled\" is true. Few exclusions shrink the CA-exclusion MFA-bypass surface (D3-MFA, ATT&CK M1032 / T1556.006).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Enumerate all conditional-access MFA exclusions (users, groups, trusted IPs/locations) and confirm only a documented, alerted break-glass exclusion exists.",
+        "instruction": "In each conditional-access policy that is switched on and asks for MFA, enumerate everything that is left out: people, guests, groups, roles, applications, devices, networks and locations. For devices, note whether the policy leaves them out because the directory knows them as compliant or hybrid joined, or by their kind, such as all phones. For each emergency account, have the owner show the document that names it, its own phishing-resistant sign-in, such as a passkey or a certificate, and the alert on every use. If the directory sync's own account is left out, have the owner show that it can sign in only from a named location, and that this location holds the sync server. Newer versions of the sync sign in as an application: then there is no such account to leave out. If a group or a role is left out, have the owner show who is in it, and judge each member as if it were left out by itself. If the application \"Azure Virtual Desktop ARM Provider\" is left out, ask the owner whether Azure Virtual Desktop is used. For anything else that is left out, look for another policy that asks for MFA there. Read whether that policy is switched on, which people, applications, devices, networks and locations it covers, and what it leaves out itself.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Enumerate all conditional-access MFA exclusions (users, groups, trusted IPs/locations). Secure: only a documented, alerted break-glass exclusion; insecure: broad trusted-network or group exclusions disabling MFA.",
+        "expected_output": "If no policy that is switched on asks for MFA, an empty list of exclusions shows nothing: leave the question open. Secure (true): nothing is left out, or everything that is left out belongs to one of five kinds. First, a few documented emergency accounts, each with a phishing-resistant sign-in of its own and an alert on every use. Microsoft recommends at least two, but a single one doesn't make the answer false. Second, the directory sync's own account, if it can sign in only from a named location that holds the sync server. Third, devices that the directory knows as compliant or hybrid joined. A policy that accepts such a device in place of MFA is fine in the same way. Fourth, whatever another policy covers: that policy is switched on, asks for MFA for the same people, applications, devices, networks and locations, and doesn't leave them out itself. Ask the owner whether it asks for MFA only under a further condition, such as a risky sign-in: if so, it doesn't count. Fifth, where Azure Virtual Desktop is used, its application \"Azure Virtual Desktop ARM Provider\", because Microsoft demands that it is left out. Insecure (false): a single exclusion that belongs to none of the five kinds, also if all others are fine. Examples, if no other policy covers them as the fourth kind says, are an emergency account that isn't documented, has no phishing-resistant sign-in of its own or raises no alert, a sync account that can also sign in from elsewhere, a kind of device, such as all phones, guests or a trusted network, and a group or a role with at least one member who belongs to none of the five kinds. A kind of device goes by what the browser says of itself, and anybody can change that. A policy in report-only mode doesn't count, neither for MFA nor for the limit on the sync's account. If the sync signs in as an application, an old sync account that is still left out counts like any other account. The owner says that there is no such document, sign-in, alert or limit: false, unless another policy covers this account as the fourth kind says. Nobody can show whether there is one, whether Azure Virtual Desktop is used although its application is left out, by what a policy leaves out devices, who is in a group or has a role, or what another policy covers: leave the question open, unless another exclusion already means false. An error, or no right to read the policies, answers nothing.",
         "source": "MITRE ATT&CK T1556.006 (exclude users from conditional access policies)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "push_number_matching_enabled",
     "option_description": "When push-based MFA is used, whether number-matching (challenge-code entry) is enabled so a user cannot blindly one-tap approve a fraudulent push.",
-    "security_impact": "Satisfies \"Anti-MFA-fatigue — number-matching and push rate-limiting\" — one of its OR-conditions — the countermeasure fires when push_number_matching_enabled is true, defeating blind-approval prompt-bombing (D3-MFA, ATT&CK M1032 / T1621).",
+    "security_impact": "The control \"Anti-MFA-fatigue — number-matching and push rate-limiting\" counts when this is true and \"Push Request Rate-Limiting Enabled\" is true. This defeats blind-approval prompt-bombing (D3-MFA, ATT&CK M1032 / T1621).",
     "how_to_obtain": [
       {
         "type": "api",
@@ -199,19 +207,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Query the authenticator/IdP push policy. Secure: number-matching (and ideally app context: app name + geo) enforced on all push prompts; insecure: simple one-tap approve.",
+        "expected_output": "Query the authenticator/IdP push policy. Secure: number-matching (and ideally app context: app name + geo) enforced on all push prompts; insecure: simple one-tap approve. If the owner shows in the policy that push is not a permitted factor for any account, there is no prompt to approve blindly: choose true, and note that push is not in use and who showed it.",
         "source": "MITRE ATT&CK T1621 MFA Request Generation; MITRE ATT&CK Mitigation M1032"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "push_request_rate_limiting_enabled",
     "option_description": "Whether MFA push/prompt generation is rate-limited/throttled per account with anomalous-prompt alerting, so an attacker cannot flood a user with approval prompts (prompt-bombing / MFA fatigue).",
-    "security_impact": "Satisfies \"Anti-MFA-fatigue — number-matching and push rate-limiting\" — one of its OR-conditions — the countermeasure fires when push_request_rate_limiting_enabled is true, throttling MFA-fatigue flooding (D3-MFA, ATT&CK M1032 / T1621).",
+    "security_impact": "The control \"Anti-MFA-fatigue — number-matching and push rate-limiting\" counts when this is true and \"Push Number-Matching Enabled\" is true. Rate-limiting the push requests throttles MFA-fatigue flooding (D3-MFA, ATT&CK M1032 / T1621).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -219,19 +228,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Confirm the IdP throttles/locks repeated MFA prompts and alerts on bursts of denied/ignored prompts. Secure: rate-limiting + anomalous-prompt alerting; insecure: unlimited push generation.",
+        "expected_output": "Confirm the IdP throttles/locks repeated MFA prompts and alerts on bursts of denied/ignored prompts. Secure: rate-limiting + anomalous-prompt alerting; insecure: unlimited push generation. If the owner shows in the policy that push is not a permitted factor for any account, choose true, and note that push is not in use and who showed it.",
         "source": "MITRE ATT&CK T1621 MFA Request Generation"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "step_up_reauth_for_sensitive_actions",
     "option_description": "Whether sensitive operations (privilege elevation, key/secret access, security/config changes) require a fresh MFA challenge beyond the initial session login.",
-    "security_impact": "Satisfies \"Step-up re-auth and bounded MFA session lifetime\" — its first OR-group — the countermeasure fires when step_up_reauth_for_sensitive_actions is true, limiting the value of a hijacked post-auth session for high-risk actions (D3-MFA, ATT&CK M1032 / T1539).",
+    "security_impact": "The control \"Step-up re-auth and bounded MFA session lifetime\" counts when this is true and \"MFA Session Lifetime Bounded\" is true. This limits the value of a hijacked post-auth session for high-risk actions (ATT&CK T1539).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -245,13 +255,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "mfa_session_lifetime_bounded",
     "option_description": "Whether authenticated sessions carry an AAL-appropriate bounded lifetime plus reauthentication interval rather than indefinite trust, limiting the value of a stolen session token.",
-    "security_impact": "Satisfies \"Step-up re-auth and bounded MFA session lifetime\" — its second OR-group — the countermeasure fires when mfa_session_lifetime_bounded is true, bounding the window a stolen session token can replay an MFA'd session (D3-MFA, ATT&CK M1032 / T1539).",
+    "security_impact": "The control \"Step-up re-auth and bounded MFA session lifetime\" counts when this is true and \"Step-Up Re-Auth for Sensitive Actions\" is true. This bounds the window in which a stolen session token can replay an MFA'd session (ATT&CK T1539).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -265,13 +276,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "session_idle_timeout_minutes",
     "option_description": "The configured idle-session timeout in minutes; the session is invalidated after no more than 30 minutes of inactivity when secure.",
-    "security_impact": "Satisfies \"Step-up re-auth and bounded MFA session lifetime\" — its third OR-group — the countermeasure fires when session_idle_timeout_minutes is less than or equal to 30, capping how long an unattended MFA'd session can be reused (D3-MFA, ATT&CK M1032 / T1539).",
+    "security_impact": "No control depends on this answer: \"Step-Up Re-Auth for Sensitive Actions\" and \"MFA Session Lifetime Bounded\" decide. An idle limit caps how long an unattended MFA'd session can be reused (ATT&CK T1539).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -279,7 +291,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Idle-session timeout value in minutes. Secure: <= 30 minutes of inactivity invalidates the session; insecure: > 30 minutes or no idle timeout.",
+        "expected_output": "Idle-session timeout value in minutes. Secure: <= 30 minutes of inactivity invalidates the session; insecure: > 30 minutes or no idle timeout. If there is no idle timeout, or the product shows 0 for \"off\", do not enter 0: leave the question unanswered and note it.",
         "source": "general-knowledge"
       }
     ],
@@ -292,7 +304,7 @@
   {
     "option_name": "secure_mfa_enrollment_and_recovery",
     "option_description": "Whether authenticator enrollment is identity-proofed and account/authenticator recovery re-establishes equivalent assurance without a weak self-service path (no knowledge-based reset, no unverified factor self-registration, no helpdesk social-engineering bypass).",
-    "security_impact": "Satisfies \"Secure enrollment, recovery, and MFA event auditing\" — one of its OR-conditions — the countermeasure fires when secure_mfa_enrollment_and_recovery is true, preventing attacker self-registration of a rogue factor or a weak recovery MFA-bypass (D3-MFA, ATT&CK M1018 / T1556.006).",
+    "security_impact": "The control \"Secure enrollment, recovery, and MFA event auditing\" counts when this is true and \"MFA Authentication Events Audited\" is true. This prevents attacker self-registration of a rogue factor or a weak recovery MFA-bypass (ATT&CK M1018 / T1556.006).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -306,27 +318,29 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   },
   {
     "option_name": "mfa_authentication_events_audited",
     "option_description": "Whether MFA authentication events (successes, failures, denied/ignored prompts, factor registrations, MFA-policy changes) are logged to a durable store and surfaced through alerting.",
-    "security_impact": "Satisfies \"Secure enrollment, recovery, and MFA event auditing\" — one of its OR-conditions — the countermeasure fires when mfa_authentication_events_audited is true, giving detection of fatigue attacks and MFA-bypass tampering (D3-MFA, ATT&CK M1047 / T1621, T1556.006).",
+    "security_impact": "The control \"Secure enrollment, recovery, and MFA event auditing\" counts when this is true and \"Secure MFA Enrollment & Recovery\" is true. This gives detection of fatigue attacks and MFA-bypass tampering (ATT&CK M1047, T1556.006).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Confirm MFA sign-in events, factor registrations, and MFA-policy changes are captured centrally and alerted.",
+        "instruction": "Confirm MFA sign-in events, factor registrations, denied or ignored prompts, and MFA-policy changes are captured centrally and alerted.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Confirm MFA sign-in events, factor registrations, and MFA-policy changes are captured centrally and alerted. Secure: events logged + reviewed; insecure: MFA changes/denied prompts not logged.",
+        "expected_output": "Secure: MFA sign-ins, factor registrations, denied or ignored prompts, and MFA-policy changes are all logged centrally, and alerting covers them; insecure: one of these is not logged, or there is no alerting.",
         "source": "MITRE ATT&CK Mitigation M1047 (Audit — review MFA actions, verify MFA enabled)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      true
+      true,
+      false
     ]
   }
 ]

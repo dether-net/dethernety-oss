@@ -32,10 +32,10 @@
       "Unarmored preauth exchange (no PKINIT/FAST)",
       "krbtgt key compromise / no rotation (Golden Ticket)",
       "Missing pre-authentication (AS-REP roasting)",
-      "Weak / legacy ticket encryption types (RC4/DES) and downgrade",
-      "Forged service ticket / pass-the-ticket",
       "Unconstrained / abused delegation (Bronze Bit)",
       "Weak service-account keys (Kerberoasting)",
+      "Weak / legacy ticket encryption types (RC4/DES) and downgrade",
+      "Forged service ticket / pass-the-ticket",
       "Insufficient TGS-request auditing & KDC exposure"
     ]
   },
@@ -86,8 +86,8 @@
       "krbtgt_rotated_on_schedule": true,
       "krbtgt_reset_twice_on_rotation": true,
       "krbtgt_password_age_days": 0,
-      "max_ticket_lifetime_hours": 0,
-      "max_renewable_lifetime_days": 0,
+      "max_ticket_lifetime_hours": 1,
+      "max_renewable_lifetime_days": 1,
       "pac_validation_enforced": true,
       "tgs_request_auditing_enabled": true,
       "kerberoasting_detection_alerting_enabled": true,
@@ -111,10 +111,10 @@
       "Unarmored preauth exchange (no PKINIT/FAST)",
       "krbtgt key compromise / no rotation (Golden Ticket)",
       "Missing pre-authentication (AS-REP roasting)",
-      "Weak / legacy ticket encryption types (RC4/DES) and downgrade",
-      "Forged service ticket / pass-the-ticket",
       "Unconstrained / abused delegation (Bronze Bit)",
       "Weak service-account keys (Kerberoasting)",
+      "Weak / legacy ticket encryption types (RC4/DES) and downgrade",
+      "Forged service ticket / pass-the-ticket",
       "Insufficient TGS-request auditing & KDC exposure"
     ]
   }

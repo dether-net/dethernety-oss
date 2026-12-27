@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -200,7 +200,7 @@
       "caa_method_binding_enforced": {
         "type": "boolean",
         "title": "CAA Account/Method Binding Enforced",
-        "description": "Attests that the domain publishes CAA records (RFC 8657) constraining issuance with accounturi= (bind to one ACME account) and validationmethods= (restrict the permitted domain-control method, e.g. dns-01 only), and that the CA honors them. When false, no CAA binding exists, so even a hijacked validation vantage point can pass an unauthorized method and a stolen account elsewhere can mint certs for the domain. Interpreted from `dig +short CAA <domain>` (accounturi/validationmethods present) and step-ca caaIdentities.",
+        "description": "Attests that the domain publishes CAA records (RFC 8657) constraining issuance with accounturi= (bind to one ACME account) and validationmethods= (restrict the permitted domain-control method, e.g. dns-01 only), and that the CA honors them. When false, no CAA binding exists, so even a hijacked validation vantage point can pass an unauthorized method and a stolen account elsewhere can mint certs for the domain. Read from `dig +short CAA <domain>` (accounturi/validationmethods present) and step-ca caaIdentities. The exposure fires when this is false, \"ACME Multi-Perspective Domain-Control Validation Enabled\" is false and \"DNSSEC Validated for DNS-01 Challenge\" is false.",
         "default": false
       },
       "dnssec_validated_for_dns_challenge": {
@@ -235,19 +235,19 @@
       "enrollee_supplies_subject_disabled": {
         "type": "boolean",
         "title": "Enrollee-Supplied Subject Constrained",
-        "description": "True when the CA constrains the requester-supplied CSR Subject/SAN/EKU to the identity the enrollment principal is authorized for (x509 name policy, certificate template, or disableCustomSANs on cloud provisioners), rather than blindly honoring whatever the CSR asks for. False is the ESC1-analogue exposure: a low-privilege enrollee can mint a certificate impersonating any host or user. step-ca X5C/JWK provisioners issue for ANY Subject by default unless a template/name-policy restricts. Fires (exposure) when false; secure value is true. Aligned to the workspace Certificate Authority vocabulary name.",
+        "description": "True when the CA constrains the requester-supplied CSR Subject/SAN/EKU to the identity the enrollment principal is authorized for (x509 name policy, certificate template, or disableCustomSANs on cloud provisioners), rather than blindly honoring whatever the CSR asks for. False is the ESC1-analogue exposure: a low-privilege enrollee can mint a certificate impersonating any host or user. step-ca X5C/JWK provisioners issue for ANY Subject by default unless a template/name-policy restricts. With ACME, the CA issues only names that the client has proved by a challenge: that counts as bounded, also without a template. OIDC counts as bounded if the CA takes the names from the ID token and not from the request, no enrolling client is one of the provisioner's administrators, and no template of your own takes names from the request. A cloud provisioner with disableCustomSANs: true also counts as bounded. SCEP, X5C and JWK need a template, a name policy or another check that ties the names to the client. The exposure fires when this is false; secure value is true.",
         "default": false
       },
       "custom_sans_allowed_unconstrained": {
         "type": "boolean",
         "title": "Custom SANs Allowed Unconstrained",
-        "description": "True when the provisioner accepts arbitrary requester-chosen SANs with no allow/deny bound — i.e. disableCustomSANs is off (false) on a cloud provisioner, or an X5C/JWK provisioner has no SAN-bounding template. Interpreted-boolean trigger that captures the disableCustomSANs control point from the opposite (insecure) polarity so the rule reads directly as a hazard. Fires (exposure) when true; secure value is false (custom SANs disabled / bounded). Kept distinct from the secure-true workspace SAN names because this attribute fires on is_true (opposite polarity).",
+        "description": "True when the provisioner accepts arbitrary requester-chosen SANs with no allow/deny bound — i.e. disableCustomSANs is off (false) on a cloud provisioner, or an X5C/JWK provisioner has no SAN-bounding template. With ACME, the CA issues only names that the client has proved by a challenge: that counts as bounded, also without a template. OIDC counts as bounded if the CA takes the names from the ID token and not from the request, no enrolling client is one of the provisioner's administrators, and no template of your own takes names from the request. A cloud provisioner with disableCustomSANs: true also counts as bounded. SCEP, X5C and JWK need a template, a name policy or another check that ties the names to the client. The exposure fires when the answer is true; secure value is false (custom SANs disabled / bounded).",
         "default": false
       },
       "issuance_template_or_name_policy_enforced": {
         "type": "boolean",
         "title": "Issuance Template / Name Policy Enforced",
-        "description": "True when an x509 certificate template or allow/deny name policy is attached to the enrollment provisioner that bounds the allowed DNS/IP SANs, Subject DN, and EKU per authorized identity. False means issuance is unconstrained by any template/policy (the absent-template X5C/JWK case), so the CA honors arbitrary Subject/SAN. Secondary trigger for the same ESC1-analogue weakness from the policy-enforcement angle. Fires (exposure) when false; secure value is true."
+        "description": "True when an x509 certificate template or allow/deny name policy is attached to the enrollment provisioner that bounds the allowed DNS/IP SANs, Subject DN, and EKU per authorized identity. With ACME, the CA issues only names that the client has proved by a challenge: that counts as bounded, also without a template. OIDC counts as bounded if the CA takes the names from the ID token and not from the request, no enrolling client is one of the provisioner's administrators, and no template of your own takes names from the request. A cloud provisioner with disableCustomSANs: true also counts as bounded. SCEP, X5C and JWK need a template, a name policy or another check that ties the names to the client. False means issuance is unconstrained (the absent-template X5C/JWK case), so the CA honors arbitrary Subject/SAN (an ESC1-analogue weakness). The exposure fires when this is false; secure value is true."
       },
       "enrollment_provisioner_type": {
         "type": "string",
@@ -261,7 +261,7 @@
           "cloud"
         ],
         "title": "Enrollment Provisioner Type",
-        "description": "Which provisioner mints certificates on this enrollment flow. Context for interpreting the SAN/Subject constraint: X5C/JWK default to 'any Subject', cloud provisioners expose disableCustomSANs, ACME finalize honors the CSR SANs. Not itself a trigger — disambiguates which constraint mechanism the assessor must check."
+        "description": "Which provisioner mints certificates on this enrollment flow. Context for interpreting the SAN/Subject constraint: X5C/JWK default to 'any Subject', cloud provisioners expose disableCustomSANs, with ACME, the CA issues only names that a challenge has proved. This answer shows which constraint mechanism the assessor must check. It raises no finding by itself."
       },
       "private_key_delivered_in_transit": {
         "type": "boolean",
@@ -279,12 +279,14 @@
         "type": "string",
         "enum": [
           "aes256_cbc",
+          "aes256_gcm",
           "aes128_cbc",
+          "aes128_gcm",
           "3des_cbc",
           "des_cbc"
         ],
         "title": "SCEP Payload Encryption Algorithm",
-        "description": "The SCEP encryptionAlgorithmIdentifier used to wrap the PKCS#7 enrollment payload (step-ca default 0 = DES-CBC). des_cbc/3des_cbc provide no real confidentiality for an issued private key carried in the SCEP response; secure value is aes256_cbc (encryptionAlgorithmIdentifier=2). Fires when the weak DES/3DES algorithms are selected."
+        "description": "The SCEP encryptionAlgorithmIdentifier used to wrap the PKCS#7 enrollment payload (step-ca default 0 = DES-CBC). des_cbc/3des_cbc provide no real confidentiality for an issued private key carried in the SCEP response. AES-128 and AES-256, in CBC or GCM mode, are secure. Fires when the weak DES/3DES algorithms are selected."
       },
       "enrollment_tokens_short_lived_single_use": {
         "type": "boolean",
@@ -301,7 +303,7 @@
       "provisioner_signing_key_protected": {
         "type": "boolean",
         "title": "Provisioner Signing Key Protected",
-        "description": "Attests that the provisioner signing key / JWK provisioner password / OIDC trust material is access-controlled, stored in a secret manager, and rotated — not broadly shared. Theft of the provisioner signing key lets an attacker mint trusted certs at will. Secure value is true; fires on the insecure (unprotected/broadly-shared key) state. Maps to dossier provisioner_token_protection custody/rotation.",
+        "description": "Attests that the provisioner signing key / JWK provisioner password / OIDC trust material is access-controlled, stored in a secret manager, and rotated — not broadly shared. Theft of the provisioner signing key lets an attacker mint trusted certs at will. Secure value is true; the exposure fires when the key is unprotected or broadly shared.",
         "default": false
       },
       "oidc_id_token_claims_validated": {
@@ -314,12 +316,12 @@
         "minimum": 1,
         "maximum": 3650,
         "title": "Maximum Issued Certificate Validity (Days)",
-        "description": "Maximum validity (in days) a certificate issued by this enrollment flow may carry, mapped from the provisioner's maxTLSCertDuration (step-ca claims; default 24h). Bounding lifetime caps the blast radius of a mis-issuance or compromised key and reduces reliance on revocation. HIGH_IS_INSECURE: values above ~397 days (the CA/Browser-Forum leaf cap) — and especially unbounded/multi-year durations up to the 3650-day schema maximum — mean a single mis-issued or stolen cert stays trusted for years. The all-insecure baseline (max validity) fires this condition; a hardened short maxTLSCertDuration (e.g. 24h-90d) stays below the threshold and stays silent. Aligned to the workspace Certificate Authority leaf-validity vocabulary name."
+        "description": "Maximum validity (in days) a certificate issued by this enrollment flow may carry, mapped from the provisioner's maxTLSCertDuration (step-ca claims; default 24h). Bounding lifetime caps the blast radius of a mis-issuance or compromised key and reduces reliance on revocation. A high value is insecure: values above ~397 days (the CA/Browser-Forum leaf cap) — and especially unbounded/multi-year durations up to the 3650 days this question accepts — mean a single mis-issued or stolen cert stays trusted for years. A short maxTLSCertDuration (e.g. 24h-90d) stays below the threshold and is secure."
       },
       "crl_or_ocsp_configured": {
         "type": "boolean",
         "title": "Revocation (CRL/OCSP) Configured",
-        "description": "Whether the enrollment flow's issued certificates carry a working revocation path (OCSP responder URI and/or CRL distribution point) so a mis-issued or compromised certificate can be recalled before natural expiry. Secure value is true (revocation reachable); the exposure fires on is_false (no OCSP/CRL), where — combined with long validity — a bad certificate is trusted with no recall mechanism for years. Maps to revocation_capability in the dossier (cert OCSP URI / CRL DP present). Aligned to the workspace Certificate Authority revocation vocabulary name.",
+        "description": "Whether the enrollment flow's issued certificates carry a working revocation path (OCSP responder URI and/or CRL distribution point) so a mis-issued or compromised certificate can be recalled before natural expiry. Secure value is true (revocation reachable); the exposure fires when this is false (no OCSP/CRL), where — combined with long validity — a bad certificate is trusted with no recall mechanism for years. Look for an OCSP URI or a CRL distribution point in the certificate.",
         "default": false
       },
       "issuance_rate_limiting_enabled": {
@@ -331,13 +333,13 @@
       "issuance_audit_logging_enabled": {
         "type": "boolean",
         "title": "Issuance Audit Logging Enabled",
-        "description": "Whether every issuance is recorded in a structured, immutable audit log capturing provisioner, principal, requested vs issued SAN/Subject, serial, validity (notAfter), and challenge type. When false, mis-issuance and provisioner abuse are undetectable and unattributable. Secure value: true. Aligned to the workspace issuance-audit vocabulary name.",
+        "description": "Whether every issuance is recorded in a structured, immutable audit log capturing provisioner, principal, requested vs issued SAN/Subject, serial, validity (notAfter), and challenge type. When false, mis-issuance and provisioner abuse are undetectable and unattributable. Secure value: true.",
         "default": false
       },
       "audit_logs_forwarded_to_siem": {
         "type": "boolean",
         "title": "Audit Logs Forwarded to SIEM",
-        "description": "Whether issuance audit records are shipped off-host to a SIEM / central log store rather than retained local-only and mutable. Local-only logs can be tampered with or wiped by an attacker who reaches the CA host, defeating detection of mis-issuance. Secure value: true. Aligned to the workspace SIEM-forwarding vocabulary name."
+        "description": "Whether issuance audit records are shipped off-host to a SIEM / central log store rather than retained local-only and mutable. Local-only logs can be tampered with or wiped by an attacker who reaches the CA host, defeating detection of mis-issuance. Secure value: true."
       }
     },
     "required": [

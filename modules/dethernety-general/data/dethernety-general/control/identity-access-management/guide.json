@@ -2,7 +2,7 @@
   {
     "option_name": "centralized_aaa_enabled",
     "option_description": "All human and service identities are governed through a central directory/SSO/identity service (Entra ID, Okta, LDAP/AD) rather than as unmanaged per-system local accounts, so account management, policy, and revocation flow from one authoritative source.",
-    "security_impact": "Satisfies \"Centralized identity governance\" — fires when centralized_aaa_enabled is true (AND-grouped with provisioning_requires_approval). Centralizing account management closes the shadow-directory blind spot, mitigating valid-account abuse and unauthorized account creation (ATT&CK M1018, T1078/T1136).",
+    "security_impact": "The control \"Centralized identity governance\" counts when this is true and \"Provisioning Requires Approval\" is true. Centralizing account management closes the shadow-directory blind spot, mitigating valid-account abuse and unauthorized account creation (ATT&CK M1018, T1078.003).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -25,13 +25,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "provisioning_requires_approval",
     "option_description": "Account creation and entitlement grants follow a documented, preferably automated, approval workflow tied to a joiner or role-change event, so access is authorized rather than ad hoc.",
-    "security_impact": "Satisfies \"Centralized identity governance\" — fires when provisioning_requires_approval is true (AND-grouped with centralized_aaa_enabled). Approval-gated provisioning mitigates unauthorized account creation for persistence (ATT&CK M1018, T1136).",
+    "security_impact": "The control \"Centralized identity governance\" counts when this is true and \"Centralized AAA Enabled\" is true. Provisioning that needs an approval mitigates unauthorized account creation for persistence (ATT&CK M1018).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -45,53 +46,56 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "offboarding_credential_revocation_enforced",
     "option_description": "A leaver workflow disables accounts and revokes credentials/sessions promptly on termination or role exit, so departed identities cannot retain valid credentials.",
-    "security_impact": "Satisfies \"Joiner-mover-leaver lifecycle enforcement\" — fires when offboarding_credential_revocation_enforced is true (AND-grouped with dormant_admin_accounts_disabled and dormant_account_disable_window_days <= 45). Prompt deprovisioning shrinks the pool of usable valid accounts, mitigating valid-account abuse (ATT&CK M1018, T1078).",
+    "security_impact": "The control \"Joiner-mover-leaver lifecycle enforcement\" counts when this is true, \"Dormant Admin Accounts Disabled\" is true and \"Dormant Account Disable Window (Days)\" is 45 or less. Prompt deprovisioning shrinks the pool of usable valid accounts, mitigating valid-account abuse (ATT&CK M1018, T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the documented deprovisioning process and reconcile the HR-termination list against active accounts to confirm terminated identities are disabled immediately.",
+        "instruction": "Review the documented deprovisioning process, reconcile the HR-termination list against active accounts, and check for sampled leavers when their accounts were disabled and their sessions and credentials revoked.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A documented deprovisioning process plus evidence (HR-termination list reconciled against active accounts) that terminated identities are disabled immediately. Secure: no active accounts for departed personnel; insecure: orphaned active accounts for terminated users.",
+        "expected_output": "Secure: no active accounts for departed personnel, and for the sampled leavers the account was disabled promptly, within the documented time, and their sessions, tokens, API keys and SSH keys were revoked. Insecure: an active account, or a credential or session that still works, for a departed user.",
         "source": "CIS Controls v8 Control 6 (Safeguard 6.2 — revoke access by disabling accounts immediately upon termination); NIST SP 800-53 AC-2 (disable accounts when no longer required)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "dormant_admin_accounts_disabled",
     "option_description": "An automated process disables dormant/inactive/orphaned accounts within a defined window and reconciles accounts lacking an owner, shrinking the pool of unused-but-valid credentials.",
-    "security_impact": "Satisfies \"Joiner-mover-leaver lifecycle enforcement\" — fires when dormant_admin_accounts_disabled is true (AND-grouped with offboarding_credential_revocation_enforced and dormant_account_disable_window_days <= 45). Disabling dormant accounts mitigates valid-account abuse via stale credentials (ATT&CK M1018, T1078).",
+    "security_impact": "The control \"Joiner-mover-leaver lifecycle enforcement\" counts when this is true, \"Offboarding Credential Revocation Enforced\" is true and \"Dormant Account Disable Window (Days)\" is 45 or less. Disabling dormant accounts mitigates valid-account abuse via stale credentials (ATT&CK M1018, T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Verify a configured inactivity policy (directory/IdP rule disabling accounts after N days of no logon) and pull an account report showing no enabled accounts past the inactivity threshold.",
+        "instruction": "Verify a configured inactivity policy (directory/IdP rule disabling accounts after N days of no logon) and pull an account report showing no enabled accounts past the inactivity threshold. Read also the last reconciliation of accounts without an owner.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A configured inactivity policy (e.g. directory/IdP rule disabling accounts after N days of no logon) and an account report showing no enabled accounts past the inactivity threshold. Secure: dormant accounts disabled within the window; insecure: long-idle accounts still enabled.",
+        "expected_output": "A configured inactivity policy (e.g. directory/IdP rule disabling accounts after N days of no logon) and an account report showing no enabled accounts past the inactivity threshold. Secure: dormant accounts are disabled automatically within the window, and a reconciliation finds and disables accounts without a current owner. Insecure: long-idle accounts, or accounts without an owner, still enabled.",
         "source": "CIS Controls v8 Control 5 (Safeguard 5.3 — disable dormant accounts after 45 days); NIST SP 800-53 AC-2(3) — disable accounts within a defined time period when expired, orphaned, policy-violating, or inactive"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "dormant_account_disable_window_days",
     "option_description": "The configured inactivity threshold (in days) that triggers automatic account disablement; <=45 days meets NIST AC-2(3) / CIS 5.3.",
-    "security_impact": "Satisfies \"Joiner-mover-leaver lifecycle enforcement\" — its condition (dormant_account_disable_window_days <= 45) is AND-grouped with dormant_admin_accounts_disabled and offboarding_credential_revocation_enforced. A tight window minimizes the lifetime of hijackable dormant credentials (ATT&CK M1018, T1078).",
+    "security_impact": "The control \"Joiner-mover-leaver lifecycle enforcement\" counts when the answer is 45 or less, \"Offboarding Credential Revocation Enforced\" is true and \"Dormant Admin Accounts Disabled\" is true. A tight window minimizes the lifetime of dormant credentials that can be hijacked (ATT&CK M1018, T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -99,7 +103,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A configured inactivity policy (e.g. directory/IdP rule disabling accounts after N days of no logon) and an account report showing no enabled accounts past the inactivity threshold. Secure: window <=45 days per AC-2(3)/CIS 5.3; insecure: long-idle accounts still enabled.",
+        "expected_output": "A configured inactivity policy (e.g. directory/IdP rule disabling accounts after N days of no logon) and an account report showing no enabled accounts past the inactivity threshold. Secure: window <=45 days per AC-2(3)/CIS 5.3; insecure: a longer window. If no rule ever disables dormant accounts, do not enter 0: leave the question unanswered and note it.",
         "source": "CIS Controls v8 Control 5 (Safeguard 5.3 — disable dormant accounts after 45 days); NIST SP 800-53 AC-2(3) — disable accounts within a defined time period when expired, orphaned, policy-violating, or inactive"
       }
     ],
@@ -112,7 +116,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Entitlements are assigned per least privilege via documented roles, granting only the access necessary for assigned duties and avoiding broad or default-admin grants.",
-    "security_impact": "Satisfies \"Least-privilege entitlement with periodic recertification\" — fires when least_privilege_access_enforced is true (AND-grouped with periodic_privilege_recertification). Least privilege limits the blast radius of a compromised identity, mitigating privilege escalation / account manipulation (ATT&CK M1018, T1098).",
+    "security_impact": "The control \"Least-privilege entitlement with periodic recertification\" counts when this is true and \"Periodic Privilege Recertification\" is true. Least privilege limits the blast radius of a compromised identity, mitigating privilege escalation / account manipulation (ATT&CK M1018, T1098).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -126,13 +130,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "periodic_privilege_recertification",
     "option_description": "Assigned entitlements (especially privileged ones) are reviewed on a recurring recertification/attestation cadence, with unjustified privileges removed, catching privilege creep and stale access.",
-    "security_impact": "Satisfies \"Least-privilege entitlement with periodic recertification\" — fires when periodic_privilege_recertification is true (AND-grouped with least_privilege_access_enforced). Recurring review mitigates accumulated/stale privilege used for escalation (ATT&CK M1018, T1098).",
+    "security_impact": "The control \"Least-privilege entitlement with periodic recertification\" counts when this is true and \"Least-Privilege Access Enforced\" is true. Recurring review mitigates accumulated/stale privilege used for escalation (ATT&CK M1018, T1098).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -146,13 +151,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "segregation_of_duties_enforced",
     "option_description": "A defined SoD ruleset blocks toxic entitlement combinations (e.g. one identity both requesting and approving) at grant time or flags them during recertification, so no single identity can complete a sensitive end-to-end action unchecked.",
-    "security_impact": "Satisfies \"Segregation of duties enforced\" — this is an OR-group on its own (the rule fires when segregation_of_duties_enforced is true OR no_shared_privileged_credentials is true). SoD enforcement mitigates account manipulation / privilege escalation by toxic combinations (ATT&CK M1018, T1098).",
+    "security_impact": "The control \"Segregation of duties enforced\" counts when this is true and \"No Shared Privileged Credentials\" is true. SoD enforcement mitigates account manipulation / privilege escalation by toxic combinations (ATT&CK M1018, T1098).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -166,13 +172,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "no_shared_privileged_credentials",
     "option_description": "Administrative work is performed under dedicated, individually-attributable admin accounts (separate from primary day-to-day accounts) with no shared/team logins, preserving accountability.",
-    "security_impact": "Satisfies \"Segregation of duties enforced\" — this is the second OR-group of that rule (it fires when no_shared_privileged_credentials is true OR segregation_of_duties_enforced is true). Individually-attributable admin accounts preserve accountability and mitigate account manipulation (ATT&CK M1018, T1098).",
+    "security_impact": "The control \"Segregation of duties enforced\" counts when this is true and \"Segregation of Duties Enforced\" is true. Individually-attributable admin accounts preserve accountability and mitigate account manipulation (ATT&CK M1018, T1098).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -180,19 +187,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Admin-account inventory showing one-to-one mapping to named individuals and separation from primary user accounts; no shared/team credentials. Secure: dedicated individual admin accounts; insecure: shared admin logins.",
+        "expected_output": "Admin-account inventory showing one-to-one mapping to named individuals and separation from primary user accounts; no shared/team credentials. Secure: dedicated individual admin accounts; insecure: shared admin logins. A break-glass account does not count against it if it is not in routine use, and each use is recorded with the person.",
         "source": "CIS Controls v8 Control 5 (5.4 — restrict administrator privileges to dedicated administrator accounts); NIST SP 800-53 AC-6(2)/AC-6(5)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "mfa_enforced_for_admin",
     "option_description": "MFA (ideally phishing-resistant) is enforced centrally — not merely available — for administrative, remote, and externally-exposed access, defeating credential theft and password brute force.",
-    "security_impact": "Satisfies \"Strong central authentication policy\" — this is one of that rule's three OR-groups (it fires when mfa_enforced_for_admin OR breached_password_screening_enabled OR rate_limiting_or_lockout_enabled is true). Enforced MFA mitigates credential brute force / password guessing (ATT&CK M1032, T1110).",
+    "security_impact": "The control \"Strong central authentication policy\" counts when this is true, \"Breached Password Screening Enabled\" is true and \"Rate Limiting or Lockout Enabled\" is true. Enforced MFA mitigates credential brute force / password guessing (ATT&CK M1032, T1110).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -206,33 +214,35 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "breached_password_screening_enabled",
     "option_description": "Central credential policy screens new/changed passwords against breach and common-password corpora and rejects matches, per NIST 800-63B.",
-    "security_impact": "Satisfies \"Strong central authentication policy\" — one of that rule's three OR-groups (it fires when breached_password_screening_enabled OR mfa_enforced_for_admin OR rate_limiting_or_lockout_enabled is true). Breach screening mitigates credential stuffing / password guessing (ATT&CK M1027/M1032, T1110).",
+    "security_impact": "The control \"Strong central authentication policy\" counts when this is true, \"MFA Enforced for Admin\" is true and \"Rate Limiting or Lockout Enabled\" is true. Breach screening mitigates credential stuffing / password guessing (ATT&CK M1027/M1032, T1110).",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "In the IdP/directory password/authentication policy settings, confirm breach-password screening is enabled and that there are no counterproductive composition/forced-rotation rules.",
+        "instruction": "In the IdP/directory password/authentication policy settings, confirm breach-password screening is enabled and rejects matches.",
         "command": null,
         "file_path": null,
         "navigation": "IdP / directory -> Password / authentication policy settings",
-        "expected_output": "Minimum length and rate-limiting configured; breach-password screening enabled; no composition/forced-rotation rules. Secure: aligned with 800-63B; insecure: short minimums, no breach screening, or rotation-on-schedule.",
+        "expected_output": "New and changed passwords are checked against lists of breached and common passwords, and matches are rejected (secure). No screening, or screening that only reports or audits, is insecure. If nobody can sign in with a password, also not as a fallback or for a recovery, and the owner shows it: true, with a note that says so and who showed it. Minimum length, composition and rotation rules do not decide this question.",
         "source": "NIST SP 800-63B (§5.1.1.2 verifier requirements: salted memory-hard hashing, min length, breach screening, rate-limit <=100); CIS Controls v8 Control 5 (5.2 — >=8 with MFA, >=14 without)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "rate_limiting_or_lockout_enabled",
     "option_description": "Authentication rate-limiting, lockout, or adaptive throttling on failed attempts at the central authN endpoint protects against brute force and password spraying.",
-    "security_impact": "Satisfies \"Strong central authentication policy\" — one of that rule's three OR-groups (it fires when rate_limiting_or_lockout_enabled OR mfa_enforced_for_admin OR breached_password_screening_enabled is true). Throttling/lockout mitigates credential brute force and spraying (ATT&CK M1032, T1110).",
+    "security_impact": "The control \"Strong central authentication policy\" counts when this is true, \"MFA Enforced for Admin\" is true and \"Breached Password Screening Enabled\" is true. Throttling/lockout mitigates credential brute force and spraying (ATT&CK M1032, T1110).",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -240,19 +250,20 @@
         "command": null,
         "file_path": null,
         "navigation": "IdP / directory -> Password / authentication policy settings",
-        "expected_output": "Minimum length and rate-limiting configured; breach-password screening enabled; no composition/forced-rotation rules. Secure: throttle/lockout enabled on failed attempts; insecure: no lockout/throttle.",
+        "expected_output": "Secure: throttle/lockout enabled on failed attempts; insecure: no lockout/throttle. If nobody can sign in with a password or a code that somebody could guess, also not as a fallback or for a recovery, and the owner shows it: true, with a note that says so and who showed it. The other password rules do not decide this question.",
         "source": "NIST SP 800-63B (§5.1.1.2 verifier requirements: salted memory-hard hashing, min length, breach screening, rate-limit <=100); CIS Controls v8 Control 5 (5.2 — >=8 with MFA, >=14 without)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "federation_trust_validated",
     "option_description": "Relying parties validate the federation/SSO trust relationship (issuer, certificate/metadata) before accepting assertions, instead of blindly trusting unverified IdPs.",
-    "security_impact": "Satisfies \"Federation assertion security validated\" — fires when federation_trust_validated is true (AND-grouped with saml_assertion_signature_verified and audience_claim_validated). Validating the trust mitigates assertion forgery / federated-credential theft (ATT&CK T1606; cf. CVE-2024-8883).",
+    "security_impact": "The control \"Federation assertion security validated\" counts when this is true, \"SAML Assertion Signature Verified\" is true and \"Audience Claim Validated\" is true. Validating the trust mitigates assertion forgery / federated-credential theft (ATT&CK T1606; cf. CVE-2024-8698).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -260,19 +271,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RP/SP configuration showing assertion signature verification enabled, audience restriction enforced, assertion lifetime bounded, and per-RP signing keys. Secure: trust validated by every RP; insecure: any RP accepting assertions from an unverified issuer.",
+        "expected_output": "The RP/SP configuration shows that every RP accepts assertions only from a named issuer whose certificate or metadata it checks: true. One RP accepts assertions from an unverified issuer: false. If nobody can show it for an RP, leave the question open, unless another RP already means false. Signature and audience have their own questions.",
         "source": "NIST SP 800-63C Federation and Assertions (assertions SHALL be signed over the full assertion; all RPs SHALL check audience; time-limited; per-RP symmetric keys; FAL ladder)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "saml_assertion_signature_verified",
     "option_description": "SAML/OIDC assertion signatures are verified over the full assertion, and unsigned or alg-none assertions are rejected.",
-    "security_impact": "Satisfies \"Federation assertion security validated\" — fires when saml_assertion_signature_verified is true (AND-grouped with federation_trust_validated and audience_claim_validated). Full-assertion signature verification mitigates assertion forgery/replay (ATT&CK T1606; cf. CVE-2024-8883).",
+    "security_impact": "The control \"Federation assertion security validated\" counts when this is true, \"Federation Trust Validated\" is true and \"Audience Claim Validated\" is true. Verifying the signature over the full assertion mitigates assertion forgery/replay (ATT&CK T1606; cf. CVE-2024-8698).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -280,59 +292,62 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RP/SP configuration showing assertion signature verification enabled over the full assertion, audience restriction enforced, assertion lifetime bounded, and per-RP signing keys. Secure: signature validated by every RP; insecure: any RP accepting unsigned assertions.",
+        "expected_output": "The RP/SP configuration shows that every RP verifies the signature over the full assertion and rejects unsigned and alg-none assertions: true. One RP accepts an unsigned or alg-none assertion, or checks only a fragment: false. If nobody can show it for an RP, leave the question open, unless another RP already means false.",
         "source": "NIST SP 800-63C Federation and Assertions (assertions SHALL be signed over the full assertion; all RPs SHALL check audience; time-limited; per-RP symmetric keys; FAL ladder)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "audience_claim_validated",
     "option_description": "Every relying party enforces the assertion audience/recipient restriction, so an assertion minted for another RP is rejected — blocking cross-RP injection.",
-    "security_impact": "Satisfies \"Federation assertion security validated\" — fires when audience_claim_validated is true (AND-grouped with federation_trust_validated and saml_assertion_signature_verified). Audience enforcement mitigates cross-RP assertion injection (ATT&CK T1606; cf. CVE-2024-8883).",
+    "security_impact": "The control \"Federation assertion security validated\" counts when this is true, \"Federation Trust Validated\" is true and \"SAML Assertion Signature Verified\" is true. Enforcing the audience mitigates the injection of an assertion from one relying party into another (ATT&CK T1606).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Verify each RP enforces the audience (entityID/client_id) restriction so assertions issued for another RP are rejected; confirm assertion lifetimes are bounded.",
+        "instruction": "Verify each RP enforces the audience (entityID/client_id) restriction so assertions issued for another RP are rejected.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RP/SP configuration showing audience (entityID/client_id) restriction enforced and assertion lifetime bounded. Secure: audience validated by every RP; insecure: any RP accepting an audience-unrestricted assertion.",
+        "expected_output": "The RP/SP configuration shows that every RP rejects an assertion that names another audience (entityID/client_id) or none: true. One RP accepts such an assertion: false. If nobody can show it for an RP, leave the question open, unless another RP already means false.",
         "source": "NIST SP 800-63C Federation and Assertions (assertions SHALL be signed over the full assertion; all RPs SHALL check audience; time-limited; per-RP symmetric keys; FAL ladder)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "identity_access_audit_logging_enabled",
     "option_description": "Account-lifecycle and authN/authZ events (creations, privilege changes, logins, MFA, federation) are logged centrally with credential material scrubbed, so account manipulation and abuse are detectable and attributable.",
-    "security_impact": "Satisfies \"Identity and access audit logging\" — this is an OR-group on its own (the rule fires when identity_access_audit_logging_enabled is true OR service_account_inventory_governed is true). Central audit logging mitigates unauthorized account creation and undetected privilege change (ATT&CK M1018, T1136/T1098).",
+    "security_impact": "The control \"Identity and access audit logging\" counts when this is true and \"Service Account Inventory Governed\" is true. Central audit logging mitigates unauthorized account creation and undetected privilege change (ATT&CK T1136/T1098).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Confirm the central log/SIEM contains account create/modify/disable, privilege-change, and authentication (incl. MFA/federation) events for in-scope identities, with credential material scrubbed.",
+        "instruction": "Confirm the central log/SIEM contains account create/modify/disable, privilege-change, authentication (incl. MFA/federation) and authorization events for in-scope identities, with credential material scrubbed.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Central log/SIEM contains account create/modify/disable, privilege-change, and authentication (incl. MFA/federation) events for in-scope identities. Secure: events present and centralized; insecure: missing or local-only.",
+        "expected_output": "Central log/SIEM contains account create/modify/disable, privilege-change, authentication (incl. MFA/federation) and authorization events for in-scope identities, and the logging configuration redacts passwords, tokens and keys. Secure: all of this. Insecure: events missing or local-only, or credentials in the log.",
         "source": "NIST SP 800-53 AC-2(12) (monitor accounts for atypical usage) and AC-6(9) (log execution of privileged functions); NIST SP 800-63B Rev 4 §5.2.10 (audit authentication events with credential material scrubbed)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "service_account_inventory_governed",
     "option_description": "Non-human (service) identities are inventoried with owners, scoped to least privilege, and subjected to the same lifecycle and recertification governance as human accounts, so machine credentials are not an ungoverned blind spot.",
-    "security_impact": "Satisfies \"Identity and access audit logging\" — this is the second OR-group of that rule (it fires when service_account_inventory_governed is true OR identity_access_audit_logging_enabled is true). Governing service accounts mitigates valid-account abuse via ungoverned machine credentials (ATT&CK M1018, T1078).",
+    "security_impact": "The control \"Identity and access audit logging\" counts when this is true and \"Identity & Access Audit Logging Enabled\" is true. Governing service accounts mitigates valid-account abuse via ungoverned machine credentials.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -340,13 +355,14 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A maintained inventory of service accounts with owners and scoped privileges, included in recertification. Secure: inventoried and governed; insecure: unknown/unowned service accounts.",
+        "expected_output": "A maintained inventory of service accounts with owners and scoped privileges, included in recertification. Secure: inventoried and governed; insecure: unknown/unowned service accounts. If the owner shows that there are no service accounts or other non-human identities: true, with a note that says so and who showed it. If nobody has looked, leave the question open.",
         "source": "CIS Controls v8 Control 5 (5.5 — inventory service accounts); NIST SP 800-53 AC-2 (account types defined and managed)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   }
 ]

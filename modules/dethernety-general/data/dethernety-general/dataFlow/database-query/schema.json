@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -200,7 +200,7 @@
       "untrusted_input_concatenated_into_query_or_command": {
         "type": "boolean",
         "title": "Untrusted Input Concatenated Into Query Or Command",
-        "description": "Attestation: at least one code path on this data flow builds the query, command, or filter by concatenating or interpolating untrusted input directly (SQL/CQL/Cypher string-building, MongoDB operator/JSON injection, Elasticsearch/OpenSearch query-DSL string concatenation, or Redis CRLF/command or EVAL/Lua injection). When true, the engine cannot distinguish data from structure and the path is exploitable for injection regardless of any sibling validation. Independent of parameterized_or_safe_query_construction because a flow may use safe binding on most paths while still concatenating on one outlier helper; both triggers are kept so either failure mode fires the exposure.",
+        "description": "Attestation: at least one code path on this data flow builds the query, command, or filter by concatenating or interpolating untrusted input directly (SQL/CQL/Cypher string-building, MongoDB operator/JSON injection, Elasticsearch/OpenSearch query-DSL string concatenation, or Redis CRLF/command or EVAL/Lua injection). When true, the engine cannot distinguish data from structure and the path is exploitable for injection regardless of any sibling validation. Asked separately from \"Parameterized / Safe Query Construction\" because a flow may use safe binding on most paths while still concatenating on one outlier helper; a true answer here raises the exposure even when that one is true.",
         "default": false
       },
       "per_workload_db_identity_used": {
@@ -236,7 +236,7 @@
       "pii_excluded_from_logs": {
         "type": "boolean",
         "title": "PII Excluded from Logs",
-        "description": "Attestation: raw PII (card numbers, emails, SSNs, names) bound into query parameters is NOT written to the database/driver log store. Secure when pgaudit.log_parameter is OFF in production AND the application's driver/ORM SQL-logging layer is set to log statement text only (no bind values), so a breach of the log store does not become a parallel breach of the PII table. Fires when raw bind values are mirrored into logs.",
+        "description": "Attestation: raw PII (card numbers, emails, SSNs, names) bound into query parameters is NOT written to the database/driver log store. Secure when pgaudit.log_parameter is OFF in production AND the application's driver/ORM SQL-logging layer is set to log statement text only (no bind values), and the database's other logs that people or log systems read, such as its error log and those of log_statement and log_min_duration_statement, hold no personal data either, so a breach of the log store does not become a parallel breach of the PII table. A log counts as free of personal data if a proxy masks the data before it gets there, even if a setting such as pgaudit.log_parameter is on. Fires when raw bind values are mirrored into logs.",
         "default": false
       },
       "secrets_masked_in_logs": {
@@ -248,13 +248,13 @@
       "data_store_publicly_routable": {
         "type": "boolean",
         "title": "Data Store Publicly Routable",
-        "description": "Interpreted attestation: the database endpoint serving this flow is reachable from the public internet — its security group / firewall allows 0.0.0.0/0 (or ::/0) on the DB port, OR listen_addresses is bound to all interfaces on a publicly-routable NIC. Secure value is false (the DB sits in a private subnet / is only reachable from the app tier). When true, mass internet scanners discover the listener within hours and credential-stuff against any known/leaked role — the precondition for the public-listener brute-force vector.",
+        "description": "True when the database endpoint serving this flow is reachable from the public internet — it has a public address and its security group / firewall allows 0.0.0.0/0 (or ::/0) on the DB port, OR something with a public address passes the internet on to its port, also if its security group lets in only that one, OR no security group or firewall limits the port and listen_addresses is bound to all interfaces on a publicly-routable NIC. A load balancer, proxy or port forwarding with a public address makes the port behind it reachable from the internet too, if it passes connections from there on to it. One that lets in only allowed hosts doesn't count. Secure value is false (the DB sits in a private subnet / is only reachable from the app tier). When true, mass internet scanners discover the listener within hours and credential-stuff against any known/leaked role — the precondition for the public-listener brute-force vector.",
         "default": false
       },
       "data_tier_ingress_scoped_per_workload_identity": {
         "type": "boolean",
         "title": "Data-Tier Ingress Scoped Per Workload Identity",
-        "description": "Interpreted attestation: ingress to the data tier on this flow is constrained to the specific application workload's identity — security-group source is the app-tier SG (not 0.0.0.0/0, not a shared bastion SG, not a broad VPC CIDR), and pg_hba.conf / equivalent restricts the source range to that workload. Secure value is true. When false, any host that can reach the VPC (or the internet) can attempt the DB port — the network half of the brute-force precondition that pairs with data_store_publicly_routable.",
+        "description": "True when ingress to the data tier on this flow is constrained to the specific application workload's identity — security-group source is the app-tier SG (not 0.0.0.0/0, not a shared bastion SG, not a broad VPC CIDR), and pg_hba.conf / equivalent restricts the source range to that workload. Secure value is true. When false, any host that can reach the VPC (or the internet) can attempt the DB port — the network half of the brute-force precondition that pairs with \"Data Store Publicly Routable\".",
         "default": false
       }
     },

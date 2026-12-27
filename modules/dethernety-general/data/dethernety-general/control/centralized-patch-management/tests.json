@@ -5,16 +5,16 @@
     "input": {
       "automated_os_patch_management_enabled": false,
       "automated_application_patch_management_enabled": false,
-      "os_patch_deployment_cadence_days": 0,
+      "os_patch_deployment_cadence_days": 31,
       "emergency_out_of_band_patch_path": false,
-      "critical_patch_window_days": 0,
+      "critical_patch_window_days": 8,
       "documented_vulnerability_and_remediation_process": false,
       "patch_coverage_of_inventory_complete": false,
       "firmware_and_network_device_patch_coverage": false,
       "third_party_and_agent_patch_coverage": false,
       "vulnerability_scanning_feeds_prioritization": false,
-      "internal_scan_interval_days": 0,
-      "external_scan_interval_days": 0,
+      "internal_scan_interval_days": 91,
+      "external_scan_interval_days": 31,
       "remediation_rate_measured_between_scans": false,
       "patch_tested_in_staging_before_production": false,
       "patch_rollback_path_exists": false,
@@ -22,9 +22,7 @@
       "update_source_integrity_verified": false,
       "patch_compliance_reporting_and_metrics": false
     },
-    "expectedCountermeasures": [
-      "Vulnerability scanning feeds risk-based prioritization"
-    ]
+    "expectedCountermeasures": []
   },
   {
     "name": "All Secure",
@@ -51,8 +49,8 @@
     },
     "expectedCountermeasures": [
       "Patch testing, staged rollout, and rollback",
-      "Automated patch deployment on cadence",
       "Risk-based critical-SLA and emergency out-of-band patch path",
+      "Automated patch deployment on cadence",
       "Vulnerability scanning feeds risk-based prioritization",
       "Change-controlled deployment from a verified update source",
       "Complete patch coverage across the asset and software inventory",
@@ -83,13 +81,13 @@
       "patch_compliance_reporting_and_metrics": true
     },
     "expectedCountermeasures": [
-      "Automated patch deployment on cadence",
+      "Patch testing, staged rollout, and rollback",
       "Risk-based critical-SLA and emergency out-of-band patch path",
+      "Automated patch deployment on cadence",
+      "Vulnerability scanning feeds risk-based prioritization",
       "Change-controlled deployment from a verified update source",
       "Complete patch coverage across the asset and software inventory",
-      "Vulnerability scanning feeds risk-based prioritization",
-      "Patch compliance reporting and metrics",
-      "Patch testing, staged rollout, and rollback"
+      "Patch compliance reporting and metrics"
     ]
   },
   {

@@ -107,6 +107,14 @@ _webhook_replay_attack_def := {
             "attributes": {
                 "justification": "Replaying a captured signed event duplicates fulfilment / manipulates transaction state \u2014 data manipulation via the trusted webhook channel."
             }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1657",
+            "attributes": {
+                "justification": "An adversary can replay a captured, validly signed payment webhook to trigger fulfilment again and gain value that was never paid for."
+            }
         }
     ],
     "attack_vector": "NETWORK"

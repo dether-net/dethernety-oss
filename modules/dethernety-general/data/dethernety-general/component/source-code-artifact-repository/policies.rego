@@ -4,7 +4,7 @@ package _dt_built_in.exposures.source_code_artifact_repository
 
 _weak_access_control_maintainer_account_takeover_def := {
     "name": "Weak access control / maintainer account takeover",
-    "description": "Human access not gated by enterprise SSO with phishing-resistant MFA (WebAuthn/FIDO2) \u2014 local accounts allowed, MFA optional or SMS-based \u2014 lets a phished or password-sprayed maintainer credential become a valid-account foothold at the supply-chain root, compounded by over-broad base permissions (Write/Admin default) and many org owners. The attacker can push code, alter settings, and exfiltrate private source.",
+    "description": "Human access not gated by enterprise SSO with phishing-resistant MFA (WebAuthn/FIDO2) \u2014 accounts that get in past it, MFA optional or SMS-based \u2014 lets a phished or password-sprayed maintainer credential become a valid-account foothold at the supply-chain root, compounded by over-broad base permissions (Write/Admin default) and many org owners. The attacker can push code, alter settings, and exfiltrate private source.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -144,7 +144,7 @@ exposures contains _unsigned_unverified_artifacts_with_no_provenance_def if {
 
 _over_privileged_ci_tokens_oidc_federation_failures_def := {
     "name": "Over-privileged CI tokens / OIDC federation failures",
-    "description": "A write-all default GITHUB_TOKEN (no per-workflow `permissions: { contents: read }` block) or long-lived PATs / static cloud access keys stored as Actions secrets instead of short-lived OIDC (`id-token: write`) scoped by the `sub` claim let compromised workflow code tamper with repos or pivot into cloud; a wildcard OIDC trust subject defeats the federation boundary even when OIDC is used.",
+    "description": "A GITHUB_TOKEN that can do more than its job needs (the default isn't read-only, or a job has no narrow `permissions:` block, its own or its workflow's) or long-lived PATs / static cloud access keys stored as Actions secrets instead of short-lived OIDC (`id-token: write`) scoped by the `sub` claim let compromised workflow code tamper with repos or pivot into cloud; a wildcard OIDC trust subject defeats the federation boundary even when OIDC is used. CI secrets or installed apps that every workflow of the organization can use widen the damage of a single compromised one.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",

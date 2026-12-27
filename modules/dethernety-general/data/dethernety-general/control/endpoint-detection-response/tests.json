@@ -35,9 +35,9 @@
     },
     "expectedCountermeasures": [
       "EDR agent present on all endpoints with tamper protection",
+      "Application allowlisting / execution control enforced",
       "Anti-ransomware mass-change detection and rollback enabled",
       "Real-time behavioral detection enabled",
-      "Application allowlisting / execution control enforced",
       "Centralized telemetry forwarded to monitored SIEM/SOC",
       "Automated containment and host isolation enabled",
       "Detection content and engine kept current"
@@ -60,12 +60,12 @@
       "monitored_response_function_present": true
     },
     "expectedCountermeasures": [
-      "Anti-ransomware mass-change detection and rollback enabled",
       "EDR agent present on all endpoints with tamper protection",
-      "Real-time behavioral detection enabled",
       "Application allowlisting / execution control enforced",
-      "Automated containment and host isolation enabled",
+      "Anti-ransomware mass-change detection and rollback enabled",
+      "Real-time behavioral detection enabled",
       "Centralized telemetry forwarded to monitored SIEM/SOC",
+      "Automated containment and host isolation enabled",
       "Detection content and engine kept current"
     ]
   },

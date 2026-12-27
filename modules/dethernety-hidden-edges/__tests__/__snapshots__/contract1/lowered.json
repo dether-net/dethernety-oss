@@ -1,8 +1,8 @@
 {
  "contract": 1,
  "module": "dethernety-hidden-edges",
- "version": "0.3.0",
- "table_hash": "a30b7d5ccb22a095071c98cf05e0a97109969678ba83dcf1114fbd98cfcae919",
+ "version": "0.4.0",
+ "table_hash": "342642deec7f802cd12ac8ab6e30c78040ce53f1fc35022b3e9140f43a3c5603",
  "regime": {
   "kg": "kg_present"
  },

@@ -5,7 +5,7 @@
       "public_endpoint_exposed": {
         "type": "boolean",
         "title": "Public Endpoint Exposed",
-        "description": "Presence discriminator: TRUE when the workload's invocation endpoint can be reached directly from the internet (a vendor-assigned default URL or public ingress), or through an internet-facing gateway or load balancer that passes unauthenticated requests to it. FALSE when it is reachable only from the organization's private network or a designated front door that itself authenticates callers. It gates the public-invocation checks and never fires on its own."
+        "description": "TRUE when the workload's invocation endpoint can be reached directly from the internet (a vendor-assigned default URL or public ingress), or through an internet-facing gateway or load balancer that passes unauthenticated requests to it. FALSE when it is reachable only from the organization's private network or a designated front door that itself authenticates callers. The questions \"Invocation Path Not Bypassable\" and \"Runtime Version Supported\" raise a finding only when this is true. \"Invocation Authentication Required\" and \"Invocation Authorization Scoped\" are read together with this one. This question raises no finding by itself."
       },
       "invocation_authentication_required": {
         "type": "boolean",
@@ -20,7 +20,7 @@
       "invocation_authorization_scoped": {
         "type": "boolean",
         "title": "Invocation Authorization Scoped",
-        "description": "TRUE when authenticated callers are also restricted to the intended principals, audiences, clients or scopes. FALSE when any authenticated identity, for example any user of the identity provider, may invoke the workload. A non-public workload that accepts calls from anyone who can reach it is FALSE. On a public endpoint whose invocations are not authenticated at all, the unauthenticated-invocation check reports the case and this one stays silent."
+        "description": "TRUE when authenticated callers are also restricted to the intended principals, audiences, clients or scopes. FALSE when any authenticated identity, for example any user of the identity provider, may invoke the workload. A non-public workload that accepts calls from anyone who can reach it is FALSE. On a public endpoint whose invocations are not authenticated at all, the unauthenticated-invocation check reports the case and this one raises no finding."
       },
       "deployment_basic_credentials_disabled": {
         "type": "boolean",
@@ -75,7 +75,7 @@
       "log_pipeline_tamper_resistant": {
         "type": "boolean",
         "title": "Log Pipeline Tamper-Resistant",
-        "description": "TRUE when identities close to the workload (its execution identity, its deployers) cannot silence its logging, for example by removing log-write permissions, adding exclusion filters or deleting sinks. FALSE when they can."
+        "description": "TRUE when the workload's own identity cannot silence its logging, for example by removing log-write permissions, adding exclusion filters or deleting sinks, and when every such change by a deployer raises an alert to somebody outside the deployers' team that the deployers can't switch off. FALSE when the workload's identity can do it, or a deployer can without such an alert."
       },
       "resource_ceiling_configured": {
         "type": "boolean",

@@ -64,7 +64,7 @@ exposures contains _host_namespace_sharing_and_sensitive_mounts_def if {
 
 _weak_kernel_sharing_confinement_def := {
     "name": "Weak kernel-sharing confinement",
-    "description": "Defence-in-depth confinement broken: seccomp=unconfined, AppArmor/SELinux unconfined/disabled, no-new-privileges absent, or running as root with no userns-remap (container-root == host-root) \u2014 the precondition stack for cgroup release_agent escape and in-container setuid privesc.",
+    "description": "Defence-in-depth confinement broken: seccomp=unconfined, AppArmor/SELinux unconfined/disabled, no-new-privileges absent, or running as root with neither userns-remap nor an engine that runs as an ordinary user, or in the host's user namespace (container-root == host-root) \u2014 the precondition stack for cgroup release_agent escape and in-container setuid privesc.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -100,7 +100,7 @@ exposures contains _weak_kernel_sharing_confinement_def if {
 
 _unpatched_container_runtime_def := {
     "name": "Unpatched container runtime",
-    "description": "An out-of-date runc allows escape to host root \u2014 CVE-2019-5736 (/proc/self/exe overwrite of host runc) and CVE-2024-21626 (leaked fd \u2192 working dir in host fs; fixed runc 1.1.12). Either yields host root from inside the sandbox.",
+    "description": "An out-of-date runc allows escape to host root \u2014 CVE-2019-5736 (/proc/self/exe overwrite of host runc) and CVE-2024-21626 (leaked fd \u2192 working dir in host fs; fixed runc 1.1.12). Either yields host root from inside the sandbox. Three more flaws came in November 2025 (CVE-2025-31133, CVE-2025-52565, CVE-2025-52881; fixed in 1.2.8, 1.3.3 and 1.4.0-rc.3). Later flaws of this kind count too, and so do those of containerd and of the container engine. The finding also shows while nobody has answered whether the runtime has the fixes.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -171,7 +171,7 @@ exposures contains _missing_cgroup_resource_limits_def if {
 
 _untrusted_unverified_image_def := {
     "name": "Untrusted / unverified image at the supply-chain boundary",
-    "description": "Image not pinned to an immutable @sha256 digest (a mutable :latest tag can be re-pointed to a malicious build), signature/content-trust unverified (no Cosign/Sigstore or DOCKER_CONTENT_TRUST=1), or secrets baked into layers \u2014 letting untrusted or credential-leaking code into the sandbox regardless of runtime hardening.",
+    "description": "Image not pinned to an immutable @sha256 digest (a mutable :latest tag can be re-pointed to a malicious build), signature unverified (no check with Cosign, Notation or an admission policy), or secrets baked into layers \u2014 letting untrusted or credential-leaking code into the sandbox regardless of runtime hardening.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",

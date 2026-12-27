@@ -99,12 +99,12 @@
           "none"
         ],
         "title": "Rate Limit / Bot Action",
-        "description": "The action applied when a rate-based or bot-mitigation rule matches. Only an enforcing action (block, captcha, challenge) actually throttles abusive volume; count/allow merely observe and do not stop the abuse. The secure-firing values are the enforcing actions."
+        "description": "The action applied when a rate-based or bot-mitigation rule matches. Only an enforcing action (block, captcha, challenge) actually throttles abusive volume; count/allow merely observe and do not stop the abuse. The control counts when this is \"block\", \"captcha\" or \"challenge\" and at least one of \"Rate Limiting Enabled\" and \"Bot Mitigation Enabled\" is true."
       },
       "waf_request_body_inspection_enabled": {
         "type": "boolean",
         "title": "Request Body Inspection Enabled",
-        "description": "Attests that WAF request-body access/inspection is enabled so payloads (POST bodies, multipart uploads) are parsed and screened rather than passed through uninspected. When false, oversized bodies and web-shell upload payloads bypass content rules.",
+        "description": "Attests that WAF request-body access/inspection is enabled so payloads (POST bodies, multipart uploads) are parsed and screened rather than passed through uninspected. If the WAF inspects only the first part of a body, larger bodies have to be blocked. An address that needs larger uploads may be left out of this limit by a rule of its own, if the application checks these uploads itself. When false, oversized bodies and web-shell upload payloads bypass content rules.",
         "default": false
       },
       "file_upload_limits_enforced": {
@@ -146,7 +146,7 @@
           "none"
         ],
         "title": "Origin Access Enforcement Mechanism",
-        "description": "Which mechanism enforces WAF-only origin access, for assessor context. Not itself a trigger — the boolean attestations direct_to_origin_blocked and origin_access_restricted_to_waf carry the polarity."
+        "description": "Which mechanism enforces WAF-only origin access, for assessor context. This answer doesn't count as protection by itself; \"Direct-to-Origin Access Blocked\" and \"Origin Access Restricted to WAF\" say whether the origin is protected."
       },
       "waf_audit_logging_enabled": {
         "type": "boolean",

@@ -1,0 +1,9 @@
+{
+  "id": "d5cd9bec-9dcf-4518-b627-5a57a228e1f0",
+  "name": "Mail Submission",
+  "classType": "dataFlow",
+  "type": "dataFlow",
+  "description": "Mail submission, also called SMTP submission, a mail client's outgoing connection, or an application sending email: a client or service hands a message to its own mail server for delivery, signing in with SMTP AUTH. Security-relevant because it carries the sender's credentials as well as the message.",
+  "category": "Messaging Traffic",
+  "status": "reviewed"
+}

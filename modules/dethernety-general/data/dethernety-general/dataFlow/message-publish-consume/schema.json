@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -200,25 +200,25 @@
       "anonymous_broker_access_disabled": {
         "type": "boolean",
         "title": "Anonymous Broker Access Disabled",
-        "description": "Attestation: anonymous and default-credential access to the broker is explicitly disabled (Mosquitto allow_anonymous false; RabbitMQ guest deleted or loopback-only and ANONYMOUS mechanism removed; NATS no anonymous user). True when anonymous/default-account login is refused on the produce/consume flow. The exposure fires when false: allow_anonymous true, or a remotely reachable default guest/guest, lets any client connect without credentials. (Consolidates default-broker-account-removed context.)",
+        "description": "Attestation: anonymous and default-credential access to the broker is explicitly disabled (Mosquitto allow_anonymous false; RabbitMQ guest deleted or loopback-only and ANONYMOUS mechanism removed; NATS no anonymous user). True when anonymous/default-account login is refused on the produce/consume flow. The exposure fires when false: allow_anonymous true, or a remotely reachable default guest/guest, lets any client connect without credentials.",
         "default": false
       },
       "topic_authorization_enforced": {
         "type": "boolean",
         "title": "Topic Authorization Enforced",
-        "description": "Attestation that an authorizer is active on the produce/consume flow and the broker denies-by-default, so an authenticated client cannot read/write topics/queues/subjects it has no explicit grant for (Kafka authorizer.class.name set; RabbitMQ per-vhost perms; NATS permissions{}; Mosquitto acl_file present; Pulsar authorizationEnabled). Secure=true; the exposure fires when no authorizer governs the flow (is_false).",
+        "description": "Attestation that an authorizer is active on the produce/consume flow and the broker denies-by-default, so an authenticated client cannot read/write topics/queues/subjects it has no explicit grant for (Kafka authorizer.class.name set; RabbitMQ per-vhost perms; NATS permissions{}; Mosquitto: an acl_file, or an authorization plugin such as dynamic security, that refuses what no rule allows; Pulsar authorizationEnabled). Secure=true; the exposure fires when no authorizer governs the flow.",
         "default": false
       },
       "default_allow_authorizer": {
         "type": "boolean",
         "title": "Default-Allow Authorizer In Effect",
-        "description": "Attestation that the authorizer falls back to ALLOW when no matching ACL is found (Kafka allow.everyone.if.no.acl.found=true; Mosquitto with no acl_file so all authenticated clients see all topics). Interpreted boolean - secure=false (default-deny). The exposure fires when default-allow is in effect (is_true), since any authenticated client gains full read/write absent an explicit deny.",
+        "description": "Attestation that the authorizer falls back to ALLOW when no matching ACL is found (Kafka allow.everyone.if.no.acl.found=true; Mosquitto with neither an acl_file nor an authorization plugin such as dynamic security that refuses what no rule allows, so all authenticated clients see all topics). The secure value is false (default-deny). The exposure fires when default-allow is in effect, since any authenticated client gains full read/write absent an explicit deny.",
         "default": false
       },
       "wildcard_topic_acl_present": {
         "type": "boolean",
         "title": "Wildcard Topic ACL Present",
-        "description": "Attestation that a universal/wildcard authorization grant exists on the flow (Kafka User:* / Topic:* LITERAL:* ALLOW; RabbitMQ '.*'/'.*'/'.*' configure/write/read regex; NATS bare '>' publish or subscribe grant). Interpreted boolean (not a raw-string/has_element match, to stay polarity-safe) - secure=false (scoped per-topic grants only). The exposure fires when such a wildcard grant is present (is_true), defeating least-privilege.",
+        "description": "Attestation that a universal/wildcard authorization grant exists on the flow (Kafka User:* / Topic:* LITERAL:* ALLOW; RabbitMQ '.*'/'.*'/'.*' configure/write/read regex; NATS bare '>' publish or subscribe grant). The secure value is false (scoped per-topic grants only). The exposure fires when such a wildcard grant is present, defeating least-privilege.",
         "default": false
       },
       "shared_static_broker_credential_in_use": {
@@ -230,13 +230,13 @@
       "per_service_broker_credentials_used": {
         "type": "boolean",
         "title": "Per-Service Broker Credentials Used",
-        "description": "True when each producer/consumer service authenticates to the broker with its own per-service principal (distinct SASL user / X.509 cert / nkey / token), so grants are scoped per service and a compromised credential can be revoked without affecting other services. Secure value is true; the rule fires when this is false (no per-service scoping). Consolidates the per-consumer-principal-scoped contextual signal from the mass-consumption vector.",
+        "description": "True when each producer/consumer service authenticates to the broker with its own per-service principal (distinct SASL user / X.509 cert / nkey / token), so grants are scoped per service and a compromised credential can be revoked without affecting other services. Secure value is true; the exposure fires when this is false (no per-service scoping).",
         "default": false
       },
       "broker_credentials_externalized": {
         "type": "boolean",
         "title": "Broker Credentials Externalized",
-        "description": "True when broker credentials are injected from a secret store / environment per service and rotated, rather than hardcoded/embedded in source, deploy manifests, or container images. Secure value is true; the rule fires when false (credentials embedded in code/images, the leak path that makes a shared static credential trivially stealable). Reuses the workspace secrets concept."
+        "description": "True when broker credentials are injected from a secret store / environment per service and rotated, rather than hardcoded/embedded in source, deploy manifests, or container images. Secure value is true; the exposure fires when false (credentials embedded in code/images, the leak path that makes a shared static credential trivially stealable)."
       },
       "consumer_group_read_authorization_enforced": {
         "type": "boolean",
@@ -247,30 +247,30 @@
       "subscribe_scope_least_privilege": {
         "type": "boolean",
         "title": "Subscribe Scope Least-Privilege",
-        "description": "Subscribe/read grants are namespaced to required subjects/topics, not a broad wildcard that drains everything (no NATS bare '>' subscribe, no Kafka Topic:* READ for User:*, no RabbitMQ '.*' read regex). When false, an authenticated-but-unscoped client subscribes broadly and reads topics it should never see. Modeled as an interpreted boolean (not a raw wildcard-string match) so it is polarity-safe.",
+        "description": "Subscribe/read grants are namespaced to required subjects/topics, not a broad wildcard that drains everything (no NATS bare '>' subscribe, no Kafka Topic:* READ for User:*, no RabbitMQ '.*' read regex). When false, an authenticated-but-unscoped client subscribes broadly and reads topics it should never see.",
         "default": false
       },
       "safe_deserialization_enforced": {
         "type": "boolean",
         "title": "Safe Deserialization Enforced",
-        "description": "Consumed message bodies are deserialized only via a safe path that cannot instantiate arbitrary attacker-chosen types - no Java ObjectInputStream/readObject on untrusted bytes, no Jackson default typing, no jsonpickle/pickle on broker payloads. Secure value is true; this exposure fires when safe deserialization is NOT enforced (is_false), leaving the consumer open to CWE-502 gadget-chain RCE.",
+        "description": "Consumed message bodies are deserialized only via a safe path that cannot instantiate arbitrary attacker-chosen types - no Java ObjectInputStream/readObject on untrusted bytes, no Jackson default typing, no jsonpickle/pickle on broker payloads. Secure value is true; this exposure fires when safe deserialization is NOT enforced, leaving the consumer open to CWE-502 gadget-chain RCE.",
         "default": false
       },
       "unsafe_polymorphic_deserialization_used": {
         "type": "boolean",
         "title": "Unsafe Polymorphic Deserialization Used",
-        "description": "The consumer reflectively/polymorphically deserializes untrusted message bodies into arbitrary runtime types (Java ObjectInputStream, Jackson enableDefaultTyping, jsonpickle.decode, pickle.loads). Secure value is false; this exposure fires when such a gadget-prone deserializer IS in use (is_true) on broker payloads, the direct CWE-502 -> RCE trigger. Interpreted boolean so polarity is safe by construction.",
+        "description": "The consumer reflectively/polymorphically deserializes untrusted message bodies into arbitrary runtime types (Java ObjectInputStream, Jackson enableDefaultTyping, jsonpickle.decode, pickle.loads). Secure value is false; this exposure fires when such a gadget-prone deserializer IS in use on broker payloads, the direct CWE-502 -> RCE trigger.",
         "default": false
       },
       "message_schema_validation_enabled": {
         "type": "boolean",
         "title": "Message Schema Validation Enabled",
-        "description": "Consumed payloads are validated against a registered schema (Schema Registry / Avro / JSON Schema / Protobuf) before being deserialized into application objects, so malformed or poisoned bodies are rejected at the boundary. Secure value is true; this exposure fires when schema validation is NOT enabled (is_false), removing the guard that would reject a gadget-carrying payload before it reaches a reflective deserializer."
+        "description": "Consumed payloads are validated against a registered schema (Schema Registry / Avro / JSON Schema / Protobuf) before being deserialized into application objects, so malformed or poisoned bodies are rejected at the boundary. Secure value is true; this exposure fires when schema validation is NOT enabled, removing the guard that would reject a gadget-carrying payload before it reaches a reflective deserializer."
       },
       "sensitive_data_masking_enabled": {
         "type": "boolean",
         "title": "Sensitive Data Masking Enabled",
-        "description": "Attestation that sensitive values are masked/redacted before being echoed into broker and consumer logs (no verbose payload logging that writes emails, tokens, or card numbers into log files readable by anyone with log access). Secure value is true; the exposure fires when false. Shared workspace attribute name reused for cross-cutting consistency.",
+        "description": "Attestation that sensitive values are masked/redacted before being echoed into broker and consumer logs (no verbose payload logging that writes emails, tokens, or card numbers into log files readable by anyone with log access). Secure value is true; the exposure fires when false.",
         "default": false
       },
       "message_log_retention_bounded": {
@@ -281,24 +281,24 @@
       "data_minimization_enforced": {
         "type": "boolean",
         "title": "Data Minimization Enforced",
-        "description": "Supporting context: the flow only carries the minimum sensitive fields required for its business purpose (data minimization principle). Shared workspace attribute name reused for cross-cutting consistency; not itself a trigger for any rule."
+        "description": "Supporting context: the flow only carries the minimum sensitive fields required for its business purpose (data minimization principle). It raises no finding by itself."
       },
       "broker_listener_network_restricted": {
         "type": "boolean",
         "title": "Broker Listener Network-Restricted",
-        "description": "The broker listener (Kafka 9092/9093, AMQP 5672/5671, MQTT 1883/8883, NATS 4222, Pulsar 6650) is bound to a private/internal interface or security-group restricted and is NOT reachable from the public internet. Secure value is true; the exposure fires when false (listener publicly reachable), making anonymous access, default creds, and oversized payloads remotely exploitable. Consolidates the network-restriction context referenced by the anonymous-access vector.",
+        "description": "The broker listener (Kafka 9092/9093, AMQP 5672/5671, MQTT 1883/8883, NATS 4222, Pulsar 6650) is bound to a private/internal interface or security-group restricted and is NOT reachable from the public internet. Secure value is true; the exposure fires when false (listener publicly reachable), making anonymous access, default creds, and oversized payloads remotely exploitable.",
         "default": false
       },
       "broker_listener_internet_reachable": {
         "type": "boolean",
         "title": "Broker Listener Internet-Reachable",
-        "description": "Interpreted boolean: the broker port is open to 0.0.0.0 and routable from the internet (the positive-insecure framing of network exposure). Secure value is false; the exposure fires when true. Modeled as a positive-insecure boolean so the trigger is polarity-safe by construction and the all-secure baseline supplies false (silent on a hardened, network-confined flow).",
+        "description": "True when the broker port is open to 0.0.0.0 and routable from the internet. Secure value is false (a hardened, network-confined flow); the exposure fires when this is true.",
         "default": false
       },
       "message_size_limit_bounded": {
         "type": "boolean",
         "title": "Message Size Limit Bounded",
-        "description": "An explicit non-zero maximum message/packet size is enforced (Mosquitto message_size_limit / max_packet_size non-zero, Kafka message.max.bytes / max.message.bytes bounded) so a single oversized payload cannot exhaust broker memory/disk. Secure value is true; the exposure fires when false (unbounded payloads accepted, e.g. Mosquitto message_size_limit 0 = unlimited). Secondary trigger: combined with a publicly reachable listener it turns resource-exhaustion DoS into a remotely exploitable availability risk."
+        "description": "An explicit non-zero maximum message/packet size is enforced (Mosquitto message_size_limit / max_packet_size non-zero, Kafka message.max.bytes / max.message.bytes bounded) so a single oversized payload cannot exhaust broker memory/disk. Secure value is true; the exposure fires when this is false (unbounded payloads accepted, e.g. Mosquitto message_size_limit 0 = unlimited) and \"Broker Listener Network-Restricted\" is false. Combined with a publicly reachable listener, an unbounded message size turns resource-exhaustion DoS into a remotely exploitable availability risk."
       }
     },
     "required": [

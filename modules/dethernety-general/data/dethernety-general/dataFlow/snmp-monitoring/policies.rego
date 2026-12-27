@@ -70,7 +70,7 @@ exposures contains _default_guessable_community_string_public_private_def if {
 
 _weak_absent_snmpv3_usm_security_level_noauth_md5_des_def := {
     "name": "Weak/absent SNMPv3 USM security level (noAuth / MD5 / DES)",
-    "description": "Only authPriv with SHA + AES both authenticates the message and encrypts the payload (RFC 3414 / RFC 3826). A user at noAuthNoPriv or authNoPriv, or priv backed by legacy MD5/DES, leaves polled data cleartext or weakly protected. CVE-2008-0960 further shows a USM HMAC-length bypass defeats authPriv on unpatched stacks while the config still 'looks' v3-secured.",
+    "description": "Only authPriv with SHA + AES both authenticates the message and encrypts the payload (RFC 3414 / RFC 3826). A user at noAuthNoPriv or authNoPriv, or priv backed by legacy MD5/DES, leaves polled data cleartext or weakly protected. CVE-2008-0960 further shows a USM HMAC-length bypass defeats authPriv on unpatched stacks while the config still 'looks' v3-secured. The finding also shows when the agent lacks only the fix for another flaw, or while nobody has answered whether it has the fixes.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -110,7 +110,7 @@ exposures contains _weak_absent_snmpv3_usm_security_level_noauth_md5_des_def if 
 
 _snmp_set_write_reconfiguration_rwcommunity_rwuser_def := {
     "name": "SNMP SET write reconfiguration (rwcommunity / rwuser)",
-    "description": "Write access via rwcommunity or rwuser turns the monitoring flow into a device-control channel: an attacker can change interface/route/ACL state or trigger a TFTP config download/upload. Monitoring should be read-only; any write grant is an authorization escalation over the polling path.",
+    "description": "Write access via rwcommunity, rwuser or an access line with a write view turns the monitoring flow into a device-control channel: an attacker can change interface/route/ACL state or trigger a TFTP config download/upload. Monitoring should be read-only; any write grant is an authorization escalation over the polling path.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -121,7 +121,7 @@ _snmp_set_write_reconfiguration_rwcommunity_rwuser_def := {
             "property": "attack_id",
             "value": "T1686.002",
             "attributes": {
-                "justification": "SNMP write access via rwcommunity or rwuser lets an adversary change ACLs and filtering rules on routers and switches through SET operations to permit otherwise blocked traffic (Network Device Firewall, T1686.002)."
+                "justification": "SNMP write access via rwcommunity, rwuser or an access line with a write view lets an adversary change ACLs and filtering rules on routers and switches through SET operations to permit otherwise blocked traffic (Network Device Firewall, T1686.002)."
             }
         },
         {
@@ -218,7 +218,7 @@ exposures contains _agent_network_exposure_missing_source_ip_acl_def if {
 
 _snmp_getbulk_reflection_amplification_dos_def := {
     "name": "SNMP GETBULK reflection / amplification DoS",
-    "description": "A spoofed-source GETBULK with high max-repetitions against an open default-community agent reflects an amplified response (BAF ~6.3:1, far higher on large config tables) at a spoofed victim. Open agents are well-known UDP amplifiers; even authenticated agents are a DoS surface via malformed requests (CVE-2025-20170).",
+    "description": "A spoofed-source GETBULK with high max-repetitions against an open default-community agent reflects an amplified response (BAF ~6.3:1, far higher on large config tables) at a spoofed victim. Open agents are well-known UDP amplifiers; even authenticated agents are a DoS surface via malformed requests (CVE-2025-20170). The finding also shows when the agent lacks only the fix for another flaw, or while nobody has answered whether it has the fixes.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",

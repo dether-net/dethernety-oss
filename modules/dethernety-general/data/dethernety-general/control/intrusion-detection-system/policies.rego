@@ -11,12 +11,6 @@ _sensor_coverage_at_chokepoints_and_critical_hosts_def := {
     "score": 7.5,
     "responds_with": [
         {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1031",
-            "attributes": {}
-        },
-        {
             "label": "MitreDefendTechnique",
             "property": "d3fendId",
             "value": "D3-NTA",
@@ -62,12 +56,6 @@ _signature_detection_enabled_with_current_rulesets_def := {
     "score": 7.5,
     "responds_with": [
         {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1031",
-            "attributes": {}
-        },
-        {
             "label": "MitreDefendTechnique",
             "property": "d3fendId",
             "value": "D3-NTSA",
@@ -112,14 +100,6 @@ _anomaly_and_behavioral_detection_complementing_signatures_def := {
     "criticality": "medium",
     "score": 6.5,
     "responds_with": [
-        {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1031",
-            "attributes": {
-                "justification": "Network Intrusion Prevention \u2014 the ATT&CK mitigation identity of the IDS/IDPS detection control whose behavioral/flow-analytics facet this rule attests."
-            }
-        },
         {
             "label": "MitreDefendTechnique",
             "property": "d3fendId",
@@ -238,16 +218,6 @@ _alerts_aggregated_and_acted_on_under_sla_def := {
             "attributes": {}
         }
     ],
-    "detects": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1041",
-            "attributes": {
-                "justification": "Centralized aggregation of IDS flow/volume alerts into a monitored SIEM/SOC, with time-correlated multi-sensor timestamps and an SLA-bound triage process, surfaces the outbound volume/flow anomalies that betray exfiltration over the C2 channel (T1041) \u2014 D3-NTA network-traffic analysis turned into acted-upon detection."
-            }
-        }
-    ],
     "attack_vector": "NETWORK"
 }
 
@@ -269,12 +239,6 @@ _detection_tuned_for_accuracy_def := {
     "criticality": "medium",
     "score": 5.5,
     "responds_with": [
-        {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1031",
-            "attributes": {}
-        },
         {
             "label": "MitreDefendTechnique",
             "property": "d3fendId",
@@ -314,13 +278,13 @@ _sensor_integrity_and_fail_safe_behavior_def := {
             "attributes": {}
         }
     ],
-    "detects": [
+    "protects_against": [
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1686.002",
+            "value": "T1685",
             "attributes": {
-                "justification": "Sensor-health/heartbeat monitoring (D3-PM Platform Monitoring) detects when the IDPS sensor is disabled or impaired \u2014 the platform-monitoring facet surfaces a silently-dead or attacker-killed sensor, the network-device-defense-impairment pattern of T1562.013."
+                "justification": "Restricting management access and patching the IDS sensor makes it harder to tamper with, and health monitoring shows when the sensor has gone silent."
             }
         }
     ],

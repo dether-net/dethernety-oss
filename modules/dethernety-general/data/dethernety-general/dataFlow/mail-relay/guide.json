@@ -1,0 +1,323 @@
+[
+  {
+    "option_name": "encryption_in_transit",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "The sending side decides the answer. Required: it refuses to send without TLS. Optional: it would send without TLS, even if the receiver demands it, because an attacker on the network can hide the receiver's STARTTLS offer and take the mail in plaintext. None: no TLS is offered or used. For mail from the internet you cannot read the senders' settings: your published policy decides instead (below).",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "IETF RFC 3207"
+      },
+      {
+        "type": "command",
+        "instruction": "Postfix, the sending side: read the outbound TLS level.",
+        "command": "postconf smtp_tls_security_level smtp_use_tls smtp_enforce_tls smtp_dns_support_level",
+        "file_path": "main.cf",
+        "navigation": null,
+        "expected_output": "none means None. An empty smtp_tls_security_level means None, unless the older smtp_enforce_tls = yes (Required) or smtp_use_tls = yes (Optional) is set. may means Optional (plaintext still accepted). encrypt, fingerprint, dane-only, verify and secure mean Required. dane means Required only for a receiver whose domain is signed with DNSSEC and publishes DANE records, and only if smtp_dns_support_level is dnssec and the server's resolver checks DNSSEC. In every other case it can fall back to may: Optional. A table named in smtp_tls_policy_maps overrides this for the destinations it lists: look there for this flow's receiver.",
+        "source": "Postfix TLS_README"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Receiving from the internet: a public mail server may not require STARTTLS, so record what your published policy makes senders do. MTA-STS in enforce mode, or DANE records with the domain and the mail servers signed with DNSSEC: Required. Neither: Optional (plaintext still accepted). A sender that ignores the policy can still deliver in plaintext; this answer does not show it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "IETF RFC 3207"
+      },
+      {
+        "type": "command",
+        "instruction": "Receiving: ask the owner of the domain for the MTA-STS policy as it is published, and for the dated output of this command, newer than the last change of the record and the policy. Both are public, and you may look up the DNS record yourself, but don't request the policy page yourself.",
+        "command": "dig +short TXT _mta-sts.<domain> && curl -sS --fail https://mta-sts.<domain>/.well-known/mta-sts.txt",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A record starting v=STSv1, and a policy with mode: enforce that lists your mail servers, means enforce mode. mode: testing or none does not count, nor does a missing record or a 404 for the policy. Any other error or a timeout means nothing was read: the owner tries again from another network. No output, or only an older one: the record in public DNS and the policy that the owner shows decide. Nobody can show the policy: Unknown, unless there is no record starting v=STSv1, which does not count, or DANE protects the domain (next step).",
+        "source": "IETF RFC 8461"
+      },
+      {
+        "type": "command",
+        "instruction": "Receiving: read the domain's MX record and the DANE records of each mail server it names. They are public.",
+        "command": "dig +noall +comments +answer MX <domain>\ndig +noall +comments +answer TLSA _25._tcp.<mx-host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The MX record and a TLSA record for every mail server, each answer with ad among its flags (the resolver checked the DNSSEC signatures), mean that DANE protects the domain. An MX answer without ad means that DANE does not count, whatever the TLSA records say: an attacker who forges the MX record names their own server. NXDOMAIN, or NOERROR with no record, means that the record is not published. SERVFAIL or a timeout means nothing was read. No ad flag can also mean that your resolver does not check DNSSEC: ask one that does.",
+        "source": "IETF RFC 7672"
+      },
+      {
+        "type": "command",
+        "instruction": "Postfix, a receiving server that is not public (an internal relay or a partner link): read whether it offers TLS. The setting of the server or application that sends decides the rest.",
+        "command": "postconf smtpd_tls_security_level smtpd_use_tls smtpd_enforce_tls",
+        "file_path": "main.cf",
+        "navigation": null,
+        "expected_output": "none means None. An empty smtpd_tls_security_level means None, unless the older smtpd_use_tls or smtpd_enforce_tls is yes: then TLS is offered. encrypt and may both mean that TLS is offered: read the sender's setting to tell Required from Optional. encrypt alone is not Required.",
+        "source": "Postfix TLS_README"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner of the receiving server for the dated record, newer than the last change of its TLS settings, of their own test with this command, which shows whether the server offers STARTTLS on port 25. Don't connect yourself.",
+        "command": "openssl s_client -starttls smtp -connect <mx-host>:25 -servername <mx-host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "In the record, a completed handshake means STARTTLS is offered: Required or Optional, by the sender. An error that STARTTLS is not offered means None. Many networks block port 25 outbound: a timeout says nothing about the server. No record, or only an older one: the server's own settings show whether it offers STARTTLS.",
+        "source": "IETF RFC 3207"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Port 25 starts in plaintext, so the plain handshake steps of these questions need -starttls smtp there. The web request in the first step does not apply to mail.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "An application that hands mail to a server on port 25 without signing in is a Mail Relay. A mail server that signs in to a smarthost with SMTP AUTH is a Mail Submission. Reading a mailbox (IMAP, POP3) is neither.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Cleartext and Server not authenticated are rated 8.1, high, on this flow: mail carries secrets as a matter of routine, such as password-reset and sign-in links, one-time codes and attachments, so whoever reads the connection, or poses as the receiver, gets them.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Whether the connection encrypts what it carries, for every client. Optional means a client can still connect without encryption; a redirect from HTTP to HTTPS counts as Required. A tunnel or service mesh counts only if it covers the whole path, and a proxy that ends TLS makes two flows.",
+    "security_impact": "None raises \"Cleartext connection\" and nothing else from the connection answers. Optional raises \"Encryption can be avoided\"; the other answers are still judged. Left empty or Unknown, the connection is not assessed and \"Connection answers not recorded\" names it.",
+    "value_type": "enum",
+    "typical_values": [
+      "none",
+      "optional",
+      "required",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "min_version",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "command",
+        "instruction": "Postfix: read the protocol versions for sending (smtp) and receiving (smtpd). The mandatory ones apply where TLS is required, the others at level may.",
+        "command": "postconf smtp_tls_mandatory_protocols smtp_tls_protocols smtpd_tls_mandatory_protocols smtpd_tls_protocols",
+        "file_path": "main.cf",
+        "navigation": null,
+        "expected_output": "A receiving server, smtpd: >=TLSv1.2, or SSLv2, SSLv3, TLSv1 and TLSv1.1 all excluded, means TLS 1.2. >=TLSv1.3 means TLS 1.3. Anything that lets TLSv1 or TLSv1.1 through means Below TLS 1.2. A sending server, smtp: if it excludes the older versions, record TLS 1.2, or TLS 1.3 for >=TLSv1.3, whatever the receiver still accepts. If it lets an older version through, the receiver's own setting decides.",
+        "source": "Postfix postconf(5)"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner of the receiving server which versions its settings allow, and for the dated record, newer than the last change of these settings, of their own scan with this command, which lists the versions and cipher suites the server accepts. Don't scan it yourself.",
+        "command": "nmap --script ssl-enum-ciphers -p 25 <mx-host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The oldest version that the settings allow, or that a fresh record lists, is the answer, unless the sender's own setting excludes it: then the sender's setting decides, as in the step above. No list means the port did not answer, or that the scan did not get to TLS: nothing was read. No record, or only an older one: the settings decide.",
+        "source": "nmap: ssl-enum-ciphers"
+      }
+    ],
+    "option_description": "The oldest protocol version the server still accepts on this connection. Asked once encryption is Optional or Required.",
+    "security_impact": "Below TLS 1.2 and Other, legacy raise \"Weak protocol or cipher\". The answer is judged even beside a post-quantum key exchange: the weaker answer counts. With a post-quantum key exchange an empty answer is not counted as missing.",
+    "value_type": "enum",
+    "typical_values": [
+      "below_tls1_2",
+      "tls1_2",
+      "tls1_3",
+      "other_current",
+      "other_legacy",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "key_exchange",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "IETF draft-ietf-tls-ecdhe-mlkem"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "IKE with a pre-shared key still agrees its keys with Diffie-Hellman: record Ephemeral (ECDHE), not Pre-shared key.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "network_test",
+        "instruction": "Look at the group the receiving server negotiates.",
+        "command": "openssl s_client -starttls smtp -connect <mx-host>:25 -servername <mx-host> -brief </dev/null",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, repeat the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, repeat it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, repeat with OpenSSL 3.5 or later. A timeout, a refused connection or another error answers nothing.",
+        "source": "IETF RFC 3207"
+      }
+    ],
+    "option_description": "How the two sides agree the keys that protect the connection, for its strongest encrypting layer. Post-quantum or hybrid means an ML-KEM group is negotiated with every client.",
+    "security_impact": "Static RSA raises \"No forward secrecy\". The answer is judged even beside TLS 1.3. With TLS 1.3 an empty answer is not counted as missing here; the quantum readiness assessment still asks for it.",
+    "value_type": "enum",
+    "typical_values": [
+      "classical_static",
+      "classical_ephemeral",
+      "post_quantum",
+      "symmetric_only",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "server_certificate",
+    "how_to_obtain": [
+      {
+        "type": "config_review",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
+        "source": "OWASP Transport Layer Security Cheat Sheet"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A peer known by a pre-shared key (IKE with a PSK) is Pinned. A certificate accepted after a warning that users click through is Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "Postfix, the sending side: read the outbound TLS level again, now for the certificate check.",
+        "command": "postconf smtp_tls_security_level smtp_tls_verify_cert_match smtp_tls_policy_maps relayhost",
+        "file_path": "main.cf",
+        "navigation": null,
+        "expected_output": "secure means Trusted CA. verify means Trusted CA only if the next hop is written in square brackets, or if smtp_tls_verify_cert_match holds nexthop or the receiver's own name, and not hostname. hostname, the default, is the name from the MX lookup and does not count. Otherwise record Self-signed or not validated: the name it checks comes from an MX lookup that an attacker can forge. dane-only means Pinned certificate or key; so does dane, but only where the first question counts it as Required and the records are usable: with records that are all unusable, Postfix encrypts and checks no certificate. fingerprint means Pinned certificate or key. may and encrypt check no certificate: Self-signed or not validated. A table named in smtp_tls_policy_maps overrides the general level for the destinations it lists: look there for this flow's receiver.",
+        "source": "Postfix TLS_README"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "A sender that honours a receiver's MTA-STS policy in enforce mode checks the chain and the name: Trusted CA. DANE binds the server's key in signed DNS records: Pinned certificate or key, if the domain's MX record is signed too. Without either, and without a setting on the sender that checks the certificate (the step above), mail servers accept any certificate: Self-signed or not validated.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "IETF RFC 8461"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Receiving from the internet: record what your published policy makes senders do. MTA-STS in enforce mode: Trusted CA. DANE, with the MX record signed too: Pinned certificate or key. Neither: Self-signed or not validated, even if your certificate is valid, because senders do not check it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "How the caller checks the server: the chain up to a CA it trusts with the name and the expiry, a certificate or key known in advance, or no check.",
+    "security_impact": "Self-signed or not validated raises \"Server not authenticated\", whatever the key exchange.",
+    "value_type": "enum",
+    "typical_values": [
+      "trusted_ca",
+      "pinned",
+      "not_validated",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "cipher_policy",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "NIST SP 800-52 Rev. 2"
+      },
+      {
+        "type": "what_counts",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": null,
+        "source": "general-knowledge"
+      }
+    ],
+    "option_description": "Which cipher suites the server still accepts. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays for them.",
+    "security_impact": "Weak accepted raises \"Weak protocol or cipher\". Null or anonymous accepted raises \"Null or anonymous ciphers accepted\": such suites let the session run without encryption or authentication. An answer left from before TLS 1.3 was chosen is not judged.",
+    "value_type": "enum",
+    "typical_values": [
+      "strong_only",
+      "weak_accepted",
+      "null_or_anonymous_accepted",
+      "unknown"
+    ]
+  },
+  {
+    "option_name": "mutual_tls",
+    "how_to_obtain": [
+      {
+        "type": "network_test",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
+        "source": "IETF RFC 8446"
+      }
+    ],
+    "option_description": "Whether the server also checks a certificate from the caller. It is about who calls, not about secrecy.",
+    "security_impact": "No and Optional raise \"Caller not authenticated by the connection\" only where service-to-service traffic should authenticate its peers; elsewhere the answer is information only.",
+    "value_type": "enum",
+    "typical_values": [
+      "required",
+      "optional",
+      "no",
+      "unknown"
+    ]
+  }
+]

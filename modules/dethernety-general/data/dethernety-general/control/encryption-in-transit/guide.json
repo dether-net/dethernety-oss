@@ -1,101 +1,103 @@
 [
   {
     "option_name": "tls_only_transport",
-    "option_description": "Whether every sensitive flow traverses TLS (or an equivalent encrypted tunnel such as IPsec) with no reachable cleartext/plaintext path — HTTP redirected to HTTPS, database and internal service links also encrypted.",
-    "security_impact": "Satisfies \"TLS enforced on all flows (no cleartext fallback)\" — one of its OR-conditions — firing when tls_only_transport is true (alongside insecure_transport_denied). When this protection is present the countermeasure mitigates network sniffing of cleartext traffic and AiTM interception (ATT&CK M1041 Encrypt Sensitive Information, D3FEND D3-ET Encrypted Tunnels).",
+    "option_description": "Whether every sensitive flow is encrypted on the way, by TLS or by another protocol that encrypts and checks the other side, such as SSH, an IPsec tunnel or SNMPv3 with authentication and encryption, with no reachable cleartext/plaintext path — HTTP redirected to HTTPS, database and internal service links also encrypted.",
+    "security_impact": "The control \"TLS enforced on all flows (no cleartext fallback)\" counts when this is true and \"Insecure Transport Denied\" is true. When this protection is present the countermeasure mitigates network sniffing of cleartext traffic and AiTM interception (ATT&CK M1041 Encrypt Sensitive Information, D3FEND D3-ET Encrypted Tunnels).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Confirm a plaintext HTTP request to the host is redirected to HTTPS rather than served in the clear.",
+        "instruction": "Ask the owner for the dated record of a test with this command, made from another host. Don't make the test yourself. If there is no record that is newer than the last change of the service or of what stands in front of it, the owner can make the test now. The next step comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows. The test shows whether a plaintext HTTP request to the host is refused, or redirected to HTTPS, rather than served in the clear. The record also says whether https://<host>/ answered at the same moment. If the answer is a redirect to an http:// URL, the test covers that URL too.",
         "command": "curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\\n' http://<host>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "301/308 redirect to an https:// URL (secure) — a 200 served over plain HTTP, or any sensitive content returned without redirect, is insecure",
+        "expected_output": "A redirect (301, 302, 307 or 308) to an https:// URL, or \"connection refused\" while https://<host>/ answers: no cleartext path on port 80 (secure so far; check the other listeners in the next step). A 200 served over plain HTTP, or any sensitive content returned without redirect, is insecure. A redirect to an http:// URL is insecure too, if that URL then serves content. Any other status, such as 401, 403 or 404, shows only that something answers over plain HTTP: read in the configuration, in the next step, whether it serves other paths there. A timeout or a name that does not resolve answers nothing. If the owner shows that the flow uses neither HTTP nor HTTPS, this step isn't needed: the next one decides. No record, or only an older one: no answer from this step, and the next one decides.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
-        "type": "network_test",
-        "instruction": "Confirm TLS is offered on the service port and the plaintext path is closed; for internal/DB flows confirm the encrypted listener is the only one reachable.",
-        "command": "testssl.sh --protocols https://<host>:<port>",
+        "type": "command",
+        "instruction": "On the host, list the listening ports, and read the configuration of each service that carries protected data, internal and DB flows included. For a managed service, read its listener and TLS settings instead.",
+        "command": "sudo ss -lntup",
         "file_path": null,
         "navigation": null,
-        "expected_output": "TLS offered on the service port and the plaintext path closed; for internal/DB flows confirm the encrypted listener is the only one reachable",
-        "source": "OWASP Transport Layer Security Cheat Sheet"
+        "expected_output": "Every listener that other hosts can reach and that carries protected data is a TLS listener, or one of another protocol that encrypts and checks the other side, by its own configuration, and the service requires this protection, for example PostgreSQL without host or hostnossl lines for this traffic in pg_hba.conf (only hostssl), MySQL with require_secure_transport=ON, SSH, or SNMPv3 with authentication and encryption (secure). For every protocol that isn't TLS, the owner shows that it encrypts and checks the other side. This goes for SSH and for a tunnel such as IPsec too. If nobody can show it, leave the question open, unless another listener already means insecure. A plaintext listener also counts as secure if a sidecar, a proxy or a tunnel in front of it takes all traffic from other hosts and requires encryption, and the owner shows that other hosts can't go around it. Any other plaintext listener for such data, or encryption that is only optional, is insecure. A port that only redirects to HTTPS is not a cleartext path. Judge in the same way the UDP listeners that take or give data of the flows that this control protects, such as syslog or SNMP. SNMPv1 or v2c that other hosts can reach without such a tunnel is insecure. Ports of the host's own services, such as DHCP, NTP or name resolution, don't count. An error answers nothing. If nobody can say what a listener carries or whether it takes cleartext, leave the question open, unless another listener already means insecure.",
+        "source": "general-knowledge"
       },
       {
         "type": "api",
-        "instruction": "For object-store flows, confirm TLS is required (not merely available) via the bucket transport policy.",
-        "command": "aws s3api get-bucket-policy --bucket <bucket>",
+        "instruction": "For object-store flows, confirm TLS is required (not merely available) via the bucket transport policy. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A bucket policy Deny on aws:SecureTransport=false (AWS Security Hub control S3.5 PASSED) — confirms TLS is required, not merely available",
+        "expected_output": "A bucket policy Deny with the Bool condition aws:SecureTransport \"false\" (AWS Security Hub control S3.5 PASSED) — confirms TLS is required, not merely available. No policy, or none with such a Deny: insecure for this bucket. Any other error answers nothing. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "CIS AWS Foundations Benchmark (Security Hub control mapping)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "insecure_transport_denied",
     "option_description": "Whether cleartext/plaintext fallback is denied — bare HTTP refused or redirected to HTTPS, no opportunistic downgrade, no permitted unencrypted fallback for protected flows.",
-    "security_impact": "Satisfies \"TLS enforced on all flows (no cleartext fallback)\" — one of its OR-conditions — firing when insecure_transport_denied is true (alongside tls_only_transport). Present means no unencrypted fallback remains for an on-path attacker to force, mitigating cleartext sniffing (ATT&CK M1041, D3FEND D3-ET).",
+    "security_impact": "The control \"TLS enforced on all flows (no cleartext fallback)\" counts when this is true and \"Encrypted Transport Only\" is true. This means no unencrypted fallback remains for an on-path attacker to force, mitigating cleartext sniffing (ATT&CK M1041, D3FEND D3-ET).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Confirm a plaintext HTTP request is refused or redirected rather than serving content over the clear channel.",
+        "instruction": "Ask the owner for the dated record of a test with this command, made from another host. Don't make the test yourself. If there is no record that is newer than the last change of the service or of what stands in front of it, the owner can make the test now. The next step comes first wherever it can decide, but a bad result in a fresh record counts, whatever that step shows. The test shows whether a plaintext HTTP request is refused or redirected rather than serving content over the clear channel. The record also says whether https://<host>/ answered at the same moment. If the answer is a redirect to an http:// URL, the test covers that URL too.",
         "command": "curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\\n' http://<host>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "301/308 redirect to an https:// URL (secure) — a 200 served over plain HTTP, or any sensitive content returned without redirect, is insecure",
+        "expected_output": "A redirect (301, 302, 307 or 308) to an https:// URL, or \"connection refused\" while https://<host>/ answers: cleartext is denied on port 80 (secure so far; check the other listeners in the next step). A 200 served over plain HTTP, or any sensitive content returned without redirect, is insecure. A redirect to an http:// URL is insecure too, if that URL then serves content. Any other status, such as 401, 403 or 404, shows only that something answers over plain HTTP: read in the configuration, in the next step, whether it serves other paths there. A timeout or a name that does not resolve answers nothing. If the owner shows that the flow uses neither HTTP nor HTTPS, this step isn't needed: the next one decides. No record, or only an older one: no answer from this step, and the next one decides.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
-        "type": "network_test",
-        "instruction": "Confirm the plaintext listener is closed and only the TLS listener is reachable on the protected port.",
-        "command": "testssl.sh --protocols https://<host>:<port>",
+        "type": "command",
+        "instruction": "On the host, list the listening ports, and read in the configuration of the service whether it refuses cleartext. For a managed service, read its listener and TLS settings instead.",
+        "command": "sudo ss -lntup",
         "file_path": null,
         "navigation": null,
-        "expected_output": "TLS offered on the service port and the plaintext path closed; for internal/DB flows confirm the encrypted listener is the only one reachable",
-        "source": "OWASP Transport Layer Security Cheat Sheet"
+        "expected_output": "Other hosts reach no plaintext listener for the protected flow, and the service's configuration refuses cleartext, for example PostgreSQL without host or hostnossl lines for this traffic in pg_hba.conf (only hostssl), or MySQL with require_secure_transport=ON (secure). A plaintext listener also counts as secure if a sidecar, a proxy or a tunnel in front of it takes all traffic from other hosts and requires encryption, and the owner shows that other hosts can't go around it. Any other plaintext listener for this flow, or encryption that is only optional, is insecure. A port that only redirects to HTTPS denies cleartext. Judge in the same way the UDP listeners that take or give data of the flows that this control protects, such as syslog or SNMP. SNMPv1 or v2c that other hosts can reach without such a tunnel is insecure. Ports of the host's own services, such as DHCP, NTP or name resolution, don't count. An error answers nothing. If nobody can say what a listener carries or whether it takes cleartext, leave the question open, unless another listener already means insecure.",
+        "source": "general-knowledge"
       },
       {
         "type": "api",
-        "instruction": "For object-store flows, confirm a policy actively denies non-TLS requests rather than merely supporting TLS.",
-        "command": "aws s3api get-bucket-policy --bucket <bucket>",
+        "instruction": "For object-store flows, confirm a policy actively denies non-TLS requests rather than merely supporting TLS. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A bucket policy Deny on aws:SecureTransport=false (AWS Security Hub control S3.5 PASSED) — confirms cleartext is denied, not merely TLS-capable",
+        "expected_output": "A bucket policy Deny with the Bool condition aws:SecureTransport \"false\" (AWS Security Hub control S3.5 PASSED) — confirms cleartext is denied, not merely TLS-capable. No policy, or none with such a Deny: insecure for this bucket. Any other error answers nothing. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "CIS AWS Foundations Benchmark (Security Hub control mapping)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "min_tls_version",
     "option_description": "The minimum negotiable TLS version. Secure posture is TLS 1.2 floor with TLS 1.3 preferred; SSLv2/SSLv3/TLS 1.0/TLS 1.1 (deprecated by RFC 8996) are disabled.",
-    "security_impact": "Satisfies \"Minimum TLS version enforced (TLS 1.2 floor, 1.3 preferred)\" — firing when min_tls_version equals tls1_2_or_higher. Enforcing the floor blocks protocol-downgrade attacks (POODLE/legacy-class), mitigating ATT&CK T1562-style downgrade (D3FEND D3-ET).",
+    "security_impact": "The control \"Minimum TLS version enforced (TLS 1.2 floor, 1.3 preferred)\" counts when the answer is \"tls1_2_or_higher\". Enforcing the floor blocks protocol-downgrade attacks (POODLE/legacy-class; D3FEND D3-ET).",
     "how_to_obtain": [
       {
         "type": "network_test",
         "instruction": "Enumerate the protocol versions the service accepts and confirm no deprecated version is offered.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only TLSv1.2 and/or TLSv1.3 sections present; any SSLv3 / TLSv1.0 / TLSv1.1 section listed is insecure",
+        "expected_output": "Only TLSv1.2 and/or TLSv1.3 sections present; any SSLv3 / TLSv1.0 / TLSv1.1 section listed is insecure. No version listed answers nothing.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
         "type": "network_test",
-        "instruction": "Actively attempt a deprecated-version handshake and confirm the server rejects it.",
-        "command": "openssl s_client -connect <host>:<port> -tls1_1 </dev/null",
+        "instruction": "List the protocol versions the server accepts, and confirm that no deprecated one is among them.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Handshake FAILS / connection refused for tls1_1 (and -ssl3, -tls1) = secure; a successful handshake on a deprecated version is insecure",
+        "expected_output": "TLSv1.2 is the oldest version listed, or TLSv1.3 (secure). SSLv3, TLSv1.0 or TLSv1.1 listed is insecure. Use a current nmap: older releases do not list TLS 1.3. No version listed answers nothing.",
         "source": "NIST SP 800-52 Rev. 2 — Guidelines for the Selection, Configuration, and Use of TLS Implementations"
       }
     ],
@@ -107,24 +109,24 @@
   {
     "option_name": "cipher_suites_strong_only",
     "option_description": "The cipher-suite policy. Secure posture offers only AEAD suites with forward secrecy (GCM/ChaCha20-Poly1305 over ECDHE/DHE); legacy CBC/RC4/3DES/NULL/anonymous/EXPORT/static-RSA suites are disabled.",
-    "security_impact": "Satisfies \"Strong forward-secret AEAD cipher suites only\" — one of its OR-conditions — firing when cipher_suites_strong_only equals aead_with_forward_secrecy_only (alongside perfect_forward_secrecy_enabled). Present removes weak/broken-cipher exploitation (RC4/Sweet32/NULL/EXPORT), mitigating ATT&CK M1041.",
+    "security_impact": "The control \"Strong forward-secret AEAD cipher suites only\" counts when the answer is \"aead_with_forward_secrecy_only\" and \"Perfect Forward Secrecy Enabled\" is true. This removes weak/broken-cipher exploitation (RC4/Sweet32/NULL/EXPORT; ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "network_test",
         "instruction": "Enumerate accepted cipher suites and confirm only forward-secret AEAD suites are offered with no weak suites present.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only GCM/CHACHA20-POLY1305 ECDHE/DHE (forward-secret AEAD) suites listed with strength 'A'; presence of RC4/3DES/NULL/EXPORT/anon = insecure",
+        "expected_output": "Only ECDHE/DHE suites with GCM, CCM or CHACHA20-POLY1305 (forward-secret AEAD) and TLS 1.3 suites (TLS_AKE_...) listed, with strength 'A'; presence of CBC/RC4/3DES/NULL/EXPORT/anon = insecure. No suite listed answers nothing.",
         "source": "Mozilla Server Side TLS (Intermediate & Modern configurations)"
       },
       {
         "type": "network_test",
-        "instruction": "Confirm no weak/insecure cipher findings and that forward secrecy is reported for all offered suites, per protocol.",
+        "instruction": "List the offered suites per protocol, and confirm that each one has forward secrecy and an AEAD cipher.",
         "command": "testssl.sh --cipher-per-proto https://<host>:<port>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No weak/insecure cipher findings; forward secrecy reported for all offered suites",
+        "expected_output": "Every suite listed is a TLS 1.3 suite (TLS_AES_... or TLS_CHACHA20_...), or has ECDHE or DHE and also GCM, CCM or CHACHA20 in its name (secure). Any other suite, such as an ECDHE suite with CBC, a suite with static RSA key exchange, 3DES, RC4 or NULL, means that legacy suites are accepted (insecure). No suite listed answers nothing.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       }
     ],
@@ -136,7 +138,7 @@
   {
     "option_name": "perfect_forward_secrecy_enabled",
     "option_description": "Whether ephemeral (ECDHE/DHE) key exchange is enabled so compromise of a long-term key cannot decrypt past recorded sessions.",
-    "security_impact": "Satisfies \"Strong forward-secret AEAD cipher suites only\" — one of its OR-conditions — firing when perfect_forward_secrecy_enabled is true (alongside cipher_suites_strong_only). Present ensures recorded traffic stays unreadable after key compromise, mitigating store-now-decrypt-later sniffing (ATT&CK M1041).",
+    "security_impact": "The control \"Strong forward-secret AEAD cipher suites only\" counts when this is true and \"Strong Cipher Suites Only\" is \"aead_with_forward_secrecy_only\". This ensures recorded traffic stays unreadable after key compromise, mitigating store-now-decrypt-later sniffing (ATT&CK M1041).",
     "how_to_obtain": [
       {
         "type": "network_test",
@@ -144,57 +146,59 @@
         "command": "testssl.sh --cipher-per-proto https://<host>:<port>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No weak/insecure cipher findings; forward secrecy reported for all offered suites",
+        "expected_output": "Every suite listed has ECDHE or DHE in its name, or is a TLS 1.3 suite (TLS_AES_... or TLS_CHACHA20_...): forward secrecy (secure). Any suite without it, such as one with static RSA key exchange, is insecure. No suite listed answers nothing. The cipher mode is the question \"Strong Cipher Suites Only\".",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
         "type": "network_test",
         "instruction": "Cross-check via the cipher enumeration that all listed suites are ECDHE/DHE-based rather than static-RSA key exchange.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only GCM/CHACHA20-POLY1305 ECDHE/DHE (forward-secret AEAD) suites listed with strength 'A'; presence of any non-forward-secret static-RSA suite is insecure",
+        "expected_output": "Every suite listed uses ECDHE or DHE, or is a TLS 1.3 suite (TLS_AKE_...): forward secrecy (secure). Any suite with static RSA key exchange (TLS_RSA_WITH_...) is insecure. No suite listed answers nothing.",
         "source": "Mozilla Server Side TLS (Intermediate & Modern configurations)"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "server_certificate_validated",
     "option_description": "Whether the client performs full peer-certificate validation: chain to a trusted CA, hostname match in subjectAlternativeName, within validity, adequate key (RSA>=2048/ECDSA P-256), SHA-256 signature — not skipped.",
-    "security_impact": "Satisfies \"Server certificate validated (trusted chain + hostname)\" — one of its OR-conditions — firing when server_certificate_validated is true (alongside tls_root_trust_managed). Present defeats certificate spoofing via invalid-cert acceptance and AiTM substitution (ATT&CK T1557, D3FEND D3-CERO).",
+    "security_impact": "The control \"Server certificate validated (trusted chain + hostname)\" counts when this is true and \"TLS Root Trust Managed\" is true. This defeats certificate spoofing via invalid-cert acceptance and AiTM substitution (ATT&CK T1557).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Open a verified TLS connection with hostname (SNI) and confirm the chain validates and the certificate matches the host.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -verify_return_error </dev/null",
+        "instruction": "Ask the owner of the client that uses this connection to show its TLS settings on the certificate check. Ask also for the dated record, newer than the last change of the certificate, of the owner's own test with this command: it opens a verified TLS connection with hostname (SNI) and shows whether the chain validates and the certificate matches the host. Don't connect yourself. openssl does its own check here, not the client's, so the client's settings decide whether the client checks.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -verify_hostname <host> -verify_return_error -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "'Verify return code: 0 (ok)' and the CN/SAN matches the host = secure; 'self signed certificate' / 'certificate has expired' / verify error = insecure",
+        "expected_output": "\"Verification: OK\" in the record, and the client's settings have chain and hostname verification on (secure). A client that skips it is insecure, for example with verify=False, rejectUnauthorized: false, InsecureSkipVerify, sslmode=require or curl -k. A verify error, such as a self-signed or expired certificate or a hostname mismatch, is insecure too. For a private CA, the owner adds -CAfile with its certificate. A timeout or a refused connection answers nothing. No record, or only an older one: the client's settings and the certificate in the next step decide. Nobody can show the client's settings: leave the question open, unless the record or the certificate already means insecure.",
         "source": "NIST SP 800-52 Rev. 2 — Guidelines for the Selection, Configuration, and Use of TLS Implementations"
       },
       {
         "type": "command",
-        "instruction": "Inspect the presented certificate's validity dates, SAN, key size and signature algorithm for adequacy.",
-        "command": "echo | openssl s_client -connect <host>:<port> 2>/dev/null | openssl x509 -noout -dates -subject -ext subjectAltName -text | grep -E 'Public-Key|Signature Algorithm'",
+        "instruction": "Ask the owner of the server for the certificate's issuer, validity dates, SAN, key size and signature algorithm, from the certificate itself or the management of the certificates, or for the dated output of this command, newer than the last change of the certificate, which shows all of them but the issuer. Don't connect yourself.",
+        "command": "echo | openssl s_client -connect <host>:<port> -servername <host> 2>/dev/null | openssl x509 -noout -dates -text | grep -E 'notBefore=|notAfter=|DNS:|IP Address:|Public-Key|Signature Algorithm'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "notAfter in the future, SAN contains the FQDN, Public-Key >= 2048 bit (RSA) or P-256 (EC), Signature Algorithm sha256 — anything weaker is insecure",
-        "source": "OWASP Transport Layer Security Cheat Sheet"
+        "expected_output": "notAfter in the future, the SAN (DNS or IP Address) contains the name of the host, Public-Key at least 2048 bit (RSA) or 256 bit (EC), Signature Algorithm with sha256 or stronger. Anything weaker, an expired certificate or another name is insecure. No output answers nothing. Without a fresh record of the step before, the issuer has to be a CA that the client trusts; another issuer, or a self-signed certificate that the client doesn't trust, is insecure. If nobody can show the issuer then, leave the question open, unless something else already means insecure. Nobody can show the certificate: \"Verification: OK\" in a fresh record of the step before covers the chain, the dates and the name, but not the key and the signature, so leave the question open, unless the step before already means insecure.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "tls_root_trust_managed",
     "option_description": "Whether the trusted-CA root store is curated and actively maintained — no rogue, expired, or unnecessary root CAs.",
-    "security_impact": "Satisfies \"Server certificate validated (trusted chain + hostname)\" — one of its OR-conditions — firing when tls_root_trust_managed is true (alongside server_certificate_validated). A curated trust store ensures validation rests only on legitimate anchors, mitigating cert spoofing (ATT&CK T1557, D3FEND D3-CERO).",
+    "security_impact": "The control \"Server certificate validated (trusted chain + hostname)\" counts when this is true and \"Server Certificate Validated\" is true. A curated trust store ensures validation rests only on legitimate anchors, mitigating cert spoofing (ATT&CK T1557).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -208,51 +212,53 @@
       {
         "type": "command",
         "instruction": "Enumerate the system trust store and check each root's validity dates, looking for expired or unexpected anchors.",
-        "command": "trust list --filter=ca-anchors 2>/dev/null || awk -v cmd='openssl x509 -noout -subject -enddate' '/BEGIN/{c=\"\"} {c=c $0 ORS} /END/{print c | cmd; close(cmd)}' /etc/ssl/certs/ca-certificates.crt",
+        "command": "f=/etc/ssl/certs/ca-certificates.crt; [ -f \"$f\" ] || f=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem; awk -v cmd='openssl x509 -noout -subject -enddate' '/BEGIN/{c=\"\"} {c=c $0 ORS} /END/{print c | cmd; close(cmd)}' \"$f\"",
         "file_path": "/etc/ssl/certs/ca-certificates.crt",
         "navigation": null,
-        "expected_output": "Each listed anchor is an expected, in-date root CA; expired notAfter dates or unrecognised issuers indicate an unmanaged or compromised trust store",
+        "expected_output": "Each listed anchor is an expected, in-date root CA; notAfter dates in the past or unrecognised subjects indicate an unmanaged or compromised trust store. No output or an error answers nothing: find the file of the trust store on this system.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "service_to_service_mtls_enforced",
     "option_description": "Whether mutual TLS (client-certificate authentication) is enforced on flows that require it — service-to-service, internal east-west, privileged API — so the client is authenticated, not only the server.",
-    "security_impact": "Satisfies \"Mutual TLS / client authentication where required\" — one of its OR-conditions — firing when service_to_service_mtls_enforced is true (alongside peer_authentication_mtls_mode_strict). Present authenticates both peers, mitigating unauthenticated-peer access on sensitive flows (D3FEND D3-ET).",
+    "security_impact": "The control \"Mutual TLS / client authentication where required\" counts when this is true and \"mTLS Peer Authentication Strict\" is true. This authenticates both peers, mitigating unauthenticated-peer access on sensitive flows.",
     "how_to_obtain": [
       {
         "type": "network_test",
         "instruction": "Confirm the server requests a client certificate (CertificateRequest) on flows that require mutual authentication.",
-        "command": "openssl s_client -connect <host>:<port> </dev/null 2>&1 | grep -i 'Acceptable client certificate CA names\\|request'",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null 2>&1 | grep -iE 'Acceptable client certificate CA names|request|Cipher is'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Server sends a CertificateRequest (lists acceptable client CA names) on mTLS-required flows; a flow that needs client auth but never requests a client cert is insecure",
-        "source": "NIST SP 800-52 Rev. 2 — Guidelines for the Selection, Configuration, and Use of TLS Implementations"
+        "expected_output": "A line about acceptable client certificate CA names or requested signature algorithms: the server asks for a client certificate (secure so far; the next step shows whether it insists). No such line, but \"Cipher is\" with the name of a suite: the server does not ask, which is insecure on a flow that needs client authentication. Only \"Cipher is (NONE)\", or no output, answers nothing. If the owner shows that there is no traffic between services and no privileged API, choose true, and note what is missing and who showed it.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
         "instruction": "Positively test that a connection without a client certificate is rejected on the mTLS-required flow.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null 2>&1 | grep -iE 'alert|handshake failure|certificate required'",
+        "command": "(printf 'GET / HTTP/1.1\\r\\nHost: <host>\\r\\nConnection: close\\r\\n\\r\\n'; sleep 3) | openssl s_client -connect <host>:<port> -servername <host> 2>&1 | grep -iE 'alert|errno|^HTTP/|No required SSL certificate'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection without a client cert is refused (handshake failure / certificate required alert) = secure; a completed handshake with no client cert means mTLS is not enforced",
+        "expected_output": "\"alert certificate required\", or HTTP 400 with \"No required SSL certificate was sent\": the server insists on a client certificate (secure). \"alert handshake failure\" or \"alert bad certificate\" counts as secure only if the same connection works with a client certificate (-cert <file> -key <file>). An HTTP answer that serves the request means mTLS is not enforced (insecure). Another alert or HTTP error, an errno or no output answers nothing: read the server's setting for client certificates.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "peer_authentication_mtls_mode_strict",
     "option_description": "Whether mTLS peer-authentication runs in STRICT mode (no permissive plaintext fallback) with per-server TLS session-cache scoping so session reuse cannot bypass per-host client-cert checks (cf. CVE-2025-23419).",
-    "security_impact": "Satisfies \"Mutual TLS / client authentication where required\" — one of its OR-conditions — firing when peer_authentication_mtls_mode_strict is true (alongside service_to_service_mtls_enforced). Present closes the TLS session-reuse client-cert bypass (CVE-2025-23419, D3FEND D3-ET) and forbids permissive cleartext fallback.",
+    "security_impact": "The control \"Mutual TLS / client authentication where required\" counts when this is true and \"Service-to-Service mTLS Enforced\" is true. This closes the TLS session-reuse client-cert bypass (CVE-2025-23419) and forbids permissive cleartext fallback.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -260,36 +266,37 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Confirm TLS session-cache is scoped so a session from one virtual server cannot be reused against another to bypass client-cert auth (cf. CVE-2025-23419); patch nginx >= 1.27.4/1.26.3",
+        "expected_output": "Confirm TLS session-cache is scoped so a session from one virtual server cannot be reused against another to bypass client-cert auth (cf. CVE-2025-23419); an nginx server needs 1.26.3 or a later 1.26 release, or 1.27.4 and later. If the owner shows that there is no traffic between services and no privileged API, choose true, and note what is missing and who showed it.",
         "source": "CVE-2025-23419 — nginx TLS session-reuse client-cert authentication bypass"
       },
       {
         "type": "command",
         "instruction": "For a service mesh (e.g. Istio), confirm the PeerAuthentication mTLS mode is STRICT rather than PERMISSIVE.",
-        "command": "kubectl get peerauthentication -A -o jsonpath='{range .items[*]}{.metadata.namespace}{\"/\"}{.metadata.name}{\": \"}{.spec.mtls.mode}{\"\\n\"}{end}'",
+        "command": "kubectl get peerauthentication -A -o jsonpath='{range .items[*]}{.metadata.namespace}{\"/\"}{.metadata.name}{\": mode=\"}{.spec.mtls.mode}{\" ports=\"}{.spec.portLevelMtls}{\" selector=\"}{.spec.selector.matchLabels}{\"\\n\"}{end}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "mtls.mode is STRICT for the protected namespaces/workloads; PERMISSIVE (which still accepts plaintext) is insecure",
+        "expected_output": "mode=STRICT covers the protected namespaces/workloads, and no port there is PERMISSIVE or DISABLE (secure, but only together with step 1 and with every protected pod in the mesh). PERMISSIVE (which still accepts plaintext) or DISABLE, as mode or for a port, is insecure. An empty mode or UNSET inherits from the namespace or mesh policy. An Istio mesh with no policy at all is PERMISSIVE, the default (insecure). The policy works only for workloads in the mesh: check that each protected pod has the container istio-proxy, among its containers or init containers, or that its namespace or pod is in ambient mode. A protected pod outside the mesh is insecure. An error answers nothing.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "downgrade_and_renegotiation_protected",
     "option_description": "The downgrade and renegotiation posture: TLS_FALLBACK_SCSV honoured (no forced fallback / downgrade sentinel absent) and only secure RFC 5746 renegotiation permitted.",
-    "security_impact": "Satisfies \"Downgrade & renegotiation protection + HSTS\" — one of its OR-conditions — firing when downgrade_and_renegotiation_protected equals downgrade_sentinel_absent_and_secure_renegotiation_only (alongside hsts_enabled). Present blocks protocol/cipher downgrade attacks (ATT&CK T1562, D3FEND D3-ET).",
+    "security_impact": "The control \"Downgrade & renegotiation protection + HSTS\" counts when the answer is \"downgrade_sentinel_absent_and_secure_renegotiation_only\" and \"HSTS Enabled\" is true. Downgrade protection blocks protocol/cipher downgrade attacks (D3FEND D3-ET).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Force a fallback handshake with TLS_FALLBACK_SCSV and confirm the server rejects the downgrade.",
-        "command": "openssl s_client -connect <host>:<port> -fallback_scsv -no_tls1_3 -no_tls1_2 </dev/null",
+        "instruction": "Offer TLS 1.2 at most, marked as a fallback (TLS_FALLBACK_SCSV), and confirm that a server with TLS 1.3 refuses it.",
+        "command": "openssl s_client -connect <host>:<port> -brief -fallback_scsv -no_tls1_3 -cipher 'DEFAULT:@SECLEVEL=0' </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Server rejects the downgraded fallback handshake (inappropriate fallback alert) = secure; a successful forced-downgrade is insecure",
+        "expected_output": "On a server that also accepts TLS 1.3, an \"inappropriate fallback\" alert means that the downgrade is refused (secure), and \"CONNECTION ESTABLISHED\" means that it is accepted (insecure). On a server whose newest version is TLS 1.2 the test shows nothing: no version is skipped. Another error answers nothing.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -310,64 +317,66 @@
   {
     "option_name": "hsts_enabled",
     "option_description": "Whether a Strict-Transport-Security header is returned with an adequate max-age so browsers never fall back to HTTP for protected origins.",
-    "security_impact": "Satisfies \"Downgrade & renegotiation protection + HSTS\" — one of its OR-conditions — firing when hsts_enabled is true (alongside downgrade_and_renegotiation_protected). Present prevents browser HTTP fallback / SSL-strip downgrade (ATT&CK T1562, D3FEND D3-ET).",
+    "security_impact": "The control \"Downgrade & renegotiation protection + HSTS\" counts when this is true and \"Downgrade & Renegotiation Protected\" is \"downgrade_sentinel_absent_and_secure_renegotiation_only\". HSTS prevents browser HTTP fallback / SSL-strip downgrade (D3FEND D3-ET).",
     "how_to_obtain": [
       {
         "type": "network_test",
         "instruction": "Fetch the response headers and confirm the Strict-Transport-Security header is present with a long max-age.",
-        "command": "curl -s -D- https://<host>/ -o /dev/null | grep -i strict-transport-security",
+        "command": "curl -sS -D- https://<host>/ -o /dev/null | grep -iE '^HTTP/|strict-transport-security'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Strict-Transport-Security: max-age=63072000; includeSubDomains; preload present (a long max-age, ideally 2 years) = secure; header absent = insecure",
-        "source": "OWASP HTTP Strict Transport Security Cheat Sheet"
+        "expected_output": "An HTTP status line and Strict-Transport-Security with a long max-age, ideally 2 years (max-age=63072000; includeSubDomains; preload) = secure. A status line without the header, or with max-age=0, is insecure. No status line answers nothing. If the owner shows that no browser or other HTTP client uses this flow, choose true, and note what is missing and who showed it.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "certificate_lifecycle_managed",
     "option_description": "Whether certificates are issued and rotated before expiry through an automated/governed process (ACME/cert-manager/managed service) with adequate key sizes — not long-lived hand-managed certs that silently expire.",
-    "security_impact": "Satisfies \"Managed certificate lifecycle (rotation, key size, not expired)\" — one of its OR-conditions — firing when certificate_lifecycle_managed is true. Present prevents expiry-gap cert spoofing and outage, mitigating certificate-spoofing-via-invalid-cert acceptance (D3FEND D3-CERO Certificate Rotation/Revocation).",
+    "security_impact": "The control \"Managed certificate lifecycle (rotation, key size, not expired)\" counts when this is true. This prevents expiry-gap cert spoofing and outage, mitigating certificate-spoofing-via-invalid-cert acceptance (D3FEND D3-CERO Certificate Rotation/Revocation).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Inspect the live certificate's expiry to confirm it is comfortably in-date and on a short renewal cadence.",
-        "command": "echo | openssl s_client -connect <host>:<port> 2>/dev/null | openssl x509 -noout -enddate",
+        "instruction": "Ask the owner of the server for the dates and the key size of each live certificate, from the certificate itself or the management of the certificates, or for the dated output of this command, newer than the last change of the certificate, and see whether it is comfortably in-date and has an adequate key. Don't connect yourself.",
+        "command": "echo | openssl s_client -connect <host>:<port> -servername <host> 2>/dev/null | openssl x509 -noout -dates -text | grep -E 'notBefore=|notAfter=|Public-Key'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "notAfter date comfortably in the future and on a short renewal cadence (~90 days lifetime per Mozilla) = secure; long-lived or near-expiry = lifecycle gap",
-        "source": "Mozilla Server Side TLS (Intermediate & Modern configurations)"
+        "expected_output": "notAfter comfortably in the future and a key of at least 2048 bit (RSA) or 256 bit (EC) fit a managed lifecycle; the next step shows whether there is one. A nearly expired certificate or one with a short key is a lifecycle gap. A long validity alone isn't: the next step shows whether the certificate is renewed in time. No output answers nothing: the next step decides.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm an automated renewal mechanism and a documented rotation runbook are in place; for IPsec/non-TLS flows confirm IKE rekey and approved crypto.",
+        "instruction": "Confirm that an automated mechanism or a governed process renews the certificates before they expire; for IPsec/non-TLS flows confirm IKE rekey and approved crypto.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence of automated renewal (ACME/cert-manager/managed cert service) and a rotation runbook; for IPsec/non-TLS flows confirm IKE rekey + approved crypto (AES-GCM, SHA-256+, ECDH/X25519)",
+        "expected_output": "Renewal is automatic (ACME/cert-manager/managed cert service), or a governed process with an owner and alerts before expiry renews every certificate in time (secure); neither of them (insecure). An expired certificate or a key that is too short in the step before means insecure, whatever the process says. Otherwise, if nobody can show the process or the size of the keys, leave the question open. For IPsec/non-TLS flows confirm IKE rekey + approved crypto (AES-GCM, SHA-256+, ECDH/X25519)",
         "source": "NIST SP 800-77 Rev. 1 — Guide to IPsec VPNs"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "certificate_max_validity_days",
     "option_description": "The maximum certificate validity period in days; <=398 is the secure short-cadence threshold (shorter, e.g. ~90 days per Mozilla, is preferred).",
-    "security_impact": "Satisfies \"Managed certificate lifecycle (rotation, key size, not expired)\" — its second OR-group — firing when certificate_max_validity_days is <= 398. A bounded lifetime limits exposure of a compromised key and forces regular rotation (D3FEND D3-CERO Certificate Rotation/Revocation).",
+    "security_impact": "No control depends on this answer: \"Certificate Lifecycle Managed\" decides. A bounded lifetime limits exposure of a compromised key and forces regular rotation (D3FEND D3-CERO Certificate Rotation/Revocation).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the certificate's notBefore and notAfter and compute the validity span to confirm it does not exceed 398 days.",
+        "instruction": "Ask the owner of the server for the certificate's notBefore and notAfter, from the certificate itself or the management of the certificates, or for the dated output of this command, newer than the last change of the certificate. Compute the validity span to confirm it does not exceed 398 days. Don't connect yourself.",
         "command": "echo | openssl s_client -connect <host>:<port> 2>/dev/null | openssl x509 -noout -dates",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The span between notBefore and notAfter is <= 398 days (ideally ~90) = secure; a longer validity period is a lifecycle gap",
+        "expected_output": "The span between notBefore and notAfter is <= 398 days (ideally ~90) = secure; a longer span is more than recommended, but no gap by itself if a process renews the certificate in time. With several certificates, the longest span counts. No output answers nothing: the next step decides",
         "source": "Mozilla Server Side TLS (Intermediate & Modern configurations)"
       },
       {
@@ -376,7 +385,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Issuance policy or ACME/CA profile documents a maximum lifetime of <= 398 days; profiles allowing multi-year certs are a finding",
+        "expected_output": "Issuance policy or ACME/CA profile documents a maximum lifetime of <= 398 days; profiles that allow certificates for several years go beyond it. Enter the larger number: the longest lifetime that the policy or a profile allows, or the longest span of a certificate in the step before. Nobody can show the policy: the longest span of the certificates in the step before is the answer, if the owner shows all of them, or if it is already more than 398 days; otherwise leave the question open",
         "source": "general-knowledge"
       }
     ],

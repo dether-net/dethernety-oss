@@ -4,7 +4,7 @@ package _dt_built_in.countermeasures.role_based_access_control
 
 _role_only_permission_grants_with_deny_by_default_enforcement_def := {
     "name": "Role-only permission grants with deny-by-default enforcement",
-    "description": "All effective permissions trace to a role assignment (no direct user-to-permission grants, no ad-hoc ACEs) and access is denied unless a role explicitly authorizes it, with the engine failing closed on absence of an authorizing role. This is the defining RBAC invariant (INCITS 359 Core RBAC) and blunts privilege escalation via ungoverned exception paths and default-allow fallthrough (T1548).",
+    "description": "All effective permissions trace to a role assignment (no direct user-to-permission grants, no ad-hoc ACEs) and access is denied unless a role explicitly authorizes it, with the engine failing closed on absence of an authorizing role. This is the defining RBAC invariant (INCITS 359 Core RBAC) and blunts privilege escalation via ungoverned exception paths and default-allow fallthrough.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -57,7 +57,6 @@ _role_only_permission_grants_with_deny_by_default_enforcement_def := {
 }
 
 role_only_permission_grants_with_deny_by_default_enforcement[_role_only_permission_grants_with_deny_by_default_enforcement_def] if {
-    input.permissions_granted_via_roles_only == true
     input.permissions_granted_via_roles_only == true
     input.deny_by_default_authorization == true
 }
@@ -122,7 +121,6 @@ _rbac_enforced_at_every_resource_path_without_bypass_def := {
 
 rbac_enforced_at_every_resource_path_without_bypass[_rbac_enforced_at_every_resource_path_without_bypass_def] if {
     input.rbac_enforced_at_resource_pep == true
-    input.rbac_enforced_at_resource_pep == true
 }
 
 countermeasures contains _rbac_enforced_at_every_resource_path_without_bypass_def if {
@@ -131,7 +129,7 @@ countermeasures contains _rbac_enforced_at_every_resource_path_without_bypass_de
 
 _least_privilege_role_scoping_with_privileged_role_minimization_def := {
     "name": "Least-privilege role scoping with privileged-role minimization",
-    "description": "Each role authorizes only the accesses its task requires (no wildcard/admin-equivalent grants) and privileged/admin roles are held by a minimal named set who perform routine work from separate non-privileged roles. Limits the blast radius of a compromised principal and curbs standing escalation (T1078, T1548).",
+    "description": "Each role authorizes only the accesses its task requires (no wildcard/admin-equivalent grants outside the named administrator roles) and privileged/admin roles are held by a minimal named set who perform routine work from separate non-privileged roles. Limits the blast radius of a compromised principal and curbs standing escalation (T1078, T1548).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -195,7 +193,6 @@ _least_privilege_role_scoping_with_privileged_role_minimization_def := {
 
 least_privilege_role_scoping_with_privileged_role_minimization[_least_privilege_role_scoping_with_privileged_role_minimization_def] if {
     input.role_grants_least_privilege == true
-    input.role_grants_least_privilege == true
     input.privileged_roles_minimized == true
     input.admins_use_separate_nonprivileged_accounts == true
 }
@@ -256,7 +253,6 @@ _separation_of_duties_enforced_over_toxic_role_combinations_def := {
 
 separation_of_duties_enforced_over_toxic_role_combinations[_separation_of_duties_enforced_over_toxic_role_combinations_def] if {
     input.segregation_of_duties_enforced == true
-    input.segregation_of_duties_enforced == true
 }
 
 countermeasures contains _separation_of_duties_enforced_over_toxic_role_combinations_def if {
@@ -265,7 +261,7 @@ countermeasures contains _separation_of_duties_enforced_over_toxic_role_combinat
 
 _role_definitions_governed_with_role_explosion_hygiene_def := {
     "name": "Role definitions governed with role-explosion hygiene",
-    "description": "Each role has a documented purpose, owner, and permission set maintained under change control, and the role model is kept rationalized via role mining/consolidation and hierarchy rather than accreting near-duplicate single-member roles. Prevents ungoverned role-change drift that weakens access control and re-creates direct-grant behaviour (T1484).",
+    "description": "Each role has a documented purpose, owner, and permission set maintained under change control, and the role model is kept rationalized via role mining/consolidation and hierarchy rather than accreting near-duplicate single-member roles. Prevents ungoverned role-change drift that weakens access control and re-creates direct-grant behaviour.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",
@@ -297,14 +293,6 @@ _role_definitions_governed_with_role_explosion_hygiene_def := {
         }
     ],
     "protects_against": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1484",
-            "attributes": {
-                "justification": "Domain/policy modification \u2014 change-controlled, documented role definitions prevent the ungoverned role-change drift that weakens access policy."
-            }
-        },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
@@ -436,29 +424,12 @@ _joiner_mover_leaver_lifecycle_deprovisioning_enforced_def := {
             "attributes": {
                 "justification": "Prompt deprovisioning on transfer and termination removes the valid-but-orphaned accounts and standing role access an adversary would otherwise reuse as Valid Accounts."
             }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1098",
-            "attributes": {
-                "justification": "Lifecycle-driven role grants and removals keep account/role membership tied to the authoritative identity source, limiting unauthorized account-manipulation persistence."
-            }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1136",
-            "attributes": {
-                "justification": "Governing all role provisioning through the joiner-mover-leaver lifecycle constrains ungoverned account/role creation outside the authoritative process."
-            }
         }
     ],
     "attack_vector": "NETWORK"
 }
 
 joiner_mover_leaver_lifecycle_deprovisioning_enforced[_joiner_mover_leaver_lifecycle_deprovisioning_enforced_def] if {
-    input.joiner_mover_leaver_lifecycle_enforced == true
     input.joiner_mover_leaver_lifecycle_enforced == true
     input.offboarding_credential_revocation_enforced == true
 }
@@ -469,7 +440,7 @@ countermeasures contains _joiner_mover_leaver_lifecycle_deprovisioning_enforced_
 
 _role_assignment_and_change_audit_logging_integrity_def := {
     "name": "Role assignment and change audit logging integrity",
-    "description": "Role assignments and changes (grant, revoke, role-definition edits, privileged-membership changes) are logged with actor, target, role, and timestamp to a centralized, tamper-protected store. Makes account manipulation and policy-weakening edits detectable and attributable (T1098, T1484).",
+    "description": "Role assignments and changes (grant, revoke, role-definition edits, privileged-membership changes) are logged with actor, target, role, and timestamp to a centralized, tamper-protected store. Makes account manipulation and policy-weakening edits detectable and attributable (T1098).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "medium",

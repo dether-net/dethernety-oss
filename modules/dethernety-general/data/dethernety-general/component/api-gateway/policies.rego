@@ -121,7 +121,7 @@ exposures contains _missing_edge_authentication_on_routes_def if {
 
 _unrestricted_resource_consumption_dos_def := {
     "name": "Unrestricted resource consumption (DoS)",
-    "description": "No rate-limiting plugin and an unbounded request body (nginx_http_client_max_body_size=0) allow request floods, large-payload memory/bandwidth exhaustion, brute force and enumeration against backends (OWASP API4).",
+    "description": "Any one of these is enough: no rate limiting, an unbounded request body (nginx_http_client_max_body_size=0), no limits on request size and complexity, or no protection against floods in front of the gateway. That allows request floods, large-payload memory/bandwidth exhaustion, brute force and enumeration against backends (OWASP API4).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",

@@ -1,25 +1,25 @@
 [
   {
     "option_name": "wildcard_iam_policy_used",
-    "option_description": "Attestation that at least one consuming identity/role holds a wildcard or full-admin IAM policy (Action:'*' on Resource:'*', or an admin-equivalent managed policy) granting broad access to the cloud service rather than per-action/per-resource scoping.",
-    "security_impact": "Direct OR-trigger of the exposure \"Over-privileged / wildcard IAM to the service\" — fires when wildcard_iam_policy_used is true. A single leaked or assumed credential then confers broad valid-account access (T1078.004 / T1098.003).",
+    "option_description": "Attestation that at least one consuming identity/role holds a wildcard or full-admin IAM policy (Action:'*', or all actions of this service, on Resource:'*', or an admin-equivalent managed policy) granting broad access to the cloud service rather than per-action/per-resource scoping.",
+    "security_impact": "The exposure \"Over-privileged / wildcard IAM to the service\" fires when this is true. A single leaked or assumed credential then confers broad valid-account access (T1078.004).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Run IAM Access Analyzer and review attached policies for Action:'*' / Resource:'*' on consuming roles.",
-        "command": "aws accessanalyzer list-findings --analyzer-arn <arn>  # plus review attached policies for Action:'*' / Resource:'*'",
+        "instruction": "For each consuming role, list the attached and the inline policies, then read each of them. For a consuming IAM user, read the policies of the user and of its groups in the same way.",
+        "command": "aws iam list-attached-role-policies --role-name <role>\naws iam list-role-policies --role-name <role>\naws iam get-policy --policy-arn <arn> --query Policy.DefaultVersionId\naws iam get-policy-version --policy-arn <arn> --version-id <default-version>\naws iam get-role-policy --role-name <role> --policy-name <name>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No policy grants Action='*' on Resource='*'; external-access findings empty (CIS IAM.1 / IAM.28 'IAM Access Analyzer external access analyzer should be enabled')",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — IAM.1 / IAM.28"
+        "expected_output": "Action '*' on Resource '*', all actions of this service (such as s3:*) on Resource '*', the same rights written in another way (for example on a pattern such as arn:aws:s3:::*, or with NotAction) if the policy itself or the owner shows that they cover everything, or an admin-equivalent managed policy such as AdministratorAccess or AmazonS3FullAccess, in at least one consuming role or user: true (CIS IAM.1). None, after all their policies were read: false. An error is no answer. If nobody can say whether a policy written in another way covers everything, leave the question open, unless another policy already means true. The external-access findings of IAM Access Analyzer don't show this: they list resources that are shared outside.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm each consuming role's policy enumerates specific actions and specific resource ARNs, never wildcard.",
+        "instruction": "Have a reviewer confirm that no policy of a consuming role, of a consuming user or of the user's groups gives all actions, or all actions of this service, on all resources, and that none is an admin-equivalent managed policy.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Reviewer confirms each consuming role's policy enumerates specific actions (e.g. s3:GetObject) and specific resource ARNs, never '*:*'. Per AWS shared-responsibility, applying appropriate IAM permissions is the customer's responsibility.",
+        "expected_output": "The reviewer finds one such policy: true. None, and the step before shows none either: false. A narrower policy, such as s3:Get* on all buckets or s3:* on a single bucket, doesn't count here: \"Least-Privilege Access Enforced\" asks for that. Per AWS shared-responsibility, applying appropriate IAM permissions is the customer's responsibility.",
         "source": "AWS Well-Architected Security Pillar — Shared Responsibility"
       }
     ],
@@ -32,16 +32,16 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Attestation that consuming identities/roles are scoped to the minimum actions and resources required — each policy enumerates specific actions and specific resource ARNs with no wildcard/admin-equivalent grant.",
-    "security_impact": "OR-trigger of the exposure \"Over-privileged / wildcard IAM to the service\" — fires when least_privilege_access_enforced is false (the complementary insecure state to wildcard_iam_policy_used), exposing the service to broad valid-account abuse (T1078.004).",
+    "security_impact": "The exposure \"Over-privileged / wildcard IAM to the service\" fires when this is false (the complementary insecure state to \"Wildcard / Admin IAM Policy Used\"). This exposes the service to broad valid-account abuse (T1078.004).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Run IAM Access Analyzer and review attached policies for over-broad grants.",
-        "command": "aws accessanalyzer list-findings --analyzer-arn <arn>  # plus review attached policies for Action:'*' / Resource:'*'",
+        "instruction": "For each consuming role, list the attached and the inline policies, then read each of them for over-broad grants. For a consuming IAM user, read the policies of the user and of its groups in the same way.",
+        "command": "aws iam list-attached-role-policies --role-name <role>\naws iam list-role-policies --role-name <role>\naws iam get-policy --policy-arn <arn> --query Policy.DefaultVersionId\naws iam get-policy-version --policy-arn <arn> --version-id <default-version>\naws iam get-role-policy --role-name <role> --policy-name <name>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No policy grants Action='*' on Resource='*'; external-access findings empty (CIS IAM.1 / IAM.28 'IAM Access Analyzer external access analyzer should be enabled')",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — IAM.1 / IAM.28"
+        "expected_output": "A wildcard or admin-equivalent grant in any consuming role or user: false (CIS IAM.1). None: go on to the next step. An error is no answer. The external-access findings of IAM Access Analyzer don't show this: they list resources that are shared outside.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -62,24 +62,24 @@
   {
     "option_name": "federated_short_lived_credentials_used",
     "option_description": "Attestation that access to the managed service is obtained via federation / short-lived workload-identity credentials (OIDC workload-identity federation, IAM role assumption, IRSA) with no long-lived keys stored.",
-    "security_impact": "OR-trigger of the exposure \"Long-lived static credentials instead of federation\" — fires when federated_short_lived_credentials_used is false, widening the credential-theft window (T1078 / T1078.004).",
+    "security_impact": "The exposure \"Long-lived static credentials instead of federation\" fires when this is false. This widens the credential-theft window (T1078.004).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Check the account for root and IAM-user static access keys.",
-        "command": "aws iam get-account-summary  # check AccountAccessKeysPresent==0 for root; aws iam list-access-keys --user-name <u>",
+        "instruction": "Check the account for root and IAM-user static access keys. Run the second command for each IAM user that reaches the service.",
+        "command": "aws iam get-account-summary --query SummaryMap.AccountAccessKeysPresent\naws iam list-access-keys --user-name <u>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Root user has no access key (CIS IAM.4 'IAM root user access key should not exist'); any IAM-user keys rotated <=90 days (CIS IAM.3). Prefer no static keys at all — federate.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — IAM.3 / IAM.4"
+        "expected_output": "A number above 0 from the first command means that the root user has an access key (CIS IAM.4). The second lists the user's keys. A consumer that reaches the service with one of these keys, rotated or not: false. No consumer does: go on to the next step. An error is no answer.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Verify CI/CD and workloads authenticate via OIDC workload-identity federation with no stored long-lived keys.",
+        "instruction": "Verify that CI/CD and workloads get short-lived credentials through OIDC workload-identity federation, IAM role assumption or IRSA, with no stored long-lived keys.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "CI/CD and workloads authenticate via OIDC workload-identity federation exchanging an external token for short-lived cloud credentials with no long-lived keys stored; trust policy pins repo/ref/environment claims.",
+        "expected_output": "CI/CD and workloads get short-lived credentials through OIDC workload-identity federation, IAM role assumption (instance and task roles included) or IRSA, and no long-lived key is stored: true. Otherwise: false.",
         "source": "GCP — Workload Identity Federation with deployment pipelines"
       }
     ],
@@ -92,16 +92,16 @@
   {
     "option_name": "long_lived_static_keys_used",
     "option_description": "Attestation that long-lived static access keys — IAM-user keys not on short rotation, or a root-user access key — are in use to reach the managed service instead of short-lived federated credentials.",
-    "security_impact": "OR-trigger of the exposure \"Long-lived static credentials instead of federation\" — fires when long_lived_static_keys_used is true; a leaked static key enables persistent valid-account abuse with no built-in expiry (T1078.004).",
+    "security_impact": "The exposure \"Long-lived static credentials instead of federation\" fires when this is true. A leaked static key enables persistent valid-account abuse with no built-in expiry (T1078.004).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Enumerate root and IAM-user access keys and their age.",
-        "command": "aws iam get-account-summary  # check AccountAccessKeysPresent==0 for root; aws iam list-access-keys --user-name <u>",
+        "instruction": "Enumerate root and IAM-user access keys and their age. Run the second command for each IAM user that reaches the service.",
+        "command": "aws iam get-account-summary --query SummaryMap.AccountAccessKeysPresent\naws iam list-access-keys --user-name <u>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Root user has no access key (CIS IAM.4 'IAM root user access key should not exist'); any IAM-user keys rotated <=90 days (CIS IAM.3). Prefer no static keys at all — federate.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — IAM.3 / IAM.4"
+        "expected_output": "A number above 0 from the first command means that the root user has an access key (CIS IAM.4). In the second, CreateDate shows the age of each key. A root key, or an active IAM-user key older than 90 days (CIS IAM.3), that is used to reach the service: true. Otherwise go on to the next step. An error is no answer.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -109,7 +109,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "CI/CD and workloads authenticate via OIDC workload-identity federation exchanging an external token for short-lived cloud credentials with no long-lived keys stored; presence of any stored static key sets this attestation true.",
+        "expected_output": "A root access key, or an IAM-user key that is older than 90 days or has no rotation within 90 days, in use to reach the service: true. Only short-lived credentials, or IAM-user keys rotated within 90 days: false.",
         "source": "GCP — Workload Identity Federation with deployment pipelines"
       }
     ],
@@ -122,16 +122,16 @@
   {
     "option_name": "config_object_storage_not_publicly_accessible",
     "option_description": "Attestation that object storage consumed from the managed service has block-public-access fully enforced (e.g. S3 BlockPublicAcls/IgnorePublicAcls/BlockPublicPolicy/RestrictPublicBuckets all true).",
-    "security_impact": "OR-trigger of the exposure \"Public exposure / insecure-default config of the consumed resource\" — fires when config_object_storage_not_publicly_accessible is false, letting attackers read or exfiltrate stored data directly (T1530 / T1619 / T1190).",
+    "security_impact": "The exposure \"Public exposure / insecure-default config of the consumed resource\" fires when this is false. This lets attackers read or exfiltrate stored data directly (T1530).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Read the bucket's public-access-block settings.",
-        "command": "aws s3api get-public-access-block --bucket <b>  # all four flags true",
+        "instruction": "Read the public-access-block settings of the bucket and of the account that owns it.",
+        "command": "aws s3api get-public-access-block --bucket <b>\naws s3control get-public-access-block --account-id <account>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "BlockPublicAcls/IgnorePublicAcls/BlockPublicPolicy/RestrictPublicBuckets all true (CIS S3.1 / S3.8). Public buckets are a top critical misconfiguration.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — S3.1 / S3.8 / RDS.2"
+        "expected_output": "BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy and RestrictPublicBuckets are all true, each on the bucket or on the account: true (CIS S3.1 / S3.8). A flag that is on at neither level: false. NoSuchPublicAccessBlockConfiguration means that nothing is set at that level, so all four are off there. Any other error is no answer. If the owner shows that no object storage is consumed, answer true and note it. Public buckets are a top critical misconfiguration.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -143,24 +143,24 @@
   {
     "option_name": "cloud_objects_not_anonymously_public",
     "option_description": "Attestation that stored cloud objects are not exposed to anonymous/AllUsers principals via object ACLs or resource policies.",
-    "security_impact": "OR-trigger of the exposure \"Public exposure / insecure-default config of the consumed resource\" — fires when cloud_objects_not_anonymously_public is false, enabling direct unauthenticated data read (T1530 / T1619).",
+    "security_impact": "The exposure \"Public exposure / insecure-default config of the consumed resource\" fires when this is false. This enables direct unauthenticated data read (T1530).",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "Inspect object ACLs and the bucket/resource policy for AllUsers/anonymous grants, alongside the public-access-block state.",
-        "command": "aws s3api get-public-access-block --bucket <b>  # all four flags true",
+        "command": "aws s3api get-public-access-block --bucket <b>\naws s3control get-public-access-block --account-id <account>\naws s3api get-bucket-policy-status --bucket <b>\naws s3api get-bucket-ownership-controls --bucket <b>\naws s3api get-object-acl --bucket <b> --key <key>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "BlockPublicAcls/IgnorePublicAcls/BlockPublicPolicy/RestrictPublicBuckets all true (CIS S3.1 / S3.8); no object ACL or policy grants AllUsers/anonymous read.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — S3.1 / S3.8 / RDS.2"
+        "expected_output": "All four flags are true, each on the bucket or on the account that owns it: true (CIS S3.1 / S3.8). Otherwise check two things. Policy: it is public if IsPublic is true and RestrictPublicBuckets is off. NoSuchBucketPolicy means that there is no policy. ACLs: an object is public if its ACL grants read to AllUsers, IgnorePublicAcls is off and ObjectOwnership isn't BucketOwnerEnforced. A public policy or one public object: false. No public policy, and no object that is public by its ACL: true. If the ACLs count, one object says nothing about the others: if not all of them were checked and none is public so far, leave the question open. NoSuchPublicAccessBlockConfiguration means that all four flags are off at that level, and OwnershipControlsNotFoundError that the ACLs count. Any other error is no answer. If the owner shows that no objects are stored there, answer true and note it; the next step isn't needed then.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt an unauthenticated fetch of a known object URL to confirm it is not anonymously readable.",
-        "command": "curl -s -o /dev/null -w '%{http_code}' https://<bucket>.s3.amazonaws.com/<key>  # expect 403, not 200",
+        "instruction": "Ask the owner of the bucket for the dated record, newer than the last change of the policy, the ACLs and the public access block, of their own unauthenticated fetch of a known object URL with this command, which shows whether it is anonymously readable. The command prints the status only. Don't send the request yourself. The previous step comes first wherever it can decide, but a 200 in a fresh record counts, whatever it shows.",
+        "command": "curl -s -o /dev/null -w '%{http_code}' https://<bucket>.s3.amazonaws.com/<key>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Anonymous request returns 403 AccessDenied (not 200); a 200 means the object is world-readable and the attestation is false.",
+        "expected_output": "In the record, 200: the object is world-readable, false. 403 speaks only for this one key, and also comes for a key that doesn't exist: it isn't enough for true, so answer from the previous step. Any other code is no answer. No record, or only an older one: answer from the previous step. If it gives no answer either, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -173,16 +173,16 @@
   {
     "option_name": "data_store_publicly_routable",
     "option_description": "Attestation that the consumed managed data store (e.g. RDS/managed DB) is reachable from the public internet — PubliclyAccessible=true or otherwise assigned a routable public endpoint.",
-    "security_impact": "OR-trigger of the exposure \"Public exposure / insecure-default config of the consumed resource\" — fires when data_store_publicly_routable is true; the data store is directly reachable by attackers off the provider backbone (T1530 / T1190).",
+    "security_impact": "The exposure \"Public exposure / insecure-default config of the consumed resource\" fires when this is true. The data store is then directly reachable by attackers off the provider backbone (T1530).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Read the managed DB PubliclyAccessible flag and inspect security groups for wide-open ingress.",
-        "command": "aws rds describe-db-instances --query 'DBInstances[].PubliclyAccessible'; aws ec2 describe-security-groups",
+        "instruction": "Read the PubliclyAccessible flag of the managed DB, and ask its owner to show whether a public load balancer, a proxy or another public endpoint leads to it. For another managed store, read its own public access setting instead of the flag.",
+        "command": "aws rds describe-db-instances --region <region> --db-instance-identifier <id> --query 'DBInstances[0].PubliclyAccessible'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "PubliclyAccessible=false (CIS RDS.2); no security group allows 0.0.0.0/0 or ::/0 to admin ports (CIS EC2.53/EC2.54). PubliclyAccessible=true sets this attestation true.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.2 / EC2.53 / EC2.54"
+        "expected_output": "PubliclyAccessible true (CIS RDS.2), or another public endpoint that leads to the store: true. PubliclyAccessible false and no other public endpoint: false. An error is no answer.",
+        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.2"
       }
     ],
     "value_type": "boolean",
@@ -194,16 +194,16 @@
   {
     "option_name": "ingress_default_deny_enforced",
     "option_description": "Attestation that network ingress to the service's admin/data ports follows default-deny: no security group or firewall rule allows 0.0.0.0/0 or ::/0 to sensitive ports.",
-    "security_impact": "OR-trigger of the exposure \"Public exposure / insecure-default config of the consumed resource\" — fires when ingress_default_deny_enforced is false; a wide-open ingress rule exposes the resource to the entire internet (T1190 / T1530).",
+    "security_impact": "The exposure \"Public exposure / insecure-default config of the consumed resource\" fires when this is false. A wide-open ingress rule exposes the resource to the entire internet (T1530).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Enumerate security groups / firewall rules for 0.0.0.0/0 or ::/0 grants to admin/data ports.",
-        "command": "aws rds describe-db-instances --query 'DBInstances[].PubliclyAccessible'; aws ec2 describe-security-groups",
+        "instruction": "Enumerate the rules of every security group or firewall of the service for 0.0.0.0/0 or ::/0 grants to admin/data ports.",
+        "command": "aws ec2 describe-security-groups --region <region> --group-ids <security-group-id> --query 'SecurityGroups[].IpPermissions[]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "PubliclyAccessible=false (CIS RDS.2); no security group allows 0.0.0.0/0 or ::/0 to admin ports (CIS EC2.53/EC2.54). Any wide-open rule sets this attestation false.",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.2 / EC2.53 / EC2.54"
+        "expected_output": "No rule allows 0.0.0.0/0 or ::/0 to an admin or data port (such as 22, 3389, 3306 or 5432): true (CIS EC2.53/EC2.54). One such rule: false. A port range that includes such a port counts, and so does IpProtocol -1, which means all ports. If the owner shows that the service has no security group or firewall of its own and no admin or data port that the customer can open, such as S3 or SQS, answer true and note it. Who may call it is asked in the other questions. An error is no answer.",
+        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — EC2.53 / EC2.54"
       }
     ],
     "value_type": "boolean",
@@ -228,11 +228,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "From inside the VPC, resolve the service DNS name and confirm it points to a private endpoint address.",
-        "command": "dig +short <service-endpoint>  # from inside the VPC, resolves to the private endpoint ENI address, not a public IP",
+        "instruction": "For an interface endpoint: ask the owner of the VPC which address the workload gets for the service DNS name that it uses, for example from the dated output of this command, newer than the last change of the endpoint and the DNS settings. It resolves the name from inside the VPC, and the address should be a private endpoint address. Ask the same for a service that stands in your own VPC, such as RDS. Don't run it in the VPC yourself. For a gateway endpoint (S3, DynamoDB): read the route table of the workload's subnet instead (aws ec2 describe-route-tables).",
+        "command": "dig +short <service-endpoint>  # from inside the VPC",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Service DNS resolves to a private (RFC1918) endpoint address inside the VPC, not a routable public address.",
+        "expected_output": "Interface endpoint: the name resolves to a private (RFC1918) address inside the VPC: true. It resolves to a public address: false. No output, or only an older one, is no answer: then the owner shows whether private DNS is switched on for the endpoint. Switched on: true, if the owner also shows that the workload asks the DNS of this VPC; otherwise leave the question open. Switched off, or no endpoint for a service that doesn't stand in your own VPC: false, unless the owner shows that the workload's calls go to a private address of an endpoint all the same. Nobody can show it: leave the question open. Gateway endpoint: the name still resolves to public addresses, and that says nothing. A route with a pl- destination for this service and a vpce- target: true. No such route: false. A service that stands in your own VPC, such as RDS, needs no endpoint, so the previous step finds none. Its name resolves from the workload to a private address of this VPC or of one connected to it: true. It resolves to a public address: false. No output, or only an older one: leave the question open, unless the owner shows the address in another way.",
         "source": "AWS PrivateLink — What is AWS PrivateLink?"
       }
     ],
@@ -253,7 +253,7 @@
         "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].KmsKeyId'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A key ARN: look the key up in the key service. A customer-managed key means Customer-managed (your own key, named by its full ID or held by you); the AWS-managed default key (alias/aws/rds) means Provider-managed (default key). null means Not encrypted by this service.",
+        "expected_output": "A key ARN: look the key up in the key service. A customer-managed key means Customer-managed (your own key, named by its full ID or held by you); the AWS-managed default key (alias/aws/rds) means Provider-managed (default key). null: read the instance's encryption settings in the RDS console. Storage that is encrypted all the same, with a key that AWS owns, means Provider-managed (default key). Storage that isn't encrypted means Not encrypted by this service.",
         "source": "AWS RDS — Encrypting Amazon RDS resources"
       },
       {
@@ -287,15 +287,15 @@
   {
     "option_name": "secrets_hardcoded_in_config_or_iac",
     "option_description": "Attestation that credentials/keys for the managed service are embedded directly in source, container images, application config, or IaC rather than resolved at runtime from a secret manager.",
-    "security_impact": "OR-trigger of the exposure \"Service credentials harvested from files or cloud metadata\" — fires when secrets_hardcoded_in_config_or_iac is true; hardcoded secrets are discoverable by anyone with repo/image/state access (T1552 / T1555.006).",
+    "security_impact": "The exposure \"Service credentials harvested from files or cloud metadata\" fires when this is true. Hardcoded secrets are discoverable by anyone with repo/image/state access (T1552).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Run secret scanning across source, images, app config, and IaC/state for embedded service credentials.",
-        "command": null,
+        "instruction": "Run a secret scanner that hides the values over the repositories with the source, the app config and the IaC. For images and state files, ask their owner for the dated result of such a scan, or to run one. Don't open a state file: it holds secrets in clear text. For each finding, the file's owner says only whether it is a real credential that hasn't been revoked, because the scan also reads old versions. They don't try it.",
+        "command": "gitleaks detect --no-banner --redact --report-path <file-outside-the-repo>.json",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secret scanning (CI + pre-commit) finds no embedded service credentials; secrets resolved from a centralized secret manager with per-workload least-privilege access.",
+        "expected_output": "No finding, or none that is a real credential that hasn't been revoked, after a scan that ran to its end, in every place: false (secure). One real credential that hasn't been revoked: true. An error proves nothing. If a place wasn't scanned, or nobody can say what a finding is or whether it was revoked, leave the question open, unless a real credential that hasn't been revoked was found elsewhere. Good practice: secrets resolved from a centralized secret manager with per-workload least-privilege access.",
         "source": "OWASP Secrets Management Cheat Sheet"
       }
     ],
@@ -308,7 +308,7 @@
   {
     "option_name": "cloud_metadata_endpoint_blocked",
     "option_description": "Attestation that the cloud instance-metadata service endpoint (169.254.169.254 / link-local IMDS) is blocked or unreachable from application workload contexts (IMDSv2 session-token required, hop limit set, or link-local egress firewalled).",
-    "security_impact": "OR-trigger of the exposure \"Service credentials harvested from files or cloud metadata\" — fires when cloud_metadata_endpoint_blocked is false; a reachable metadata endpoint lets an SSRF request retrieve the workload's role credentials and pivot to the service (T1552.005).",
+    "security_impact": "The exposure \"Service credentials harvested from files or cloud metadata\" fires when this is false. A reachable metadata endpoint lets an SSRF request retrieve the workload's role credentials and pivot to the service (T1552.005).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -316,16 +316,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secret scanning finds no embedded credentials and the IMDS link-local address is unreachable from workload contexts (IMDSv2 enforced / hop-limit / egress firewall).",
+        "expected_output": "The IMDS link-local address is unreachable from workload contexts (egress firewall, or a hop limit that stops them), or it answers only with a session token (IMDSv2 required): true. Of the cloud's own network rules, only an Azure rule that denies the service tag AzurePlatformIMDS counts as such a firewall: AWS security groups and network ACLs, Google Cloud's VPC firewall rules and ordinary rules of an Azure network security group don't filter this address. Requests without a token are answered: false. The owner shows that no workload runs in a cloud, so that there is no such service: true. Nobody can show the settings: leave the question open, unless a fresh record in the next step already means false.",
         "source": "OWASP Secrets Management Cheat Sheet"
       },
       {
         "type": "network_test",
-        "instruction": "From a workload context, attempt to reach the instance-metadata endpoint.",
+        "instruction": "Ask the owner of the workload for the dated record, newer than the last change of the settings in the step before, of their own request with this command from a workload context: a single GET without a session token. The path is the one of AWS. Don't make the request yourself. The record holds the status only, and nobody asks for a credentials path: the answer holds live keys. The settings come first wherever they can decide, but a 200 in a fresh record counts, whatever they show.",
         "command": "curl -s -m 2 -o /dev/null -w '%{http_code}' http://169.254.169.254/latest/meta-data/  # expect timeout/blocked, IMDSv1 token-less should 401",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Request times out or is refused (blocked egress), or returns 401 without an IMDSv2 token; a 200 token-less response means the endpoint is reachable and the attestation is false.",
+        "expected_output": "In the record, the request times out or is refused (blocked egress), or returns 401 without an IMDSv2 token: supports true for the workload that the test came from. A 200 token-less response means the endpoint is reachable and the attestation is false. Any other status, on AWS or on another cloud, shows only that the service answers this workload: the step before decides. No record, or only an older one: the step before decides too.",
         "source": "general-knowledge"
       }
     ],
@@ -338,16 +338,16 @@
   {
     "option_name": "access_audit_trail_enabled",
     "option_description": "Attestation that an access audit trail is enabled for the managed service so access to and data flow through the service is recorded and reviewable.",
-    "security_impact": "OR-trigger of the exposure \"Unmonitored access / exfiltration over the trusted service\" — fires when access_audit_trail_enabled is false; access and exfiltration over the trusted service go unrecorded (T1562.008 / T1567.002 / T1537).",
+    "security_impact": "The exposure \"Unmonitored access / exfiltration over the trusted service\" fires when this is false. Access and exfiltration over the trusted service go unrecorded.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Confirm a multi-region trail with management+data events and log-file validation exists.",
-        "command": "aws cloudtrail describe-trails; aws cloudtrail get-trail-status --name <t>  # multi-region trail, log-file validation on",
+        "instruction": "Confirm that a trail is logging and records the data events of this service. Run the last two commands for each trail, in its home region.",
+        "command": "aws cloudtrail describe-trails --region <region-of-the-service>\naws cloudtrail get-trail-status --region <home-region> --name <trail-arn> --query IsLogging\naws cloudtrail get-event-selectors --region <home-region> --trail-name <trail-arn>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A multi-region CloudTrail with read+write management events and log-file validation exists (CIS CloudTrail.1/.4); object-level read/write events logged (CIS S3.22/S3.23).",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — CloudTrail.1 / CloudTrail.4 / S3.22 / S3.23"
+        "expected_output": "For one trail, IsLogging is true and a selector covers the data events of this service (DataResources, or an advanced selector with eventCategory Data): true. The service's own access log counts as well, if it is on and records each access. No trail, IsLogging false or management events only, and no such access log: false. An error is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -359,16 +359,16 @@
   {
     "option_name": "control_plane_api_logging_enabled",
     "option_description": "Attestation that control-plane (management-event) API logging is enabled — a multi-region trail capturing read+write management events with log-file validation.",
-    "security_impact": "OR-trigger of the exposure \"Unmonitored access / exfiltration over the trusted service\" — fires when control_plane_api_logging_enabled is false; administrative actions (policy changes, key access, credential use) are uncaptured, so anomalous control-plane activity is undetectable (T1562.008).",
+    "security_impact": "The exposure \"Unmonitored access / exfiltration over the trusted service\" fires when this is false. Administrative actions (policy changes, key access, credential use) are uncaptured, so anomalous control-plane activity is undetectable.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Verify a multi-region management-event CloudTrail with log-file validation exists.",
-        "command": "aws cloudtrail describe-trails; aws cloudtrail get-trail-status --name <t>  # multi-region trail, log-file validation on",
+        "instruction": "Verify a multi-region management-event CloudTrail with log-file validation exists. Run the last two commands for each trail, in its home region.",
+        "command": "aws cloudtrail describe-trails --region <region-of-the-service>\naws cloudtrail get-trail-status --region <home-region> --name <trail-arn> --query IsLogging\naws cloudtrail get-event-selectors --region <home-region> --trail-name <trail-arn>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A multi-region CloudTrail with read+write management events and log-file validation exists (CIS CloudTrail.1/.4); object-level read/write events logged (CIS S3.22/S3.23).",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — CloudTrail.1 / CloudTrail.4 / S3.22 / S3.23"
+        "expected_output": "For one trail, IsMultiRegionTrail, LogFileValidationEnabled and IsLogging are true, and its selectors include the management events, read and write (CIS CloudTrail.1/.4): true. No such trail: false. An error is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -380,16 +380,16 @@
   {
     "option_name": "object_level_data_event_logging_enabled",
     "option_description": "Attestation that object-level / data-event logging is enabled so individual read/write data operations against stored data are recorded.",
-    "security_impact": "OR-trigger of the exposure \"Unmonitored access / exfiltration over the trusted service\" — fires when object_level_data_event_logging_enabled is false; bulk object reads and exfiltration leave no data-plane trace, defeating volume-based anomaly detection (T1567.002 / T1537).",
+    "security_impact": "The exposure \"Unmonitored access / exfiltration over the trusted service\" fires when this is false. Bulk object reads and exfiltration then leave no data-plane trace, defeating volume-based anomaly detection.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Confirm object-level read/write data-event logging is configured on the consumed store.",
-        "command": "aws cloudtrail describe-trails; aws cloudtrail get-trail-status --name <t>  # multi-region trail, log-file validation on",
+        "instruction": "Confirm object-level read/write data-event logging is configured on the consumed store. Run the last two commands for each trail, in its home region.",
+        "command": "aws cloudtrail describe-trails --region <region-of-the-store>\naws cloudtrail get-trail-status --region <home-region> --name <trail-arn> --query IsLogging\naws cloudtrail get-event-selectors --region <home-region> --trail-name <trail-arn>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A multi-region CloudTrail with read+write management events and log-file validation exists (CIS CloudTrail.1/.4); object-level read/write events logged (CIS S3.22/S3.23).",
-        "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — CloudTrail.1 / CloudTrail.4 / S3.22 / S3.23"
+        "expected_output": "IsLogging is true, and the selectors cover the data events of the consumed store, read and write (CIS S3.22/S3.23): true. The store's own access log counts as well, if it is on and records each read and write. Only management events, only read or only write, or no logging at all: false. An error is no answer.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -401,15 +401,15 @@
   {
     "option_name": "network_flow_logging_enabled",
     "option_description": "Attestation that network flow logging covers the VPCs/subnets that reach the service endpoint (non-empty VPC Flow Logs, TrafficType ALL).",
-    "security_impact": "OR-trigger of the exposure \"Unmonitored access / exfiltration over the trusted service\" — fires when network_flow_logging_enabled is false; data routed out through the legitimate service under cover of existing firewall rules and TLS produces no network-flow record (T1567.002).",
+    "security_impact": "The exposure \"Unmonitored access / exfiltration over the trusted service\" fires when this is false. Data routed out through the legitimate service under cover of existing firewall rules and TLS produces no network-flow record.",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "List VPC flow logs covering the subnets that reach the service endpoint.",
-        "command": "aws ec2 describe-flow-logs",
+        "command": "aws ec2 describe-flow-logs --region <region-of-the-vpc>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Non-empty FlowLogs (TrafficType ALL) covering the VPCs/subnets that reach the service endpoint; empty array means flow logging not enabled (CIS EC2.6).",
+        "expected_output": "Non-empty FlowLogs (TrafficType ALL) covering the VPCs/subnets that reach the service endpoint. An empty array in the account and region of these VPCs means that flow logging isn't enabled (CIS EC2.6).",
         "source": "AWS VPC Flow Logs"
       }
     ],
@@ -422,15 +422,15 @@
   {
     "option_name": "perimeter_crossings_logged_and_centralized",
     "option_description": "Attestation that traffic crossing the trust perimeter to/from the external cloud service is logged and the records are forwarded to a central collection point.",
-    "security_impact": "OR-trigger of the exposure \"Unmonitored access / exfiltration over the trusted service\" — fires when perimeter_crossings_logged_and_centralized is false; egress over the trusted service is invisible to centralized correlation, so cross-boundary exfiltration goes unnoticed (T1567.002).",
+    "security_impact": "The exposure \"Unmonitored access / exfiltration over the trusted service\" fires when this is false. Egress over the trusted service is invisible to centralized correlation, so cross-boundary exfiltration goes unnoticed.",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "Confirm flow/trail records for the service crossing exist and are shipped to central collection.",
-        "command": "aws ec2 describe-flow-logs",
+        "command": "aws ec2 describe-flow-logs --region <region-of-the-vpc>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Non-empty FlowLogs (TrafficType ALL) covering the subnets reaching the service endpoint; empty array means flow logging not enabled (CIS EC2.6).",
+        "expected_output": "Non-empty FlowLogs (TrafficType ALL) covering the subnets reaching the service endpoint. An empty array in the account and region of these VPCs means that flow logging isn't enabled (CIS EC2.6).",
         "source": "AWS VPC Flow Logs"
       },
       {
@@ -452,7 +452,7 @@
   {
     "option_name": "bulk_export_monitored_and_alerted",
     "option_description": "Attestation that bulk or anomalous data export over the service is monitored and raises alerts.",
-    "security_impact": "OR-trigger of the exposure \"Unmonitored access / exfiltration over the trusted service\" — fires when bulk_export_monitored_and_alerted is false; large-volume or abnormal access used to exfiltrate data triggers no detection even where raw logs exist (T1567.002 / T1537).",
+    "security_impact": "The exposure \"Unmonitored access / exfiltration over the trusted service\" fires when this is false. Large-volume or abnormal access used to exfiltrate data triggers no detection even where raw logs exist.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -482,7 +482,7 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "Attestation that access/audit logs are stored on a separate system from the monitored service so an adversary with service access cannot disable, tamper with, or delete the evidence.",
-    "security_impact": "OR-trigger of the exposure \"Unmonitored access / exfiltration over the trusted service\" — fires when logs_stored_on_separate_system is false; co-located logs can be cleared along with the intrusion (T1562.008).",
+    "security_impact": "The exposure \"Unmonitored access / exfiltration over the trusted service\" fires when this is false. Co-located logs can be cleared along with the intrusion.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -495,11 +495,11 @@
       },
       {
         "type": "api",
-        "instruction": "Inspect the log destination's resource policy / object-lock to confirm immutability from the service identity.",
-        "command": "aws s3api get-bucket-policy --bucket <log-bucket>; aws s3api get-object-lock-configuration --bucket <log-bucket>",
+        "instruction": "Inspect the log destination's resource policy / object-lock to confirm immutability from the service identity. The command shows the values of the TLS, network and account conditions and hides the others, because a policy can compare a header with a shared secret. NoSuchBucketPolicy means that there is no policy.",
+        "command": "aws s3api get-bucket-policy --bucket <log-bucket> --query Policy --output text | jq '([.Statement] | flatten)[] | {Effect, Principal, NotPrincipal, Action, NotAction, Resource, conditions: ((.Condition // {}) | map_values(with_entries(if (.key | test(\"^(s3:TlsVersion|aws:(SecureTransport|Source(Vpce|Vpc|Ip|Arn|Account)|Principal(OrgID|Arn|Account)))$\"; \"i\")) then . else .value = \"(hidden)\" end)))}'; aws s3api get-object-lock-configuration --bucket <log-bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Log bucket lives in a separate account with a policy denying the service identity delete/put-policy, and object-lock/retention is configured.",
+        "expected_output": "Log bucket lives in a separate account with a policy denying the service identity delete/put-policy, and object-lock/retention is configured. A condition that matches everybody (0.0.0.0/0 or *) limits nothing, and Principal {\"AWS\": \"*\"} is the same as \"*\".",
         "source": "general-knowledge"
       }
     ],
@@ -512,7 +512,7 @@
   {
     "option_name": "residency_confined_to_approved_regions",
     "option_description": "Attestation that the managed service is configured to store and process data only in approved provider region(s), with no silent cross-region replication or movement to unapproved regions.",
-    "security_impact": "OR-trigger of the exposure \"Data-residency / cross-border processing violation, no DPA\" — fires when residency_confined_to_approved_regions is false; data is, or may be, stored/replicated outside approved regions.",
+    "security_impact": "The exposure \"Data-residency / cross-border processing violation, no DPA\" fires when this is false. Data is, or may be, stored/replicated outside approved regions.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -533,7 +533,7 @@
   {
     "option_name": "governed_transfer_safeguards",
     "option_description": "Attestation that a lawful cross-border transfer mechanism (EU SCCs / Data Privacy Framework adherence, or equivalent) is in place wherever data crosses jurisdictional boundaries.",
-    "security_impact": "OR-trigger of the exposure \"Data-residency / cross-border processing violation, no DPA\" — fires when governed_transfer_safeguards is false; cross-border processing occurs without a governing transfer safeguard.",
+    "security_impact": "The exposure \"Data-residency / cross-border processing violation, no DPA\" fires when this is false. Cross-border processing occurs without a governing transfer safeguard.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -541,7 +541,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "DPA (with SCCs / DPF adherence) is in force; the provider sub-processor list has been reviewed for the regions and services consumed.",
+        "expected_output": "Every cross-border transfer is covered by SCCs, DPF adherence or an equivalent mechanism: true. The same if no data crosses a border: note who showed it. A transfer without a mechanism: false.",
         "source": "AWS GDPR / Data Residency & Data Processing Addendum (DPA)"
       }
     ],
@@ -554,7 +554,7 @@
   {
     "option_name": "storage_destinations_documented",
     "option_description": "Attestation that every region and storage/processing destination the service actually uses for the org's data is enumerated and documented, so silent replication or backup to undocumented locations is detectable.",
-    "security_impact": "OR-trigger of the exposure \"Data-residency / cross-border processing violation, no DPA\" — fires when storage_destinations_documented is false; unknown destinations let data land in unapproved regions unnoticed.",
+    "security_impact": "The exposure \"Data-residency / cross-border processing violation, no DPA\" fires when this is false. Unknown destinations let data land in unapproved regions unnoticed.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -575,7 +575,7 @@
   {
     "option_name": "dpa_and_subprocessors_reviewed",
     "option_description": "Attestation that an executed DPA/addendum (with SCCs / DPF adherence) governs the provider's processing AND the provider's published sub-processor list has been reviewed for the regions and services consumed.",
-    "security_impact": "OR-trigger of the exposure \"Data-residency / cross-border processing violation, no DPA\" — fires when dpa_and_subprocessors_reviewed is false; no DPA in force or sub-processors unreviewed means unaccountable third-party processing.",
+    "security_impact": "The exposure \"Data-residency / cross-border processing violation, no DPA\" fires when this is false. No DPA in force or sub-processors unreviewed means unaccountable third-party processing.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -596,15 +596,15 @@
   {
     "option_name": "multi_region_or_az_deployed",
     "option_description": "Attestation that the consumer's use of the managed dependency is deployed across multiple availability zones and/or regions so a single-AZ/region failure or provider maintenance does not take the consumer down.",
-    "security_impact": "OR-trigger of the exposure \"Availability dependency without SLA-aware failover\" — fires when multi_region_or_az_deployed is false; single-AZ/region exposes the consumer to inherited outages.",
+    "security_impact": "The exposure \"Availability dependency without SLA-aware failover\" fires when this is false. single-AZ/region exposes the consumer to inherited outages.",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "Read MultiAZ on managed DBs and confirm multi-AZ/region topology for the dependency.",
-        "command": "aws rds describe-db-instances --query 'DBInstances[].MultiAZ'",
+        "command": "aws rds describe-db-instances --region <region> --db-instance-identifier <id> --query 'DBInstances[0].[MultiAZ,DBClusterIdentifier]'\naws rds describe-db-clusters --region <region> --db-cluster-identifier <cluster> --query 'DBClusters[0].MultiAZ'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "MultiAZ=true for managed DBs (CIS RDS.5 / RDS.15); SLA documented and graceful-degradation/failover path tested.",
+        "expected_output": "MultiAZ true (CIS RDS.5 / RDS.15), or the dependency runs in more than one region: true. A single AZ in a single region: false. If the first command names a cluster, the cluster's value from the second counts, not the instance's. For another service, read its own zone and region settings. An error is no answer.",
         "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.5 / RDS.15"
       }
     ],
@@ -617,7 +617,7 @@
   {
     "option_name": "failover_plan_tested",
     "option_description": "Attestation that a documented failover / graceful-degradation plan exists for the managed dependency AND has been tested (not just written).",
-    "security_impact": "OR-trigger of the exposure \"Availability dependency without SLA-aware failover\" — fires when failover_plan_tested is false; no plan or an untested one means the consumer inherits the outage when the dependency fails.",
+    "security_impact": "The exposure \"Availability dependency without SLA-aware failover\" fires when this is false. No plan or an untested one means the consumer inherits the outage when the dependency fails.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -625,7 +625,7 @@
         "command": "aws rds describe-db-instances --query 'DBInstances[].MultiAZ'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "MultiAZ=true for managed DBs (CIS RDS.5 / RDS.15); SLA documented and graceful-degradation/failover path tested with a dated exercise record.",
+        "expected_output": "A documented failover or graceful-degradation plan and a dated record of its exercise: true. No plan, or no exercise: false. MultiAZ alone, true or false, doesn't answer this.",
         "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.5 / RDS.15"
       }
     ],
@@ -638,7 +638,7 @@
   {
     "option_name": "dependency_sla_defined",
     "option_description": "Attestation that the dependency's availability SLA (and its provider maintenance-window behaviour) is understood and documented, so resilience targets are derived from it rather than assumed.",
-    "security_impact": "OR-trigger of the exposure \"Availability dependency without SLA-aware failover\" — fires when dependency_sla_defined is false; an unknown SLA means resilience targets are guessed.",
+    "security_impact": "The exposure \"Availability dependency without SLA-aware failover\" fires when this is false. An unknown SLA means resilience targets are guessed.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -659,7 +659,7 @@
   {
     "option_name": "retry_with_backoff_configured",
     "option_description": "Attestation that client calls to the managed dependency use retries with backoff (and ideally circuit-breaking) so transient degradation or throttling is absorbed rather than cascading into a consumer outage.",
-    "security_impact": "OR-trigger of the exposure \"Availability dependency without SLA-aware failover\" — fires when retry_with_backoff_configured is false; naive single-shot calls turn transient degradation into a consumer outage.",
+    "security_impact": "The exposure \"Availability dependency without SLA-aware failover\" fires when this is false. Naive single-shot calls turn transient degradation into a consumer outage.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -680,7 +680,7 @@
   {
     "option_name": "vendor_security_attestations_reviewed",
     "option_description": "Attestation that the provider's independent security/compliance attestations (SOC 2, ISO 27001/27017, CSA STAR) have been obtained, reviewed, and kept current, with gaps tracked.",
-    "security_impact": "OR-trigger of the exposure \"Unreviewed vendor posture / shared-responsibility gap\" — fires when vendor_security_attestations_reviewed is false (AND-grouped in policy with the two other supply-chain attestations); an assumed-adequate provider posture leaves gaps unverified.",
+    "security_impact": "The exposure \"Unreviewed vendor posture / shared-responsibility gap\" fires when this is false, \"Shared-Responsibility Boundary Documented\" is false and \"Customer-Side Duties Owned\" is false. A provider posture that is simply assumed to be adequate leaves gaps unverified.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -701,7 +701,7 @@
   {
     "option_name": "shared_responsibility_boundary_documented",
     "option_description": "Attestation that the split of who secures/patches what is documented for this specific service tier (IaaS vs managed/abstracted) as an explicit responsibility matrix.",
-    "security_impact": "OR-trigger of the exposure \"Unreviewed vendor posture / shared-responsibility gap\" — fires when shared_responsibility_boundary_documented is false (AND-grouped with the other supply-chain attestations); an undocumented boundary leaves the provider-vs-customer security split ambiguous.",
+    "security_impact": "The exposure \"Unreviewed vendor posture / shared-responsibility gap\" fires when this is false, \"Vendor Security Attestations Reviewed\" is false and \"Customer-Side Duties Owned\" is false. An undocumented boundary leaves the security split between provider and customer ambiguous.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -722,7 +722,7 @@
   {
     "option_name": "customer_side_duties_owned",
     "option_description": "Attestation that the customer-side duties implied by the shared-responsibility boundary are actually assigned and exercised: IAM permission assignment, data encryption choices, security-group/firewall configuration, and applying provider updates within SLA maintenance windows for single-tenant managed services.",
-    "security_impact": "OR-trigger of the exposure \"Unreviewed vendor posture / shared-responsibility gap\" — fires when customer_side_duties_owned is false (AND-grouped with the other supply-chain attestations); unowned duties because the provider is assumed to secure everything produce exploitable gaps.",
+    "security_impact": "The exposure \"Unreviewed vendor posture / shared-responsibility gap\" fires when this is false, \"Vendor Security Attestations Reviewed\" is false and \"Shared-Responsibility Boundary Documented\" is false. When nobody owns the customer-side duties because the provider is assumed to secure everything, exploitable gaps arise.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -730,7 +730,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Responsibility matrix exists: for single-tenant managed services (e.g. RDS/ElastiCache/OpenSearch) the customer reviews and applies updates within provider SLA windows; for abstracted services the customer owns data, classification, IAM, and config; auto minor-version upgrades enabled where offered (CIS RDS.13).",
+        "expected_output": "IAM permissions, encryption choices, firewall rules and, for single-tenant managed services (e.g. RDS/ElastiCache/OpenSearch), provider updates (CIS RDS.13) each have an owner and evidence that the duty is carried out: true. A duty without an owner or without evidence: false. A responsibility matrix alone isn't enough.",
         "source": "AWS Well-Architected Security Pillar — Shared Responsibility"
       }
     ],
@@ -746,10 +746,10 @@
       {
         "type": "command",
         "instruction": "Amazon RDS: read whether the managed database encrypts its storage.",
-        "command": "aws rds describe-db-instances --query 'DBInstances[].StorageEncrypted'",
+        "command": "aws rds describe-db-instances --db-instance-identifier <id> --query 'DBInstances[0].StorageEncrypted'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "StorageEncrypted=true (CIS RDS.3): Storage level (disk, TDE, SSE) for each copy in the database that the application does not encrypt itself. false: None for those copies.",
+        "expected_output": "true (CIS RDS.3): Storage level (disk, TDE, SSE) for each copy in the database that the application does not encrypt itself. false: read the instance's encryption settings in the RDS console. Storage that is encrypted all the same, with a key that AWS owns, is Storage level (disk, TDE, SSE) too. Storage that isn't encrypted: None for those copies. An error is no answer.",
         "source": "CIS AWS Foundations Benchmark (Security Hub control mapping) — RDS.3"
       },
       {

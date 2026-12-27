@@ -10,7 +10,7 @@
       "waf_anomaly_threshold_effective": false,
       "false_positive_tuning_process": false,
       "virtual_patching_custom_rules_maintained": false,
-      "custom_rule_review_cadence_days": 0,
+      "custom_rule_review_cadence_days": 91,
       "tls_inspection_enabled": false,
       "min_tls_version": "tls1_0_or_tls1_1_or_sslv3_accepted",
       "cipher_suites_strong_only": "any_legacy_cbc_rc4_3des_null_or_export_suite_accepted",
@@ -104,8 +104,8 @@
     "expectedCountermeasures": [
       "Managed core ruleset deployed and current",
       "WAF non-bypassable with direct-to-origin blocked",
-      "Body inspection and protocol validation active",
-      "Virtual patching custom rules maintained"
+      "Virtual patching custom rules maintained",
+      "Body inspection and protocol validation active"
     ]
   },
   {

@@ -38,9 +38,9 @@
       "JWT / OAuth token validation bypass",
       "Exposed unauthenticated Admin / management API",
       "Missing edge authentication on routes",
+      "Unrestricted resource consumption (DoS)",
       "HTTP request smuggling / desync and missing payload validation",
       "Secrets disclosure in logs or config; client-IP spoofing breaking audit",
-      "Unrestricted resource consumption (DoS)",
       "Unverified gateway image / plugin supply chain"
     ]
   },
@@ -127,9 +127,9 @@
     "expectedExposures": [
       "JWT / OAuth token validation bypass",
       "Exposed unauthenticated Admin / management API",
+      "Unrestricted resource consumption (DoS)",
       "HTTP request smuggling / desync and missing payload validation",
       "Secrets disclosure in logs or config; client-IP spoofing breaking audit",
-      "Unrestricted resource consumption (DoS)",
       "Unverified gateway image / plugin supply chain"
     ]
   }

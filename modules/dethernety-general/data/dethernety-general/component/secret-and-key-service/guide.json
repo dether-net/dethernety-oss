@@ -25,17 +25,17 @@
         "command": "aws kms get-key-policy --key-id <key-id> --policy-name default",
         "file_path": null,
         "navigation": null,
-        "expected_output": "The destructive actions granted only to a separate key-administrator role, and the systems' roles granted only kms:Decrypt and kms:GenerateDataKey, means Separate. A role that holds both means Same people.",
+        "expected_output": "The destructive actions granted only to a separate key-administrator role, and the systems' roles granted only kms:Decrypt and kms:GenerateDataKey, supports Separate, if the step before found no person who can use both. A role that holds both means Same people. A statement that allows these actions (or kms:*) to the account root (arn:aws:iam::<account>:root) lets IAM policies grant them too: then the next step decides.",
         "source": "AWS Well-Architected Security Pillar — Protecting Data at Rest"
       },
       {
         "type": "api",
         "instruction": "AWS: for each role that operates the systems, evaluate its effective permissions on the destructive key actions across all attached and inline policies.",
-        "command": "aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::<account>:role/<operator-role> --action-names kms:ScheduleKeyDeletion kms:DisableKey kms:PutKeyPolicy",
+        "command": "aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::<account>:role/<operator-role> --action-names kms:ScheduleKeyDeletion kms:DisableKey kms:PutKeyPolicy --resource-arns <key-arn>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "implicitDeny or explicitDeny for every destructive action means Separate for that role. An allow means Same people.",
-        "source": "OWASP Key Management Cheat Sheet"
+        "expected_output": "Run it for each key that wraps the data. The simulation does not read the key policy, so read the result together with the step before. implicitDeny or explicitDeny for every destructive action supports Separate for that role, if the key policy does not grant them to the role itself and the first step found no person who can use both. An allow means Same people, if the key policy lets IAM policies grant the action through the account root; without such a statement the IAM policy alone grants nothing. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ]
   },
@@ -125,12 +125,12 @@
       },
       {
         "type": "command",
-        "instruction": "AWS KMS: a key's deletion is scheduled with a pending window (30 days is the maximum), so look for the alarm: list the EventBridge rules and read each rule's event pattern for kms:ScheduleKeyDeletion, kms:DisableKey and kms:PutKeyPolicy, and where it sends them.",
-        "command": "aws events list-rules",
+        "instruction": "AWS KMS: a key's deletion is scheduled with a pending window (30 days is the maximum), so look for the alarm: list the EventBridge rules in the Region of the key and read each rule's state and its event pattern for ScheduleKeyDeletion and DisableKey. Then list the targets of each rule that matches, to see where it sends the event. If the element also holds secrets in AWS Secrets Manager, look in the same way for DeleteSecret, in the Region of the secrets, and ask the owner whether a policy forbids to delete a secret without a recovery window.",
+        "command": "aws events list-rules --region <region-of-the-key>\naws events list-targets-by-rule --region <region-of-the-key> --rule <rule-name>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A rule whose event pattern matches those actions and routes them to someone outside the key administrators (an out-of-band pager) means Waiting period with an alarm. No such rule means Waiting period, no alarm.",
-        "source": "NIST SP 800-209 Security Guidelines for Storage Infrastructure"
+        "expected_output": "For the keys: both actions matched by a rule that is not DISABLED and has a target that reaches someone outside the key administrators (an out-of-band pager) means Waiting period with an alarm. An action with no such rule: look for another alarm on it, such as a CloudWatch metric filter with an alarm or a SIEM rule on the CloudTrail events, and do the next step. Only if one of the two actions has no alarm in any of these places, and no second approver, does it mean Waiting period, no alarm. For secrets in AWS Secrets Manager: a secret can be deleted at once with the option --force-delete-without-recovery, so without a policy that forbids this for everybody, the answer is Possible at once, whatever the keys show. With such a policy, DeleteSecret needs an alarm or a second approver too; without one, it is Waiting period, no alarm. An error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -138,7 +138,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Two named approvers required for deleting a key, enforced by policy or by the runbook, mean Waiting period with an alarm (with Possible at once if the deletion itself can skip its waiting period). A multi-factor condition alone is met by the same person and is not an alarm.",
+        "expected_output": "Two named approvers required for deleting a key or a secret, enforced by policy or by the runbook, count as the alarm for that deletion; two for disabling a key count as the alarm for the disabling. If the deletion and the disabling each have an alarm or a second approver, the answer is Waiting period with an alarm; if one of them has neither, it is Waiting period, no alarm. If the deletion itself can skip its waiting period, it is Possible at once in every case. A multi-factor condition alone is met by the same person and is not an alarm.",
         "source": "OWASP Key Management Cheat Sheet"
       }
     ]

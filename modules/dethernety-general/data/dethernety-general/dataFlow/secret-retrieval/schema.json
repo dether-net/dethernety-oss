@@ -68,7 +68,7 @@
           }
         ],
         "title": "Minimum version",
-        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1, PPTP and SMB 1 or 2 without encryption. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
+        "description": "The oldest protocol version the server accepts on this connection. Below TLS 1.2 means TLS 1.1, TLS 1.0 or SSL is still accepted. Other, current covers SSH 2, IKEv2, WireGuard and SMB 3; Other, legacy covers older protocols such as SSH 1 and PPTP. IKEv1 in main mode: choose Other, current, and answer Ciphers, which judges the proposals and groups. It is deprecated: plan the move to IKEv2. Aggressive mode is asked on the gateway."
       },
       "key_exchange": {
         "type": "string",
@@ -160,7 +160,7 @@
           }
         ],
         "title": "Ciphers",
-        "description": "Which cipher suites the server still accepts. Weak means CBC with SHA-1, RC4, 3DES or export suites; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
+        "description": "Which cipher suites the server still accepts. Weak means CBC, RC4, 3DES or export suites; in IPsec, AES-CBC with SHA-256 or stronger is not weak; null or anonymous means suites without encryption or without authentication. Asked once the minimum version is answered and is not TLS 1.3, which allows strong suites only. SSH and IKEv2 can still accept weak ciphers with a post-quantum key exchange, so the question stays."
       },
       "mutual_tls": {
         "type": "string",
@@ -194,24 +194,24 @@
       "client_auth_uses_platform_identity": {
         "type": "boolean",
         "title": "Client Authenticates With Platform Identity",
-        "description": "Attestation that the client bootstraps trust to the secrets manager with non-distributable platform identity (Kubernetes ServiceAccount JWT, cloud AWS/GCP/Azure IAM, or jwt/oidc auth) rather than a static distributable AppRole secret_id. Secure (true): platform-identity auth carries no static secret to stage or leak, eliminating the secret-zero surface. Insecure (false): the flow authenticates with a static AppRole secret_id (or token) that must be delivered and protected. Fires on the insecure (false) attestation.",
+        "description": "Attestation that the client bootstraps trust to the secrets manager with non-distributable platform identity (Kubernetes ServiceAccount JWT, cloud AWS/GCP/Azure IAM, or jwt/oidc auth) rather than a static distributable AppRole secret_id. Secure (true): platform-identity auth carries no static secret to stage or leak, eliminating the secret-zero surface. Insecure (false): the flow authenticates with a static AppRole secret_id (or token) that must be delivered and protected. The exposure fires when this is false and either \"Static AppRole secret_id Staged in Cleartext\" is true or \"AppRole secret_id Delivered Response-Wrapped\" is false.",
         "default": false
       },
       "static_approle_secret_id_in_config": {
         "type": "boolean",
         "title": "Static AppRole secret_id Staged in Cleartext",
-        "description": "Attestation that a static, long-lived AppRole secret_id is staged in plaintext config file / environment variable / image layer / CI variable, readable by anyone with access to that staging location, who can then log in as the workload and retrieve every secret the role's policy permits. Secure (false): no literal static secret_id is staged (platform identity, or wrapped/single-use delivery instead). Insecure (true): the literal secret_id is staged in cleartext. Fires on the insecure (true) attestation.",
+        "description": "Attestation that a static, long-lived AppRole secret_id is staged in plaintext config file / environment variable / image layer / CI variable, readable by anyone with access to that staging location, who can then log in as the workload and retrieve every secret the role's policy permits. Secure (false): no literal static secret_id is staged (platform identity, or wrapped/single-use delivery instead). Insecure (true): the literal secret_id is staged in cleartext. The exposure fires when this is true and \"Client Authenticates With Platform Identity\" is false.",
         "default": false
       },
       "secret_id_response_wrapped": {
         "type": "boolean",
         "title": "AppRole secret_id Delivered Response-Wrapped",
-        "description": "Attestation that, when AppRole must be used, the secret_id is delivered as a single-use response-wrapping (cubbyhole) token (-wrap-ttl) rather than the literal secret_id, so a leaked/intercepted delivery token is tamper-evident (the legitimate client's unwrap fails) and single-use, mitigating secret-zero interception. Secure (true): secret_id delivered via wrapping token, consumer unwraps once and validates via sys/wrapping/lookup. Insecure (false): the literal secret_id is delivered in cleartext config/env/CI. Fires on the insecure (false) attestation."
+        "description": "Attestation that, when AppRole must be used, the secret_id is delivered as a single-use response-wrapping (cubbyhole) token (-wrap-ttl) rather than the literal secret_id, so a leaked/intercepted delivery token is tamper-evident (the legitimate client's unwrap fails) and single-use, mitigating secret-zero interception. Secure (true): secret_id delivered via wrapping token, consumer unwraps once and validates via sys/wrapping/lookup. Insecure (false): the literal secret_id is delivered in cleartext config/env/CI. The exposure fires when this is false and \"Client Authenticates With Platform Identity\" is false."
       },
       "token_ttl_bounded_short": {
         "type": "boolean",
         "title": "Login Token TTL Short and Bounded",
-        "description": "Attestation that the Vault/OpenBao login token issued for this secret-retrieval flow has a short, explicitly bounded TTL (e.g. ~1h) AND a bounded token_max_ttl, so a leaked token self-expires quickly. False (the firing/insecure state) means token_ttl=0 / no max_ttl / a root or periodic token is used for routine reads, making a single leaked token indefinitely valid. Secure value is true.",
+        "description": "Attestation that the Vault/OpenBao login token issued for this secret-retrieval flow has a short TTL (e.g. ~1h) AND a maximum lifetime of at most 240 minutes, so a leaked token self-expires quickly. If the role sets none (0), the maximum of the auth mount or of the server applies. False (the insecure state) means that the maximum is longer or unknown, or that a root token, or a periodic one without token_explicit_max_ttl, is used for routine reads, so that a single leaked token stays valid for a long time or without an end. Secure value is true.",
         "default": false
       },
       "token_max_ttl_minutes": {
@@ -219,12 +219,12 @@
         "minimum": 0,
         "maximum": 525600,
         "title": "Login Token Maximum TTL (Minutes)",
-        "description": "The bounded maximum lifetime (in minutes) of the login token used on this secret-retrieval flow (token_max_ttl). HIGH_IS_INSECURE: a large or unbounded value means a leaked token stays usable for a long time. 0 encodes 'no max_ttl' (effectively unbounded) and a very large value is equally insecure; the condition fires above a short-lived threshold (240 min ~= the bounded ~3h example). Secure value is a small bounded figure."
+        "description": "The longest time (in minutes) that the login token used on this secret-retrieval flow can live, with all renewals. In Vault, the role and the auth mount can each set a maximum, and the smallest one that is set counts. A periodic token has no end unless the role sets token_explicit_max_ttl, and a root token has none unless it was created with one. A large or unbounded value means that a leaked token stays usable for a long time. The exposure fires above 240 minutes, and on 0, which means that the token can be renewed without end or that you can't tell its maximum. The secure answer is 1 to 240 minutes, the shorter the better."
       },
       "token_policy_over_broad": {
         "type": "boolean",
         "title": "Token ACL Policy Over-Broad",
-        "description": "Interpreted attestation that the ACL policy attached to the flow's token is over-broad. True (the firing/insecure state) means the policy grants wildcard access over whole mounts (e.g. secret/*), any sys/ path, the sudo capability, or the built-in root policy attached to a workload token, turning one secret read into wide lateral access. Modeled as an interpreted boolean (not a substring match on the raw policy HCL) so polarity is safe. Secure value is false (least-privilege, deny-by-default).",
+        "description": "True when the ACL policy attached to the flow's token is over-broad. True (the insecure state) means the policy grants wildcard access over whole mounts (e.g. secret/*), any sys/ path, the sudo capability, or the built-in root policy attached to a workload token, turning one secret read into wide lateral access. Secure value is false (least-privilege, deny-by-default).",
         "default": false
       },
       "lease_revocation_on_teardown": {
@@ -242,7 +242,7 @@
       "credential_lease_ttl_bounded": {
         "type": "boolean",
         "title": "Tokens and Leases Carry Bounded TTL",
-        "description": "Attests that tokens and dynamic-secret leases on this flow carry a bounded, non-zero TTL/max_ttl (not token_ttl=0 / unbounded lease). When unbounded, an unrevoked leaked credential stays usable forever, compounding the absence of teardown revocation. False (unbounded TTL) fires this exposure."
+        "description": "Attests that tokens and dynamic-secret leases on this flow end by themselves. A limit on the role, on the mount or on the server counts, so a 0 on the role alone doesn't make them unlimited. When unbounded, an unrevoked leaked credential stays usable forever, compounding the absence of teardown revocation. False (unbounded TTL) fires this exposure."
       },
       "dynamic_secret_upstream_deleted_on_teardown": {
         "type": "boolean",
@@ -264,7 +264,7 @@
           "persistent_disk_file"
         ],
         "title": "Secret Delivery Mechanism",
-        "description": "How the retrieved secret reaches the consuming workload. tmpfs_file (Vault Agent injector) and csi_provider keep the secret off disk and out of the process environment (secure); env_var exposes it via /proc and across replicas; persistent_disk_file writes it to durable storage. Supporting context that explains WHY secret_injected_as_env_var fires."
+        "description": "How the retrieved secret reaches the consuming workload. tmpfs_file (Vault Agent injector) and csi_provider keep the secret off disk and out of the process environment (secure); env_var exposes it via /proc and across replicas; persistent_disk_file writes it to durable storage. With env_var, \"Retrieved Secret Injected as Environment Variable\" is true. This answer raises no finding by itself."
       },
       "secret_not_logged_by_consumer": {
         "type": "boolean",
@@ -275,7 +275,7 @@
       "sensitive_data_masking_enabled": {
         "type": "boolean",
         "title": "Sensitive-Data Masking Enabled",
-        "description": "Attestation that the consumer's logging/CI pipeline applies masking/redaction filters to sensitive values so that secret material printed into a log stream is automatically scrubbed before reaching a sink. Secure (true): a log scrubber or CI secret-masking is active. Fires when false, without masking, any incidental print of the retrieved secret (debug dump, stack trace, 'echo $TOKEN') reaches the log verbatim. Secondary trigger reinforcing secret_not_logged_by_consumer."
+        "description": "Attestation that the consumer's logging/CI pipeline applies masking/redaction filters to sensitive values so that secret material printed into a log stream is automatically scrubbed before reaching a sink. Secure (true): a log scrubber or CI secret-masking is active. The exposure fires when this is false: without masking, any incidental print of the retrieved secret (debug dump, stack trace, 'echo $TOKEN') reaches the log verbatim."
       },
       "secrets_manager_audit_device_enabled": {
         "type": "boolean",
@@ -291,18 +291,18 @@
       "secret_type_supports_dynamic_credentials": {
         "type": "boolean",
         "title": "Secret Type Supports Dynamic Credentials",
-        "description": "Attestation that the credential carried by this flow is of a type for which the secrets manager can issue per-request leased dynamic credentials (database, PKI, cloud AWS/GCP/Azure, transit). True means a dynamic secret engine is available for this secret type; when true, continuing to read a long-lived static value is an avoidable exposure. Gates the dynamic-preference trigger so the rule does not fire on secret types that genuinely have no dynamic equivalent."
+        "description": "Attestation that the credential carried by this flow is of a type for which the secrets manager can issue per-request leased dynamic credentials (database, PKI, cloud AWS/GCP/Azure, transit). True means a dynamic secret engine is available for this secret type; when true, continuing to read a long-lived static value is an avoidable exposure. The question \"Dynamic Secrets Preferred Over Static\" depends on this one: a secret type that genuinely has no dynamic equivalent raises no finding."
       },
       "dynamic_secrets_preferred_over_static": {
         "type": "boolean",
         "title": "Dynamic Secrets Preferred Over Static",
-        "description": "Attestation that, where the secret type supports it, this flow retrieves a freshly-generated short-lived dynamic credential with a lease (from a database/pki/aws/gcp/azure engine) rather than reading a long-lived static KV secret shared across workloads. Secure value is true; fires is_false when the flow reads a static long-lived KV value instead of a leased dynamic credential.",
+        "description": "Attestation that, where the secret type supports it, this flow retrieves, from an engine such as database, pki, aws, gcp, azure, ssh or kubernetes, a credential that is made for this request and ends by itself soon: with a lease, or, without one, with a validity of at most 24 hours. A long-lived static KV secret shared across workloads doesn't count. Secure value is true; false means that the flow reads a static long-lived KV value instead of such a credential. The exposure fires when this is false and \"Secret Type Supports Dynamic Credentials\" is true.",
         "default": false
       },
       "static_secret_rotation_enabled": {
         "type": "boolean",
         "title": "Static Secret Rotation Enabled",
-        "description": "Attestation that, when a static secret must be used for this flow (no dynamic engine available, or dynamic not yet adopted), the static secret is on an automated rotation schedule with a bounded validity rather than being an indefinitely-valid never-rotated shared credential. Secure value is true; fires is_false when the static secret is long-lived with no lease and no rotation, so any leak grants indefinite, non-attributable, broad-blast-radius access.",
+        "description": "Attestation that, when a static secret must be used for this flow (no dynamic engine available, or dynamic not yet adopted), the static secret is on an automated rotation schedule with a bounded validity rather than being an indefinitely-valid never-rotated shared credential. Secure value is true; the exposure fires when the static secret is long-lived with no lease and no rotation, so any leak grants indefinite, non-attributable, broad-blast-radius access.",
         "default": false
       }
     },

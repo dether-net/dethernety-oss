@@ -17,9 +17,7 @@
       "certificate_lifecycle_managed": false,
       "certificate_max_validity_days": 0
     },
-    "expectedCountermeasures": [
-      "Managed certificate lifecycle (rotation, key size, not expired)"
-    ]
+    "expectedCountermeasures": []
   },
   {
     "name": "All Secure",
@@ -37,15 +35,15 @@
       "downgrade_and_renegotiation_protected": "downgrade_sentinel_absent_and_secure_renegotiation_only",
       "hsts_enabled": true,
       "certificate_lifecycle_managed": true,
-      "certificate_max_validity_days": 0
+      "certificate_max_validity_days": 1
     },
     "expectedCountermeasures": [
-      "Server certificate validated (trusted chain + hostname)",
       "TLS enforced on all flows (no cleartext fallback)",
-      "Downgrade & renegotiation protection + HSTS",
-      "Minimum TLS version enforced (TLS 1.2 floor, 1.3 preferred)",
       "Mutual TLS / client authentication where required",
       "Strong forward-secret AEAD cipher suites only",
+      "Downgrade & renegotiation protection + HSTS",
+      "Minimum TLS version enforced (TLS 1.2 floor, 1.3 preferred)",
+      "Server certificate validated (trusted chain + hostname)",
       "Managed certificate lifecycle (rotation, key size, not expired)"
     ]
   },
@@ -68,9 +66,9 @@
       "certificate_max_validity_days": 0
     },
     "expectedCountermeasures": [
-      "Server certificate validated (trusted chain + hostname)",
       "TLS enforced on all flows (no cleartext fallback)",
       "Mutual TLS / client authentication where required",
+      "Server certificate validated (trusted chain + hostname)",
       "Managed certificate lifecycle (rotation, key size, not expired)"
     ]
   },

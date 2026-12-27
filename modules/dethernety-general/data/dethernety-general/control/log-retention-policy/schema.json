@@ -50,7 +50,7 @@
       "authenticated_log_forwarders_required": {
         "type": "boolean",
         "title": "Authenticated Log Forwarders Required",
-        "description": "Log forwarders mutually authenticate and transmit over a TLS-protected channel (vs plain UDP syslog). Secure when true.",
+        "description": "Log forwarders mutually authenticate and transmit over a TLS-protected channel (vs plain UDP syslog). The forwarder checks the collector's certificate, and the collector accepts only known forwarders, by a client certificate, a token, a key, or a user name with a password. Everything goes over TLS. Secure when true.",
         "default": false
       },
       "log_storage_sized_for_retention": {
@@ -62,12 +62,12 @@
       "log_flood_overflow_protection": {
         "type": "boolean",
         "title": "Log Flood / Overflow Protection",
-        "description": "Capacity is monitored and alerted, with log-flood/overflow protection so rotation does not silently drop logs. Secure when true."
+        "description": "Capacity is monitored and alerted, with log-flood/overflow protection so rotation does not silently drop logs. Secure when true. This answer doesn't count as protection by itself."
       },
       "clocks_synced_to_trusted_time_source": {
         "type": "boolean",
         "title": "Clocks Synced to Trusted Time Source",
-        "description": "Logging assets synchronize to >= 2 approved time sources so cross-source timelines are trustworthy (CIS 8.4). Secure when true.",
+        "description": "Logging assets synchronize to >= 2 approved time sources so cross-source timelines are trustworthy (CIS 8.4). A host with only one source is fine too, if that is the cloud provider's own time service, which counts by itself, or an internal time server or a domain controller that itself follows at least two trusted sources or the provider's service. Secure when true.",
         "default": false
       },
       "secure_disposal_at_end_of_retention": {

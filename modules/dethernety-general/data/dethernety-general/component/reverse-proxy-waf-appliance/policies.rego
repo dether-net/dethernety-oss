@@ -114,7 +114,7 @@ exposures contains _unverified_upstream_trust_ssrf_def if {
 
 _forwarded_header_spoofing_host_attacks_def := {
     "name": "Forwarded-header spoofing / Host attacks",
-    "description": "Passing attacker-controlled X-Forwarded-For / X-Forwarded-Proto / X-Real-IP / Host through unchanged (instead of authoritatively setting them via proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for and Host $host) lets the backend trust spoofed client IPs and origins \u2014 enabling IP-allowlist bypass, cache poisoning, and authentication confusion. merge_slashes off additionally enables path-confusion WAF-bypass against the upstream.",
+    "description": "Passing attacker-controlled X-Forwarded-For / X-Forwarded-Proto / X-Real-IP / Host through unchanged (instead of authoritatively setting them via proxy_set_header X-Forwarded-For $remote_addr and Host $host) lets the backend trust spoofed client IPs and origins \u2014 enabling IP-allowlist bypass, cache poisoning, and authentication confusion. merge_slashes off additionally enables path-confusion WAF-bypass against the upstream.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -257,6 +257,14 @@ _exposed_admin_status_surface_excess_privilege_def := {
             "property": "attack_id",
             "value": "T1190",
             "attributes": {}
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1133",
+            "attributes": {
+                "justification": "An adversary can get in through proxy admin or status endpoints that are reachable from the internet or other untrusted networks."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -305,12 +313,6 @@ _logging_gaps_blinded_detection_def := {
             "attributes": {
                 "justification": "Disabled nginx access logging and ModSecurity SecAuditEngine Off, with no off-host shipping or alerting, impair the appliance's own defensive visibility (Impair Defenses) so attacks against protected apps go unseen."
             }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1070",
-            "attributes": {}
         }
     ],
     "attack_vector": "NETWORK"
@@ -338,7 +340,7 @@ exposures contains _logging_gaps_blinded_detection_def if {
 
 _unpatched_eol_proxy_or_waf_engine_def := {
     "name": "Unpatched / EoL proxy or WAF engine",
-    "description": "Running an nginx or ModSecurity v3 build affected by a published nginx security advisory (e.g. CVE-2019-20372) or past end-of-life leaves known, often CISA-KEV-listed, exploit paths open on the internet-facing appliance. The running build must be at or above all relevant advisory fix versions.",
+    "description": "Running an nginx or ModSecurity v3 build affected by a published nginx security advisory (e.g. CVE-2019-20372) or past end-of-life leaves known exploit paths open on the internet-facing appliance. The running build must be at or above all relevant advisory fix versions.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -349,7 +351,7 @@ _unpatched_eol_proxy_or_waf_engine_def := {
             "property": "attack_id",
             "value": "T1190",
             "attributes": {
-                "justification": "An EoL or unpatched nginx/libModSecurity build affected by a published advisory (e.g. CVE-2019-20372, often CISA-KEV-listed) gives an attacker a known exploit path against the public-facing proxy/WAF appliance."
+                "justification": "An EoL or unpatched nginx/libModSecurity build affected by a published advisory (e.g. CVE-2019-20372) gives an attacker a known exploit path against the public-facing proxy/WAF appliance."
             }
         }
     ],

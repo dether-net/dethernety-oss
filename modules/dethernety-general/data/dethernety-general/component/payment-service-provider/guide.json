@@ -2,16 +2,16 @@
   {
     "option_name": "api_keys_not_in_client_code_or_repo",
     "option_description": "Whether secret/restricted PSP keys (sk_*/rk_*) are kept out of client bundles, mobile apps, and committed source — only the publishable key (pk_) ever appears client-side.",
-    "security_impact": "One of the OR-triggers for the exposure \"Leaked or over-privileged API key\" (MITRE T1552) — fires when false, i.e. a secret/restricted key is found in shipped client code or the repository, letting an attacker call the PSP API as us.",
+    "security_impact": "The exposure \"Leaked or over-privileged API key\" fires when this is false: a secret/restricted key is found in shipped client code or the repository, letting an attacker call the PSP API as us (T1552).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Grep the client bundle and committed source for live/test secret and restricted key prefixes.",
-        "command": "grep -rE 'sk_live_|rk_live_|sk_test_' . --include='*.js' --include='*.ts' --include='*.env*' --include='*.json'",
+        "instruction": "List the files of the client bundle and the committed source that hold a secret or restricted key prefix, then the commits that added or removed one. Run both in a full clone of the repository. Then run the first one also in the folder with the built client files that are delivered, and in the unpacked mobile app: a build can put a key into them that a clone alone does not hold. The commands print commits and file names, not the keys.",
+        "command": "grep -rlE '(sk|rk)_(live|test)_[0-9A-Za-z]' . --exclude-dir=node_modules --exclude-dir=.git\ngit log --all --format=%h --name-only -G'(sk|rk)_(live|test)_[0-9A-Za-z]'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No matches in client bundles / committed source (secure). Any match of sk_*/rk_* in shipped client code is a critical exposure.",
-        "source": "Stripe — Best practices for managing secret API keys"
+        "expected_output": "No output with no error, in the clone and in the delivered client files: no key was found there. This supports true, and the next step decides. A listed file: open it. A real key in shipped client code or in committed source is a critical exposure (insecure): replace the key. A commit in the history: open it. A real key there is still in the repository, also if it was deleted later (insecure): replace the key. An error message means nothing was read, so it answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -19,7 +19,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Pre-commit hook / secret scanner rejects commits containing sk_/rk_ patterns; CI/CD pipelines audited periodically (secure) vs no scanning (insecure).",
+        "expected_output": "Secure: the first step found no key, a pre-commit hook / secret scanner rejects commits containing sk_/rk_ patterns, and CI/CD pipelines are audited periodically. Insecure: no scanning, or a key found in the first step.",
         "source": "Stripe — Best practices for managing secret API keys"
       }
     ],
@@ -32,7 +32,7 @@
   {
     "option_name": "restricted_least_privilege_keys_used",
     "option_description": "Whether integrations use restricted least-privilege keys (rk_live_) scoped to minimal per-resource permissions rather than one unrestricted full-access secret key.",
-    "security_impact": "One of the OR-triggers for \"Leaked or over-privileged API key\" (T1552) — fires when false (a single unrestricted secret key is shared across integrations), so a compromised key has unbounded blast radius.",
+    "security_impact": "The exposure \"Leaked or over-privileged API key\" fires when this is false (a single unrestricted secret key is shared across integrations; T1552), so a compromised key has unbounded blast radius.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -62,15 +62,15 @@
   {
     "option_name": "api_keys_stored_in_secret_manager",
     "option_description": "Whether secret/restricted PSP keys are resolved at runtime from a secrets vault (AWS/GCP Secret Manager, Azure Key Vault, HashiCorp Vault) with access audit logging, rather than hard-coded or in plaintext config.",
-    "security_impact": "One of the OR-triggers for \"Leaked or over-privileged API key\" (T1552) — fires when false (keys hard-coded or committed in plaintext), exposing the credential at rest in VCS or config.",
+    "security_impact": "The exposure \"Leaked or over-privileged API key\" fires when this is false (keys hard-coded or committed in plaintext; T1552). This exposes the credential at rest in VCS or config.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm keys are injected from a vault/secret manager at runtime and never hard-coded, in committed config, or exposed on error pages / diagnostic output.",
+        "instruction": "Confirm keys are injected from a vault/secret manager at runtime and never hard-coded, in committed config, or exposed on error pages / diagnostic output. Confirm too that the vault logs each access to the keys.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Keys injected from a vault/secret manager (secure); never hard-coded; never exposed on error pages or diagnostic output.",
+        "expected_output": "Secure: keys injected from a vault/secret manager that logs each access to them, never hard-coded, never exposed on error pages or diagnostic output. Insecure: a key kept outside the vault, or no access log on the vault, also when step 2 shows a vault reference.",
         "source": "Stripe — Best practices for managing secret API keys"
       },
       {
@@ -92,7 +92,7 @@
   {
     "option_name": "api_keys_rotated_regularly",
     "option_description": "Whether a documented, practiced key-rotation process exists — keys rotated periodically and immediately on suspected exposure, using the delayed-expiration rollover window.",
-    "security_impact": "One of the OR-triggers for \"Leaked or over-privileged API key\" (T1552) — fires when false (long-lived static keys never rotated, no contingency plan), extending the useful life of a leaked key.",
+    "security_impact": "The exposure \"Leaked or over-privileged API key\" fires when this is false (long-lived static keys never rotated, no contingency plan; T1552). This extends the useful life of a leaked key.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -113,7 +113,7 @@
   {
     "option_name": "test_live_keys_separated",
     "option_description": "Whether test/sandbox keys (sk_test_/pk_test_) are kept out of production and live keys out of non-prod, preventing real-charge accidents and cross-environment data leakage.",
-    "security_impact": "One of the OR-triggers for \"Leaked or over-privileged API key\" (T1552) — fires when false (live keys appear in dev/test, or test keys deployed to prod).",
+    "security_impact": "The exposure \"Leaked or over-privileged API key\" fires when this is false (live keys appear in dev/test, or test keys deployed to prod; T1552).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -143,7 +143,7 @@
   {
     "option_name": "webhook_signature_verified",
     "option_description": "Whether every inbound webhook is verified with the Stripe-Signature header (t=,v1=HMAC-SHA256) against the whsec_ endpoint signing secret via constructEvent/construct_event over the RAW request body before any handling.",
-    "security_impact": "One of the OR-triggers for \"Forged or unverified webhook events\" (MITRE T1190) — fires when false, letting an attacker POST forged payment_intent.succeeded events to trigger order fulfilment without payment.",
+    "security_impact": "The exposure \"Forged or unverified webhook events\" fires when this is false. This lets an attacker POST forged payment_intent.succeeded events to trigger order fulfilment without payment.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -156,8 +156,8 @@
       },
       {
         "type": "command",
-        "instruction": "Grep the webhook code path for the verification call and signature header handling.",
-        "command": "grep -rE 'constructEvent|construct_event|Stripe-Signature' .",
+        "instruction": "Grep the webhook code path for the verification call and signature header handling. The command prints file names, not the lines: open each file in an editor.",
+        "command": "grep -rlE 'constructEvent|construct_event|Stripe-Signature' .",
         "file_path": null,
         "navigation": null,
         "expected_output": "Webhook route invokes signature verification with the whsec_ endpoint secret (secure) vs no verification call present (insecure).",
@@ -182,7 +182,7 @@
   {
     "option_name": "webhook_source_ip_allowlisted",
     "option_description": "Whether inbound webhook traffic is restricted to the PSP's published source IP ranges as defence-in-depth alongside signature verification.",
-    "security_impact": "One of the OR-triggers for \"Forged or unverified webhook events\" (T1190) — fires when false (endpoint accepts POSTs from any source IP), widening the surface for forged-event delivery.",
+    "security_impact": "The exposure \"Forged or unverified webhook events\" fires when this is false (endpoint accepts POSTs from any source IP). This widens the surface for forged-event delivery.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -212,7 +212,7 @@
   {
     "option_name": "webhook_replay_timestamp_tolerance_enforced",
     "option_description": "Whether webhook signature verification enforces the library default ~5-minute (300s) timestamp recency window so intercepted-and-replayed signed events are rejected by staleness; tolerance=0 disables the check.",
-    "security_impact": "One of the OR-triggers for \"Webhook replay attack\" (MITRE T1080) — fires when false (tolerance=0 or no timestamp check), so a captured valid signed event can be replayed indefinitely.",
+    "security_impact": "The exposure \"Webhook replay attack\" fires when this is false (tolerance=0 or no timestamp check), so a captured valid signed event can be replayed indefinitely.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -233,17 +233,8 @@
   {
     "option_name": "webhook_event_idempotency_enforced",
     "option_description": "Whether the webhook handler deduplicates on event.id before applying side effects, so a re-sent (replayed or Stripe-retried) event with a previously-processed id does not double-apply fulfilment.",
-    "security_impact": "One of the OR-triggers for \"Webhook replay attack\" (T1080) — fires when false (no dedup), so replays/retries re-apply effects.",
+    "security_impact": "The exposure \"Webhook replay attack\" fires when this is false (no dedup), so replays/retries re-apply effects.",
     "how_to_obtain": [
-      {
-        "type": "gui",
-        "instruction": "In the Stripe Dashboard (the callback's transport is answered on its own flow), review that the handler design deduplicates on event.id given Stripe's automatic retries.",
-        "command": null,
-        "file_path": null,
-        "navigation": "Stripe Dashboard > Developers > Webhooks",
-        "expected_output": "Handler records processed event.id and skips duplicates on Stripe's automatic retries (secure) vs a non-idempotent handler (insecure).",
-        "source": "Stripe — Integration security guide (webhooks must use TLS)"
-      },
       {
         "type": "process_audit",
         "instruction": "Review the handler code/data store to confirm processed event.id values are recorded and duplicates are skipped before applying side effects.",
@@ -263,7 +254,7 @@
   {
     "option_name": "client_side_tokenization_used",
     "option_description": "Whether card data is tokenized client-side via Stripe.js/Elements/Checkout (or equivalent hosted fields) using the publishable key, so only a PaymentMethod/token (pm_/tok_) ever reaches our server.",
-    "security_impact": "One of the OR-triggers for \"Cardholder data exposure / PCI scope creep\" (MITRE T1005) — fires when false (raw PAN posted to / handled by our servers), pulling our environment into full PCI scope (SAQ-D, 300+ controls).",
+    "security_impact": "The exposure \"Cardholder data exposure / PCI scope creep\" fires when this is false: a raw PAN is posted to or handled by our servers (MITRE T1005). This pulls our environment into full PCI scope (SAQ-D, 300+ controls).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -284,7 +275,7 @@
   {
     "option_name": "raw_pan_not_stored",
     "option_description": "Whether full PAN (and CVV/track data) is never persisted at rest — only non-sensitive Stripe-returned data (last4, brand, expiry) is stored.",
-    "security_impact": "One of the OR-triggers for \"Cardholder data exposure / PCI scope creep\" (T1005) — fires when false (full card data stored at rest). Sensitive authentication data must not be kept after authorisation even encrypted, and a stored full PAN brings the store into PCI scope and creates a breach target. Whether a stored copy is encrypted is judged per data item, on its Encryption at rest answer.",
+    "security_impact": "The exposure \"Cardholder data exposure / PCI scope creep\" fires when this is false (full card data stored at rest). Sensitive authentication data must not be kept after authorisation even encrypted, and a stored full PAN brings the store into PCI scope and creates a breach target (T1005). Whether a stored copy is encrypted is judged per data item, on its Encryption at rest answer.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -292,16 +283,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Data inventory shows only tokens + last4/brand/exp stored, with documented retention/residency controls (secure).",
-        "source": "PCI DSS v4.0 — Protect Stored Account Data (corpus)"
+        "expected_output": "Secure: no table, file, queue or backup holds a full card number, CVV or track data, only the provider's tokens and last4/brand/exp. Insecure: any of these is stored, also encrypted.",
+        "source": "PCI DSS v4.0 — Protect Stored Account Data"
       },
       {
         "type": "command",
-        "instruction": "Scan persisted data stores / backups for 13–16 digit PAN-shaped strings that are not masked.",
-        "command": "grep -rE '[0-9]{13,16}' /var/lib/app/data | grep -vE 'masked|\\*{4}'",
+        "instruction": "List the files in data stores and backups that hold a run of 13 to 16 digits. The command prints file names, not the numbers. Have someone cleared for card data open them.",
+        "command": "grep -rlE '([0-9][ -]?){13,16}' /var/lib/app/data",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No unmasked full PANs at rest (secure). PCI DSS requires PAN to be rendered unreadable wherever it is stored.",
+        "expected_output": "No output with no error: no readable card number in this folder. This says nothing about encrypted numbers, a CVV or other stores: step 1 decides. Run it for each folder with data or backups. A listed file can also hold a timestamp or an id: a full card number in it is insecure. An error message means nothing was read, so it answers nothing. Compressed files are not searched. Search them without unpacking them to disk: find /var/lib/app/data -name '*.gz' -exec zgrep -lE '([0-9][ -]?){13,16}' {} +",
         "source": "general-knowledge"
       }
     ],
@@ -314,16 +305,16 @@
   {
     "option_name": "cardholder_data_not_logged",
     "option_description": "Whether full PAN and sensitive authentication data never appear in application, access, or audit logs (logs masked to last4/****).",
-    "security_impact": "One of the OR-triggers for \"Cardholder data exposure / PCI scope creep\" (T1005) — fires when false (PAN/SAD written to logs), against the PCI DSS requirements that PAN be rendered unreadable wherever it is stored and that audit logs do not themselves leak cardholder data.",
+    "security_impact": "The exposure \"Cardholder data exposure / PCI scope creep\" fires when this is false (PAN/SAD written to logs; T1005), against the PCI DSS requirements that PAN be rendered unreadable wherever it is stored and that audit logs do not themselves leak cardholder data.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Grep application/access logs for unmasked 13–16 digit PAN-shaped strings.",
-        "command": "grep -rE '[0-9]{13,16}' /var/log/app/ | grep -vE 'masked|\\*{4}'",
+        "instruction": "List the application, access and audit logs that hold a run of 13 to 16 digits, then those that name a card verification code. Repeat both for every folder and log store that holds such logs, the web server's access log and the central log store included. The commands print file names, not the numbers. Have someone cleared for card data open them.",
+        "command": "grep -rlE '([0-9][ -]?){13,16}' /var/log/app/\ngrep -rliE 'cvv|cvc|cvn|security_?code|verification_?value' /var/log/app/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No full PANs in logs (secure). PCI DSS requires PAN to be rendered unreadable wherever it is stored, and audit logs must not themselves leak cardholder data.",
-        "source": "PCI DSS v4.0 — Protect Stored Account Data (corpus)"
+        "expected_output": "No output with no error from both commands: no card number and no named verification code in the logs of this folder. This is secure only when all folders and log stores with application, access and audit logs were searched. A listed file can also hold a timestamp or an id: a full card number in it is insecure, because PCI DSS requires PAN to be unreadable wherever it is stored, logs included. A verification code with its value is insecure too; a field name with a masked or empty value is not. An error message means nothing was read, so it answers nothing. Compressed files are not searched. Search them for both patterns without unpacking them to disk, for example: find /var/log/app/ -name '*.gz' -exec zgrep -lE '([0-9][ -]?){13,16}' {} +",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -335,16 +326,16 @@
   {
     "option_name": "idempotency_key_used_on_charges",
     "option_description": "Whether every mutating charge/PaymentIntent POST sends a unique Idempotency-Key header (V4 UUID or order/cart-derived) so network-error retries return the saved first response instead of creating a second charge.",
-    "security_impact": "One of the OR-triggers for \"Double-charge / amount tampering via missing integrity controls\" (MITRE T1565) — fires when false (no idempotency key, retries can double-charge).",
+    "security_impact": "The exposure \"Double-charge / amount tampering via missing integrity controls\" fires when this is false (no idempotency key, retries can double-charge; T1565).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Grep the integration source for the Idempotency-Key header being set on charge/PaymentIntent POSTs.",
-        "command": "grep -rE 'Idempotency-Key|idempotencyKey|idempotency_key' .",
+        "instruction": "List the charge/PaymentIntent calls in the integration source, then the places that set an Idempotency-Key.",
+        "command": "grep -rnoiE '(payment_?intents?|charges?)(\\.|::|->)(create|new|confirm|capture|update|cancel)|v1/(payment_intents|charges)' . --exclude-dir=node_modules --exclude-dir=.git\ngrep -rnoiE 'idempotency[-_]?key' .",
         "file_path": null,
         "navigation": null,
-        "expected_output": "POST/charge calls set an Idempotency-Key (secure). Stripe also errors if a reused key carries different params, preventing accidental misuse.",
-        "source": "Stripe — Idempotent requests (API reference)"
+        "expected_output": "Secure: every call in the first list that changes a charge or PaymentIntent sets a unique Idempotency-Key. Insecure: one that does not. A key that the library adds to its own retries does not count: it does not protect a second click or a retry by the application, so the code has to set one per order. No call in the first list means that the search missed the integration: find it first. If the owner shows that the integration makes no call that creates or changes a charge or payment, for example because it uses only the provider's hosted payment pages, answer true, and note that and who showed it. Stripe also errors if a reused key carries different params, preventing accidental misuse. The commands print only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -356,7 +347,7 @@
   {
     "option_name": "amount_currency_validated_server_side",
     "option_description": "Whether the charge amount and currency are computed and authoritatively set server-side from trusted catalog/order data rather than echoed from the client request.",
-    "security_impact": "One of the OR-triggers for \"Double-charge / amount tampering via missing integrity controls\" (T1565) — fires when false (amount/currency taken from a client-trusted value), enabling amount/currency tampering.",
+    "security_impact": "The exposure \"Double-charge / amount tampering via missing integrity controls\" fires when this is false (amount/currency taken from a client-trusted value; T1565). This enables amount/currency tampering.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -377,7 +368,7 @@
   {
     "option_name": "order_total_not_client_trusted",
     "option_description": "Whether the server independently verifies the order total against trusted order/catalog records before charging, never trusting a client-supplied total.",
-    "security_impact": "One of the OR-triggers for \"Double-charge / amount tampering via missing integrity controls\" (T1565) — fires when false (no server-side order-total verification), letting a buyer pay an attacker-chosen amount.",
+    "security_impact": "The exposure \"Double-charge / amount tampering via missing integrity controls\" fires when this is false (no server-side order-total verification; T1565). This lets a buyer pay an attacker-chosen amount.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -398,7 +389,7 @@
   {
     "option_name": "three_ds_sca_enforced",
     "option_description": "Whether 3D Secure 2 / PSD2 Strong Customer Authentication is enforced on in-scope card payments via the PaymentIntents flow (handling the 3DS next_action) rather than raw charge APIs that bypass authentication.",
-    "security_impact": "One of the OR-triggers for \"Payment fraud via missing SCA / 3DS\" (MITRE T1583) — fires when false (SCA/3DS2 not enforced), enabling card-not-present / stolen-card fraud and merchant-borne chargebacks.",
+    "security_impact": "The exposure \"Payment fraud via missing SCA / 3DS\" fires when this is false (SCA/3DS2 not enforced). This enables card-not-present / stolen-card fraud and merchant-borne chargebacks.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -419,15 +410,15 @@
   {
     "option_name": "fraud_velocity_anomaly_checks_enabled",
     "option_description": "Whether active fraud/abuse controls — a risk rules engine plus velocity/anomaly checks (Radar-style risk rules) — are enabled for the integration, with a defined dispute/chargeback workflow.",
-    "security_impact": "One of the OR-triggers for \"Payment fraud via missing SCA / 3DS\" (T1583) — fires when false (no fraud/velocity/anomaly detection), leaving stolen-card and abusive patterns undetected.",
+    "security_impact": "The exposure \"Payment fraud via missing SCA / 3DS\" fires when this is false (no fraud/velocity/anomaly detection). This leaves stolen-card and abusive patterns undetected.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "In the Stripe Dashboard confirm fraud-prevention (Radar) rules are configured and disputes are monitored.",
+        "instruction": "In the Stripe Dashboard confirm fraud-prevention (Radar) rules are configured and disputes are monitored. Ask the owner for the written dispute/chargeback workflow.",
         "command": null,
         "file_path": null,
         "navigation": "Stripe Dashboard > Radar > Rules / Disputes",
-        "expected_output": "Fraud-prevention rules configured and disputes monitored (secure). A read-only restricted key may be issued to a third-party dispute monitor rather than a full key.",
+        "expected_output": "Secure: active risk rules, among them a velocity or anomaly check (such as a limit on charges per card or IP address in an hour), and a defined dispute/chargeback workflow. Insecure: one of these is missing. A read-only restricted key may be issued to a third-party dispute monitor rather than a full key.",
         "source": "Stripe — Restricted API keys / Best practices"
       }
     ],
@@ -440,7 +431,7 @@
   {
     "option_name": "sca_exemptions_applied_deliberately",
     "option_description": "Whether SCA exemptions (low-value, TRA, frictionless / Data Only) are applied deliberately and narrowly with appropriate liability handling, rather than broad/blanket exemptions that suppress mandated authentication.",
-    "security_impact": "One of the OR-triggers for \"Payment fraud via missing SCA / 3DS\" (T1583) — fires when false (exemptions improperly broad or misapplied), undermining SCA coverage.",
+    "security_impact": "The exposure \"Payment fraud via missing SCA / 3DS\" fires when this is false (exemptions improperly broad or misapplied). This undermines SCA coverage.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -461,7 +452,7 @@
   {
     "option_name": "psp_auth_short_lived_tokens_or_mtls",
     "option_description": "Whether client authentication to the PSP integration uses OAuth2 client-credentials or mTLS-bound (RFC 8705) short-lived, least-privilege access tokens rather than a long-lived static shared bearer secret/API key.",
-    "security_impact": "One of the OR-triggers for \"Trusted-relationship abuse of the PSP integration\" (MITRE T1199) — fires when false (long-lived static credentials are the trust anchor), so a single credential compromise grants durable, unbounded access.",
+    "security_impact": "The exposure \"Trusted-relationship abuse of the PSP integration\" fires when this is false (long-lived static credentials are the trust anchor; T1199), so a single credential compromise grants durable, unbounded access.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -470,7 +461,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Token acquisition uses client credentials / mTLS certificate-bound access tokens with short TTL (secure) per RFC 8705.",
-        "source": "RFC 8705 — OAuth 2.0 Mutual-TLS Client Authentication (corpus)"
+        "source": "RFC 8705 — OAuth 2.0 Mutual-TLS Client Authentication"
       }
     ],
     "value_type": "boolean",
@@ -482,7 +473,7 @@
   {
     "option_name": "psp_integration_ip_allowlisted",
     "option_description": "Whether the secret/restricted keys (or token endpoints) for the PSP integration are bound to a NAT-gateway / reserved source-IP allowlist so a stolen credential is unusable from an attacker network.",
-    "security_impact": "One of the OR-triggers for \"Trusted-relationship abuse of the PSP integration\" (T1199 / T1078) — fires when false (credential usable from any source IP), removing a network constraint on trusted-relationship abuse.",
+    "security_impact": "The exposure \"Trusted-relationship abuse of the PSP integration\" fires when this is false (credential usable from any source IP; T1199). This removes a network constraint on trusted-relationship abuse.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -503,7 +494,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "Whether access granted to/through the PSP integration follows least privilege — scoped restricted keys (rk_live_) with minimal per-resource permissions rather than a single unrestricted full-access secret key.",
-    "security_impact": "One of the OR-triggers for both \"Trusted-relationship abuse of the PSP integration\" (T1199) and \"Leaked or over-privileged API key\" (T1552) — fires when false (over-broad permissions on the trusted PSP connection), widening blast radius.",
+    "security_impact": "The exposure \"Trusted-relationship abuse of the PSP integration\" fires when this is false (over-broad permissions on the trusted PSP connection; T1199). This widens blast radius.",
     "how_to_obtain": [
       {
         "type": "gui",
@@ -533,7 +524,7 @@
   {
     "option_name": "psp_trust_scope_least_privilege",
     "option_description": "Whether the trust/permission scope specifically granted on the PSP connection (Connect account scopes, restricted-key resource grants, webhook/event subscriptions) is constrained to only the financial operations this component requires.",
-    "security_impact": "One of the OR-triggers for \"Trusted-relationship abuse of the PSP integration\" (T1199) — fires when false (over-broad trust scope), so abuse can pivot into financial operations beyond the component's legitimate need.",
+    "security_impact": "The exposure \"Trusted-relationship abuse of the PSP integration\" fires when this is false (over-broad trust scope; T1199), so abuse can pivot into financial operations beyond the component's legitimate need.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -554,16 +545,16 @@
   {
     "option_name": "transaction_audit_trail_enabled",
     "option_description": "Whether a complete, time-synced audit trail of payment operations and PSP webhook events is recorded, as the PCI DSS requirement to log and monitor all access to system components and cardholder data asks (without storing CHD).",
-    "security_impact": "One of the OR-triggers for \"Transaction-data exfiltration over the PSP channel without audit trail\" (MITRE T1567) — fires when false, so exfiltration over the trusted PSP HTTPS channel leaves no record.",
+    "security_impact": "The exposure \"Transaction-data exfiltration over the PSP channel without audit trail\" fires when this is false, so exfiltration over the trusted PSP HTTPS channel leaves no record (T1567).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Confirm audit logs record payment operations and webhook event IDs with the retention and alerting PCI DSS asks for, masked and excluding PAN.",
+        "instruction": "Confirm audit logs record all payment operations and webhook event IDs, masked and excluding PAN, and that the systems that write them sync their clocks to a trusted time source.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Audit logs record payment operations and webhook event IDs with the retention and alerting PCI DSS asks for (secure); logs are masked and exclude PAN.",
-        "source": "PCI DSS v4.0 — Log and Monitor All Access (corpus)"
+        "expected_output": "Secure: audit logs record all payment operations and webhook event IDs, the clocks of the systems that write them are synced, and the logs are masked and exclude PAN. Insecure: one of these is missing. How long the logs are kept is answered on \"Log Retention (Days)\", alerting on \"Anomaly Alerting on Payment Events\".",
+        "source": "PCI DSS v4.0 — Log and Monitor All Access"
       }
     ],
     "value_type": "boolean",
@@ -575,7 +566,7 @@
   {
     "option_name": "anomaly_alerting_on_payment_events",
     "option_description": "Whether anomaly/alerting is active on PSP API request logs and webhook events (unusual volume, off-hours bulk reads, residency drift).",
-    "security_impact": "One of the OR-triggers for \"Transaction-data exfiltration over the PSP channel without audit trail\" (T1567) — fires when false, so attacker pulls of customer/transaction data blend with normal traffic and trigger no alert.",
+    "security_impact": "The exposure \"Transaction-data exfiltration over the PSP channel without audit trail\" fires when this is false (T1567), so attacker pulls of customer/transaction data blend with normal traffic and trigger no alert.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -584,7 +575,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Active anomaly alerting on PSP API/webhook traffic (secure) vs no detection — exfiltration blends with normal traffic (insecure).",
-        "source": "PCI DSS v4.0 — Log and Monitor All Access (corpus)"
+        "source": "PCI DSS v4.0 — Log and Monitor All Access"
       }
     ],
     "value_type": "boolean",
@@ -596,7 +587,7 @@
   {
     "option_name": "log_retention_days",
     "option_description": "The retention period (in days) for transaction/audit logs. The PCI DSS logging requirement asks for audit history retained for at least one year (365 days).",
-    "security_impact": "One of the OR-triggers for \"Transaction-data exfiltration over the PSP channel without audit trail\" (T1567) — fires when < 365, making investigation of slow exfiltration over the PSP channel impossible.",
+    "security_impact": "The exposure \"Transaction-data exfiltration over the PSP channel without audit trail\" fires when the answer is below 365 (T1567). This makes investigation of slow exfiltration over the PSP channel impossible.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -605,7 +596,7 @@
         "file_path": null,
         "navigation": null,
         "expected_output": "Retention >= 365 days (secure, as the PCI DSS logging requirement asks); a value below 365 is insecure.",
-        "source": "PCI DSS v4.0 — Log and Monitor All Access (corpus)"
+        "source": "PCI DSS v4.0 — Log and Monitor All Access"
       },
       {
         "type": "api",
@@ -626,16 +617,16 @@
   {
     "option_name": "payment_data_residency_pinned",
     "option_description": "Whether regulated transaction-data residency and retention obligations are documented and enforced (data pinned to permitted jurisdictions; only tokenized references + non-sensitive metadata retained).",
-    "security_impact": "One of the OR-triggers for \"Transaction-data exfiltration over the PSP channel without audit trail\" (T1567) — fires when false, so data-residency drift moves regulated transaction data outside permitted jurisdictions undetected.",
+    "security_impact": "The exposure \"Transaction-data exfiltration over the PSP channel without audit trail\" fires when this is false (T1567), so data-residency drift moves regulated transaction data outside permitted jurisdictions undetected.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review the data inventory and residency controls to confirm only tokens + last4/brand/exp are stored with documented retention/residency obligations.",
+        "instruction": "Review the data inventory and residency controls to confirm only tokens + last4/brand/exp are stored with documented retention/residency obligations. Then compare the region settings of each store, replica and backup with the permitted jurisdictions.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Data inventory shows only tokens + last4/brand/exp stored, with documented retention/residency controls (secure).",
-        "source": "PCI DSS v4.0 — Protect Stored Account Data (corpus) / Stripe Integration security guide"
+        "expected_output": "Secure: only tokens + last4/brand/exp are stored, the permitted jurisdictions and the retention are documented, and each store, replica and backup is in a permitted jurisdiction and follows that retention. Insecure: one of these is missing.",
+        "source": "PCI DSS v4.0 — Protect Stored Account Data / Stripe Integration security guide"
       }
     ],
     "value_type": "boolean",

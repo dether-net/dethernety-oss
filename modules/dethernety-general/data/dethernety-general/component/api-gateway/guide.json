@@ -1,25 +1,25 @@
 [
   {
     "option_name": "admin_api_public_bind",
-    "option_description": "Interpreted from the gateway's admin_listen directive — true when the privileged Admin API binds a publicly reachable interface (e.g. 0.0.0.0:8001) rather than loopback/private (127.0.0.1:8001 or a firewalled private IP).",
-    "security_impact": "One of the OR-triggers for \"Exposed unauthenticated Admin / management API\" (fires when admin_api_public_bind is_true). A publicly bound Admin API is full control-plane exposure — any reachable caller can create routes, plugins and credentials (T1190; cf. CVE-2020-11710 Docker-Kong default Admin API exposure).",
+    "option_description": "Interpreted from the gateway's admin_listen directive — true when the privileged Admin API binds a publicly reachable interface (e.g. 0.0.0.0:8001) rather than loopback/private (127.0.0.1:8001 or a firewalled private IP). A proxy or tunnel that passes the internet on to the port makes it public too, unless it lets in only allowed hosts.",
+    "security_impact": "The exposure \"Exposed unauthenticated Admin / management API\" fires when this is true. A publicly bound Admin API is full control-plane exposure — any reachable caller can create routes, plugins and credentials (T1190; cf. CVE-2020-11710 Docker-Kong default Admin API exposure).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the raw admin_listen value in kong.conf and confirm it binds loopback/private, not 0.0.0.0 on the admin port.",
+        "instruction": "Read the raw admin_listen value in kong.conf and confirm it binds loopback/private, not 0.0.0.0 on the admin port. Ask the owner also whether the environment variable KONG_ADMIN_LISTEN is set for the gateway, and to what value: it wins over the file. If the gateway runs in a container, ask the owner first whether the container uses the host's network. If it does, it publishes no port: judge the address as without a container. If it doesn't, this address holds only inside the container. Then ask the owner on which address of the host the admin port is published, and whether something else leads to it, such as a proxy or a load balancer. On Kubernetes, ask whether a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort leads to the port, and on which address. Ask the owner also which rule keeps others away from the port, and whether it stands in front of the host or on the host itself. If Docker or Podman publishes the port, ask which of the two it is, whether it runs as root, and whether Docker works in its experimental nftables mode or is set to \"iptables\": false. For Podman, ask also whether Docker runs on the same host, and whether Podman uses netavark's driver for firewalld. The traffic to a port that Docker or Podman, run as root, publishes on more than 127.0.0.1 gets past an ordinary rule on the host, such as one in ufw or INPUT. Ask which rules limit the port and where they stand, and also what happens to everybody else: whether the rule itself refuses them, the policy of the chain, or of the chain that calls it, or a later DROP or REJECT, and whether a rule before that lets others in. If others can reach the host over IPv6, ask about the rules for IPv6 too, whether the port is open or published on an IPv6 address, whether the container has an IPv6 address of its own, and whether Docker is set to \"userland-proxy\": false. If StrictForwardPorts=yes limits the port, ask whether firewalld itself opens it, and to whom. If the container stands in a macvlan or ipvlan network, ask on which address the service listens there. In a cluster, ask whether its network plugin enforces the network rules that limit the port, and whether the pod uses the host's network. Ask in every case whether something else leads the internet to the port, such as a proxy, a load balancer, a tunnel or a port forwarding. If so, ask whether it lets in only allowed hosts, and whether the rules of the gateway let its connections in. Ask also whether the internet can reach the host or the address at all: a cloud host often listens on a private address, and a public one leads to it.",
         "command": "grep -E '^admin_listen' /etc/kong/kong.conf",
         "file_path": "/etc/kong/kong.conf",
         "navigation": null,
-        "expected_output": "Default '127.0.0.1:8001 ..., 127.0.0.1:8444 http2 ssl ...' (loopback) — a value binding 0.0.0.0 on the admin port is insecure",
+        "expected_output": "KONG_ADMIN_LISTEN counts if it is set, otherwise the line in kong.conf. If nobody can say whether it is set, go on with the next step. The value is off: the gateway has no listener for the Admin API, so false. Only loopback addresses, such as the default '127.0.0.1:8001 ..., 127.0.0.1:8444 http2 ssl ...', or private addresses that the internet can't reach: false (secure), unless the test in the next step shows the port open, or something passes the internet on to the port, as described below. [::1] counts like 127.0.0.1 here, in every place. A private address alone is no good answer, because a public one can lead to it. One address is 0.0.0.0, [::] or public, or a public address leads to a private one, and no rule limits the port: true (insecure), unless the owner shows that the internet can't reach the host at all, or the test in the next step shows the port closed; then false. With a rule that counts, as described below, and lets only allowed hosts reach the port: false. In a container on the host's network, the address decides as without a container. In both cases, an ordinary rule on the host counts, but a rule in DOCKER-USER or StrictForwardPorts=yes doesn't. On Kubernetes, a Service that opens the port on an address outside the cluster, such as a NodePort or LoadBalancer Service, counts as published, and so does a hostPort. A Service that only the cluster itself can reach, as with the usual type, ClusterIP, doesn't count alone, but an Ingress, a Gateway or an address in its externalIPs can lead to it: then the port counts as published too. If none of these and nothing else leads the internet to the port or to the pod's own address, the internet can't reach the port: false, unless a test that counts shows it open. This doesn't hold for a pod on the host's network: its own address is the node's, so judge it like a service without a container. In a container without the host's network, only loopback addresses still mean false, because a published port doesn't lead to them, unless the test in the next step shows the port open. With any other address, the published port decides in the same way. A container in a macvlan or ipvlan network is judged by its own sentence below instead. Not published, while nothing else leads the internet to it, such as a proxy or a load balancer, or published only on 127.0.0.1 or on a private address that the internet can't reach, means false; published on 0.0.0.0 or [::], on a public address, or on a private one that a public one leads to, with no rule, means true, with the same two exceptions. If a load balancer, a proxy, a tunnel or a port forwarding passes connections from the internet on to the port: true in every case, also if the port isn't published or a rule keeps everybody else away from it. One that lets in only allowed hosts doesn't count, and neither does one whose own connections to the port are refused by a rule that counts: neither of them leads the internet to the port. Nobody can say whether one passes such connections on: leave the question open, unless something else already means true. A rule on the host that lets allowed hosts in limits nothing by itself: the chain, or the chain that calls it, also needs the policy DROP, or a later DROP or REJECT for everybody else on the internet, and no rule before that may let others from the internet in. One rule that itself refuses everybody else on the internet, such as a DROP for every other address, is enough too, if no rule before it lets others from the internet in. In DOCKER-USER, the DROP or REJECT has to stand in that chain itself. Without that, the rules on the host don't limit the port. If the internet can reach the port over IPv6, the rules for IPv6 have to do the same. If the port isn't open or published on any IPv6 address, IPv6 doesn't matter, neither for the rules nor for the test. If a container without an IPv6 address publishes the port on an IPv6 address of the host that the internet can reach, Docker's own proxy takes that traffic, and neither a rule in DOCKER-USER nor StrictForwardPorts=yes stops it. There, only a firewall in front of the host or a test that counts shows the port closed. With only an ordinary rule for IPv6 on the host, leave the question open, unless something else decides, such as a test that counts. If Docker is set to \"userland-proxy\": false, such a port isn't open over IPv6. In a cluster, a NetworkPolicy counts only if it keeps the internet out, the cluster's network plugin enforces it, and the pod isn't on the host's network. If nobody can say whether it counts, leave the question open, unless something else decides. For a container in a macvlan or ipvlan network, publishing says nothing: judge who can reach the container at its own address, not who can reach the host that it runs on, and judge the address on which the service listens there like one of a host, but rules on the container's host don't count for it. For a port that a container publishes on more than 127.0.0.1, one of these is enough, if it keeps the internet away from the published port: (1) a firewall in front of the host; (2) if Docker publishes the port as root in its normal setup: in the chain DOCKER-USER, a DROP or REJECT for everybody else on the internet, for the container's port, or for the host's port with --ctorigdstport, because the traffic otherwise goes on to Docker's own rules; (3) firewalld with StrictForwardPorts=yes, if Docker publishes the port as root in its normal setup, or Podman as root without netavark's driver for firewalld, but only as long as firewalld doesn't open the port itself. If firewalld opens it to anybody on the internet who isn't allowed, StrictForwardPorts=yes doesn't limit the port, in any setup. If firewalld opens it, but lets in only allowed hosts from the internet or nobody from there, and Docker publishes it too, leave the question open, unless something else decides, such as another rule that counts or a test that counts. Nobody has shown whether these work: a rule in DOCKER-USER for a port of Podman if Docker runs on the same host too; StrictForwardPorts=yes for a port of Docker in its experimental nftables mode or with \"iptables\": false; any rule on the host for a port of rootless Docker or rootless Podman. If none of (1) to (3) protects the port, but one of the unproven rules just named does, go on with the next step. Do the same if nobody can show the rules, if the port has only a private address, no rule limits it and nobody can say whether a public address leads to it, or if the answer depends on whether, by whom or how a container publishes the port, or on what else runs on the host, and nobody can say. Any other rule on the host doesn't count for such a port. If only such rules protect it, judge the port as if no rule limits it, unless the test in the next step shows it closed. Nobody can show the rules or the published address, or say whether the container uses the host's network or, for a private address without a rule that counts, whether a public one leads to it, or only an ordinary rule on the host protects the port and nobody can say whether Docker or Podman publishes it: go on with the next step. An address of the host itself, or a published one, that is 0.0.0.0, [::] or public and surely has no rule stays true, also if nobody can say whether the internet can reach the host, unless the test in the next step shows the port closed. This doesn't hold for an address inside a container. No output with no error: the file sets no address, so ask the owner which one the gateway uses. If the owner shows that this gateway uses no kong.conf, as is usual in a container (Kong also looks for /etc/kong.conf, or takes the file given with -c), the missing file counts like a missing line. Any other error means that nothing was read.",
         "source": "Kong — Secure the Admin API"
       },
       {
         "type": "network_test",
-        "instruction": "Probe the Admin API port from a public IP to confirm it is not reachable off-box.",
-        "command": "curl -s -o /dev/null -w '%{http_code}' http://<gateway-public-ip>:8001/",
+        "instruction": "Ask the owner of the gateway for the dated record of a test with this command, made from a public IP that the rules don't allow to reach the port, to confirm that the Admin API port is not reachable off-box. If there is none, the owner can make the test; do not make it yourself. If the Admin API uses other ports, the test has to cover them too. If Docker or Podman publishes a port under another number, the test uses the number that the host publishes. If the gateway has more than one public address, IPv4 or IPv6, the test has to cover each of them. An IPv6 address stands in square brackets in the URL, and the whole URL then in single quotes. The test must be newer than the last change of the rules and of the way the port is published. At the same time, the Admin API must have answered an allowed host or a request on the host itself, on the same ports, because the port of a stopped gateway looks closed too. A port on which the Admin API doesn't listen, as the owner confirms, needs no such answer.",
+        "command": "curl -sS --noproxy '*' -o /dev/null -w '%{http_code}\\n' --max-time 5 http://<gateway-public-ip>:8001/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused / timeout (Admin API not publicly reachable). A 200/401 from a public IP indicates dangerous exposure",
+        "expected_output": "000 with a refused connection or a timeout, from a network outside your own: the Admin API is not publicly reachable (false), if it answered as described at the same time, and if nothing else leads the internet to it, as the step before asks. This counts also if only an ordinary rule on the host protects the port. Any HTTP status, 401 and 403 included, means that it is reachable from there: dangerous exposure (true), whatever the rules say, if the test is new enough. This doesn't hold for a test from an allowed address: a status there proves nothing. The owner's test also has to cover https:// with port 8444, the Admin API's TLS port, with the option -k. False needs both ports closed, on each public address of the gateway. A closed port in a test that is too old, that left out one of the ports or one of the public addresses, or that has no sign that the gateway was running, proves nothing. An SSL error, an empty reply, a reset connection, or a timeout after the connection was made is no closed port: something is there, so it counts like an HTTP status. Any other error, such as a host name that was not found, proves nothing. If the message doesn't say when the timeout came, the test has to be repeated with a longer time limit. The command goes around web proxies. A status that one on the way sent anyway proves nothing, and neither does a timeout or a refused connection if the test's network reaches the internet only through one. No test, or one that proves nothing: the step before decides. If it can't decide, leave the question open.",
         "source": "Kong — Secure the Admin API"
       }
     ],
@@ -32,24 +32,24 @@
   {
     "option_name": "enforce_rbac",
     "option_description": "Whether Admin API requests require authorization. 'on' (or 'both') forces every Admin API call to present a valid Kong-Admin-Token mapped to an RBAC role; 'off' (OSS default) means any caller reaching the Admin API has unauthenticated control-plane access.",
-    "security_impact": "One of the OR-triggers for \"Exposed unauthenticated Admin / management API\" (fires when enforce_rbac eq 'off'). Without RBAC, a reachable Admin API is unauthenticated control-plane takeover (T1190).",
+    "security_impact": "The exposure \"Exposed unauthenticated Admin / management API\" fires when the answer is \"off\". Without RBAC, a reachable Admin API is unauthenticated control-plane takeover (T1190).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read enforce_rbac in kong.conf.",
+        "instruction": "Read enforce_rbac in kong.conf. Ask the owner also whether the environment variable KONG_ENFORCE_RBAC is set for the gateway, and to what value: it wins over the file.",
         "command": "grep -E '^enforce_rbac' /etc/kong/kong.conf",
         "file_path": "/etc/kong/kong.conf",
         "navigation": null,
-        "expected_output": "enforce_rbac = on (or both). 'off' or absent means RBAC not enforced",
+        "expected_output": "If the owner shows that this gateway has no Admin API, because admin_listen is off on every node, answer on, note why and who showed it, and leave out the next step. In hybrid mode, answer for the control plane, because the Admin API is there. Otherwise, KONG_ENFORCE_RBAC counts if it is set, otherwise the line in kong.conf. on or both: RBAC is enforced, and the value is the answer. off, or no line and no such variable: off. If the owner shows that this gateway uses no kong.conf, as is usual in a container (Kong also looks for /etc/kong.conf, or takes the file given with -c), the missing file counts like a missing line. Any other error means that the file was not read. If then no variable is set, or if nobody can say whether it is set, a fresh record in the next step decides alone: 401 means on, 200 means off. Without one, leave the question open. If a fresh record in the next step gives a 200 although the setting is on or both, the record counts, because it comes from the running gateway: off. If it gives a 401 although the setting is off, ask the owner which of the two holds for this gateway; nobody can say it: off.",
         "source": "Kong — Start Kong Gateway Securely"
       },
       {
         "type": "command",
-        "instruction": "Call the Admin API without a token header and check the response code.",
-        "command": "curl -i http://127.0.0.1:8001/  # without a token header",
+        "instruction": "Ask the owner of the gateway for the dated record, newer than the last change of the setting and the last restart, of their own call to the Admin API with this command, without a token header, and check the response code. Don't call it yourself.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://127.0.0.1:8001/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "HTTP/1.1 401 Unauthorized (RBAC enforced — Kong-Admin-Token required). A 200 listing endpoints means RBAC is not enforced",
+        "expected_output": "In the record, 401: RBAC is enforced (Kong-Admin-Token required), unless the setting is off: then do what the step before says about this case. 200: RBAC is not enforced. 403 can come from a filter in front of the Admin API, so it answers nothing, and so does 000 with an error: the Admin API was not reached. No record, or only an older one: the setting in the step before decides.",
         "source": "Kong — Start Kong Gateway Securely"
       }
     ],
@@ -62,16 +62,16 @@
   },
   {
     "option_name": "admin_gui_auth_configured",
-    "option_description": "Interpreted from admin_gui_auth — true when an authentication strategy (basic-auth, ldap-auth-advanced, openid-connect) is configured for the Kong Manager admin GUI; false when admin_gui_auth is unset, leaving the management console reachable without authentication.",
-    "security_impact": "One of the OR-triggers for \"Exposed unauthenticated Admin / management API\" (fires when admin_gui_auth_configured is_false). An unauthenticated Kong Manager GUI is an exposed management dashboard an adversary browses to enumerate and control routes, plugins and credentials (T1538).",
+    "option_description": "Interpreted from admin_gui_auth — true when an authentication strategy (basic-auth, ldap-auth-advanced, openid-connect) is configured for the Kong Manager admin GUI, or when the owner shows that the gateway has no GUI, or that it is switched off on every node; false when the GUI is on and admin_gui_auth is unset, leaving the management console reachable without authentication.",
+    "security_impact": "The exposure \"Exposed unauthenticated Admin / management API\" fires when this is false. An unauthenticated Kong Manager GUI is an exposed management dashboard an adversary browses to enumerate and control routes, plugins and credentials.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read admin_gui_auth in kong.conf — a configured strategy means true, absent means false.",
-        "command": "grep -E '^admin_gui_auth' /etc/kong/kong.conf",
+        "instruction": "Ask the owner first whether the gateway has a GUI at all, and whether it is switched off on every node. Unless the owner shows that it has none or that it is off on every node, read admin_gui_auth in kong.conf. Ask the owner also whether the environment variable KONG_ADMIN_GUI_AUTH is set for the gateway, and to what value: it wins over the file. In hybrid mode, answer for the control plane.",
+        "command": "grep -oE '^admin_gui_auth *= *[a-z-]+' /etc/kong/kong.conf",
         "file_path": "/etc/kong/kong.conf",
         "navigation": null,
-        "expected_output": "A configured auth strategy (e.g. basic-auth, openid-connect). Unset means the GUI has no authentication",
+        "expected_output": "The owner shows that the GUI is switched off on every node, or that this gateway has no GUI of its own: true, with a note. Off means admin_gui_listen = off or admin_listen = off; the variable KONG_ADMIN_GUI_LISTEN or KONG_ADMIN_LISTEN wins over the file. Without such a setting the GUI is on. If it is on, the authentication decides: KONG_ADMIN_GUI_AUTH counts if it is set, otherwise the line in kong.conf. A configured auth strategy (e.g. basic-auth, openid-connect): true. No strategy in the file and no such variable: the GUI has no authentication, so false. If nobody can say whether the variable is set, leave the question open. If the owner shows that this gateway uses no kong.conf, as is usual in a container (Kong also looks for /etc/kong.conf, or takes the file given with -c), the missing file counts like a missing line. Any other error means that the file was not read, so without the variable it answers nothing.",
         "source": "Kong — Secure the Admin API"
       }
     ],
@@ -84,24 +84,24 @@
   {
     "option_name": "accepts_alg_none",
     "option_description": "Interpreted — the gateway accepts a JWT whose header declares the 'none' algorithm (an unsigned token). True means a forged/stripped-signature token is honoured at the edge.",
-    "security_impact": "One of the OR-triggers for \"JWT / OAuth token validation bypass\" (fires when accepts_alg_none is_true). Accepting alg=none lets an attacker mint and impersonate an arbitrary principal's token at the gateway (T1134.003 / T1550.001).",
+    "security_impact": "The exposure \"JWT / OAuth token validation bypass\" fires when this is true. Accepting alg=none lets an attacker mint and impersonate an arbitrary principal's token at the gateway.",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "Inspect the jwt plugin config — confirm no instance permits unsigned tokens and per-credential algorithm is pinned.",
-        "command": "curl -s http://127.0.0.1:8001/plugins?name=jwt | jq '.data[].config'",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, jwt: [.data[] | select(.name == \"jwt\") | {enabled, route: .route.id, service: .service.id}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "config.claims_to_verify includes 'exp'; per-credential algorithm pinned; no plugin instance permitting unsigned tokens",
+        "expected_output": "The command shows only where the jwt plugin is used, not the credentials. Let the owner show that each credential has its algorithm pinned, never the key itself: this supports false. A credential without a pinned algorithm: true. If routes use openid-connect, let the owner show that it refuses unsigned tokens. If the owner can't show it, the next step decides. A plugin with enabled false counts as no plugin. With workspaces, repeat the command for each one: /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error or an empty list answers nothing.",
         "source": "RFC 8725 — JSON Web Token Best Current Practices"
       },
       {
         "type": "network_test",
-        "instruction": "Send a probe request carrying a JWT with header {\"alg\":\"none\"} and a stripped signature.",
-        "command": "Send a request with a JWT header {\"alg\":\"none\"} and a stripped signature",
+        "instruction": "Send a request with a token whose header says {\"alg\":\"none\"} and whose signature is empty. First check that the unchanged token is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "401 Unauthorized (forged/unsigned token rejected). A 2xx means alg-confusion is exploitable → accepts_alg_none is true",
+        "expected_output": "401 Unauthorized (forged/unsigned token rejected). A 2xx means alg-confusion is exploitable → the answer is true",
         "source": "OWASP JSON Web Token for Java Cheat Sheet"
       }
     ],
@@ -114,24 +114,24 @@
   {
     "option_name": "rs256_to_hs256_confusion_possible",
     "option_description": "Interpreted — the verifier takes the algorithm from the inbound token header rather than from the registered credential, so an attacker can present an HS256 token signed with the public RSA key as the HMAC secret (RS256->HS256 key confusion) and have it accepted. True means the algorithm is not pinned per credential.",
-    "security_impact": "One of the OR-triggers for \"JWT / OAuth token validation bypass\" (fires when rs256_to_hs256_confusion_possible is_true). Header-driven alg selection enables key confusion to forge any principal's token (T1134.003).",
+    "security_impact": "The exposure \"JWT / OAuth token validation bypass\" fires when this is true. Header-driven alg selection enables key confusion to forge any principal's token.",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "Inspect the jwt plugin and registered credentials — confirm the algorithm is pinned per registered credential rather than read from the token header.",
-        "command": "curl -s http://127.0.0.1:8001/plugins?name=jwt | jq '.data[].config'",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, jwt: [.data[] | select(.name == \"jwt\") | {enabled, route: .route.id, service: .service.id}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Per-credential algorithm pinned (RS256/ES256/HS256 as registered); algorithm not derived from the token header",
+        "expected_output": "The command shows only where the jwt plugin is used, not the credentials. Let the owner show that each credential has its algorithm pinned (RS256/ES256/HS256 as registered) and that it isn't taken from the token header, never the key itself: this supports false. A credential without a pinned algorithm: true. If routes use openid-connect, let the owner show that it refuses a token signed with HS256 when the provider signs with RS256 or ES256: this supports false too. If it takes the algorithm from the token header: true. If the owner can't show it, go on with the next step. A plugin with enabled false counts as no plugin. With workspaces, repeat the command for each one: /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error or an empty list answers nothing.",
         "source": "RFC 8725 — JSON Web Token Best Current Practices"
       },
       {
         "type": "network_test",
-        "instruction": "Probe with an HS256 token signed using the upstream public RSA key as the HMAC secret.",
-        "command": "Send an HS256 JWT signed with the public RSA key as the HMAC secret",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the gateway, of their own test on a test system with the same settings: a token signed with HS256, with the issuer's public RSA key as the HMAC secret. Don't send one yourself. The record also shows that the unchanged token was accepted first: without that, a refusal proves nothing. The test tried the key as PEM text, with and without the last line break. A refusal alone does not prove it: let the owner show the verifier's algorithm list in the code or in the settings as well. These come first wherever they can decide, but an accepted token in a fresh record counts, whatever they say.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "401 Unauthorized (algorithm pinned, header alg ignored). A 2xx means RS256->HS256 confusion is exploitable → value is true",
+        "expected_output": "In the record, a 2xx for the forged token: RS256->HS256 confusion is exploitable, so true, whatever the settings say. 401 Unauthorized supports false, but it doesn't decide alone: false also needs what the first step describes, or an algorithm list that holds only the registered algorithm and isn't taken from the token header. If the list is taken from the token header, or allows HS256 for a key that belongs to RS256 or ES256: true. No record, or only an older one: the settings and the list decide. Nobody can show them: leave the question open, unless something else already means true.",
         "source": "OWASP JSON Web Token for Java Cheat Sheet"
       }
     ],
@@ -144,24 +144,24 @@
   {
     "option_name": "jwt_signature_verified",
     "option_description": "Positive-secure attestation — the gateway cryptographically verifies the JWT/OIDC token signature against the credential's pinned key or the IdP JWKS, rather than merely decoding the token. True is the secure state.",
-    "security_impact": "One of the OR-triggers for \"JWT / OAuth token validation bypass\" (fires when jwt_signature_verified is_false). Skipping signature verification lets self-issued or tampered tokens be accepted at the edge (T1550.001).",
+    "security_impact": "The exposure \"JWT / OAuth token validation bypass\" fires when this is false. Skipping signature verification lets self-issued or tampered tokens be accepted at the edge.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Inspect the openid-connect plugin's signature-verification flag and the jwt plugin's per-credential key material.",
-        "command": "curl -s http://127.0.0.1:8001/plugins?name=openid-connect | jq '.data[].config | {issuer, audience_required, verify_signature}'",
+        "instruction": "First ask the owner of the gateway which tokens its routes accept and which it passes on to a service behind it, and let them show it. Then inspect the openid-connect plugin's signature-verification flag and the jwt plugin's per-credential key material.",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, openid_connect: [.data[] | select(.name == \"openid-connect\") | {enabled, route: .route.id, service: .service.id, issuer: .config.issuer, audience_required: .config.audience_required, verify_signature: .config.verify_signature}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "verify_signature enabled (signature verified via JWKS); jwt plugin enforces per-credential key material",
+        "expected_output": "The owner shows that no route of this gateway accepts a JWT or an OAuth token, whoever issued it, and that the gateway passes none on to a service behind it, for example because every route accepts only API keys or certificates: true, and the next step isn't needed. The same holds if the only tokens it accepts are random ones, it passes on no JWT that the caller sent, and it has each one looked up in its own store or at the identity provider. Note which tokens the gateway doesn't accept or pass on, and who showed it, and answer again if that changes. It isn't enough that nobody sends a token that the case rules out: the gateway has to refuse it. An empty list from the command doesn't show it either. If this holds only for some routes, check the others as usual. If the owner can't show it, this case doesn't count, and the steps decide as usual. If the steps give no answer either, leave the question open. For routes that accept a JWT or pass one on, the secure state is: verify_signature is true (the signature is verified via JWKS), or the jwt plugin checks the signature with a key of its own for each credential. For a route with another plugin, or on another gateway, let the owner show that it checks the signature with the issuer's key. One such route without any of these: false, also if the next step gives 401 on another route. The command shows only the openid-connect plugin, with the route and the service that it is tied to; null for both means that it is tied to neither. One with enabled false counts as no plugin. With workspaces, repeat the command for each one: /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error answers nothing. For the jwt plugin, let the owner show that each credential has its key, never the key itself.",
         "source": "OpenID Connect Core 1.0"
       },
       {
         "type": "network_test",
-        "instruction": "Send a token with a tampered/invalid signature and confirm it is rejected.",
-        "command": "Send a JWT with a modified payload and an invalid signature",
+        "instruction": "Send a token with a changed payload and the old signature, and confirm that it is rejected. First check that the unchanged token is accepted: without that, a refusal proves nothing. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "401 Unauthorized (signature checked). A 2xx means signature is not verified → jwt_signature_verified is false",
+        "expected_output": "401 Unauthorized (signature checked). A 2xx means signature is not verified → the answer is false",
         "source": "general-knowledge"
       }
     ],
@@ -174,15 +174,15 @@
   {
     "option_name": "issuer_claim_validated",
     "option_description": "Positive-secure attestation — the gateway pins and validates the token 'iss' claim against the trusted IdP discovery/issuer URL. True is the secure state.",
-    "security_impact": "One of the OR-triggers for \"JWT / OAuth token validation bypass\" (fires when issuer_claim_validated is_false). No issuer binding lets tokens from any IdP or self-issued tokens be accepted (T1550.001).",
+    "security_impact": "The exposure \"JWT / OAuth token validation bypass\" fires when this is false. No issuer binding lets tokens from any IdP or self-issued tokens be accepted.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Inspect the openid-connect plugin's issuer setting and confirm it is pinned to the real IdP discovery URL.",
-        "command": "curl -s http://127.0.0.1:8001/plugins?name=openid-connect | jq '.data[].config | {issuer, audience_required, verify_signature}'",
+        "instruction": "First ask the owner of the gateway which tokens its routes accept and which it passes on to a service behind it, and let them show it. Then inspect the openid-connect plugin's issuer setting and confirm it is pinned to the real IdP discovery URL.",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, openid_connect: [.data[] | select(.name == \"openid-connect\") | {enabled, route: .route.id, service: .service.id, issuer: .config.issuer, issuers_allowed: .config.issuers_allowed,audience_required: .config.audience_required, verify_signature: .config.verify_signature}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "issuer set to the real IdP discovery URL; audience_required true; signature verification enabled",
+        "expected_output": "The owner shows that no route of this gateway accepts a JWT or an OAuth token, whoever issued it, and that the gateway passes none on to a service behind it, for example because every route accepts only API keys or certificates: true. The same holds if the only tokens it accepts are random ones, it passes on no JWT that the caller sent, and each one is looked up in the gateway's own store or at one fixed, trusted identity provider. If the owner shows that the gateway accepts a random token that is looked up anywhere else, or not at all, false. Note which tokens the gateway doesn't accept or pass on, and who showed it, and answer again if that changes. It isn't enough that nobody sends a token that the case rules out: the gateway has to refuse it. An empty list from the command doesn't show it either. If this holds only for some routes, check the others as usual. If the owner can't show it, this case doesn't count, and the settings decide as usual. If the settings give no answer either, leave the question open. For routes that accept a JWT or pass one on, the secure state is: issuer is set to the discovery URL or the issuer name of the real IdP, and issuers_allowed is null or names only trusted issuers. One such route with the openid-connect plugin and with another issuer or none, or with the name of an untrusted issuer in issuers_allowed: false. The command shows only this plugin, with the route and the service that it is tied to; null for both means that it is tied to neither. One with enabled false counts as no plugin. With workspaces, repeat the command for each one: /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error answers nothing. For a route with another plugin, let the owner show that it accepts only tokens from the trusted issuer; if it accepts others too, false. A route that accepts a JWT or passes one on, and has nothing that checks the issuer: false. The audience is asked in \"Token Audience Claim Validated\", and the signature in \"JWT Signature Cryptographically Verified\".",
         "source": "OpenID Connect Core 1.0"
       }
     ],
@@ -195,15 +195,15 @@
   {
     "option_name": "audience_claim_validated",
     "option_description": "Positive-secure attestation — the gateway requires and validates the token 'aud' claim so a token minted for another relying party cannot be replayed against this gateway. True is the secure state.",
-    "security_impact": "One of the OR-triggers for \"JWT / OAuth token validation bypass\" (fires when audience_claim_validated is_false). No audience binding allows cross-relying-party token replay (T1550.001).",
+    "security_impact": "The exposure \"JWT / OAuth token validation bypass\" fires when this is false. No audience binding allows cross-relying-party token replay.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Inspect the openid-connect plugin's audience_required flag (or the jwt plugin's claims_to_verify including aud).",
-        "command": "curl -s http://127.0.0.1:8001/plugins?name=openid-connect | jq '.data[].config | {issuer, audience_required, verify_signature}'",
+        "instruction": "First ask the owner of the gateway which tokens its routes accept and which it passes on to a service behind it, and let them show it. Then inspect the openid-connect plugin's audience_required. It is a list of names, never the value true. The jwt plugin can't check the audience.",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, openid_connect: [.data[] | select(.name == \"openid-connect\") | {enabled, route: .route.id, service: .service.id, issuer: .config.issuer, audience_required: .config.audience_required, verify_signature: .config.verify_signature}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "audience_required true (jwt claims_to_verify includes 'aud'); issuer set; signature verification enabled",
+        "expected_output": "The owner shows that no route of this gateway accepts a JWT or an OAuth token, whoever issued it, and that the gateway passes none on to a service behind it, for example because every route accepts only API keys or certificates: true. If the only tokens it accepts are random ones, and it passes on no JWT that the caller sent, the look-up decides. It is true if the look-up shows for which service a token was made and the gateway checks that, or if it knows only tokens that were made for this gateway. If the owner shows that neither is so, false. Note which tokens the gateway doesn't accept or pass on, and who showed it, and answer again if that changes. It isn't enough that nobody sends a token that the case rules out: the gateway has to refuse it. An empty list from the command doesn't show it either. If this holds only for some routes, check the others as usual. If the owner can't show it, this case doesn't count, and the settings decide as usual. If the settings give no answer either, leave the question open. For routes that accept a JWT or pass one on, the secure state is: audience_required holds this gateway's own audience and no name of another service, because a token for any entry of the list passes. If one entry holds several names with spaces between them, the token needs all of them: such an entry is fine if this gateway's own audience is one of them. For a route with the jwt plugin or another one, or on another gateway, let the owner show the setting that refuses a token with a missing or foreign audience. One such route with null, an empty list or an entry that this gateway's own audience isn't part of, or without such a setting: false. The command shows only the openid-connect plugin, with the route and the service that it is tied to; null for both means that it is tied to neither. One with enabled false counts as no plugin. With workspaces, repeat the command for each one: /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error answers nothing. The issuer is asked in \"Token Issuer Claim Validated\", and the signature in \"JWT Signature Cryptographically Verified\".",
         "source": "OpenID Connect Core 1.0"
       }
     ],
@@ -216,15 +216,15 @@
   {
     "option_name": "expiry_claim_validated",
     "option_description": "Positive-secure attestation — the gateway enforces the token 'exp' claim (and a bounded maximum_expiration) so expired or never-expiring tokens are rejected, preventing indefinite replay. True is the secure state.",
-    "security_impact": "One of the OR-triggers for \"JWT / OAuth token validation bypass\" (fires when expiry_claim_validated is_false). No expiry check allows indefinite token replay (T1550.001).",
+    "security_impact": "The exposure \"JWT / OAuth token validation bypass\" fires when this is false. No expiry check allows indefinite token replay.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Inspect the jwt plugin config — confirm claims_to_verify includes 'exp' and a bounded maximum_expiration is set.",
-        "command": "curl -s http://127.0.0.1:8001/plugins?name=jwt | jq '.data[].config'",
+        "instruction": "First ask the owner of the gateway which tokens its routes accept and which it passes on to a service behind it, and let them show it. Then inspect the jwt plugin config — confirm claims_to_verify includes 'exp' and a bounded maximum_expiration is set.",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, jwt: [.data[] | select(.name == \"jwt\") | {enabled, route: .route.id, service: .service.id, claims_to_verify: .config.claims_to_verify, maximum_expiration: .config.maximum_expiration}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "config.claims_to_verify includes 'exp'; maximum_expiration set to a bounded value",
+        "expected_output": "The owner shows that no route of this gateway accepts a JWT or an OAuth token, whoever issued it, and that the gateway passes none on to a service behind it, for example because every route accepts only API keys or certificates: true. If the only tokens it accepts are random ones, and it passes on no JWT that the caller sent, the look-up decides. It is true if every token has an end date and is refused after that. If the owner shows that one has no end date, or still works after it, false. Note which tokens the gateway doesn't accept or pass on, and who showed it, and answer again if that changes. It isn't enough that nobody sends a token that the case rules out: the gateway has to refuse it. An empty list from the command doesn't show it either. If this holds only for some routes, check the others as usual. If the owner can't show it, this case doesn't count, and the settings decide as usual. If the settings give no answer either, leave the question open. For routes that accept a JWT or pass one on, the secure state is: claims_to_verify includes 'exp', and maximum_expiration is set to a bounded value above 0. With 0 or null there is no limit. One such route with the jwt plugin, but without one of the two: false. The command shows only the jwt plugin, with the route and the service that it is tied to; null for both means that it is tied to neither. One with enabled false counts as no plugin. With workspaces, repeat the command for each one: /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error answers nothing. For a route with another plugin, let the owner show that it refuses expired tokens, and tokens without an end date or with one that is too far away. If the owner shows that it lets one of these through: false. A route that accepts a JWT or passes one on, and has nothing that checks the expiry: false.",
         "source": "RFC 8725 — JSON Web Token Best Current Practices"
       }
     ],
@@ -237,15 +237,15 @@
   {
     "option_name": "unauthenticated_route_exposed",
     "option_description": "Interpreted — true when at least one route proxies to an internal backend without any authentication plugin (key-auth / jwt / oauth2 / openid-connect / mtls-auth) covering it, AND that route is not an explicitly-public endpoint.",
-    "security_impact": "One of the OR-triggers for \"Missing edge authentication on routes\" (fires when unauthenticated_route_exposed is_true). An uncovered route proxies directly to an internal backend, exposing it unauthenticated to the internet — OWASP API2 broken authentication (T1190).",
+    "security_impact": "The exposure \"Missing edge authentication on routes\" fires when this is true. An uncovered route proxies directly to an internal backend, exposing it unauthenticated to the internet — OWASP API2 broken authentication (T1190).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "List routes and cross-check each non-public route against auth-plugin route/service bindings.",
-        "command": "curl -s http://127.0.0.1:8001/routes | jq '.data[].name'  &&  curl -s http://127.0.0.1:8001/plugins | jq '.data[] | select(.name|test(\"auth\")) | {route:.route, service:.service}'",
+        "instruction": "List the routes, and the plugins with the route or service each one covers. The commands leave out the plugins' settings, which can hold secrets. Then look for a plugin that checks sign-in on each non-public route: key-auth, basic-auth, hmac-auth, jwt, oauth2, openid-connect, mtls-auth, ldap-auth or a similar one.",
+        "command": "curl -fsS http://127.0.0.1:8001/routes | jq '{next, routes: [.data[] | {id, name, service: .service.id}]}'\ncurl -fsS http://127.0.0.1:8001/plugins | jq '{next, plugins: [.data[] | {name, enabled, route: .route.id, service: .service.id, consumer: .consumer.id, anonymous: .config.anonymous}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each non-public route appears under an auth plugin's route/service. A non-public route reaching a backend with no covering auth plugin sets this true",
+        "expected_output": "Every non-public route has an enabled sign-in plugin on its own id, on its service's id, or one with route, service and consumer all null, which covers every route of the same workspace (secure). Ask the owner which routes are meant to be public: a route counts as public only if the owner says so. A non-public route that reaches a backend with none sets this true. So does a plugin with a value in 'anonymous', unless another plugin, such as request-termination on that consumer, stops those requests: it lets requests without credentials through. With workspaces, repeat both commands for each one: /WORKSPACE/routes and /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. A curl or jq error, or an empty list of routes, answers nothing.",
         "source": "OWASP API Security Top 10 2023 — API2 Broken Authentication"
       }
     ],
@@ -258,15 +258,15 @@
   {
     "option_name": "global_auth_plugin_enabled",
     "option_description": "Interpreted — true when a global (workspace/service-wide) authentication plugin is applied that covers all routes by default. When false, route coverage depends entirely on per-route plugins.",
-    "security_impact": "Part of the AND-group in \"Missing edge authentication on routes\" (the group fires when global_auth_plugin_enabled is_false AND routes_without_auth_plugin_count count_gt 0). With no global auth fallback, any route missing a plugin is exposed (T1190).",
+    "security_impact": "The exposure \"Missing edge authentication on routes\" fires when this is false and \"Routes Without Auth Plugin (count)\" is above 0. With no global authentication fallback, any route that lacks a plugin is exposed (T1190).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Check for a globally-scoped auth plugin via the Admin API /plugins with no route/service binding.",
-        "command": "curl -s http://127.0.0.1:8001/plugins | jq '.data[] | select(.name|test(\"auth\")) | {route:.route, service:.service}'",
+        "instruction": "Check for a globally-scoped auth plugin via the Admin API /plugins with no route/service binding: key-auth, basic-auth, hmac-auth, jwt, oauth2, openid-connect, mtls-auth, ldap-auth or a similar one. The command leaves out the plugins' settings, which can hold secrets.",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, plugins: [.data[] | {name, enabled, route: .route.id, service: .service.id, consumer: .consumer.id, anonymous: .config.anonymous}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "An auth plugin entry with route=null and service=null (globally scoped) means true; only route/service-bound auth plugins means false",
+        "expected_output": "An enabled auth plugin with route, service and consumer all null (globally scoped) means true. No such plugin, only ones that are switched off, or only ones bound to a route, a service or a consumer means false. A plugin with a value in 'anonymous' lets requests without credentials through, as the consumer named there. It means false too, unless another plugin, such as request-termination on that consumer, stops those requests. With workspaces, repeat the command for each one: /WORKSPACE/plugins. It is true only if every workspace that has routes has such a plugin. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error answers nothing.",
         "source": "OWASP API Security Top 10 2023 — API2 Broken Authentication"
       }
     ],
@@ -279,15 +279,15 @@
   {
     "option_name": "routes_without_auth_plugin_count",
     "option_description": "Count of non-public routes proxying to a backend that have no covering authentication plugin (per-route or service-level).",
-    "security_impact": "Part of the AND-group in \"Missing edge authentication on routes\" (the group fires when global_auth_plugin_enabled is_false AND routes_without_auth_plugin_count count_gt 0). Any non-zero count of uncovered backend routes is a broken-authentication gap (T1190).",
+    "security_impact": "The exposure \"Missing edge authentication on routes\" fires when the answer is above 0 and \"Global Authentication Plugin Enabled\" is false. Any non-public backend route that no authentication plugin covers is a broken-authentication gap (T1190).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Cross-check Kong /routes against /plugins auth bindings and count the uncovered non-public backend routes.",
-        "command": "curl -s http://127.0.0.1:8001/routes | jq '.data[].name'  &&  curl -s http://127.0.0.1:8001/plugins | jq '.data[] | select(.name|test(\"auth\")) | {route:.route, service:.service}'",
+        "instruction": "Cross-check Kong /routes against /plugins auth bindings and count the uncovered non-public backend routes. A route is covered by an enabled plugin that checks sign-in (key-auth, basic-auth, hmac-auth, jwt, oauth2, openid-connect, mtls-auth, ldap-auth or a similar one) on its own id, on its service's id, or with route, service and consumer all null, which covers every route of the same workspace. A plugin bound to a consumer doesn't cover a route. The commands leave out the plugins' settings, which can hold secrets.",
+        "command": "curl -fsS 'http://127.0.0.1:8001/routes' | jq '{next, routes: [.data[] | {id, name, service: .service.id}]}' && curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, plugins: [.data[] | {name, enabled, route: .route.id, service: .service.id, consumer: .consumer.id, anonymous: .config.anonymous}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "0 in a hardened deployment (every non-public route covered); any positive integer counts uncovered backend routes",
+        "expected_output": "0 in a hardened deployment (every non-public route covered); any positive integer counts uncovered backend routes. Ask the owner which routes are meant to be public: a route counts as public only if the owner says so. A route counts as uncovered too if its plugin has a value in 'anonymous', which lets requests without credentials through as the consumer named there, unless another plugin, such as request-termination on that consumer, stops them. With workspaces, repeat both commands for each one (/WORKSPACE/routes and /WORKSPACE/plugins) and add up the numbers. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error in one of the two lists, or an empty list of routes, answers nothing.",
         "source": "OWASP API Security Top 10 2023 — API2 Broken Authentication"
       }
     ],
@@ -300,15 +300,15 @@
   {
     "option_name": "rate_limiting_or_lockout_enabled",
     "option_description": "True when a per-consumer/route rate-limiting (or account-lockout) control is applied at the gateway with bounded second/minute/hour limits — e.g. Kong's rate-limiting / rate-limiting-advanced plugin keyed on consumer/credential.",
-    "security_impact": "One of the OR-triggers for \"Unrestricted resource consumption (DoS)\" (fires when rate_limiting_or_lockout_enabled is_false). No rate-limiting permits unlimited request volume — floods, brute force and enumeration (OWASP API4 / T1499.002).",
+    "security_impact": "The exposure \"Unrestricted resource consumption (DoS)\" fires when this is false. No rate-limiting permits unlimited request volume — floods, brute force and enumeration (OWASP API4 / T1499.002).",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "Check the Admin API /plugins for a rate-limiting / rate-limiting-advanced plugin with bounded limits keyed on consumer/credential.",
-        "command": "curl -s http://127.0.0.1:8001/plugins?name=rate-limiting | jq '.data[].config'",
+        "command": "curl -sSf 'http://127.0.0.1:8001/plugins?size=1000' | jq '.data[] | select(.name | startswith(\"rate-limiting\")) | {name, enabled, route: .route.id, service: .service.id, consumer: .consumer.id, consumer_group: .consumer_group.id, second: .config.second, minute: .config.minute, hour: .config.hour, limit: .config.limit, window_size: .config.window_size, policy: (.config.policy // .config.strategy), by: (.config.limit_by // .config.identifier)}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Bounded limits (e.g. minute/hour set), policy 'redis' or 'cluster' for distributed enforcement; auth routes carry a stricter instance",
+        "expected_output": "One block per rate-limiting plugin. An enabled one with a bounded limit (second, minute or hour; for rate-limiting-advanced, limit and window_size) covers every route that others can reach: true. One such route without it: false. Note it if the sign-in routes have no stricter limit. Every policy counts. With 'local', each node counts for itself: note it if there are several nodes. route, service, consumer and consumer_group all null means that it covers every route of the same workspace. One that is tied to a consumer or a consumer group limits only those callers, so it isn't enough if others can send requests without a limit. No output means no such plugin in this workspace. With workspaces, repeat the command for each one: /WORKSPACE/plugins?size=1000. A plugin covers only routes of its own workspace, so every workspace that has routes needs one. A curl error means the Admin API was not read.",
         "source": "OWASP API Security Top 10 2023 — API4 Unrestricted Resource Consumption"
       }
     ],
@@ -320,17 +320,26 @@
   },
   {
     "option_name": "request_body_size_capped",
-    "option_description": "True when the maximum proxied request body size is bounded to a value matched to real payload needs (interpreted from Kong's nginx_http_client_max_body_size — e.g. '10m' — or an equivalent request-size-limiting plugin). The default 0 means NO limit.",
-    "security_impact": "One of the OR-triggers for \"Unrestricted resource consumption (DoS)\" (fires when request_body_size_capped is_false). An unbounded body (nginx_http_client_max_body_size=0) enables large-payload memory/bandwidth exhaustion (OWASP API4 / T1499.003).",
+    "option_description": "True when the maximum proxied request body size is bounded to a value matched to real payload needs (interpreted from Kong's nginx_http_client_max_body_size — e.g. '10m' — or an equivalent request-size-limiting plugin). The default 0 means NO limit. A route that takes no request body needs none if the gateway refuses one that is sent anyway, also with a GET.",
+    "security_impact": "The exposure \"Unrestricted resource consumption (DoS)\" fires when this is false. An unbounded body (nginx_http_client_max_body_size=0) enables large-payload memory/bandwidth exhaustion (OWASP API4 / T1499.003).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read nginx_http_client_max_body_size in kong.conf (0 = unlimited = insecure).",
-        "command": "grep -E '^nginx_http_client_max_body_size' /etc/kong/kong.conf",
+        "instruction": "Read nginx_http_client_max_body_size and nginx_proxy_client_max_body_size in kong.conf (0 = unlimited). Ask the owner also whether the environment variables KONG_NGINX_HTTP_CLIENT_MAX_BODY_SIZE and KONG_NGINX_PROXY_CLIENT_MAX_BODY_SIZE are set for the gateway, and to what value: they win over the file.",
+        "command": "grep -E '^nginx_(http|proxy)_client_max_body_size' /etc/kong/kong.conf",
         "file_path": "/etc/kong/kong.conf",
         "navigation": null,
-        "expected_output": "A bounded size such as '10m'. The default 0 disables body-size checking and is insecure for a public edge → value is false",
+        "expected_output": "For each of the two settings, the variable counts if it is set, otherwise the line in kong.conf. If the proxy setting is set, it alone decides, because it stands closer to the proxied requests. Without it, the http setting decides. The setting that decides is a bounded size such as '10m': true, and the next step isn't needed. It is 0, or neither of the two is set: there is no limit here, because the default is 0, so the next step decides. If the owner shows that this gateway uses no kong.conf, as is usual in a container (Kong also looks for /etc/kong.conf, or takes the file given with -c), the missing file counts like a missing line. Any other error means that the file was not read. Then only the variable of the proxy setting can still decide. If it isn't set, or if nobody can say whether one of the variables is set, this step answers nothing: go on with the next one.",
         "source": "Kong Gateway configuration reference"
+      },
+      {
+        "type": "api",
+        "instruction": "If the step before found no limit or gave no answer, look for the request-size-limiting plugin. Ask the owner which routes take no request body, and whether the gateway refuses one that is sent to them anyway, also with a GET.",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, plugins: [.data[] | select(.name == \"request-size-limiting\") | {enabled, route: .route.id, service: .service.id, consumer: .consumer.id, consumer_group: .consumer_group.id, size: .config.allowed_payload_size, unit: .config.size_unit}]}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every route has an enabled one on its own id or on its service's id, or one with route, service, consumer and consumer_group all null, which covers every route of the same workspace: true. One that is tied to a consumer or a consumer group doesn't cover a route. A route that takes no request body needs none if the owner shows that the gateway refuses one that is sent anyway, also with a GET, for example with its configuration or with a dated test on a test system that has the production settings; note that. That the route expects no body isn't enough. Any other route without it: false, if the step before found no limit; one such route is enough. If that step gave no answer, or if nobody can say whether the gateway refuses such a body and no other route already means false, leave the question open. With workspaces, repeat the command for each one: /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -342,15 +351,15 @@
   {
     "option_name": "request_size_and_complexity_limits_enforced",
     "option_description": "True when schema/content validation bounds payload complexity at the edge — array/string size caps, Content-Type enforcement, server-side pagination/record-count caps and request timeouts (e.g. Kong's request-size-limiting and request-validator plugins).",
-    "security_impact": "One of the OR-triggers for \"Unrestricted resource consumption (DoS)\" (fires when request_size_and_complexity_limits_enforced is_false). Arbitrary oversized/complex payloads reaching backends enable cost/resource exhaustion beyond a simple body cap (OWASP API4 / T1499.003).",
+    "security_impact": "The exposure \"Unrestricted resource consumption (DoS)\" fires when this is false. Arbitrary oversized/complex payloads reaching backends enable cost/resource exhaustion beyond a simple body cap (OWASP API4 / T1499.003).",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "Check for request-size-limiting / request-validator plugins enforcing array/string caps, pagination caps and timeouts.",
-        "command": "curl -s http://127.0.0.1:8001/plugins | jq '.data[] | select(.name|test(\"size-limiting|validator\")) | {name, route, service}'",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, plugins: [.data[] | select(.name|test(\"size-limiting|validator\")) | {name, enabled, route: .route.id, service: .service.id, consumer: .consumer.id, consumer_group: .consumer_group.id}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "request-size-limiting / request-validator present on routes accepting request bodies",
+        "expected_output": "An enabled request-size-limiting or request-validator on every route that accepts request bodies supports true. With route, service, consumer and consumer_group all null it covers every route of the same workspace; one that is tied to a consumer or to a group of consumers doesn't cover a route. Ask the owner which routes accept request bodies, which content types they accept, and which limits on arrays, strings, records and time are set, in these plugins or elsewhere at the edge. A limit on the body size alone is not enough. Every such route has these limits and refuses other content types: true, if the limits on records and time hold for the other routes too, for example for a list that a GET returns. A route that is meant to take no request body counts as one that accepts them, unless the owner shows that the gateway refuses one that is sent anyway, also with a GET, or that its size is limited and the service behind the route doesn't read it. One route without a limit that it needs, or that takes any content type for its body: false. If nobody can say, leave the question open. With workspaces, repeat the command for each one: /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error answers nothing.",
         "source": "OWASP ASVS V13 — API and Web Service (5.0)"
       }
     ],
@@ -362,16 +371,16 @@
   },
   {
     "option_name": "ddos_protection_in_place",
-    "option_description": "True when volumetric/network-layer DoS protection fronts or backs the gateway — upstream WAF/CDN scrubbing, connection-rate limits, and container CPU/memory limits bounding the gateway's own resource use.",
-    "security_impact": "One of the OR-triggers for \"Unrestricted resource consumption (DoS)\" (fires when ddos_protection_in_place is_false). No volumetric defence leaves the gateway and backends exposed to service-exhaustion floods beyond per-consumer rate limits (OWASP API4 / T1499.002).",
+    "option_description": "True when a protection in front of the gateway stops floods of traffic: scrubbing by an upstream WAF or CDN, or limits on the rate of connections. One of the two is enough. CPU and memory limits of the gateway's container don't count by themselves, because they only protect the host.",
+    "security_impact": "The exposure \"Unrestricted resource consumption (DoS)\" fires when this is false. No volumetric defence leaves the gateway and backends exposed to service-exhaustion floods beyond per-consumer rate limits (OWASP API4 / T1499.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm an upstream WAF/CDN scrubbing layer, connection-rate limits, and container CPU/memory limits bounding the gateway process. The dossier carries no concrete inspect surface for this attribute — gather deployment evidence (CDN/WAF contract, k8s resource limits, LB connection-rate config).",
+        "instruction": "Ask the owner for the settings or the contract of the WAF, CDN or load balancer in front of the gateway. Look there for scrubbing of floods and for limits on the rate of connections. No single command shows this.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Evidence of an upstream WAF/CDN scrubbing layer AND container CPU/memory limits AND connection-rate limits. Absence of all leaves value false",
+        "expected_output": "Scrubbing by a WAF or CDN in front of the gateway, or a limit on the rate of connections there: true. One of the two is enough; note which one is missing. Neither of them: false. Only CPU and memory limits of the container, or only limits in the gateway itself, such as those per consumer: false too. Nobody can show the settings or the contract: leave the question open.",
         "source": "OWASP API Security Top 10 2023 — API4 Unrestricted Resource Consumption"
       }
     ],
@@ -384,15 +393,15 @@
   {
     "option_name": "request_framing_normalized_front_back",
     "option_description": "Interpreted — the gateway and the back-end agree on request framing (Content-Length vs Transfer-Encoding); ambiguous CL.TE/TE.CL requests are rejected or normalized so front-end and back-end parse identical message boundaries.",
-    "security_impact": "One of the OR-triggers for \"HTTP request smuggling / desync and missing payload validation\" (fires when request_framing_normalized_front_back is_false). Inconsistent framing enables desync/request smuggling that bypasses edge authorization and poisons caches (T1190; cf. CVE-2019-20372).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync and missing payload validation\" fires when this is false. Inconsistent framing enables desync/request smuggling that bypasses edge authorization and poisons caches (T1190; cf. CVE-2019-20372).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send a CL.TE / TE.CL desync probe and observe whether the back-end desyncs.",
-        "command": "Send a CL.TE / TE.CL desync probe (e.g. via PortSwigger HTTP Request Smuggler) and observe whether the back-end desyncs",
+        "instruction": "Test the front end and the back end together for request smuggling with a dedicated tool (for example PortSwigger's HTTP Request Smuggler), with the CL.TE and TE.CL probes. The probes can disturb other users' requests on a shared connection. Do this only on a test system that has the production settings, with its owner's agreement. Without a test system, compare the versions of the gateway and the back end with their published request-smuggling fixes, and ask the owner how both treat conflicting length headers.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No desync — ambiguous requests are rejected or normalized consistently front-to-back. A desync means value is false",
+        "expected_output": "No desync — ambiguous requests are rejected or normalized consistently front-to-back: true. A desync means value is false. Without a test: the gateway or the back end lacks a published fix for a request-smuggling flaw that applies to this setup: false. Both have all these fixes, and the owner shows that conflicting length headers are rejected or normalized: true. If they are passed on as they are: false. If nobody can show it, leave the question open.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn (Kettle 2019)"
       }
     ],
@@ -405,15 +414,15 @@
   {
     "option_name": "ambiguous_length_headers_forwarded",
     "option_description": "Interpreted — requests carrying duplicate/conflicting message-length headers (both Content-Length and Transfer-Encoding, or duplicated values) are forwarded to the upstream unmodified rather than rejected. True is the insecure state.",
-    "security_impact": "One of the OR-triggers for \"HTTP request smuggling / desync and missing payload validation\" (fires when ambiguous_length_headers_forwarded is_true). Forwarding ambiguous length signalling is the root condition for CL.TE/TE.CL smuggling (T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync and missing payload validation\" fires when this is true. Forwarding ambiguous length signalling is the root condition for CL.TE/TE.CL smuggling (T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send a request with both Content-Length and Transfer-Encoding headers and check whether it reaches the upstream unmodified.",
-        "command": "Send a CL.TE / TE.CL desync probe (e.g. via PortSwigger HTTP Request Smuggler) and observe whether the back-end desyncs",
+        "instruction": "Ask the owner for the dated record, newer than the last change of the gateway, of their own test on a test system with the same settings: one request with both a Content-Length and a Transfer-Encoding header, one with two Content-Length headers that differ, and one with the same Content-Length header twice. Don't send them yourself: they can disturb other users' requests. The owner read the raw headers that arrived at a test back end that shows them (an ordinary access log does not). Before that, the same request with only one correct Content-Length arrived there: without that, a refusal proves nothing.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ambiguous-length request rejected or normalized at the edge (secure). If it reaches the upstream unmodified, value is true",
+        "expected_output": "All three requests rejected or normalized at the edge: false (secure). If one of them reaches the upstream unmodified: true. If the correct request didn't arrive at the test back end, the test answers nothing. No record, only an older one, one that answers nothing, or one that leaves out one of the three requests: leave the question open, unless one of the others already means true.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn (Kettle 2019)"
       }
     ],
@@ -426,15 +435,15 @@
   {
     "option_name": "http2_downgrade_strictly_normalized",
     "option_description": "Interpreted — when the gateway terminates HTTP/2 from clients and proxies to HTTP/1.1 upstreams, the downgrade strictly re-derives length framing and strips client-supplied Transfer-Encoding/Content-Length so an H2.TE/H2.CL desync cannot be smuggled across the protocol boundary.",
-    "security_impact": "One of the OR-triggers for \"HTTP request smuggling / desync and missing payload validation\" (fires when http2_downgrade_strictly_normalized is_false). An unnormalized HTTP/2-to-HTTP/1 downgrade re-introduces smuggling (T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync and missing payload validation\" fires when this is false. An unnormalized HTTP/2-to-HTTP/1 downgrade re-introduces smuggling (T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Probe an H2.TE/H2.CL desync against an HTTP/2 listener proxying to HTTP/1.1 upstreams.",
-        "command": "Send an H2.TE / H2.CL desync probe against an HTTP/2 listener proxying to HTTP/1.1 upstreams (e.g. PortSwigger HTTP Request Smuggler)",
+        "instruction": "First ask the owner which listeners of the gateway accept HTTP/2, and which protocol the gateway uses to each back end behind them. If HTTP/2 becomes HTTP/1.1 anywhere, or if nobody can show that it doesn't, ask for the dated record, newer than the last change of the gateway or the back ends, of the owner's own test for request smuggling on a test system with the same settings: the front end and the back end together, with a dedicated tool (for example PortSwigger's HTTP Request Smuggler) and its H2.CL and H2.TE probes against every listener where HTTP/2 becomes HTTP/1.1, or where nobody can show that it doesn't. The record also says whether the client's own framing headers were stripped/re-derived: the owner reads that at a test back end that shows the headers. Don't run it yourself: the probes can disturb other users' requests on a shared connection.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Client-supplied framing headers stripped/re-derived on downgrade (secure). A successful desync means value is false",
+        "expected_output": "If the owner shows that no listener accepts HTTP/2, or that the gateway passes every request that comes in over HTTP/2 on over HTTP/2 too, there is no downgrade: true, and the test isn't needed. Note why and who showed it, and answer again if that changes. In the record, the test found no desync, and client-supplied framing headers were stripped/re-derived on downgrade: true. A successful desync: false. A Transfer-Encoding header from the client, or a Content-Length that doesn't match the body, reached the back end unchanged on one of these listeners: false, also without a desync. A correct Content-Length looks the same whether it was passed on or derived again, and doesn't count. No desync, but the record doesn't say what became of these headers, or leaves out one of these listeners: leave the question open. If HTTP/2 becomes HTTP/1.1 somewhere, or nobody can show that it doesn't, and there is no record or only an older one: leave the question open.",
         "source": "HTTP Desync Attacks: Request Smuggling Reborn (Kettle 2019)"
       }
     ],
@@ -446,16 +455,16 @@
   },
   {
     "option_name": "content_type_strict_validation",
-    "option_description": "Interpreted — the gateway enforces Content-Type on routes accepting request bodies; a mismatched or missing media type is rejected (HTTP 415) rather than passed to the backend.",
-    "security_impact": "One of the OR-triggers for \"HTTP request smuggling / desync and missing payload validation\" (fires when content_type_strict_validation is_false). No Content-Type enforcement lets malformed/ambiguous payloads reach backends (T1071.001).",
+    "option_description": "Interpreted — the gateway enforces Content-Type on routes accepting request bodies; a mismatched or missing media type is refused by the gateway, with 415 or with a 400 whose message names the Content-Type, and not passed to the backend.",
+    "security_impact": "The exposure \"HTTP request smuggling / desync and missing payload validation\" fires when this is false. No Content-Type enforcement lets malformed/ambiguous payloads reach backends.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send a body with a mismatched/missing Content-Type to a body-accepting route and check the response.",
-        "command": "curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' --data '{\"x\":1}' https://<gateway-host>:8443/<json-route>",
+        "instruction": "Ask the owner which routes accept request bodies. Ask them also for the gateway's rule that checks the Content-Type on these routes, and for the place where it stands. Then ask for the dated record of a test. Don't make the test yourself. If there is no record that is newer than the last change of the gateway's rules or routes, the owner can make the test now. The rule comes first wherever it can decide, but a bad result in a fresh record counts, whatever the rule shows. The test sends each of these routes a body that breaks nothing, first with a Content-Type that the route doesn't take (such as text/plain for a route that takes JSON) and then with none. The owner can test one route for several if they show that the same check covers them all. In Kong, the request-validator refuses a wrong Content-Type only with a body_schema and not in the mode that only logs. The record gives the status of each request, and says whether the back end's log shows that it arrived there: a refusal by the application itself does not show that the gateway checks it. The owner makes the test only on a test system that has the production settings.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "415 Unsupported Media Type (request-validator / Content-Type enforcement present). A 2xx forwarded to the backend means value is false",
+        "expected_output": "If the owner shows that no route accepts a request body, and that the gateway refuses one that is sent anyway: true, and the test isn't needed. Note why and who showed it, and answer again if that changes. If the gateway passes such a body on, that route counts as one that accepts request bodies. Otherwise, the rule comes first. It refuses a wrong and a missing Content-Type on every such route: true, unless a fresh record shows that a body went on to the back end. The owner shows that one of these routes has no such rule, one that lets a wrong or a missing Content-Type through, or one that only logs, and no fresh record shows that the gateway refuses such a body there: false. In the record, 415 for both on every such route, and neither request in the back end's log: true. A 2xx on one of them means that the body went on to the back end, and so does a request in the back end's log, whatever the status: false. A 400 whose message names the Content-Type counts like a 415. Any other 400, a 401 or any other status comes from another check: the test has to be repeated with a valid body, path and token. If nobody can say whether a request arrived at the back end, the record gives no answer, unless a 2xx already means false. No record, only an older one, or one that gives no answer: the rule decides. If nobody can show the rule either, leave the question open.",
         "source": "OWASP ASVS V13 — API and Web Service (5.0)"
       }
     ],
@@ -468,15 +477,15 @@
   {
     "option_name": "request_payload_schema_validated",
     "option_description": "Interpreted — a request-validator (JSON schema / body-size) plugin is applied at the edge on routes accepting bodies, so oversized/malformed payloads are rejected before reaching upstreams.",
-    "security_impact": "One of the OR-triggers for \"HTTP request smuggling / desync and missing payload validation\" (fires when request_payload_schema_validated is_false). No payload validation forwards arbitrary malformed bodies to upstreams (OWASP API4 / ASVS V13).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync and missing payload validation\" fires when this is false. No payload validation forwards arbitrary malformed bodies to upstreams (OWASP API4 / ASVS V13).",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Check the Admin API /plugins for a request-validator (JSON schema / body-size) plugin on body-accepting routes.",
-        "command": "curl -s http://127.0.0.1:8001/plugins | jq '.data[] | select(.name|test(\"size-limiting|validator\")) | {name, route, service}'",
+        "instruction": "Check the Admin API /plugins for a request-validator (JSON schema / body-size) plugin on body-accepting routes. The command lists the names of all plugins, because another one can check the body too. Don't print a plugin's config: it can hold secrets.",
+        "command": "curl -fsS 'http://127.0.0.1:8001/plugins' | jq '{next, plugins: [.data[] | {name, enabled, body_schema: (if .name == \"request-validator\" then .config.body_schema != null else null end), route: .route.id, service: .service.id, consumer: .consumer.id, consumer_group: .consumer_group.id}]}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "request-validator present on routes accepting request bodies; absence means value is false",
+        "expected_output": "If the owner shows that no route accepts a request body, and that the gateway refuses one that is sent anyway: true, and no plugin is needed. Note why and who showed it, and answer again if that changes. If the gateway passes such a body on, that route counts as one that accepts request bodies. Otherwise: An enabled request-validator with body_schema true on every route that accepts request bodies: true. With route, service, consumer and consumer_group all null it covers every route of the same workspace, unless a route, its service or a consumer has a request-validator of its own: then ask the owner which one runs for the requests on this route, because only that one counts. One that is tied to a consumer or to a group of consumers doesn't cover a route. body_schema true shows only that a schema is set: ask its owner whether it really limits the body, because an empty one lets everything pass and doesn't count. If nobody can say it, leave the question open, unless another route already means false. body_schema false: the plugin has no schema for the body, for example only one for parameters. It doesn't count then, unless its owner shows that it checks the body in another way. request-size-limiting alone doesn't count. For every other plugin, body_schema is null and says nothing. Ask the owner which routes accept request bodies, and whether another enabled plugin in the list checks them: it counts only if the owner shows that it checks the request body against a schema. One such route without a plugin that counts: false. Nobody can say which routes accept request bodies: leave the question open, unless one that surely does has no plugin that counts. With workspaces, repeat the command for each one: /WORKSPACE/plugins. A 'next' that is not null means that the list goes on: run the command again with that path after http://127.0.0.1:8001, in single quotes. An error answers nothing.",
         "source": "OWASP ASVS V13 — API and Web Service (5.0)"
       }
     ],
@@ -488,16 +497,16 @@
   },
   {
     "option_name": "secrets_masked_in_logs",
-    "option_description": "Whether Authorization headers, API keys, bearer tokens and PII are masked or excluded from the gateway's access/audit logs and log plugins (custom log_format / file-log/http-log/syslog plugins must not capture credential headers).",
-    "security_impact": "One of the OR-triggers for \"Secrets disclosure in logs or config; client-IP spoofing breaking audit\" (fires when secrets_masked_in_logs is_false). Logging Authorization/apikey headers verbatim leaks credentials into the forensic trail (CWE-532 / T1552).",
+    "option_description": "Whether Authorization headers, API keys and bearer tokens are masked or excluded from the gateway's access/audit logs and log plugins (custom log_format / file-log/http-log/syslog plugins must not capture credential headers). Client addresses and user names in the log don't count here.",
+    "security_impact": "The exposure \"Secrets disclosure in logs or config; client-IP spoofing breaking audit\" fires when this is false. Logging Authorization/apikey headers verbatim leaks credentials into the forensic trail (CWE-532 / T1552).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Grep the live access log for credential markers and confirm no credential values appear.",
-        "command": "grep -iE 'authorization|apikey|bearer ' <kong-access-log> | head",
+        "instruction": "Count the access log lines that name a credential header or parameter, then read the log format to see whether its value is written. Do not print the lines. Ask the owner also whether a route accepts a credential in the URL, and under which name.",
+        "command": "grep -ciE 'authorization|api[_-]?key|token|secret|password|bearer |basic ' <kong-access-log>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No Bearer tokens / apikey values present in log lines. Any verbatim credential means value is false",
+        "expected_output": "0 means no line names one of these words, but the log format can also write a header's value without its name, and a parameter in the URL can have another name. Whatever the count, read which headers the log format and the log plugins write, and whether they write the URL with its parameters. A credential written as it is, in a header or in the URL, means false. All of them masked or left out means true. An error message means nothing was read, so it answers nothing.",
         "source": "MITRE CWE-532 Insertion of Sensitive Information into Log File"
       }
     ],
@@ -510,15 +519,15 @@
   {
     "option_name": "secrets_hardcoded_in_config_or_iac",
     "option_description": "Whether plaintext upstream credentials or the Kong-Admin-Token are hardcoded in declarative config or images (kong.yml / kong.conf / container images) instead of being referenced from a secret manager (Kong vault references {vault://...}).",
-    "security_impact": "One of the OR-triggers for \"Secrets disclosure in logs or config; client-IP spoofing breaking audit\" (fires when secrets_hardcoded_in_config_or_iac is_true). Hardcoded admin tokens/upstream credentials are unsecured credentials recoverable from the container/API layer (T1552.007).",
+    "security_impact": "The exposure \"Secrets disclosure in logs or config; client-IP spoofing breaking audit\" fires when this is true. Hardcoded admin tokens and upstream credentials are unsecured credentials that can be recovered from the container/API layer (T1552).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep kong.yml / kong.conf / image layers for literal credential values vs {vault://...} references.",
-        "command": "grep -riE 'password|token|apikey|secret' /etc/kong/*.yml /etc/kong/kong.conf",
+        "instruction": "Ask the owner which files this gateway really uses: kong.conf, the declarative file (declarative_config in kong.conf, or KONG_DECLARATIVE_CONFIG) if there is one, and the deployment files that hold its settings, such as Helm values or a compose file. Name all of them in the command. It counts the settings that name a credential and hold no {vault://...} reference. If the gateway runs from a container image, check the image, with all its layers, for the same with a secret scanner that masks values.",
+        "command": "grep -hvE '^[[:space:]]*#|\\{vault://' <kong.conf> <declarative-file> <deployment-files> | grep -ciE '(password|token|api[_-]?key|secret|authorization)[a-z_-]*\"?[[:space:]]*[:=]|^[[:space:]-]*\"?key\"?[[:space:]]*:'",
         "file_path": "/etc/kong/kong.yml",
         "navigation": null,
-        "expected_output": "Sensitive values appear as {vault://...} references, not literals. Literal secrets present means value is true",
+        "expected_output": "0 with no error means that in these files every credential setting is a {vault://...} reference, or there is none: this supports false. In a Kubernetes manifest, the name and the value of a variable can stand on two lines, which the command doesn't count: look at these in an editor. Above 0, open the file in an editor and look at those settings: a literal secret means true, and none supports false too. An error message names a file that was not read. If the owner shows that the gateway doesn't use one of these files, for example no declarative file because it has a database, or no kong.conf because it runs in a container, leave it out and judge the others alone. A literal secret in the image means true as well. If the gateway runs from an image, it is false only if the scan of the image, with all its layers, also ran without an error and found no literal secret. If nobody scanned the image and the files hold no literal secret, leave the question open.",
         "source": "OWASP Secrets Management Cheat Sheet"
       }
     ],
@@ -531,15 +540,15 @@
   {
     "option_name": "access_audit_trail_enabled",
     "option_description": "Whether edge access/audit logging is enabled and a forensic trail of proxied requests is being produced (proxy_access_log / admin_access_log point to a real log path or syslog target — NOT 'off' — and logs ship off-box to a collector).",
-    "security_impact": "One of the OR-triggers for \"Secrets disclosure in logs or config; client-IP spoofing breaking audit\" (fires when access_audit_trail_enabled is_false). Disabling access logs destroys the forensic trail of edge traffic, masking abuse (T1562.008).",
+    "security_impact": "The exposure \"Secrets disclosure in logs or config; client-IP spoofing breaking audit\" fires when this is false. Disabling access logs destroys the forensic trail of edge traffic, masking abuse.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm proxy_access_log / admin_access_log point to a real path or syslog target (not 'off').",
+        "instruction": "Confirm proxy_access_log / admin_access_log point to a real path or syslog target (not 'off'). Ask the owner also whether the environment variables KONG_PROXY_ACCESS_LOG and KONG_ADMIN_ACCESS_LOG are set for the gateway, and to what value: they win over the file. Let the owner show also where the logs go from the gateway.",
         "command": "grep -E '^(proxy_access_log|admin_access_log)' /etc/kong/kong.conf",
         "file_path": "/etc/kong/kong.conf",
         "navigation": null,
-        "expected_output": "A real log path or a syslog: target — NOT 'off'. An 'off' value means value is false",
+        "expected_output": "For each of the two logs, the variable counts if it is set, otherwise the line in kong.conf. No line, no such variable and no error: Kong's default applies, a log file on the gateway, so this log is on. Both have a real log path or a syslog: target, NOT 'off', and the owner shows that both go to a collector on another host: true. One is 'off', or stays on the gateway: false. If nobody can say whether a variable is set, or where the logs go, leave the question open, unless something else already means false. If the owner shows that this gateway uses no kong.conf, as is usual in a container (Kong also looks for /etc/kong.conf, or takes the file given with -c), the missing file counts like a missing line. Any other error means that the file was not read, so without the variable it answers nothing.",
         "source": "nginx ngx_http_log_module — access logging"
       }
     ],
@@ -552,15 +561,15 @@
   {
     "option_name": "upstream_proxy_ips_unscoped",
     "option_description": "Whether the gateway trusts all upstream proxies for the client IP (trusted_ips = 0.0.0.0/0,::/0 rather than scoped to the real fronting LB/CDN CIDRs).",
-    "security_impact": "One of the OR-triggers for \"Secrets disclosure in logs or config; client-IP spoofing breaking audit\" (fires when upstream_proxy_ips_unscoped is_true). Trusting all upstreams lets clients spoof X-Forwarded-For / X-Real-IP, defeating IP-based rate limits, ACLs and audit accuracy (T1562.008).",
+    "security_impact": "The exposure \"Secrets disclosure in logs or config; client-IP spoofing breaking audit\" fires when this is true. Trusting all upstreams lets clients spoof X-Forwarded-For / X-Real-IP, defeating IP-based rate limits, ACLs and audit accuracy.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read trusted_ips / real_ip_header in kong.conf — true if 0.0.0.0/0,::/0 (unscoped), false if restricted to the fronting LB/CDN CIDRs.",
+        "instruction": "Read trusted_ips / real_ip_header in kong.conf — true if 0.0.0.0/0,::/0 (unscoped), false if restricted to the fronting LB/CDN CIDRs. Ask the owner also whether the environment variable KONG_TRUSTED_IPS is set for the gateway, and to what value: it wins over the file.",
         "command": "grep -E '^(trusted_ips|real_ip_header|real_ip_recursive)' /etc/kong/kong.conf",
         "file_path": "/etc/kong/kong.conf",
         "navigation": null,
-        "expected_output": "trusted_ips scoped to the LB/CDN ranges (NOT 0.0.0.0/0). Default 'none' means no XFF is trusted. A 0.0.0.0/0,::/0 value means value is true",
+        "expected_output": "KONG_TRUSTED_IPS counts if it is set, otherwise the trusted_ips line in kong.conf. trusted_ips scoped to the LB/CDN ranges (NOT 0.0.0.0/0): false. No trusted_ips line, no such variable and no error: the default 'none' applies and no XFF is trusted, so false. A 0.0.0.0/0,::/0 value: true. If nobody can say whether the variable is set, leave the question open. If the owner shows that this gateway uses no kong.conf, as is usual in a container (Kong also looks for /etc/kong.conf, or takes the file given with -c), the missing file counts like a missing line. Any other error means that the file was not read, so without the variable it answers nothing.",
         "source": "Kong Gateway configuration reference"
       }
     ],
@@ -573,11 +582,11 @@
   {
     "option_name": "gateway_image_signature_verified",
     "option_description": "Whether the gateway container image is cryptographically signature-verified before it is allowed to run (e.g. cosign verify against a trusted key / a ClusterImagePolicy admission gate).",
-    "security_impact": "One of the OR-triggers for \"Unverified gateway image / plugin supply chain\" (fires when gateway_image_signature_verified is_false). An unsigned or tampered gateway image can execute in the edge trust position and intercept all proxied traffic and credentials (T1195.002 / T1204.003).",
+    "security_impact": "The exposure \"Unverified gateway image / plugin supply chain\" fires when this is false. An unsigned or tampered gateway image can execute in the edge trust position and intercept all proxied traffic and credentials (T1195.002 / T1204.003).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm a cosign-verify / ClusterImagePolicy admission gate verifies the gateway image signature against a trusted key before run. The dossier carries no concrete inspect surface for this supply-chain attribute (flagged research gap) — gather the admission-policy / signing-pipeline evidence.",
+        "instruction": "Confirm a cosign-verify / ClusterImagePolicy admission gate verifies the gateway image signature against a trusted key before run. Gather the admission-policy / signing-pipeline evidence.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -594,11 +603,11 @@
   {
     "option_name": "artifact_supply_chain_signed_provenance_verified",
     "option_description": "Whether the deployed artifact's build provenance is signed and verified (e.g. SLSA provenance / in-toto attestation checked at deploy time) so the running gateway image traces to a trusted, attested build.",
-    "security_impact": "One of the OR-triggers for \"Unverified gateway image / plugin supply chain\" (fires when artifact_supply_chain_signed_provenance_verified is_false). An artifact of unknown or forged origin can be admitted (T1195.001 / T1195.002).",
+    "security_impact": "The exposure \"Unverified gateway image / plugin supply chain\" fires when this is false. An artifact of unknown or forged origin can be admitted (T1195.001 / T1195.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm SLSA provenance / in-toto attestation is checked at deploy time for the gateway artifact. No dossier inspect surface for this supply-chain attribute (flagged research gap) — review the deploy pipeline's attestation-verification step.",
+        "instruction": "Confirm SLSA provenance / in-toto attestation is checked at deploy time for the gateway artifact. Review the deploy pipeline's attestation-verification step.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -615,11 +624,11 @@
   {
     "option_name": "artifact_references_immutable_digest_pinned",
     "option_description": "Whether the gateway image and plugin references are pinned to an immutable content digest (sha256@...) rather than a mutable tag (e.g. ':latest').",
-    "security_impact": "One of the OR-triggers for \"Unverified gateway image / plugin supply chain\" (fires when artifact_references_immutable_digest_pinned is_false). A mutable tag lets the resolved artifact silently change to a tampered one between pulls (T1195.002).",
+    "security_impact": "The exposure \"Unverified gateway image / plugin supply chain\" fires when this is false. A mutable tag lets the resolved artifact silently change to a tampered one between pulls (T1195.002).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the image and plugin references use sha256@... digests rather than mutable tags like ':latest' (review the deployment manifest / Dockerfile / Helm values). No dossier inspect surface for this supply-chain attribute (flagged research gap).",
+        "instruction": "Confirm the image and plugin references use sha256@... digests rather than mutable tags like ':latest' (review the deployment manifest / Dockerfile / Helm values).",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -636,15 +645,15 @@
   {
     "option_name": "third_party_plugins_version_pinned",
     "option_description": "Whether third-party / community gateway plugins are pinned to a specific reviewed version (and their integrity verified) rather than floating to the newest available.",
-    "security_impact": "One of the OR-triggers for \"Unverified gateway image / plugin supply chain\" (fires when third_party_plugins_version_pinned is_false). Unpinned plugins let a compromised upstream package execute inside the gateway process (T1195.001).",
+    "security_impact": "The exposure \"Unverified gateway image / plugin supply chain\" fires when this is false. Unpinned plugins let a compromised upstream package execute inside the gateway process (T1195.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm community/third-party plugins are pinned to a specific reviewed version with integrity verification rather than floating (review LuaRocks/plugin manifests and the plugin install step). No dossier inspect surface for this supply-chain attribute (flagged research gap).",
+        "instruction": "Confirm community/third-party plugins are pinned to a specific reviewed version with integrity verification rather than floating (review LuaRocks/plugin manifests and the plugin install step).",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each third-party plugin is pinned to a specific reviewed version with integrity check. Floating versions mean value is false",
+        "expected_output": "If the owner shows that the gateway loads no third-party or community plugin, only those that the gateway's vendor ships with it or that your organisation wrote itself, there is nothing to pin: true. A community plugin that was added to your own gateway image counts as third-party. Note why and who showed it, and answer again if that changes. Otherwise: each third-party plugin is pinned to a specific reviewed version with integrity check: true. Floating versions mean value is false",
         "source": "general-knowledge"
       }
     ],
@@ -657,11 +666,11 @@
   {
     "option_name": "untrusted_plugins_allowed",
     "option_description": "Whether plugins outside a vetted allowlist of trusted/maintained sources may be loaded into the gateway (no source allowlist or provenance gate on plugins).",
-    "security_impact": "One of the OR-triggers for \"Unverified gateway image / plugin supply chain\" (fires when untrusted_plugins_allowed is_true). A malicious third-party plugin runs with full access to proxied traffic and credentials at the edge (T1195.001 / T1204.003).",
+    "security_impact": "The exposure \"Unverified gateway image / plugin supply chain\" fires when this is true. A malicious third-party plugin runs with full access to proxied traffic and credentials at the edge (T1195.001 / T1204.003).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm a source allowlist / provenance gate restricts which plugins may load (review the plugins configuration and any admission/provenance policy). No dossier inspect surface for this supply-chain attribute (flagged research gap).",
+        "instruction": "Confirm a source allowlist / provenance gate restricts which plugins may load (review the plugins configuration and any admission/provenance policy).",
         "command": null,
         "file_path": null,
         "navigation": null,

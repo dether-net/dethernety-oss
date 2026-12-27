@@ -2,33 +2,24 @@
   {
     "option_name": "snmp_version_and_security_level",
     "option_description": "The SNMP protocol version, and (for v3) the USM security level, that governs this monitoring flow. v1/v2c transmit the community string and all polled MIB data in cleartext with no message authentication or encryption; only v3_authpriv both authenticates (HMAC) and encrypts the payload.",
-    "security_impact": "Drives two exposures. The cleartext values v2c/v1 are an OR-trigger of \"Cleartext SNMPv1/v2c community on the wire\" (the community and polled data are sniffable/spoofable on the wire). The weak v3 levels v3_authnopriv/v3_noauth are an OR-trigger of \"Weak/absent SNMPv3 USM security level (noAuth / MD5 / DES)\". v3_authpriv and disabled are the secure non-firing states.",
+    "security_impact": "The exposure \"Cleartext SNMPv1/v2c community on the wire\" fires when the answer is \"v1\" or \"v2c\". The exposure \"Weak/absent SNMPv3 USM security level (noAuth / MD5 / DES)\" fires when the answer is \"v3_authnopriv\" or \"v3_noauth\". With v1 and v2c, the community and the polled data travel in cleartext and can be sniffed and spoofed on the wire. The levels v3_authnopriv and v3_noauth are the weak ones of v3. The secure answers are \"v3_authpriv\" and \"disabled\".",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect snmpd.conf for v1/v2c community lines versus SNMPv3 user lines to determine the effective version.",
-        "command": "grep -E '^[[:space:]]*(rocommunity|rwcommunity|com2sec|com2sec6)' /etc/snmp/snmpd.conf",
+        "instruction": "Look for v1/v2c community lines in snmpd.conf. The command prints the setting's name, not the community string.",
+        "command": "grep -inoE '^[[:space:]]*((ro|rw)community6?|com2sec6?)' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "No matches (secure — v1/v2c disabled). Any rocommunity/rwcommunity/com2sec line means cleartext community access is enabled (insecure).",
+        "expected_output": "No output with no error: v1/v2c is disabled, so the next step decides. Any rocommunity/rwcommunity/com2sec line means cleartext community access is enabled (insecure). An error message means nothing was read, so it answers nothing. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       },
       {
         "type": "config_file",
-        "instruction": "Inspect the v3 user lines and createUser to determine the in-force USM security level (priv vs auth vs noauth).",
-        "command": "grep -E '^[[:space:]]*(ro|rw)user' /etc/snmp/snmpd.conf; grep -E '^[[:space:]]*createUser' /var/net-snmp/snmpd.conf",
-        "file_path": "/etc/snmp/snmpd.conf and /var/net-snmp/snmpd.conf",
+        "instruction": "Read the v3 user lines to see which security level is in force (priv, auth or noauth). They hold no passphrase. The createUser lines do, and the trapsess lines and the poller's settings can: don't show those; their owner says which version and level they use.",
+        "command": "grep -inE '^[[:space:]]*(ro|rw)user' /etc/snmp/snmpd.conf",
+        "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "rouser/rwuser lines end in 'priv' (secure — authPriv) and the matching createUser uses 'SHA ... AES ...'. A user with 'noauth'/'auth' indicates a weak v3 level (insecure).",
-        "source": "net-snmp snmpd.conf community vs SNMPv3"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Prove on the wire whether v2c polling is served and accepted by the agent.",
-        "command": "snmpget -v2c -c public <agent-ip> 1.3.6.1.2.1.1.1.0",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Timeout / 'No Response' / authorizationError (secure — v2c rejected). A returned sysDescr value proves v2c is served and the community is accepted (insecure).",
+        "expected_output": "rouser/rwuser lines have 'priv' or 'authpriv' as their level (secure, v3_authpriv). 'auth', or no level at all (auth is the default), means v3_authnopriv, and 'noauth' means v3_noauth: these are weak v3 levels (insecure). With several levels, the weakest counts. No output with no error: no v3 user has access through these lines. If there are access lines for v3 users, their owner reads out the level that they ask for, and it counts too. If there are no such lines at all, here and in the step before, ask the owner whether SNMP is disabled. An error message means nothing was read, so it answers nothing. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       }
     ],
@@ -42,33 +33,33 @@
   {
     "option_name": "snmp_default_community_string_in_use",
     "option_description": "Attestation that a vendor-default community string is accepted on the SNMP monitoring flow ('public' read / 'private' read-write, or another well-known default). Modeled as an interpreted boolean: fires (is_true) on the insecure flow; secure value is false.",
-    "security_impact": "An OR-trigger of \"Default / guessable community string (public/private)\" — firing when snmp_default_community_string_in_use is true. Default communities are the single most-exploited SNMP weakness: scanners spray 'public'/'private' to dump the MIB or, with 'private', reconfigure the device.",
+    "security_impact": "The exposure \"Default / guessable community string (public/private)\" fires when this is true. Default communities are the single most-exploited SNMP weakness: scanners spray 'public'/'private' to dump the MIB or, with 'private', reconfigure the device.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep snmpd.conf for any access line naming the default 'public'/'private' community.",
-        "command": "grep -E '^[[:space:]]*(rocommunity|rwcommunity|com2sec)[[:space:]]+(public|private)\\b' /etc/snmp/snmpd.conf",
+        "instruction": "Count the access lines in snmpd.conf that name the default 'public' or 'private' community.",
+        "command": "grep -ciE '^[[:space:]]*((ro|rw)community6?[[:space:]]+|com2sec6?[[:space:]].*[[:space:]])\"?(public|private)\"?([[:space:]]|$)' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "No matches (secure). A line such as 'rocommunity public' or 'rwcommunity private' is a default community in use (insecure).",
+        "expected_output": "Above 0: a default community is in use (insecure). 0: neither public nor private stands there. The file's owner then says, only yes or no, whether another shipped or well-known default does. Yes: true (insecure). No: false (secure). If nobody can say, leave the question open. An error message means nothing was read, so it answers nothing. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt a walk of the system group using the default 'public' community to prove it is accepted.",
-        "command": "snmpwalk -v2c -c public <agent-ip> 1.3.6.1.2.1.1",
+        "instruction": "Send the agent one v2c request for its system description with the default community public. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Timeout / authorizationError (secure — default community not accepted). Returned system-group OIDs prove 'public' works (insecure).",
+        "expected_output": "Returned system-group OIDs prove 'public' works (insecure). An authorizationError supports false, for this community only. A timeout does so only if the agent answers a valid request from the same host at that moment, for example with a v3 user; otherwise it answers nothing.",
         "source": "Fortra: SNMP Agent Default Community Name (public) Vulnerability"
       },
       {
         "type": "network_test",
-        "instruction": "Also test the default write community 'private' against the agent.",
-        "command": "snmpwalk -v2c -c private <agent-ip> 1.3.6.1.2.1.1",
+        "instruction": "Send the agent one v2c request for its system description with the default community private. Only read: do not try to set a value. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Timeout / authorizationError (secure). Returned OIDs prove the 'private' default community is accepted (insecure, and likely read-write).",
+        "expected_output": "Returned OIDs prove the 'private' default community is accepted (insecure, and likely read-write). An authorizationError supports false, for this community only. A timeout does so only if the agent answers a valid request from the same host at that moment, for example with a v3 user; otherwise it answers nothing.",
         "source": "Fortra: SNMP Agent Default Community Name (public) Vulnerability"
       }
     ],
@@ -81,25 +72,16 @@
   {
     "option_name": "snmp_community_string_strong_unique",
     "option_description": "Attestation that any community string still in use on the flow is strong and unique — not a vendor default and not a guessable dictionary word. Secure value is true (every community is high-entropy and unique, or — best — no community at all because the flow is SNMPv3-only); the exposure fires (is_false) when a weak/guessable community is accepted.",
-    "security_impact": "An OR-trigger of \"Default / guessable community string (public/private)\" — firing when snmp_community_string_strong_unique is false. This is the secondary half of the default-community weakness: a non-'public' but trivially guessable community is sprayed/dictionaried the same way a scanner sprays 'public'/'private'.",
+    "security_impact": "The exposure \"Default / guessable community string (public/private)\" fires when this is false. This is the secondary half of the default-community weakness: a non-'public' but trivially guessable community is sprayed/dictionaried the same way a scanner sprays 'public'/'private'.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "List every community string configured on the agent so each can be assessed against an entropy/dictionary baseline.",
-        "command": "grep -E '^[[:space:]]*(rocommunity|rwcommunity|com2sec)' /etc/snmp/snmpd.conf",
+        "instruction": "Count the community lines, and those that use a well-known default. Whether another string is strong and unique, ask whoever set it: a random value from a password manager, used on no other device. Do not print the strings.",
+        "command": "grep -ciE '^[[:space:]]*((ro|rw)community6?|com2sec6?)' /etc/snmp/snmpd.conf; grep -ciE '^[[:space:]]*((ro|rw)community6?|com2sec6?)[[:space:]]+(.*[[:space:]])?\"?(public|private)\"?([[:space:]]|$)' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "No community lines at all (secure — v3-only flow). Where present, the community token in each line must be high-entropy and unique; a dictionary word or shared/reused string is insecure.",
+        "expected_output": "A first count of 0 for every file, also for those in /etc/snmp/snmpd.conf.d, without an error: no community lines at all (secure, v3-only flow). A second count above 0: a default is in use (insecure), unless public or private is only the name of something else on that line, such as a view. The file's owner looks and says which it is. Otherwise every string must be random and unique (secure); a dictionary word or a shared string is insecure. If nobody can say how a string was made, leave the question open. An error message means nothing was read, so it answers nothing. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
-      },
-      {
-        "type": "process_audit",
-        "instruction": "Review each community string against an entropy/dictionary baseline; confirm none is a shipped default, a reused/shared secret, or a guessable word. A v3-only flow with no community satisfies this true.",
-        "command": null,
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Every community is high-entropy and unique (or none exists). Any guessable/dictionary/reused community means false (insecure).",
-        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -111,25 +93,16 @@
   {
     "option_name": "snmpv3_uses_sha_and_aes_not_md5_des",
     "option_description": "Interpreted attestation that, where v3 priv is configured, the USM user is backed by SHA/SHA-2 authentication AND AES privacy rather than the deprecated MD5 auth / DES privacy primitives. Fires (is_false) when MD5/DES legacy crypto is in use; secure value is true.",
-    "security_impact": "An OR-trigger of \"Weak/absent SNMPv3 USM security level (noAuth / MD5 / DES)\" — firing when snmpv3_uses_sha_and_aes_not_md5_des is false. Per RFC 3414/3826, MD5 auth and DES privacy are the deprecated legacy primitives; a 'v3 priv' user on MD5/DES is the weak-USM state.",
+    "security_impact": "The exposure \"Weak/absent SNMPv3 USM security level (noAuth / MD5 / DES)\" fires when this is false. Per RFC 3414/3826, MD5 auth and DES privacy are the deprecated legacy primitives; a 'v3 priv' user on MD5/DES is the weak-USM state.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect the createUser line (and rouser/rwuser priv mapping) to confirm SHA/SHA-2 auth and AES privacy, not MD5/DES.",
-        "command": "grep -E '^[[:space:]]*(ro|rw)user' /etc/snmp/snmpd.conf; grep -E '^[[:space:]]*createUser' /var/net-snmp/snmpd.conf",
-        "file_path": "/etc/snmp/snmpd.conf and /var/net-snmp/snmpd.conf",
+        "instruction": "Read the algorithms on the createUser lines, and those of the users the agent has already stored, whose file only root can read. The commands print algorithm names and numbers, not the passphrases or keys.",
+        "command": "grep -hiE '^[[:space:]]*createUser' /etc/snmp/snmpd.conf | grep -oiwE 'MD5|SHA(-[0-9]+)?|DES|AES(-[0-9]+)?'; sudo grep -hE '^usmUser' /var/lib/snmp/snmpd.conf /var/lib/net-snmp/snmpd.conf | grep -oE '\\.1\\.3\\.6\\.1\\.6\\.3\\.10\\.1\\.[12]\\.[0-9]+'",
+        "file_path": "/etc/snmp/snmpd.conf; /var/lib/snmp/snmpd.conf (Debian, Ubuntu) or /var/lib/net-snmp/snmpd.conf (Red Hat)",
         "navigation": null,
-        "expected_output": "createUser uses 'SHA ... AES ...' and rouser/rwuser end in 'priv' (secure). A createUser using MD5 auth or DES privacy is the weak legacy primitive (insecure).",
+        "expected_output": "Only SHA (or SHA-2) and AES (secure). MD5 or DES is the weak legacy primitive (insecure). For a stored user the number ends in 1.2 for MD5, 1.3 or higher for SHA, 2.2 for DES and 2.4 for AES; 1.1 or 2.1 means none: a user without authentication or without encryption is insecure too. The first command doesn't show what a createUser line lacks, so ask the file's owner how many of these lines there are: each needs one SHA and one AES. If one is missing, ask the owner which algorithm the line names, because the command doesn't find every spelling. A line that names none is insecure. If a stored user shows only one number, ask the owner for the other algorithm, because the second command doesn't know every one, such as AES-256. If the owner can't say it, leave the question open, unless another user already means insecure. An error names a file that was not read; expect one, because a system has only one of the two folders. No output apart from this one error: no v3 user was found, so leave the question open. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Verify the agent rejects an unencrypted authNoPriv poll, confirming priv (encryption) is required for the user.",
-        "command": "snmpget -v3 -l authNoPriv -u <user> -a SHA -A <authpass> <agent-ip> 1.3.6.1.2.1.1.1.0",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "authorizationError / 'Authentication failure' (secure — agent requires priv). A returned value means authNoPriv (unencrypted) polling is permitted (insecure).",
-        "source": "RFC 3414 User-based Security Model (USM) for SNMPv3"
       }
     ],
     "value_type": "boolean",
@@ -140,16 +113,16 @@
   },
   {
     "option_name": "known_vulnerabilities_patched",
-    "option_description": "Interpreted attestation that the SNMP agent stack is patched current against known exploitable SNMP defects — the USM HMAC-length authentication bypass (CVE-2008-0960, where a 1-byte HMAC length defeats authPriv/auth verification) and known SNMP DoS defects (e.g. CVE-2025-20170 Cisco IOS/IOS XE improper error handling that reloads the device). Fires (is_false) on an unpatched agent; secure value is true.",
-    "security_impact": "An OR-trigger of two exposures: \"Weak/absent SNMPv3 USM security level (noAuth / MD5 / DES)\" (CVE-2008-0960 means an authPriv config is still authentication-bypassable when unpatched — firing when known_vulnerabilities_patched is false) and \"SNMP GETBULK reflection / amplification DoS\" (CVE-2025-20170 and related SNMP DoS defects on an unpatched agent — firing when false).",
+    "option_description": "Interpreted attestation that the SNMP agent stack is patched current against known exploitable SNMP defects — the USM HMAC-length authentication bypass (CVE-2008-0960, where a 1-byte HMAC length defeats authPriv/auth verification) and known SNMP DoS defects (e.g. CVE-2025-20170 Cisco IOS/IOS XE improper error handling that reloads the device). Later flaws count too. It is false for an unpatched agent; the secure value is true.",
+    "security_impact": "The exposures \"Weak/absent SNMPv3 USM security level (noAuth / MD5 / DES)\" and \"SNMP GETBULK reflection / amplification DoS\" fire when this is false. On an unpatched agent, CVE-2008-0960 means that the authentication can be bypassed even with an authPriv config. An unpatched agent is also open to CVE-2025-20170 and related SNMP DoS defects.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the installed net-snmp build version to compare against the CVE-2008-0960 fix line.",
-        "command": "snmpd --version 2>&1; rpm -q net-snmp 2>/dev/null || dpkg -l net-snmp\\* 2>/dev/null",
+        "instruction": "Read the installed net-snmp package version, and compare it with the distribution's current security advisories for net-snmp, not only with the fix for CVE-2008-0960.",
+        "command": "snmpd --version 2>&1; rpm -q net-snmp 2>/dev/null || dpkg -l snmpd 'libsnmp*'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "net-snmp at or above the vendor fix for CVE-2008-0960 (post-5.4.x advisory fixes). A pre-fix 5.2/5.3/5.4 build is unpatched (insecure).",
+        "expected_output": "The package has the fixes of all advisories for the agent, those for denial of service included: true. An advisory names a flaw with a fix that this package lacks, or a pre-fix 5.2/5.3/5.4 build: false. The package's version counts, because distributions add fixes without changing the version that snmpd prints. If net-snmp was built from source, compare that version with the project's own fixes. The command shows the installed version: ask the owner whether snmpd was restarted since the last update. If not, the version from before counts; if nobody knows, both count, and one that means false is enough. With several agents, judge each one by itself: the good answer needs all of them, the bad one only one. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts already means false. The start of the process (ps -eo lstart,comm), beside the date of the installation, shows it; otherwise the owner says it. No version at all answers nothing. If you can't read the advisories, leave the question open, unless a version that counts already means false.",
         "source": "general-knowledge"
       },
       {
@@ -158,7 +131,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Running version is at or above the fixed release in the vendor advisory (secure/true). A version below the fix line is unpatched (false).",
+        "expected_output": "Running version is at or above the fixed release in the vendor advisory (secure/true). A version below the fix line is unpatched (false), also for a flaw published later. If you can't read the version or the advisories, leave the question open, unless a version that counts already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -170,25 +143,25 @@
   },
   {
     "option_name": "snmp_write_community_disabled_or_acl_bound",
-    "option_description": "Attestation that the SNMP monitoring flow grants no write (SET) access: no rwcommunity and no rwuser line is present, so only read access is granted. Monitoring must be read-only; a value of false (rwcommunity/rwuser present) turns the flow into a device-control channel. Secure value is true; the exposure fires when false.",
-    "security_impact": "An OR-trigger of \"SNMP SET write reconfiguration (rwcommunity / rwuser)\" — firing when snmp_write_community_disabled_or_acl_bound is false. Write access lets a holder change interface/route/ACL state or trigger a TFTP config download/upload — an authorization escalation over the monitoring channel.",
+    "option_description": "Attestation that the SNMP monitoring flow grants no write (SET) access: no rwcommunity and no rwuser line is present, and no access line whose write view is something other than none, so only read access is granted. Monitoring must be read-only; a value of false (one of these is present) turns the flow into a device-control channel. Secure value is true; the exposure fires when false.",
+    "security_impact": "The exposure \"SNMP SET write reconfiguration (rwcommunity / rwuser)\" fires when this is false. Write access lets a holder change interface/route/ACL state or trigger a TFTP config download/upload — an authorization escalation over the monitoring channel.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Grep snmpd.conf for any write-access directive (rwcommunity/rwuser).",
-        "command": "grep -E '^[[:space:]]*(rwcommunity|rwcommunity6|rwuser)' /etc/snmp/snmpd.conf",
+        "instruction": "Look for any write-access directive (rwcommunity/rwuser, or an access line with a write view) in snmpd.conf. For rwcommunity and rwuser, the command prints only the setting's name, not the community string. An access line holds none.",
+        "command": "grep -inoE '^[[:space:]]*(rwcommunity6?|rwuser)' /etc/snmp/snmpd.conf; grep -inE '^[[:space:]]*access[[:space:]]' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "No matches (secure — read-only). Any rwcommunity/rwuser line grants SNMP SET (insecure unless write is justified and tightly scoped).",
+        "expected_output": "No output with no error (secure, read-only). Any rwcommunity/rwuser line grants SNMP SET (insecure). After the word access stand group, context, model, level, match, read view and write view: a write view other than none grants SNMP SET too (insecure). Only access lines with none as their write view: secure, read-only. An error message means nothing was read, so it answers nothing. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt a SET on a writable scalar (sysContact) to prove whether write access is actually granted.",
-        "command": "snmpset -v3 -l authPriv -u <user> -a SHA -A <ap> -x AES -X <pp> <agent-ip> 1.3.6.1.2.1.1.4.0 s test",
+        "instruction": "Try to set a harmless value, such as sysContact, with the monitoring credential, and set it back if it worked. Keep the credential in ~/.snmp/snmp.conf, not on the command line. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "notWritable / authorizationError / 'no access' (secure — write denied). A successful SET (sysContact changed) proves write access exists (insecure for a monitoring flow).",
+        "expected_output": "noAccess or authorizationError: this credential can't write. That supports true, but a line from step 1 that grants write access still means insecure. A successful SET proves write access (insecure). notWritable answers nothing: a sysContact line in snmpd.conf causes it too, so the lines from step 1 decide.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       }
     ],
@@ -201,24 +174,24 @@
   {
     "option_name": "snmp_mib_view_restricted_to_subtree",
     "option_description": "Attestation that VACM restricts the polling user/community READ access to a needed OID subtree (net-snmp 'view'/'access' lines scoping READ to e.g. .1.3.6.1.2.1.1) rather than mapping it to the full MIB. True = scoped read view (secure). False = mapped to the full '.1'/'.1.3'/'all' tree or a rouser with no -V view, so any poller reads the complete device inventory.",
-    "security_impact": "An OR-trigger of \"Full-MIB inventory disclosure (no VACM view restriction)\" — firing when snmp_mib_view_restricted_to_subtree is false. An unrestricted view discloses interfaces, ARP/route tables, processes, installed software, sometimes config to any authenticated poller or default-community holder.",
+    "security_impact": "The exposure \"Full-MIB inventory disclosure (no VACM view restriction)\" fires when this is false. An unrestricted view discloses interfaces, ARP/route tables, processes, installed software, sometimes config to any authenticated poller or default-community holder.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect VACM view/access lines (or the -V option on rouser) and confirm READ is scoped to a minimal subtree, not 'all'/'.1'.",
+        "instruction": "Inspect VACM view/access lines and confirm READ is scoped to a minimal subtree, not 'all'/'.1'. The command leaves out the lines for single users and communities, because a community line holds the community itself. Ask the file's owner whether each of those lines is limited to such a subtree, for example with -V on rouser. The owner says only yes or no. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there.",
         "command": "grep -E '^[[:space:]]*(view|access)' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "'view' lines define a narrow subtree (e.g. 'view restricted included .1.3.6.1.2.1.1') and 'access' references it for READ (secure). A view of '.1'/'.1.3' or an access line granting the full 'all' view as READ is unrestricted (insecure).",
+        "expected_output": "'view' lines define a narrow subtree (e.g. 'view restricted included .1.3.6.1.2.1.1'), 'access' references it for READ, and the owner says yes for every user and community line (secure). A view of '.1'/'.1.3', an access line granting the full 'all' view as READ, or one user or community line without a limit, such as a rouser without -V, is unrestricted (insecure). No output and no error: there are no view or access lines, so the owner's answer decides. Nobody can say: leave the question open. An error is not an answer.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       },
       {
         "type": "network_test",
-        "instruction": "Walk an OID outside the intended subtree (e.g. the running-software table) to prove the read view is actually scoped.",
-        "command": "snmpwalk -v3 -l authPriv -u <user> -a SHA -A <ap> -x AES -X <pp> <agent-ip> 1.3.6.1.2.1.25.4",
+        "instruction": "Ask for one object outside the intended subtree (here the first name in the running-software table), to prove the read view is actually scoped. Do this only on a test system that has the production settings, with its owner's agreement and a test user that has the same view. Keep the user name and the passphrases in ~/.snmp/snmp.conf (defSecurityName, defAuthType, defAuthPassphrase, defPrivType, defPrivPassphrase), so they stay out of the shell history. Do not walk the whole table: it can hold process arguments.",
+        "command": "snmpgetnext -v3 -l authPriv <agent-ip> 1.3.6.1.2.1.25.4.2.1.2",
         "file_path": null,
         "navigation": null,
-        "expected_output": "End of MIB / authorizationError for OIDs outside the granted view (secure). A full process/software listing (hrSWRunTable) returned means the view is unrestricted (insecure inventory disclosure).",
+        "expected_output": "'No more variables left in this MIB View', or an authorizationError (secure). The name of a running program: the view is not limited (insecure). An object outside that table: the device may not have the table, and the view does reach that object, so compare it with the intended subtree. A timeout or 'Authentication failure' proves nothing.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       }
     ],
@@ -231,25 +204,16 @@
   {
     "option_name": "snmp_access_acl_restricted",
     "option_description": "Whether every SNMP access line restricts polling by source IP to the NMS (net-snmp SOURCE field on rocommunity/rwcommunity/com2sec, e.g. 'rocommunity secret 10.20.0.0/24', or rouser via VACM). Secure = true (every line names a specific NMS IP/subnet). Source ACL is also the primary control that defeats spoofed-source amplification. Fires when false.",
-    "security_impact": "An OR-trigger of two exposures: \"Agent network exposure / missing source-IP ACL\" (a 'default'/blank SOURCE accepts any host that reaches the agent and holds the credential — firing when snmp_access_acl_restricted is false) and \"SNMP GETBULK reflection / amplification DoS\" (a missing source ACL is what lets a spoofed victim source be answered, enabling reflection — firing when false).",
+    "security_impact": "The exposures \"Agent network exposure / missing source-IP ACL\" and \"SNMP GETBULK reflection / amplification DoS\" fire when this is false. A 'default'/blank SOURCE accepts any host that reaches the agent and holds the credential. Without a source ACL, the agent also answers requests with the spoofed source address of a victim, and this enables reflection.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm the SOURCE field on every rocommunity/rwcommunity/com2sec line names a specific NMS IP/subnet, not 'default' or blank.",
-        "command": "grep -E '^[[:space:]]*(rocommunity|rwcommunity|com2sec)' /etc/snmp/snmpd.conf",
+        "instruction": "Count the community lines, and those whose SOURCE field is 'default' or missing. Neither count shows a community string.",
+        "command": "grep -icE '^[[:space:]]*((ro|rw)community6?|com2sec6?)' /etc/snmp/snmpd.conf; grep -icE '^[[:space:]]*((ro|rw)community6?[[:space:]]+[^[:space:]]+([[:space:]]+default.*)?|com2sec6?[[:space:]]+[^[:space:]]+[[:space:]]+default.*)[[:space:]]*$' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "Each line names a specific NMS IP/subnet in the SOURCE field (e.g. 'rocommunity secret 10.20.0.0/24') — secure. A SOURCE of 'default' or an omitted SOURCE accepts any source IP (insecure).",
+        "expected_output": "A second count of 0: every line names a source. The file's owner reads out only the sources; each one has to be the address or subnet of the NMS (secure, if the v3 users are limited too). Another or a wider source is insecure. Above 0: that many lines accept any source IP (insecure). The counts don't show v3 users, so ask the owner in every case whether there are any, and whether their access is limited to the NMS's address or subnet; if it isn't, insecure. A first count of 0 means no community lines: then the answer about the v3 users decides alone. If nobody can say, leave the question open. An error message means nothing was read, so it answers nothing. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
-      },
-      {
-        "type": "network_test",
-        "instruction": "Probe UDP 161 from a host outside the NMS subnet to confirm the source-IP ACL rejects non-NMS sources.",
-        "command": "snmpget -v2c -c <community> <agent-ip> 1.3.6.1.2.1.1.1.0   (run from a non-NMS source IP)",
-        "file_path": null,
-        "navigation": null,
-        "expected_output": "Timeout / no response from a non-NMS source (secure — source ACL enforced). A returned value from an arbitrary source IP means no effective source ACL (insecure).",
-        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -261,15 +225,15 @@
   {
     "option_name": "snmp_agent_bound_to_management_interface",
     "option_description": "Whether 'agentaddress' pins UDP 161 to the management IP rather than binding all interfaces. Secure = true (agentaddress udp:<mgmt-ip>:161). Fires when false: the net-snmp default binds 161 on all IPv4 interfaces (absent directive or bare 'udp:161'), widening the reachable attack surface.",
-    "security_impact": "An OR-trigger of \"Agent network exposure / missing source-IP ACL\" — firing when snmp_agent_bound_to_management_interface is false. Binding 161 on all interfaces widens the reachable surface of the monitoring flow beyond the management plane.",
+    "security_impact": "The exposure \"Agent network exposure / missing source-IP ACL\" fires when this is false. Binding 161 on all interfaces widens the reachable surface of the monitoring flow beyond the management plane.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Check the agentaddress directive and confirm UDP 161 is pinned to the management IP, not all interfaces.",
-        "command": "grep -E '^[[:space:]]*agentaddress' /etc/snmp/snmpd.conf",
+        "instruction": "Check the agentaddress directive and confirm UDP 161 is pinned to the management IP, not all interfaces. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there.",
+        "command": "grep -iE '^[[:space:]]*agentaddress' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "agentaddress pins a specific management IP (e.g. 'agentaddress udp:10.20.0.10:161') — secure. Absent directive or 'udp:161' binds all interfaces (default, potentially exposed — insecure).",
+        "expected_output": "agentaddress pins a specific management IP (e.g. 'agentaddress udp:10.20.0.10:161') — secure. 'udp:161', or no such line in any of the files, binds all interfaces (default, potentially exposed — insecure). An error message means nothing was read, so it answers nothing.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       },
       {
@@ -291,24 +255,24 @@
   {
     "option_name": "snmp_agent_internet_reachable",
     "option_description": "Whether UDP 161 of the SNMP agent is reachable from untrusted/internet networks (no firewall/host ACL confining it to management networks). Secure = false (port 161 filtered/closed from untrusted vantage points). Fires when true: an internet-reachable agent is both a device-takeover target and a reflection/amplification source.",
-    "security_impact": "An OR-trigger of two exposures: \"Agent network exposure / missing source-IP ACL\" (an internet-reachable agent is exposed to any untrusted host — firing when snmp_agent_internet_reachable is true) and \"SNMP GETBULK reflection / amplification DoS\" (untrusted reachability is what makes the agent usable as a spoofed-source reflector — firing when true).",
+    "security_impact": "The exposures \"Agent network exposure / missing source-IP ACL\" and \"SNMP GETBULK reflection / amplification DoS\" fire when this is true. An internet-reachable agent is exposed to any untrusted host. Because untrusted networks can reach it, the agent can also be used as a reflector for requests with a spoofed source.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Review the listen-binding directive that confines the agent to management interfaces (precondition for non-exposure).",
-        "command": "grep -E '^[[:space:]]*agentaddress' /etc/snmp/snmpd.conf",
+        "instruction": "Read on which address the agent listens, also in the files in /etc/snmp/snmpd.conf.d if that folder is there. Then read the rules of the perimeter firewall and of the host's own firewall for UDP 161 on that address.",
+        "command": "grep -iE '^[[:space:]]*agentaddress' /etc/snmp/snmpd.conf",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "agentaddress pins a specific management IP (e.g. 'agentaddress udp:10.20.0.10:161') — secure. Absent directive or 'udp:161' binds all interfaces (default, potentially exposed).",
+        "expected_output": "The command shows only where the agent listens: a pinned address (e.g. 'agentaddress udp:10.20.0.10:161'), or all interfaces with 'udp:161' or no such line. A pinned address alone doesn't mean secure. The firewall rules decide: they let only management networks reach UDP 161: false (secure). They let an untrusted network or the internet reach it, or no rule limits it and such a network has a route to the address: true (insecure). An error message means nothing was read, so it answers nothing. Nobody can show the rules: leave the question open, unless a fresh record in the next step means true. closed there supports false, but it doesn't show that the rules keep the agent away from every untrusted network.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       },
       {
         "type": "network_test",
-        "instruction": "Probe UDP 161 from an untrusted vantage point to confirm it is not reachable from outside the management network.",
-        "command": "nmap -sU -p 161 --script snmp-info <agent-public-ip>",
+        "instruction": "Ask the agent's owner for the dated record, newer than the last change of the rules and the agent's address, of their own scan of UDP 161 with this command from an untrusted vantage point: it should not be reachable from outside the management network. Don't scan it yourself. The firewall rules in the step before come first wherever they can decide, but an open port in a fresh record counts, whatever they show.",
+        "command": "sudo nmap -sU -p 161 --script snmp-info <agent-public-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Port 161 filtered/closed from untrusted networks (secure — not internet-reachable). 'open' with snmp-info returned proves the agent is reachable from an untrusted source (insecure — true).",
+        "expected_output": "In the record, closed or filtered: the agent is not reachable from this network, which supports false (secure). open, also with snmp-info returned: the agent is reachable from an untrusted source (insecure — true). open|filtered answers nothing, because a firewall that drops the request and an agent that ignores it look the same: the firewall's rules for UDP 161 decide (step 1). A host that seems down answers nothing either. No record, or only an older one: step 1 decides.",
         "source": "BITAG: SNMP Reflected Amplification DDoS Attack Mitigation"
       }
     ],
@@ -321,24 +285,24 @@
   {
     "option_name": "snmp_agent_open_reflector",
     "option_description": "Whether the agent answers GETBULK from arbitrary sources with a default/guessable community, making it usable as a spoofed-source UDP reflection/amplification vector (BAF ~6.3:1, higher on large tables). Secure = false (source ACL + non-exposure + no default community remove the open-reflector condition). Fires when true.",
-    "security_impact": "An OR-trigger of \"Agent network exposure / missing source-IP ACL\" — firing when snmp_agent_open_reflector is true. The open-reflector condition is the combination of untrusted exposure, missing source ACL, and a default/guessable community that answers GETBULK from any source.",
+    "security_impact": "The exposure \"Agent network exposure / missing source-IP ACL\" fires when this is true. The open-reflector condition is the combination of untrusted exposure, missing source ACL, and a default/guessable community that answers GETBULK from any source.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Issue an unauthenticated/default-community GETBULK from an arbitrary source and measure response size vs request to detect an open amplifier.",
-        "command": "snmpbulkget -v2c -c public -Cr50 <agent-ip> 1.3.6.1.2.1",
+        "instruction": "From an address that is not the NMS's, send the agent one GETBULK request with a default community and a small repetition count, and compare the size of the answer with the size of the request. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Timeout / authorizationError (secure — no anonymous GETBULK amplification). A large multi-varbind response to a small unauthenticated request confirms the agent is an open amplifier (insecure — true).",
+        "expected_output": "A large multi-varbind response to a small unauthenticated request confirms the agent is an open amplifier (insecure — true). An authorizationError supports false. A timeout does so only if the agent answers its NMS at that moment; otherwise it answers nothing.",
         "source": "BITAG: SNMP Reflected Amplification DDoS Attack Mitigation"
       },
       {
         "type": "network_test",
-        "instruction": "Confirm from an off-subnet/untrusted host whether the agent responds at all to an arbitrary source (reflector reachability).",
-        "command": "nmap -sU -p 161 --script snmp-info <agent-ip>   (run from an off-subnet/untrusted host)",
+        "instruction": "Ask the agent's owner for the dated record, newer than the last change of the rules and the agent's settings, of their own scan with this command from an off-subnet/untrusted host, which shows whether the agent responds at all to an arbitrary source (reflector reachability). Don't scan it yourself.",
+        "command": "sudo nmap -sU -p 161 --script snmp-info <agent-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Filtered/no-response from untrusted sources (secure — source ACL/firewall blocks the reflection vector). A response confirms an exploitable open reflector (insecure — true).",
+        "expected_output": "In the record, a response shows only that this source reaches the agent, because the probe sends no community. The agent is an open reflector (true) if it also accepts a default or guessable community from any source: step 1 shows that, or the answers to \"Default SNMP Community String In Use\", \"SNMP Community String Strong and Unique\" and \"SNMP Access ACL-Restricted\". closed or filtered: this source doesn't reach the agent, which supports false. open|filtered, or a host that seems down, answers nothing. After closed or filtered, after a result that answers nothing, and without a record or with only an older one, those three answers and \"SNMP Agent Internet-Reachable\" decide. One of them is still open and could change the answer: leave this question open too, unless step 1 already decides.",
         "source": "Imperva: SNMP Reflection & Amplification DDoS"
       }
     ],
@@ -351,24 +315,24 @@
   {
     "option_name": "snmp_amplification_exposure_mitigated",
     "option_description": "Attestation that the SNMP monitoring agent cannot be abused as a spoofed-source UDP reflection/amplification vector. Secure (true) when no anonymous/default-community GETBULK access is answerable from arbitrary sources (source-IP ACL + no default/public community + no untrusted-network exposure combine so a spoofed-source GETBULK cannot reflect an amplified response). Fires on false.",
-    "security_impact": "An OR-trigger of \"SNMP GETBULK reflection / amplification DoS\" — firing when snmp_amplification_exposure_mitigated is false. This is the polarity-inverse trigger of the amplification vector: any gap in the combined mitigation set (source ACL + no default community + no untrusted exposure + rate limiting) leaves the agent usable as an open amplifier.",
+    "security_impact": "The exposure \"SNMP GETBULK reflection / amplification DoS\" fires when this is false. Any gap in the combined mitigation set (source ACL + no default community + no untrusted exposure) leaves the agent usable as an open amplifier.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Issue a spoofable-style high-repetition GETBULK from an arbitrary source and compare response size to request to confirm the amplification path is closed.",
-        "command": "snmpbulkget -v2c -c public -Cr50 <agent-ip> 1.3.6.1.2.1",
+        "instruction": "From an address that is not the NMS's, send the agent one GETBULK request with a default community and a small repetition count, and compare the size of the answer with the size of the request. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Timeout / authorizationError (secure — no anonymous GETBULK amplification). A large multi-varbind response to a small unauthenticated request confirms the agent is an open amplifier (insecure — not mitigated).",
+        "expected_output": "A large multi-varbind response to a small unauthenticated request confirms the agent is an open amplifier (insecure — not mitigated). An authorizationError, or a timeout while the agent answers its NMS, only supports true. Another timeout answers nothing. True needs all three of these, from their own questions: \"SNMP Access ACL-Restricted\" is true, \"Default SNMP Community String In Use\" is false and \"SNMP Agent Internet-Reachable\" is false. One gap means false.",
         "source": "BITAG: SNMP Reflected Amplification DDoS Attack Mitigation"
       },
       {
         "type": "network_test",
-        "instruction": "From an off-subnet/untrusted host, confirm the source ACL/firewall blocks the reflection vector entirely.",
-        "command": "nmap -sU -p 161 --script snmp-info <agent-ip>   (run from an off-subnet/untrusted host)",
+        "instruction": "Ask the agent's owner for the dated record, newer than the last change of the rules, of their own scan with this command from an off-subnet/untrusted host, which shows whether a firewall keeps this source away from the agent. The record names the place that the scan came from. Don't scan it yourself.",
+        "command": "sudo nmap -sU -p 161 --script snmp-info <agent-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Filtered/no-response from untrusted sources (secure — mitigated). A response confirms an exploitable open reflector (insecure — not mitigated).",
+        "expected_output": "In the record, closed or filtered: this source doesn't reach the agent. This only supports true, because the other two conditions from step 1 count as well. A response to a scan from an untrusted network means that such a network reaches the agent: a gap, so false (not mitigated). A response to a host in a management network doesn't show a gap. open|filtered, or a host that seems down, answers nothing. No record, or only an older one: the three questions that step 1 names decide. One of them is still open, and none of them shows a gap: leave this question open too.",
         "source": "Imperva: SNMP Reflection & Amplification DDoS"
       }
     ],
@@ -381,15 +345,15 @@
   {
     "option_name": "response_rate_limiting_enabled",
     "option_description": "Attestation that the agent (or fronting firewall/host ACL) rate-limits SNMP responses so a burst of GETBULK queries cannot sustain a high-volume reflected stream at a victim. Secure (true) when response rate limiting is in place; fires on false when no rate limiting caps the reflected/amplified traffic. Secondary structural mitigation per BITAG.",
-    "security_impact": "An OR-trigger of \"SNMP GETBULK reflection / amplification DoS\" — firing when response_rate_limiting_enabled is false. Per BITAG, response rate limiting is the secondary structural mitigation alongside source ACL and non-exposure; without it the agent can sustain an amplification flood.",
+    "security_impact": "The exposure \"SNMP GETBULK reflection / amplification DoS\" fires when this is false. Per BITAG, response rate limiting is the secondary structural mitigation alongside source ACL and non-exposure; without it the agent can sustain an amplification flood.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Check the fronting host firewall for a rate-limit on UDP 161 responses (e.g. iptables hashlimit).",
-        "command": "iptables -S | grep -E '161|hashlimit'; nft list ruleset 2>/dev/null | grep -E '161|limit'",
+        "command": "sudo iptables -S | grep -E '161|hashlimit'; sudo nft list ruleset | grep -E '161|limit'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A hashlimit/limit rule caps SNMP UDP 161 response traffic (secure — true). No rate-limit rule on the SNMP path means unbounded reflected traffic is possible (insecure — false).",
+        "expected_output": "A hashlimit/limit rule caps SNMP UDP 161 response traffic (secure — true). No such rule and no error: this host's firewall doesn't limit it, so step 2 decides. An error means that this part was not read.",
         "source": "general-knowledge"
       },
       {
@@ -410,25 +374,25 @@
   },
   {
     "option_name": "unauthenticated_v1_v2c_traps_accepted",
-    "option_description": "Interpreted attestation: the NMS accepts SNMPv1/v2c traps (UDP 162) on this flow, configured via trapsink/trap2sink or informsink with a bare community. v1/v2c traps carry only a cleartext community and no message-origin authentication, so any host that can reach the NMS can forge a trap. Fires (true = insecure) when unauthenticated traps are accepted; secure value is false.",
-    "security_impact": "An OR-trigger of \"Spoofed unauthenticated trap/inform injection\" — firing when unauthenticated_v1_v2c_traps_accepted is true. A forged trap can mask genuine events, raise false alarms, or trigger automated (mis)remediation on the NMS.",
+    "option_description": "Interpreted attestation: the NMS accepts SNMPv1/v2c traps (UDP 162) on this flow, configured via trapsink/trap2sink or informsink with a bare community. v1/v2c traps carry only a cleartext community and no message-origin authentication, so any host that can reach the NMS can forge a trap. SNMPv3 traps and informs without authentication (noAuthNoPriv) count too. Fires (true = insecure) when unauthenticated traps are accepted; secure value is false (neither v1/v2c nor noAuthNoPriv, at the agent and at the NMS).",
+    "security_impact": "The exposure \"Spoofed unauthenticated trap/inform injection\" fires when this is true. A forged trap can mask genuine events, raise false alarms, or trigger automated (mis)remediation on the NMS.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect net-snmp trapsink/trap2sink/informsink directives; any community-only v1/v2c trap acceptance path means true (insecure).",
-        "command": "grep -E '^[[:space:]]*(trapsink|trap2sink|trapsess|informsink)' /etc/snmp/snmpd.conf",
+        "instruction": "Read which notification lines the agent has, and the version and level of each trapsess. The commands print the settings' names and levels, not the community or the passphrases. They ignore upper and lower case, and also look for the short forms nanp (noAuthNoPriv), anp (authNoPriv) and ap (authPriv).",
+        "command": "grep -inoE '^[[:space:]]*(trapsink|trap2sink|informsink|trapsess)' /etc/snmp/snmpd.conf; grep -iE '^[[:space:]]*trapsess' /etc/snmp/snmpd.conf | grep -oiE -e '[[:space:]](-v ?[0-9]c?|-l ?(noAuthNoPriv|nanp|authNoPriv|anp|authPriv|ap)|-Ci)'",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "Notifications via 'trapsess -v 3 ... -l authPriv ...' only (secure — false). Any trapsink/trap2sink, or informsink with a bare community, means v1/v2c unauthenticated traps are in use (insecure — true).",
+        "expected_output": "Only trapsess, with -v 3 and -l authPriv or authNoPriv: secure on the agent's side (false, if the next step agrees). noAuthNoPriv accepts traps without authentication (insecure, true). Any trapsink/trap2sink, a trapsess with -v 1 or -v 2c, or informsink with a bare community, means v1/v2c unauthenticated traps are in use (insecure, true). A trapsess line with -v 3 and no level sends without authentication (insecure, true), unless defSecurityLevel in snmp.conf says otherwise: its owner says which level applies. If a trapsess line shows no version, its owner says which one applies. The owner can't say: leave the question open, unless another line or the next step already means true. No output with no error: the agent sends no notifications, so the next step decides. An error message means nothing was read, so it answers nothing. -Ci marks an inform, which the receiver confirms. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       },
       {
         "type": "config_file",
-        "instruction": "On the receiving NMS (snmptrapd), check whether v1/v2c community-only trap acceptance is configured (authCommunity / disableAuthorization).",
-        "command": "grep -E '^[[:space:]]*(authCommunity|disableAuthorization|createUser)' /etc/snmp/snmptrapd.conf",
+        "instruction": "On the receiving NMS (snmptrapd), check whether v1/v2c community-only traps or SNMPv3 traps without authentication are accepted. Both commands ignore upper and lower case, because the names of the settings may stand in any case. The first command prints the setting's name, not the community or a passphrase; only for disableAuthorization does it print the value too. The second prints the authUser lines with the user's name and the level; no passphrase stands there.",
+        "command": "grep -inoE '^[[:space:]]*(authCommunity|disableAuthorization[[:space:]]+(yes|no|true|false|1|0)|createUser|authUser)' /etc/snmp/snmptrapd.conf; grep -inE '^[[:space:]]*authUser' /etc/snmp/snmptrapd.conf",
         "file_path": "/etc/snmp/snmptrapd.conf",
         "navigation": null,
-        "expected_output": "Only v3 USM users (createUser) accepted, no bare authCommunity / no 'disableAuthorization' (secure — false). An 'authCommunity log,execute,net public' or 'disableAuthorization yes' line accepts unauthenticated v1/v2c traps (insecure — true).",
+        "expected_output": "Only createUser and authUser, and no authUser line with the level noauth: only v3 traps with authentication are accepted, secure on the receiver's side (false, if the step before agrees). An authUser line without a level accepts only authenticated traps too. An authUser line with the level noauth accepts traps without authentication (insecure, true). authCommunity accepts unauthenticated v1/v2c traps (insecure, true). 'disableAuthorization yes' accepts every trap, also v3 without authentication (insecure, true); 'disableAuthorization no' doesn't. The values true and 1 count like yes, false and 0 like no. No output with no error: ask the NMS's owner which traps it accepts. An error message means nothing was read, so it answers nothing. False needs both sides, the receiver's settings and the agent's. If only one could be read and it shows no such path, leave the question open.",
         "source": "general-knowledge"
       }
     ],
@@ -440,25 +404,25 @@
   },
   {
     "option_name": "snmp_traps_authenticated_v3_informs",
-    "option_description": "Interpreted attestation: asynchronous notifications on this flow use authenticated, encrypted SNMPv3 informs (trapsess -v 3 ... -l authPriv; informs preferred because they are acknowledged) rather than unauthenticated v1/v2c traps. authPriv informs provide the data-origin authentication and integrity that v1/v2c traps lack. Secure value is true; the exposure fires when false.",
-    "security_impact": "An OR-trigger of \"Spoofed unauthenticated trap/inform injection\" — firing when snmp_traps_authenticated_v3_informs is false. Without a v3 authPriv notification channel, the trap/inform path lacks origin authentication and a forged trap can be injected into the NMS.",
+    "option_description": "Interpreted attestation: asynchronous notifications on this flow use authenticated, encrypted SNMPv3 traps or informs (trapsess -v 3 ... -l authPriv) rather than unauthenticated v1/v2c traps. Informs are better, because the receiver confirms them, but not needed for true. If the agent sends no notifications, the answer is true, with a note. authPriv traps and informs provide the data-origin authentication and integrity that v1/v2c traps lack. Secure value is true; the exposure fires when false.",
+    "security_impact": "The exposure \"Spoofed unauthenticated trap/inform injection\" fires when this is false. If notifications are sent without v3 authPriv, the trap/inform path lacks origin authentication and a forged trap can be injected into the NMS.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm notifications are sent via 'trapsess -v 3 -l authPriv' (informs), not v1/v2c trapsink; absence of an authPriv inform channel = false.",
-        "command": "grep -E '^[[:space:]]*(trapsink|trap2sink|trapsess|informsink)' /etc/snmp/snmpd.conf",
+        "instruction": "Confirm that notifications go through trapsess with version 3 and authPriv, not through trapsink. The commands print the settings' names and levels, not the community or the passphrases. They ignore upper and lower case, and also look for the short forms nanp (noAuthNoPriv), anp (authNoPriv) and ap (authPriv). If the agent isn't net-snmp, for example on a network device, leave the commands out: its owner shows whether and where it sends notifications, and with which version and level, without showing a community or a passphrase. For such an agent too, only version 3 with authPriv, or no notifications at all, means true. If it sends none, note it and who showed it. If the owner can't show it, leave the question open, unless the next step already means false.",
+        "command": "grep -inoE '^[[:space:]]*(trapsink|trap2sink|informsink|trapsess)' /etc/snmp/snmpd.conf; grep -iE '^[[:space:]]*trapsess' /etc/snmp/snmpd.conf | grep -oiE -e '[[:space:]](-v ?[0-9]c?|-l ?(noAuthNoPriv|nanp|authNoPriv|anp|authPriv|ap)|-Ci)'",
         "file_path": "/etc/snmp/snmpd.conf",
         "navigation": null,
-        "expected_output": "Notifications via 'trapsess -v 3 ... -l authPriv ...' (secure — true). Any trapsink/trap2sink, or informsink with a bare community, means no authPriv inform channel (insecure — false).",
+        "expected_output": "Only trapsess, with -v 3 and -l authPriv, with or without -Ci: secure, true, if the next step shows no v1 or v2c. Any trapsink/trap2sink, or informsink with a bare community, means notifications without authPriv (insecure, false). So does a trapsess line with -v 1 or -v 2c, or with -v 3 and a level other than authPriv (insecure, false). If a trapsess line shows no version or no level, its owner says which one applies; if the owner can't say, leave the question open, unless another line already means false. No output with no error in any of the files: these files make the agent send no notifications. Ask its owner whether it sends any in another way. The owner shows that it sends none: true, if the next step shows none from this agent either. Note it and who showed it, and answer again if that changes. It does send some: the owner says which version and level they use, and only version 3 with authPriv means true. Nobody can say: leave the question open, unless the next step already means false. An error message means nothing was read, so it answers nothing. -Ci marks an inform, which the receiver confirms. That is better, but not needed for true. Read the files in /etc/snmp/snmpd.conf.d the same way, if that folder is there: Debian and Ubuntu include it.",
         "source": "net-snmp snmpd.conf community vs SNMPv3"
       },
       {
         "type": "log_analysis",
-        "instruction": "On the receiving NMS, confirm arriving notifications are authenticated v3 informs (acknowledged) rather than v1/v2c traps by inspecting snmptrapd logs for the security model/level of received notifications.",
-        "command": "grep -iE 'SNMPv3|authPriv|TRAP2|INFORM' /var/log/snmptrapd.log",
+        "instruction": "On the receiving NMS, count the notifications received from this flow's agent by SNMP version. The lines themselves hold the community string.",
+        "command": "grep -Fw '<agent-ip>' /var/log/snmptrapd.log | grep -oE 'SNMP v[0-9]c?' | sort | uniq -c",
         "file_path": "/var/log/snmptrapd.log",
         "navigation": null,
-        "expected_output": "Received notifications show SNMPv3 / authPriv inform processing (secure — true). Entries showing v1/v2c TRAP processing with a community indicate no authenticated v3 inform channel (insecure — false).",
+        "expected_output": "Only the lines of this flow's agent count, and only those since the last change of its settings. Only SNMP v3: supports true. The level doesn't show here: the sender's trapsess line (step 1) says whether it is authPriv. Traps and informs count alike. SNMP v1 or v2c: community-based notifications arrive (insecure, false), unless the NMS's owner shows that all of them are older than the last change. No output: the log has another format, or nothing arrived from this agent, for example because it sends no notifications. Step 1 decides then. An error message means nothing was read, so it answers nothing.",
         "source": "general-knowledge"
       }
     ],

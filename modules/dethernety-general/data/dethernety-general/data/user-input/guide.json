@@ -2,7 +2,7 @@
   {
     "option_name": "server_side_allowlist_validation",
     "option_description": "Whether untrusted input is validated server-side against an allow-list (what IS permitted) — syntactic (anchored regex, length, charset) plus semantic (business-range) — at the trust boundary, rather than via a bypassable deny-list or client-side-only checks.",
-    "security_impact": "Protection that satisfies the countermeasure for \"Missing server-side allow-list input validation\" — this is the primary attribute that rule keys on: when server_side_allowlist_validation is true, untrusted input is constrained at the trust boundary, mitigating the A03 injection family (T1190 Exploit Public-Facing Application) as a contributing control behind parameterization and output encoding.",
+    "security_impact": "The exposure \"Missing server-side allow-list input validation\" fires when this is false. The exposure \"SQL / NoSQL / LDAP injection\" fires when this is false and \"Least-Privilege DB Account\" is false. Server-side allow-list validation constrains untrusted input at the trust boundary. It mitigates the A03 injection family (T1190 Exploit Public-Facing Application) as a contributing control behind parameterization and output encoding.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -32,24 +32,24 @@
   {
     "option_name": "validation_is_client_side_only",
     "option_description": "Whether the only input validation present is in client-side JavaScript (no server-side enforcement) — a security-worthless posture, since client checks are bypassed by disabling JS or using an intercepting proxy.",
-    "security_impact": "An OR-trigger for \"Missing server-side allow-list input validation\" — this is the inverse of the protection: when validation_is_client_side_only is true, no server-side guard exists, leaving the trust boundary undefended against the A03 injection family (T1190). The control is present only when this is false (validation also runs server-side).",
+    "security_impact": "The exposure \"Missing server-side allow-list input validation\" fires when this is true. No server-side guard then exists, leaving the trust boundary undefended against the A03 injection family. The secure answer is false (validation also runs server-side).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Determine whether validation logic exists only in front-end JavaScript by checking that the same rules are re-enforced server-side before processing.",
+        "instruction": "Check in the code whether the server itself validates each field before processing.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Validation runs server-side before any data is processed, as early as the data is received. Both syntactic (format) and semantic (business-context, e.g. start-date < end-date, value-in-range) checks present.",
+        "expected_output": "The server itself checks every field before it processes the data: false (secure). For a field, no check on the server exists: true (INSECURE), whether the browser checks it or not. How good the server's rules are, in format and in meaning (e.g. start-date < end-date, value-in-range), is another question, \"Server-Side Allow-List Validation\". Nobody can show the server's checks: leave the question open, unless the next step already means true.",
         "source": "OWASP Input Validation Cheat Sheet"
       },
       {
-        "type": "network_test",
-        "instruction": "Submit a malformed value via an intercepting proxy (e.g. Burp/ZAP), bypassing the browser, and observe whether the server rejects it.",
+        "type": "process_audit",
+        "instruction": "The step before decides, unless this record shows a bad result. Ask the application's owner for the dated record of a test in which values that the checks in the browser refuse were sent to the server without these checks, for example through an intercepting proxy. If there is none, the owner can make the test with a test account, on a test system with the same version and the same settings, never on the live one; do not make it yourself. The record has to name the system, the field and the kind of value, and whether the server refused it. It must be newer than the last change of the validation.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A proxied request carrying values that the client-side JS would reject is still rejected by the server. If the server accepts it, validation was client-side-only and is INSECURE.",
+        "expected_output": "The server refused every value that the checks in the browser refuse: supports false (secure). The server accepted one: true (INSECURE), whatever the step before says, unless the owner shows that the record came from another version or other settings, or shows in the code that the server checks this field by another rule. Then the step before decides, and the weak rule belongs to \"Server-Side Allow-List Validation\". A missing record or an old one is no answer by itself: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -62,7 +62,7 @@
   {
     "option_name": "denylist_filtering_used",
     "option_description": "Whether input handling relies on a deny-list/blacklist of bad characters or patterns rather than an allow-list of what is permitted — a bypass-prone approach (encoding, alternate representations, and novel payloads evade fixed deny-lists).",
-    "security_impact": "An OR-trigger for \"Missing server-side allow-list input validation\" — deny-list filtering is the insecure substitute for the allow-list control: when denylist_filtering_used is true, the boundary is bypassable, contributing to the A03 injection family (T1190). The control is satisfied only when validation is allow-list-based, not deny-list-based.",
+    "security_impact": "The exposure \"Missing server-side allow-list input validation\" fires when this is true. Deny-list filtering is the insecure substitute for an allow-list: attackers can bypass the boundary, which contributes to the A03 injection family. Only validation based on an allow-list is secure, not validation based on a deny-list.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -70,7 +70,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each input field maps to an allow-list rule (fixed set match, or anchored ^...$ regex with min/max length and explicit charset). Deny-list-only filtering or client-side-only validation is INSECURE — JS validation is circumvented by disabling JS or using a proxy.",
+        "expected_output": "A field whose validation only rejects known-bad characters or patterns: true (INSECURE). No field relies on such a list, because it is matched against a permitted set (fixed set match, or anchored ^...$ regex with min/max length and explicit charset) or isn't validated at all: false. Whether a field is validated at all, and whether on the server, are other questions: \"Server-Side Allow-List Validation\" and \"Validation Is Client-Side Only\".",
         "source": "OWASP Input Validation Cheat Sheet"
       }
     ],
@@ -83,15 +83,15 @@
   {
     "option_name": "parameterized_queries_used",
     "option_description": "Whether all database access uses parameterized queries / prepared statements (placeholders bind user input as data) rather than string-concatenated SQL — the primary SQL-injection defense.",
-    "security_impact": "Protection that satisfies the countermeasure for \"SQL / NoSQL / LDAP injection\" — this is the primary attribute that rule keys on: when parameterized_queries_used is true, the interpreter separates code from data, mitigating SQL/NoSQL/LDAP injection (T1190 Exploit Public-Facing Application). The exposure fires when this protection is absent.",
+    "security_impact": "The exposure \"SQL / NoSQL / LDAP injection\" fires when this is false. With parameterized queries, the interpreter separates code from data. This is the primary protection against SQL/NoSQL/LDAP injection (T1190 Exploit Public-Facing Application).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep the source for SQL built by concatenating user input; confirm queries use placeholders bound separately via prepared statements.",
-        "command": "grep -rnE \"(createStatement|executeQuery\\(.*\\+|String .*query.*=.*\\+|\\\".*SELECT.*\\\" *\\+)\" src/",
+        "instruction": "Grep the source for SQL built by concatenating user input; confirm queries use placeholders bound separately via prepared statements. Ask the developers whether the application also queries a NoSQL database, LDAP or XML with XPath, and open those places too.",
+        "command": "grep -rniE '(select .* from|insert into|update .* set|delete from) .*([\"'\"'\"'][[:space:]]*[+%.]|[{$])|execute[a-z]*\\([^)]*[+]' src/ | sed -nE 's/^([^:]*:[0-9]+):.*/\\1/p'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No SQL string built by concatenating user input. Secure code passes a placeholder query (? or named params) to prepareStatement/PreparedStatement and binds values separately. Concatenation into the query string is INSECURE.",
+        "expected_output": "No SQL string built by concatenating user input. Secure code passes a placeholder query (? or named params) to prepareStatement/PreparedStatement and binds values separately. Concatenation into the query string is INSECURE. The command finds SQL only. In NoSQL, LDAP and XPath, a filter or expression built from user input without binding or a typed filter builder is INSECURE too. True only if every kind in use is safe. If the developers show that the application runs no query at all: true, with a note that says so and who showed it. The command prints only the file and the line number: open the file there to judge it. A query joined over several lines may not be found, so no output alone does not prove it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP SQL Injection Prevention Cheat Sheet"
       }
     ],
@@ -104,15 +104,15 @@
   {
     "option_name": "dynamic_query_string_concatenation",
     "option_description": "Whether user input is concatenated into the SQL/query string (\"... WHERE name = \" + input) or escaping is relied on as the primary defense — the canonical SQL-injection root cause.",
-    "security_impact": "An OR-trigger for \"SQL / NoSQL / LDAP injection\" — this is the insecure inverse of parameterization: when dynamic_query_string_concatenation is true, attacker input alters query structure, contributing to SQL/NoSQL/LDAP injection (T1190). The injection exposure fires when this is true; the control is present only when it is false.",
+    "security_impact": "The exposure \"SQL / NoSQL / LDAP injection\" fires when this is true. Concatenation is the insecure opposite of parameterization: attacker input alters the query structure, contributing to SQL/NoSQL/LDAP injection (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep the source for concatenation of user input into query strings; any match indicates dynamic query-string concatenation.",
-        "command": "grep -rnE \"(createStatement|executeQuery\\(.*\\+|String .*query.*=.*\\+|\\\".*SELECT.*\\\" *\\+)\" src/",
+        "instruction": "Grep the source for concatenation of user input into query strings; each match is a place to check. Ask the developers whether the application also queries a NoSQL database, LDAP or XML with XPath, and open those places too.",
+        "command": "grep -rniE '(select .* from|insert into|update .* set|delete from) .*([\"'\"'\"'][[:space:]]*[+%.]|[{$])|execute[a-z]*\\([^)]*[+]' src/ | sed -nE 's/^([^:]*:[0-9]+):.*/\\1/p'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No SQL string built by concatenating user input. Secure code passes a placeholder query (? or named params) to prepareStatement/PreparedStatement and binds values separately. Concatenation into the query string is INSECURE.",
+        "expected_output": "No SQL string built by concatenating user input. Secure code passes a placeholder query (? or named params) to prepareStatement/PreparedStatement and binds values separately. Concatenation into the query string is INSECURE. The command finds SQL only. In NoSQL, LDAP and XPath, one filter or expression that user input is concatenated into means true (INSECURE) too. False only if no query of any kind is built this way. The command prints only the file and the line number: open the file there to judge it. A query joined over several lines may not be found, so no output alone does not prove it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP SQL Injection Prevention Cheat Sheet"
       }
     ],
@@ -125,7 +125,7 @@
   {
     "option_name": "least_privilege_db_account",
     "option_description": "Whether the database account used by the application runs at least privilege (no DBA/admin rights, only the required SELECT/INSERT/UPDATE) — bounding the blast radius if SQL injection succeeds.",
-    "security_impact": "Protection that contributes to the countermeasure for \"SQL / NoSQL / LDAP injection\" — when least_privilege_db_account is true, a successful injection has a limited blast radius; it is a defense-in-depth attribute behind parameterized_queries_used for the same exposure (T1190).",
+    "security_impact": "The exposure \"SQL / NoSQL / LDAP injection\" fires when this is false and \"Server-Side Allow-List Validation\" is false. With a least-privilege DB account, a successful injection has a limited blast radius. Such an account is defense in depth behind \"Parameterized Queries Used\", which belongs to the same exposure (T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -133,7 +133,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "DB account used by the app has least privilege (no DBA/admin, only required SELECT/INSERT/UPDATE), limiting blast radius if SQLi succeeds.",
+        "expected_output": "If the developers show that the application uses no database at all, and no NoSQL store or directory such as LDAP either, there is no such account: true. Note why and who showed it, and answer again if that changes. Otherwise: DB account used by the app has least privilege (no DBA/admin, only required SELECT/INSERT/UPDATE), limiting blast radius if SQLi succeeds.",
         "source": "OWASP SQL Injection Prevention Cheat Sheet"
       }
     ],
@@ -146,24 +146,24 @@
   {
     "option_name": "contextual_output_encoding_applied",
     "option_description": "Whether all untrusted data rendered into a response is encoded for its exact output context (HTML body, attribute, JS, CSS, URL) — typically via framework auto-escaping, with escape-hatches avoided — the primary XSS defense.",
-    "security_impact": "Protection that satisfies the countermeasure for \"Cross-site scripting (reflected / stored / DOM)\" — this is the primary attribute that rule keys on: when contextual_output_encoding_applied is true, untrusted data cannot break out of its render context into script (CWE-79, T1059.007). The XSS exposure fires when this protection is absent.",
+    "security_impact": "The exposure \"Cross-site scripting (reflected / stored / DOM)\" fires when this is false. With contextual encoding, untrusted data cannot break out of its render context into script (CWE-79, T1059.007). This is the primary protection against XSS.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep for unsafe DOM sinks and framework escape-hatches; confirm untrusted data instead flows through context-matched encoding or a safe sink.",
-        "command": "grep -rnE \"(innerHTML|outerHTML|dangerouslySetInnerHTML|bypassSecurityTrust|document\\.write|eval\\(|insertAdjacentHTML)\" src/",
+        "instruction": "Ask the developers first which applications show this data, an admin page included, whether one of them delivers or itself renders any HTML, SVG or other XML, or JavaScript, error pages and API documentation included, and whether every answer with a body names its real type in the Content-Type. In the code of each application that delivers or renders any of these, or that leaves out a type or names a wrong one, grep for unsafe DOM sinks and framework escape-hatches; confirm untrusted data instead flows through context-matched encoding or a safe sink. If the templates lie in another folder than src, add it to the command.",
+        "command": "grep -rnoE 'innerHTML|outerHTML|dangerouslySetInnerHTML|bypassSecurityTrust[A-Za-z]*|document\\.write|eval\\(|insertAdjacentHTML|v-html|\\{@html|\\{\\{\\{|\\{!!|<%-|\\|[[:space:]]*(safe|raw)|mark_safe|html_safe|th:utext|Html\\.Raw|autoescape' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Untrusted data flows through context-matched encoding or a safe sink (.textContent, createTextNode). Unsafe sinks (innerHTML/outerHTML/eval) with untrusted data are INSECURE unless wrapped in DOMPurify.sanitize().",
-        "source": "OWASP Cross-Site Scripting Prevention Cheat Sheet"
+        "expected_output": "Untrusted data flows through context-matched encoding or a safe sink (.textContent, createTextNode). Unsafe sinks (innerHTML/outerHTML/eval) and raw output of a template (such as v-html or |safe) with untrusted data are INSECURE unless wrapped in DOMPurify.sanitize() or an equal sanitiser. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. No output alone proves nothing: confirm also that the template engine or framework escapes by default, and that this is not switched off. If the developers show that no application which shows this data, an admin page included, delivers or itself renders HTML, SVG or other XML, or JavaScript, error pages and API documentation included, and that every answer with a body names its real type, such as application/json and not text/html, in the Content-Type: true, with a note that says so and who showed it, and the next step isn't needed. None of these is delivered or rendered, but an answer leaves out its type or names a wrong one: false, if such an answer holds untrusted data, otherwise true. Nobody can say which applications show this data: leave the question open, unless one that is known already means false. An error means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm rich/user-authored HTML is sanitised with DOMPurify before rendering rather than hand-encoded.",
+        "instruction": "Confirm rich/user-authored HTML is sanitised with DOMPurify or an equal sanitiser before rendering rather than hand-encoded.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rich/user-authored HTML is sanitised with DOMPurify before rendering, not hand-encoded.",
+        "expected_output": "Rich/user-authored HTML is sanitised with DOMPurify or an equal sanitiser before rendering, not hand-encoded.",
         "source": "OWASP Cross-Site Scripting Prevention Cheat Sheet"
       }
     ],
@@ -175,17 +175,17 @@
   },
   {
     "option_name": "unsafe_html_sinks_used",
-    "option_description": "Whether untrusted data reaches unsafe sinks (innerHTML, outerHTML, document.write, eval, dangerouslySetInnerHTML, bypassSecurityTrustAs*) without sanitisation — the DOM-XSS root cause.",
-    "security_impact": "An OR-trigger for \"Cross-site scripting (reflected / stored / DOM)\" — this is the insecure inverse of contextual encoding: when unsafe_html_sinks_used is true (and data is not DOMPurify-sanitised), script can be injected into the victim browser (CWE-79, T1059.007). The XSS exposure fires when this is true; the control is present only when safe sinks/sanitisation are used.",
+    "option_description": "Whether untrusted data reaches unsafe HTML sinks (innerHTML, outerHTML, document.write, dangerouslySetInnerHTML, bypassSecurityTrustAs*) without sanitisation or an encoding that fits exactly this place, or reaches eval or another call that runs text as code, such as new Function, with or without sanitisation — the DOM-XSS root cause.",
+    "security_impact": "The exposure \"Cross-site scripting (reflected / stored / DOM)\" fires when this is true. Unsafe sinks are the insecure opposite of contextual encoding: if the data is not sanitised with DOMPurify or an equal sanitiser, script can be injected into the victim's browser (CWE-79, T1059.007). Safe sinks/sanitisation protect against this, but an HTML sanitiser doesn't make eval safe.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep for unsafe HTML/JS sinks; any match on untrusted data not wrapped in DOMPurify.sanitize() indicates an unsafe sink.",
-        "command": "grep -rnE \"(innerHTML|outerHTML|dangerouslySetInnerHTML|bypassSecurityTrust|document\\.write|eval\\(|insertAdjacentHTML)\" src/",
+        "instruction": "Grep for unsafe HTML/JS sinks. Untrusted data in an HTML sink indicates an unsafe sink if it isn't wrapped in DOMPurify.sanitize() or an equal sanitiser, and isn't encoded for exactly this place either, as by a template that escapes its values. Untrusted data in eval or another call that runs text as code, such as new Function, always does, also after a sanitiser. A sanitiser equal to DOMPurify is a maintained library with a list of allowed elements, not a search and replace of your own.",
+        "command": "grep -rnoE 'innerHTML|outerHTML|dangerouslySetInnerHTML|bypassSecurityTrust[A-Za-z]*|document\\.write|eval\\(|insertAdjacentHTML|v-html|\\{@html|\\.html\\(|srcdoc|new Function\\(' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Untrusted data flows through context-matched encoding or a safe sink (.textContent, createTextNode). Unsafe sinks (innerHTML/outerHTML/eval) with untrusted data are INSECURE unless wrapped in DOMPurify.sanitize().",
-        "source": "OWASP Cross-Site Scripting Prevention Cheat Sheet"
+        "expected_output": "Secure: untrusted data flows only through context-matched encoding or a safe sink (.textContent, createTextNode). Untrusted data in an HTML sink that the command lists is INSECURE (true) unless it is wrapped in DOMPurify.sanitize() or an equal sanitiser, or encoded for exactly this place, as by a template that escapes its values. If the developers show that the framework itself cleans the data at this place with an equal sanitiser, that counts too. Untrusted data in eval or new Function is INSECURE (true), also after a sanitiser. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. No output with no error means only that none of these names is there. With or without output, ask the developers whether untrusted data is rendered raw as HTML, or run as code, in a way that the command doesn't list: the same rules hold there. If there is no match, or if every match turned out to be harmless, and the developers show that there is no other such way, or that every other one is harmless by the same rules: false (secure). Nobody can say: leave the question open, unless a match already means true. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -197,15 +197,15 @@
   {
     "option_name": "content_security_policy_enforced",
     "option_description": "Whether a per-application Content-Security-Policy response header is set, restricting script sources / inline script as XSS defense-in-depth — layered behind output encoding, never the sole defense.",
-    "security_impact": "Protection that contributes to the countermeasure for \"Cross-site scripting (reflected / stored / DOM)\" — when content_security_policy_enforced is true, a tuned CSP provides defense-in-depth that limits script execution even if encoding is bypassed (CWE-79, T1059.007). It is a layered control behind contextual_output_encoding_applied for the same exposure.",
+    "security_impact": "The exposure \"Cross-site scripting (reflected / stored / DOM)\" fires when this is false. A tuned CSP provides defense in depth: it limits script execution even if encoding is bypassed (CWE-79, T1059.007). The CSP is a further layer behind \"Contextual Output Encoding Applied\", which belongs to the same exposure.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Request the application and inspect response headers for a scoped Content-Security-Policy.",
-        "command": "curl -sI https://<app> | grep -i content-security-policy",
+        "instruction": "Ask the developers first which applications show this data, an admin page included, whether one of them delivers or itself renders any HTML, SVG or other XML, or JavaScript, error pages and API documentation included, and whether every answer with a body names its real type in the Content-Type. For each application that delivers or renders any of these, or that leaves out a type or names a wrong one, let them show where a scoped Content-Security-Policy is set, in the code, the settings or a proxy in front. Then ask the application's owner for the dated record, newer than the last change of these, of their own test with this command: the status line and this header for a page that shows the data, or for an error page if that is all the HTML that it delivers. Don't request the page yourself. The setting comes first wherever it can decide, but a bad result in a fresh record counts, whatever the setting shows, unless the owner shows that the record came from another version, other settings or another address. For an application that builds its pages itself and delivers none, let the developers show in the page's source the meta tag with http-equiv=\"Content-Security-Policy\".",
+        "command": "curl -sS -o /dev/null -D - https://<app> | grep -iE '^(HTTP/|content-security-policy)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A Content-Security-Policy header is returned and scoped to the app. CSP is defense-in-depth — its absence is a gap; relying on it alone is INSECURE.",
+        "expected_output": "If the developers show that no application which shows this data, an admin page included, delivers or itself renders any HTML, SVG or other XML, or JavaScript, error pages and API documentation included, and that every answer with a body names its real type, such as application/json and not text/html, in the Content-Type: true, with a note that says so and who showed it, also without the header. Nobody can say which applications show this data: leave the question open, unless one that is known already means false. Otherwise the header decides, and each application that delivers or renders any of these, or that leaves out a type or names a wrong one, needs it: one without it means false. For an application that builds its pages itself and delivers none, an enforcing policy in the page's own meta tag counts instead of the header. Judge the header in the setting and the one in the owner's record by the same rules. In the record, the last HTTP/ line is the status. Good is a Content-Security-Policy header that is scoped to the app and restricts script sources. CSP is defense-in-depth — a setting that sets none, or a status without it, with only Content-Security-Policy-Report-Only, or with a policy that doesn't restrict script sources, for example one with only frame-ancestors, means false. For a record, this doesn't hold if the owner shows that it came from another version, other settings or another address; then the setting decides. Whether the data is encoded doesn't count here: \"Contextual Output Encoding Applied\" asks about that. A redirect or an error status is not the page: the owner repeats the test with an address that answers 200. Only if error pages are the only HTML, SVG, other XML or JavaScript that it delivers, judge the header of such an error page, and also that of each answer that leaves out its type or names a wrong one. No output or a curl error answers nothing. A good record beside a setting that can be shown, no record, only an older one, or one without an answer: the setting decides. Nobody can show the setting: a good record means true; without one, leave the question open, unless a bad record already means false.",
         "source": "OWASP Secure Headers Project (CSP for XSS defense-in-depth)"
       }
     ],
@@ -218,16 +218,16 @@
   {
     "option_name": "user_input_in_shell_command_string",
     "option_description": "Whether user input is concatenated into a single shell command string (system(), shell=True, Runtime.exec with one string, escapeshellcmd as the guard) — the OS command-injection root cause.",
-    "security_impact": "An OR-trigger for \"OS command injection\" — this is the insecure inverse of safe process invocation: when user_input_in_shell_command_string is true, attacker input executes arbitrary OS commands (CWE-78, T1059 Command and Scripting Interpreter). The command-injection exposure fires when this is true; the control is present only when it is false.",
+    "security_impact": "The exposure \"OS command injection\" fires when this is true. This is the insecure opposite of safe process invocation: attacker input executes arbitrary OS commands (CWE-78, T1059 Command and Scripting Interpreter).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep for shell-string process invocation; any match passing user input indicates input reaching a shell string.",
-        "command": "grep -rnE \"(system\\(|exec\\(|popen\\(|shell=True|Runtime\\.getRuntime\\(\\)\\.exec|ProcessBuilder\\(\\\".* .*\\\"\\))\" src/",
+        "instruction": "Grep for shell-string process invocation; any match passing user input indicates input reaching a shell string. The command prints file names, not the lines: open each file in an editor.",
+        "command": "grep -rlE 'system\\(|exec(Sync|File|FileSync|[lv]p?e?)?\\(|exec\\.Command|[Pp]open|proc_open|passthru\\(|spawn[A-Za-z]*\\(|getoutput\\(|shell[[:space:]]*[=:][[:space:]]*[Tt]rue|ProcessBuilder|Process\\.Start' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No user input reaches a shell string. Secure: native library call, or argument-array spawn with each arg a separate element. Single concatenated command string or shell=True with user data is INSECURE.",
-        "source": "OWASP OS Command Injection Defense Cheat Sheet"
+        "expected_output": "No user input reaches a shell string: false (secure). Secure: native library call, or argument-array spawn with each arg a separate element and no shell. Single concatenated command string, a shell called with the string as an argument (sh -c), or shell=True with user data is INSECURE (true). No output alone proves nothing: PHP, Ruby and Perl also run a command between backticks, which this search doesn't find, so ask the developers whether the application starts processes in another way. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -239,16 +239,16 @@
   {
     "option_name": "os_commands_avoided_or_arg_array_used",
     "option_description": "Whether OS-level operations use built-in library functions, or — when a process must spawn — argument-array invocation (separate args, no shell), an allow-listed command, validated args, and the -- option-terminator — the OS command-injection defense.",
-    "security_impact": "Protection that satisfies the countermeasure for \"OS command injection\" — when os_commands_avoided_or_arg_array_used is true, user data never becomes part of a shell string, mitigating OS command injection (CWE-78, T1059). The exposure fires when this protection is absent.",
+    "security_impact": "The exposure \"OS command injection\" fires when this is false. When this is true, user data never becomes part of a shell string, mitigating OS command injection (CWE-78, T1059).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep for process-spawn calls and confirm they use native library functions or argument-array form with each arg a separate element rather than a concatenated command string.",
-        "command": "grep -rnE \"(system\\(|exec\\(|popen\\(|shell=True|Runtime\\.getRuntime\\(\\)\\.exec|ProcessBuilder\\(\\\".* .*\\\"\\))\" src/",
+        "instruction": "Grep for process-spawn calls and confirm they use native library functions or argument-array form with each arg a separate element rather than a concatenated command string. The command prints file names, not the lines: open each file in an editor.",
+        "command": "grep -rlE 'system\\(|exec(Sync|File|FileSync|[lv]p?e?)?\\(|exec\\.Command|[Pp]open|proc_open|passthru\\(|spawn[A-Za-z]*\\(|getoutput\\(|shell[[:space:]]*[=:][[:space:]]*[Tt]rue|ProcessBuilder|Process\\.Start|subprocess' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No user input reaches a shell string. Secure: native library call, or argument-array spawn with each arg a separate element. Single concatenated command string or shell=True with user data is INSECURE.",
-        "source": "OWASP OS Command Injection Defense Cheat Sheet"
+        "expected_output": "True: only native library calls, or in every place an argument array without a shell, with a fixed or allow-listed command and validated arguments. A command string, a shell, a command that the user chooses, or user data in the arguments that nobody validates: false. No output alone proves nothing: ask the developers whether the application starts processes in another way. If they show that it starts none, true, with a note that says so and who showed it. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -260,16 +260,16 @@
   {
     "option_name": "native_deserialization_of_untrusted_data",
     "option_description": "Whether the application natively/binary-deserializes untrusted data (Java ObjectInputStream.readObject/XMLDecoder, Python pickle.load/yaml.load, PHP unserialize, .NET BinaryFormatter or TypeNameHandling != None) — the insecure-deserialization RCE root cause.",
-    "security_impact": "An OR-trigger for \"Insecure deserialization of untrusted data\" — this is the insecure inverse of the deserialization control: when native_deserialization_of_untrusted_data is true, gadget chains can reach remote code execution (T1190 Exploit Public-Facing Application). The exposure fires when this is true; the control is present only when pure-data formats or signed/allow-listed deserialization are used.",
+    "security_impact": "The exposure \"Insecure deserialization of untrusted data\" fires when this is true. Gadget chains can then reach remote code execution (T1190 Exploit Public-Facing Application). Pure-data formats such as JSON avoid this. A class allow-list or a signature lowers the risk, but doesn't change the answer here.",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Grep for native deserialization sinks; any match on attacker-controlled data indicates native deserialization of untrusted data.",
-        "command": "grep -rnE \"(ObjectInputStream|readObject\\(|XMLDecoder|pickle\\.loads?|yaml\\.load\\(|unserialize\\(|BinaryFormatter|TypeNameHandling)\" src/",
+        "command": "grep -rnoE 'ObjectInputStream|readObject\\(|XMLDecoder|XStream|enableDefaultTyping|activateDefaultTyping|[Pp]ickle\\.(loads?|Unpickler)|yaml\\.(unsafe_|full_)?load(_all)?\\(|unserialize\\(|Marshal\\.load|BinaryFormatter|LosFormatter|SoapFormatter|NetDataContractSerializer|TypeNameHandling(\\.[A-Za-z]+)?' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No native deserialization of untrusted data. Secure: JSON/XML parsing, yaml.safe_load, TypeNameHandling.None, ObjectInputStream with resolveClass allow-list. Any of the listed sinks on attacker-controlled data is INSECURE.",
-        "source": "OWASP Deserialization Cheat Sheet"
+        "expected_output": "Secure (false): JSON/XML parsing, yaml.safe_load or yaml.load with a safe loader, TypeNameHandling.None. Any other of the listed sinks on attacker-controlled data: true (INSECURE), also with a class allow-list or a signature, because \"Deserialization Class Allow-List Or Signed Payloads\" asks about those. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. No output with no error means only that none of these names is there: ask the developers whether a library deserializes this input natively. If none does, false. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -280,16 +280,16 @@
   },
   {
     "option_name": "deserialization_class_allowlist_or_signed_payloads",
-    "option_description": "Whether, where native serialization is unavoidable, deserialization is constrained by a class allow-list (resolveClass / serialization filter) and/or serialized blobs are signed (HMAC) and verified before deserialization, with hardcoded types.",
-    "security_impact": "Protection that satisfies the countermeasure for \"Insecure deserialization of untrusted data\" — when deserialization_class_allowlist_or_signed_payloads is true, gadget chains and tampered blobs are rejected before deserialization, mitigating deserialization RCE (T1190). It is the present-protection complement to native_deserialization_of_untrusted_data for that exposure.",
+    "option_description": "True when a class allow-list/filter (resolveClass / serialization filter) or a signature (HMAC) that is verified first constrains every native deserialization of this input. Both together are better. Also true when the input is never deserialized natively. JSON, and YAML read with a safe loader, don't count, unless the data can name the class to create.",
+    "security_impact": "The exposure \"Insecure deserialization of untrusted data\" fires when this is false. When this is true, gadget chains and tampered blobs are rejected before deserialization, mitigating deserialization RCE (T1190). The exposure also fires whenever \"Native Deserialization Of Untrusted Data\" is true, whatever the answer here.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm that where native serialization is required, the blob is signed (HMAC/digital signature) and verified before deserialization and that class types are hardcoded, not user-controlled.",
+        "instruction": "Find every place where this input is deserialized natively, and confirm that the blob's signature (HMAC/digital signature) is verified first or that a class allow-list limits the types.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Where native serialization is required, the blob is signed (HMAC/digital signature) and the signature is verified before deserialization; class types are hardcoded, not user-controlled.",
+        "expected_output": "True (secure): in every place, the signature is verified before deserialization, or a class allow-list limits the types. One of the two is enough; both together are better. Also true if the input is never deserialized natively. False (insecure): at least one place has neither.",
         "source": "OWASP Deserialization Cheat Sheet"
       }
     ],
@@ -302,15 +302,15 @@
   {
     "option_name": "xml_external_entities_disabled",
     "option_description": "Whether XML parsers disable DTDs / external entities (ideally DOCTYPE entirely): Java disallow-doctype-decl=true + FEATURE_SECURE_PROCESSING, .NET DtdProcessing.Prohibit / XmlResolver=null, Python defusedxml — preventing XXE file disclosure/SSRF.",
-    "security_impact": "Protection that satisfies the countermeasure for \"XXE and entity-expansion DoS\" — this is the primary attribute that rule keys on: when xml_external_entities_disabled is true, the parser will not resolve external entities, mitigating XXE file disclosure/SSRF (T1190). The exposure fires when this protection is absent — many parsers (notably Java JAXP) enable XXE by default.",
+    "security_impact": "The exposure \"XXE and entity-expansion DoS\" fires when this is false. When this is true, the parser will not resolve external entities. This is the primary protection against XXE file disclosure/SSRF (T1190). Many parsers (notably Java JAXP) enable XXE by default.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Grep for XML parser hardening directives; confirm parsers fed untrusted XML explicitly disable DOCTYPE/external entities.",
-        "command": "grep -rnE \"(disallow-doctype-decl|FEATURE_SECURE_PROCESSING|DtdProcessing|setExpandEntityReferences|defusedxml|external-general-entities|external-parameter-entities)\" src/",
+        "instruction": "Grep for XML parser hardening directives; confirm parsers fed untrusted XML refuse DOCTYPE/external entities.",
+        "command": "grep -rnoE 'disallow-doctype-decl|FEATURE_SECURE_PROCESSING|DtdProcessing(\\.[A-Za-z]+)?|XmlResolver|setExpandEntityReferences|defusedxml|resolve_entities|SUPPORT_DTD|IS_SUPPORTING_EXTERNAL_ENTITIES|ACCESS_EXTERNAL_[A-Z]+|external-(general|parameter)-entities' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Parser explicitly disables DOCTYPE/external entities (Java setFeature disallow-doctype-decl=true; .NET DtdProcessing.Prohibit; defusedxml in Python). Absence of hardening on a parser fed untrusted XML is INSECURE — many parsers enable XXE by default.",
+        "expected_output": "Parser explicitly disables DOCTYPE/external entities (Java setFeature disallow-doctype-decl=true; .NET DtdProcessing.Prohibit; defusedxml in Python): true. No hardening in the code: look up the default of this parser and version, because many parsers enable XXE by default. If it refuses DOCTYPE or external entities by default and the code doesn't switch them on, true. If it allows them, or nobody knows the default, INSECURE. If the developers show that no untrusted XML is parsed: true, with a note that says so and who showed it. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP XML External Entity Prevention Cheat Sheet"
       }
     ],
@@ -323,16 +323,16 @@
   {
     "option_name": "entity_expansion_limits_enforced",
     "option_description": "Whether XML parsing enforces entity-expansion limits (and ideally disallows DOCTYPE) — preventing billion-laughs / nested entity-expansion denial of service.",
-    "security_impact": "Protection that satisfies the countermeasure for \"XXE and entity-expansion DoS\" — when entity_expansion_limits_enforced is true, nested entity expansion cannot exhaust memory/CPU, mitigating the billion-laughs DoS facet of that exposure (T1499 Endpoint Denial of Service). It is the DoS-facet complement to xml_external_entities_disabled for the same exposure.",
+    "security_impact": "The exposure \"XXE and entity-expansion DoS\" fires when this is false. With limits, nested entity expansion cannot exhaust memory/CPU, mitigating the billion-laughs DoS (T1499 Endpoint Denial of Service). The limits cover the DoS side of the exposure and complement \"XML External Entities Disabled\", which belongs to the same exposure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Confirm the XML parser disallows DOCTYPE or enforces secure-processing / entity-expansion limits (e.g. defusedxml in Python, FEATURE_SECURE_PROCESSING in Java) on untrusted XML.",
-        "command": "grep -rnE \"(disallow-doctype-decl|FEATURE_SECURE_PROCESSING|DtdProcessing|setExpandEntityReferences|defusedxml|external-general-entities|external-parameter-entities)\" src/",
+        "command": "grep -rnoE 'disallow-doctype-decl|FEATURE_SECURE_PROCESSING|DtdProcessing(\\.[A-Za-z]+)?|MaxCharactersFromEntities|XmlResolver|setExpandEntityReferences|defusedxml|resolve_entities|SUPPORT_DTD|IS_SUPPORTING_EXTERNAL_ENTITIES|ACCESS_EXTERNAL_[A-Z]+|external-(general|parameter)-entities' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Parser explicitly disables DOCTYPE/external entities (Java setFeature disallow-doctype-decl=true; .NET DtdProcessing.Prohibit; defusedxml in Python). Absence of hardening on a parser fed untrusted XML is INSECURE — many parsers enable XXE by default.",
-        "source": "OWASP XML External Entity Prevention Cheat Sheet"
+        "expected_output": "The parser refuses DOCTYPE (disallow-doctype-decl=true, DtdProcessing.Prohibit), or limits the expansion (FEATURE_SECURE_PROCESSING, defusedxml, MaxCharactersFromEntities): true. Disabling only external entities (XmlResolver = null, external-general-entities=false) is not enough, because nested internal entities can still expand. In that case, and also without any hardening, look up the default of this parser and version: if it refuses DOCTYPE or limits the expansion and the code doesn't switch that off, true; if not, or if nobody knows, false. If the developers show that no untrusted XML is parsed: true, with a note that says so and who showed it. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -344,7 +344,7 @@
   {
     "option_name": "file_paths_canonicalized_and_contained",
     "option_description": "Whether user-controlled file paths/names are canonicalised and confined to an allow-listed base directory (server-defined paths, random/UUID names) — preventing path traversal / local file inclusion.",
-    "security_impact": "Protection that satisfies the path-traversal facet of the countermeasure for \"Path traversal and SSRF from un-allow-listed destinations\" — when file_paths_canonicalized_and_contained is true, ../ traversal cannot escape the intended base directory (CWE-73, T1083 File and Directory Discovery). That exposure's path-traversal trigger fires when this protection is absent.",
+    "security_impact": "The exposure \"Path traversal and SSRF from un-allow-listed destinations\" fires when this is false. When this is true, ../ traversal cannot escape the intended base directory (CWE-73). This covers the path-traversal side of the exposure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -365,15 +365,15 @@
   {
     "option_name": "outbound_fetch_destination_allowlisted",
     "option_description": "Whether server-side outbound requests built from user-supplied URLs/hosts are constrained by an allow-list of permitted schemes/hosts/ports, with HTTP redirects disabled or re-validated — preventing SSRF.",
-    "security_impact": "Protection that satisfies the SSRF facet of the countermeasure for \"Path traversal and SSRF from un-allow-listed destinations\" — this is the primary SSRF attribute that rule keys on: when outbound_fetch_destination_allowlisted is true, the server only fetches trusted destinations, mitigating SSRF (T1090 Proxy). That exposure's SSRF trigger fires when raw user URLs are fetched (this protection absent).",
+    "security_impact": "The exposure \"Path traversal and SSRF from un-allow-listed destinations\" fires when this is false. Without an allow-list, the server fetches raw user URLs. With an allow-list, the server only fetches trusted destinations. This is the primary protection against SSRF.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review outbound-fetch code to confirm the target host is validated against an allow-list of trusted hosts/schemes and that redirects are disabled or re-validated.",
+        "instruction": "Review outbound-fetch code to confirm the target is validated against an allow-list of trusted schemes, hosts and ports and that redirects are disabled or re-validated.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Outbound-fetch code validates the target host against an allow-list and rejects private/link-local/metadata ranges (169.254.169.254 included); redirects disabled or re-validated. Fetching a raw user URL is INSECURE.",
+        "expected_output": "Outbound-fetch code validates the scheme, host and port of the target against an allow-list; redirects disabled or re-validated (secure). A part that the code sets itself, such as always https, needs no check. If the user can choose the scheme or the port and nothing checks it: INSECURE. Whether private, link-local and metadata addresses are refused is asked in \"Private And Metadata Targets Blocked\". Fetching a raw user URL is INSECURE, and so is following redirects without a check, or only refusing certain addresses without an allow-list. Nobody can show the code: leave the question open. If the developers show that the server fetches no address that comes from user input: true, with a note that says so and who showed it.",
         "source": "OWASP Server Side Request Forgery Prevention Cheat Sheet"
       }
     ],
@@ -385,16 +385,16 @@
   },
   {
     "option_name": "private_and_metadata_targets_blocked",
-    "option_description": "Whether private (10/8, 172.16/12, 192.168/16, 127/8, ::1), link-local, and cloud-metadata (169.254.169.254, metadata.amazonaws.com) targets are rejected for outbound fetches, with network-layer egress restrictions as defense-in-depth.",
-    "security_impact": "Protection that satisfies the SSRF facet of the countermeasure for \"Path traversal and SSRF from un-allow-listed destinations\" — when private_and_metadata_targets_blocked is true, an attacker cannot pivot an outbound fetch to internal services or cloud metadata (T1090 Proxy). It is the internal-range complement to outbound_fetch_destination_allowlisted for that exposure's SSRF facet.",
+    "option_description": "Whether private (10/8, 172.16/12, 192.168/16, 127/8, ::1), link-local, and cloud-metadata (169.254.169.254, metadata.amazonaws.com) targets are rejected for outbound fetches, with network-layer egress restrictions as defense-in-depth. A fixed list of known public hosts counts too, if nothing else can be fetched and redirects are switched off or checked against the list.",
+    "security_impact": "The exposure \"Path traversal and SSRF from un-allow-listed destinations\" fires when this is false. When this is true, an attacker cannot pivot an outbound fetch to internal services or cloud metadata. Against SSRF, blocking the internal address ranges complements \"Outbound Fetch Destination Allow-Listed\".",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm outbound-fetch code rejects private/link-local/metadata ranges (including 169.254.169.254) and parses IPs with a vetted library.",
+        "instruction": "Confirm outbound-fetch code resolves the host name, rejects private/loopback/link-local/metadata ranges (including 169.254.169.254) and parses IPs with a vetted library. If the code fetches only from a fixed list of known public hosts, check the list instead: whether a user can add a host, whether an entry has a wildcard for a domain that others can use, and what happens with a redirect.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Outbound-fetch code validates the target host against an allow-list and rejects private/link-local/metadata ranges (169.254.169.254 included); redirects disabled or re-validated. Fetching a raw user URL is INSECURE.",
+        "expected_output": "The code resolves the host name and checks every resolved IP against the private, loopback, link-local and metadata ranges (169.254.169.254 included); redirects are disabled or checked again: true. Also true without this check of the addresses: the code fetches only from a fixed list of known public hosts, no user can add a host, no entry has a wildcard for a domain that others can use, and redirects are disabled or checked against the list. The server fetches addresses that come from user input, and neither of the two holds: false, for example if the code checks only the text of the address, follows redirects without a check, or leaves out one of these ranges. Nobody can show the code or the list: leave the question open. If the developers show that the server fetches no address that comes from user input: true, with a note that says so and who showed it.",
         "source": "OWASP Server Side Request Forgery Prevention Cheat Sheet"
       },
       {
@@ -403,7 +403,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Network-layer egress restrictions (firewall/segmentation) limit outbound traffic to legitimate destinations as defense-in-depth, independent of the app-layer allow-list.",
+        "expected_output": "Network-layer egress restrictions (firewall/segmentation) limit outbound traffic to legitimate destinations as defense-in-depth, independent of the app-layer allow-list. This is an additional protection. If it is missing, note it, but the answer of step 1 stays.",
         "source": "OWASP Server Side Request Forgery Prevention Cheat Sheet"
       }
     ],
@@ -416,15 +416,15 @@
   {
     "option_name": "upload_extension_allowlist_and_magic_byte_validation",
     "option_description": "Whether uploaded files are validated by an extension allow-list AND file-signature/magic-byte inspection of actual content (not trusting the client Content-Type) — a primary defense against web-shell upload.",
-    "security_impact": "Protection that satisfies the countermeasure for \"Unrestricted file upload (web shell)\" — this is the primary attribute that rule keys on: when upload_extension_allowlist_and_magic_byte_validation is true, disguised executables (.jpg.php, content-type spoofing) are rejected, mitigating web-shell upload (T1505.003 Server Software Component: Web Shell). The exposure fires when this protection is absent.",
+    "security_impact": "The exposure \"Unrestricted file upload (web shell)\" fires when this is false. When this is true, disguised executables (.jpg.php, content-type spoofing) are rejected. This is the primary protection against web-shell upload (T1505.003 Server Software Component: Web Shell).",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Grep the upload handler and confirm it checks an extension allow-list AND validates file signature/magic bytes from actual content, ignoring/validating the client Content-Type.",
-        "command": "grep -rnE \"(getOriginalFilename|getContentType\\(\\)|MultipartFile|UUID\\.randomUUID|magic|signature|FileTypeDetector)\" src/",
+        "command": "grep -rnoE 'getOriginalFilename|getContentType\\(\\)|MultipartFile|UUID\\.randomUUID|magic|signature|FileTypeDetector' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Upload handler checks an extension allow-list AND file signature/magic bytes, ignores/validates client Content-Type, renames to a random name (UUID), and writes outside the webroot to a non-executable dir. Trusting client Content-Type or using the user filename is INSECURE.",
+        "expected_output": "Upload handler checks an extension allow-list AND file signature/magic bytes, and doesn't trust the client's Content-Type: true. One of the two checks is missing, or only the Content-Type or a deny-list is checked: false. The stored name and the place are other questions. If the developers show that the application takes no uploads: true, with a note that says so and who showed it. No output alone proves nothing, because the handler can use other names: have the developers show it. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP File Upload Cheat Sheet"
       }
     ],
@@ -437,15 +437,15 @@
   {
     "option_name": "uploads_stored_nonexecutable_outside_webroot",
     "option_description": "Whether uploaded files are stored outside the webroot in a non-executable directory — so an uploaded file cannot be requested and executed as code.",
-    "security_impact": "Protection that satisfies the countermeasure for \"Unrestricted file upload (web shell)\" — when uploads_stored_nonexecutable_outside_webroot is true, even an uploaded executable cannot be served and run, mitigating web-shell execution (T1505.003). It is the storage-location complement to upload_extension_allowlist_and_magic_byte_validation for that exposure.",
+    "security_impact": "The exposure \"Unrestricted file upload (web shell)\" fires when this is false. When this is true, even an uploaded executable cannot be served and run, mitigating web-shell execution (T1505.003). The safe storage location complements \"Upload Extension Allow-List And Magic-Byte Validation\", which belongs to the same exposure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm the upload handler writes files outside the webroot to a non-executable directory rather than into an executable webroot path.",
-        "command": "grep -rnE \"(getOriginalFilename|getContentType\\(\\)|MultipartFile|UUID\\.randomUUID|magic|signature|FileTypeDetector)\" src/",
+        "instruction": "Confirm the upload handler writes files outside the webroot to a non-executable directory rather than into an executable webroot path. The command helps to find the handler: open it and read the path it writes to, then the web server's configuration.",
+        "command": "grep -rnoE 'getOriginalFilename|getContentType\\(\\)|MultipartFile|UUID\\.randomUUID|magic|signature|FileTypeDetector' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Upload handler checks an extension allow-list AND file signature/magic bytes, ignores/validates client Content-Type, renames to a random name (UUID), and writes outside the webroot to a non-executable dir. Trusting client Content-Type or using the user filename is INSECURE.",
+        "expected_output": "The files go outside the webroot (or to an object store) and nothing executes them there: true. They go into the webroot, or into a directory where the server runs scripts: false. The checks of the type and the name are other questions. If the developers show that the application takes no uploads: true, with a note that says so and who showed it. No output alone proves nothing, because the handler can use other names: have the developers show it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP File Upload Cheat Sheet"
       }
     ],
@@ -458,15 +458,15 @@
   {
     "option_name": "uploads_randomly_renamed",
     "option_description": "Whether uploaded files are renamed to a random/server-defined name (e.g. UUID) rather than retaining the user-supplied filename — defeating filename-based path/extension tricks and overwrite attacks.",
-    "security_impact": "Protection that contributes to the countermeasure for \"Unrestricted file upload (web shell)\" — when uploads_randomly_renamed is true, the user-supplied filename never drives storage path or extension, mitigating filename-based web-shell tricks (T1505.003). It is a defense-in-depth attribute behind upload_extension_allowlist_and_magic_byte_validation for that exposure.",
+    "security_impact": "The exposure \"Unrestricted file upload (web shell)\" fires when this is false. When this is true, the user-supplied filename never drives storage path or extension, mitigating filename-based web-shell tricks (T1505.003). Renaming is defense in depth behind \"Upload Extension Allow-List And Magic-Byte Validation\", which belongs to the same exposure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Confirm the upload handler renames files to a random name (e.g. UUID) and never uses the user-supplied filename as the stored name or path.",
-        "command": "grep -rnE \"(getOriginalFilename|getContentType\\(\\)|MultipartFile|UUID\\.randomUUID|magic|signature|FileTypeDetector)\" src/",
+        "command": "grep -rnoE 'getOriginalFilename|getContentType\\(\\)|MultipartFile|UUID\\.randomUUID|magic|signature|FileTypeDetector' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Upload handler checks an extension allow-list AND file signature/magic bytes, ignores/validates client Content-Type, renames to a random name (UUID), and writes outside the webroot to a non-executable dir. Trusting client Content-Type or using the user filename is INSECURE.",
+        "expected_output": "The handler stores each file under a random or server-defined name (such as a UUID) and never uses the user's file name for the stored name or path: true. The user's file name is used in the stored name or path: false. The checks of the type and the place are other questions. If the developers show that the application takes no uploads: true, with a note that says so and who showed it. No output alone proves nothing, because the handler can use other names: have the developers show it. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP File Upload Cheat Sheet"
       }
     ],
@@ -479,7 +479,7 @@
   {
     "option_name": "request_size_and_complexity_limits_enforced",
     "option_description": "Whether maximum request/field/upload sizes are enforced before processing and ZIP target path/level/estimated-unzip-size are validated pre-extraction — preventing oversized-payload DoS and decompression bombs.",
-    "security_impact": "Protection that satisfies the countermeasure for \"Oversized/complex-payload DoS and mass assignment\" — this is the primary attribute that rule keys on: when request_size_and_complexity_limits_enforced is true, unbounded bodies/fields/uploads and decompression bombs cannot exhaust resources, mitigating the DoS facet (T1499 Endpoint Denial of Service). That exposure's DoS trigger fires when this protection is absent.",
+    "security_impact": "The exposure \"Oversized/complex-payload DoS and mass assignment\" fires when this is false. When this is true, unbounded bodies/fields/uploads and decompression bombs cannot exhaust resources. This is the primary protection against the denial-of-service side of the exposure (T1499.003).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -500,7 +500,7 @@
   {
     "option_name": "redos_safe_regexes",
     "option_description": "Whether validation regexes are anchored (^...$), use bounded length quantifiers (e.g. {1,25}), and avoid catastrophic-backtracking wildcards (. / \\S over user input) — mitigating ReDoS.",
-    "security_impact": "Protection that satisfies the countermeasure for \"Oversized/complex-payload DoS and mass assignment\" — when redos_safe_regexes is true, catastrophic-backtracking cannot exhaust CPU, mitigating the ReDoS facet of that exposure (T1499 Endpoint Denial of Service). It is the regex-complexity complement to request_size_and_complexity_limits_enforced for the DoS facet.",
+    "security_impact": "The exposure \"Oversized/complex-payload DoS and mass assignment\" fires when this is false. With safe regexes, catastrophic backtracking cannot exhaust the CPU, mitigating ReDoS, a denial of service through regexes (T1499.003). Limiting the complexity of regexes complements \"Request Size And Complexity Limits Enforced\" against denial of service.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -521,15 +521,15 @@
   {
     "option_name": "bindable_field_allowlist_enforced",
     "option_description": "Whether request-to-object binding is restricted to an allow-list of bindable fields (Spring setAllowedFields, Rails strong params, .NET [Bind]) or routed through a DTO/view-model that omits sensitive fields — preventing mass assignment / over-posting.",
-    "security_impact": "Protection that satisfies the mass-assignment facet of the countermeasure for \"Oversized/complex-payload DoS and mass assignment\" — when bindable_field_allowlist_enforced is true, attackers cannot over-post sensitive fields (e.g. &isAdmin=true) for privilege escalation (T1190 Exploit Public-Facing Application). That exposure's mass-assignment trigger fires when request params auto-bind to a domain entity with no allow-list.",
+    "security_impact": "The exposure \"Oversized/complex-payload DoS and mass assignment\" fires when this is false. Request params then auto-bind to a domain entity with no allow-list. When this is true, attackers cannot over-post sensitive fields (e.g. &isAdmin=true) for privilege escalation (T1190 Exploit Public-Facing Application). This covers the mass-assignment side of the exposure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
         "instruction": "Grep controllers for a bindable-field allow-list or DTO binding; confirm request params are not auto-bound straight onto domain entities with sensitive fields.",
-        "command": "grep -rnE \"(setAllowedFields|@InitBinder|attr_accessible|permit\\(|\\$fillable|\\[Bind\\()\" src/",
+        "command": "grep -rnoE 'setAllowedFields|@InitBinder|attr_accessible|permit\\(|params\\.expect\\(|[$]fillable|\\[Bind\\(' src/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Controllers either bind to a DTO (sensitive fields absent) or declare an allow-list of bindable fields. Binding request params straight onto a domain entity with no allow-list is INSECURE — enables privilege-escalation over-posting.",
+        "expected_output": "Controllers either bind to a DTO (sensitive fields absent) or declare an allow-list of bindable fields. Binding request params straight onto a domain entity with no allow-list is INSECURE — enables privilege-escalation over-posting. The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error means that nothing was read.",
         "source": "OWASP Mass Assignment Cheat Sheet"
       }
     ],

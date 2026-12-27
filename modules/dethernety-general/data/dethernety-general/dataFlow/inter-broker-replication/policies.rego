@@ -8,7 +8,7 @@ _connection_cleartext_def := {
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
-    "score": 7.5,
+    "score": 8.1,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
@@ -181,7 +181,7 @@ _connection_server_not_authenticated_def := {
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
-    "score": 7.4,
+    "score": 8.1,
     "exploited_by": [
         {
             "label": "MitreAttackTechnique",
@@ -319,7 +319,7 @@ exposures contains connection_answers_not_recorded_finding if {
 
 _rogue_broker_unauthenticated_cluster_join_def := {
     "name": "Rogue broker / unauthenticated cluster join",
-    "description": "The cluster lets a node join, route or replicate without proving who it is or that it may: anonymous peers are accepted (MSK Unauthenticated.Enabled=true, Kafka allow.everyone.if.no.acl.found=true), cluster routes and gateways take peers without route authorization (NATS cluster/gateway without an authorization block, an inter-broker principal missing from super.users or ACLs), or geo-replication connects to peer clusters without a broker-client authentication plugin (Pulsar). An attacker-controlled node joins the cluster as a peer and reads or forges replicated partitions.",
+    "description": "The cluster lets a node join, route or replicate without proving who it is or that it may: anonymous peers are accepted (MSK Unauthenticated.Enabled=true, a Kafka listener without a sign-in), cluster routes and gateways take peers without route authorization (NATS cluster/gateway without an authorization block and without a tls block, an inter-broker principal missing from super.users or ACLs), or geo-replication connects to peer clusters without a broker-client authentication plugin (Pulsar). An attacker-controlled node joins the cluster as a peer and reads or forges replicated partitions.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "critical",
@@ -329,12 +329,6 @@ _rogue_broker_unauthenticated_cluster_join_def := {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
             "value": "T1565.002",
-            "attributes": {}
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1557",
             "attributes": {}
         }
     ],
@@ -430,9 +424,17 @@ _untrusted_spoofed_federation_or_geo_replication_peer_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1565.002",
+            "value": "T1557",
             "attributes": {
-                "justification": "An untrusted or spoofed federation or geo-replication peer sits in the cross-cluster replication path and can alter messages in transit before they land on the target cluster (Transmitted Data Manipulation, T1565.002)."
+                "justification": "Where the brokers don't verify that a peer is the cluster it is registered as, a system of the adversary poses as that peer and receives the replicated messages (Adversary-in-the-Middle, T1557)."
+            }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1565",
+            "attributes": {
+                "justification": "An untrusted cluster that was let in puts messages of its own into the replicated data (Data Manipulation, T1565)."
             }
         }
     ],

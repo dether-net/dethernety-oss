@@ -2,7 +2,7 @@
   {
     "option_name": "hardware_backed_credential_storage_used",
     "option_description": "Attests that tokens/credentials on this untrusted device live exclusively in the OS-protected, ideally hardware-backed keystore (iOS Keychain/Secure Enclave, Android Keystore/StrongBox, or EncryptedSharedPreferences) rather than in plaintext SharedPreferences, NSUserDefaults, plist, SQLite, or sandbox files.",
-    "security_impact": "One of the OR-triggers for the exposure \"Insecure local credential/token storage\" — fires when hardware_backed_credential_storage_used is false (is_false), meaning credentials are recoverable from a lost, stolen, or rooted device (ATT&CK T1552.001).",
+    "security_impact": "The exposure \"Insecure local credential/token storage\" fires when this is false. Credentials are then recoverable from a lost, stolen, or rooted device (ATT&CK T1552).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -32,20 +32,20 @@
   {
     "option_name": "tokens_in_plaintext_device_storage",
     "option_description": "Positive interpreted boolean — true when tokens, session credentials, or secrets are observed persisted in cleartext in app-readable device storage (SharedPreferences XML, NSUserDefaults, plist, plaintext SQLite, caches, or sandbox files) outside the keystore.",
-    "security_impact": "One of the OR-triggers for the exposure \"Insecure local credential/token storage\" — fires when tokens_in_plaintext_device_storage is true (is_true); polarity-safe positive boolean so the secure baseline stays silent (ATT&CK T1552).",
+    "security_impact": "The exposure \"Insecure local credential/token storage\" fires when this is true (ATT&CK T1552). The secure answer is false.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Examine app-readable storage on a test/rooted device for any cleartext token/credential/secret persisted outside the keystore.",
+        "instruction": "Sign in to the app with a test account on a test device. Then examine the storage that the app can read for a token, credential or secret in clear text outside the keystore. Note only the file and the name of the entry, not the value.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: Android keys created via Android Keystore (KeyStore.getInstance(\"AndroidKeyStore\")), preferably with setIsStrongBoxBacked(true) where available, and secrets stored via EncryptedSharedPreferences/Jetpack Security. iOS secrets in Keychain via SecItemAdd. Insecure (this attribute true): secrets found in SharedPreferences XML, NSUserDefaults, plist, plaintext SQLite, or app sandbox files.",
+        "expected_output": "Secure: Android keys created via Android Keystore (KeyStore.getInstance(\"AndroidKeyStore\")), preferably with setIsStrongBoxBacked(true) where available, and secrets stored via EncryptedSharedPreferences/Jetpack Security. iOS secrets in Keychain via SecItemAdd. Insecure (this attribute true): secrets found in SharedPreferences XML, NSUserDefaults, plist, plaintext SQLite, or app sandbox files. If a part of the storage can't be read, here or in the next step, or nobody can say what an entry is, leave the question open, unless a cleartext secret is found elsewhere.",
         "source": "Android Keystore system (Android Developers)"
       },
       {
         "type": "process_audit",
-        "instruction": "Static/dynamic review of the app sandbox for cleartext PII/tokens in caches, databases, logs, or WebView local storage.",
+        "instruction": "Static/dynamic review of the app sandbox for cleartext PII/tokens in caches, databases, logs, or WebView local storage. Use the same test account and device, and note only the file and the name of the entry.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -62,7 +62,7 @@
   {
     "option_name": "root_jailbreak_detection_enabled",
     "option_description": "Interpreted boolean — true when the app detects a rooted/jailbroken runtime and gates or restricts sensitive flows on a positive verdict (defence-in-depth).",
-    "security_impact": "One of the OR-triggers for the exposure \"No jailbreak/root detection or app-integrity attestation\" — fires when root_jailbreak_detection_enabled is false (is_false), so the app runs identically on a rooted/jailbroken device, silently undermining OS sandbox guarantees that protect the keystore and screen.",
+    "security_impact": "The exposure \"No jailbreak/root detection or app-integrity attestation\" fires when this is false, so the app runs identically on a rooted/jailbroken device, silently undermining OS sandbox guarantees that protect the keystore and screen.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -83,7 +83,7 @@
   {
     "option_name": "server_verified_app_integrity_attestation",
     "option_description": "Interpreted boolean — true when the backend server-side verifies the request comes from a genuine, untampered instance of the real app on a genuine device (Android Play Integrity deviceIntegrity/appLicensingVerdict; iOS App Attest DCAppAttestService assertion validated server-side) and the app resists tampering/repackaging.",
-    "security_impact": "An OR-trigger for TWO exposures — \"No jailbreak/root detection or app-integrity attestation\" and \"App repackaging & hardcoded-secret extraction\" — each firing when server_verified_app_integrity_attestation is false (is_false), where the server trusts any client claiming to be the app and a repackaged forged app is indistinguishable from the genuine one (ATT&CK T1036.001).",
+    "security_impact": "The exposures \"No jailbreak/root detection or app-integrity attestation\" and \"App repackaging & hardcoded-secret extraction\" fire when this is false (the server trusts any client claiming to be the app). A repackaged forged app is then indistinguishable from the genuine one.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -91,7 +91,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: backend validates a Play Integrity verdict (deviceIntegrity contains MEETS_DEVICE_INTEGRITY and/or MEETS_STRONG_INTEGRITY; appLicensingVerdict = LICENSED) and/or an iOS App Attest assertion server-side, rejecting/elevating-friction on failure. Insecure: server trusts any client claiming to be the app.",
+        "expected_output": "The backend validates a Play Integrity verdict (deviceIntegrity contains MEETS_DEVICE_INTEGRITY and/or MEETS_STRONG_INTEGRITY; appLicensingVerdict = LICENSED) and/or an iOS App Attest assertion server-side, rejecting/elevating-friction on failure: this half is in place. The server trusts any client claiming to be the app: false (insecure). For the other half, ask the app's owner which protection against tampering and repackaging the app has, such as a check of its own signature. Both halves in place: true (secure). No such protection: false (insecure). Nobody can say: leave the question open, unless the server check already means false.",
         "source": "Google Play Integrity API — verdicts (Android Developers)"
       },
       {
@@ -113,15 +113,15 @@
   {
     "option_name": "secrets_hardcoded_in_config_or_iac",
     "option_description": "True when long-lived API keys, signing secrets, or backend shared secrets are embedded in the app binary/resources (APK/IPA) or bundled config rather than provisioned at runtime over an authenticated channel.",
-    "security_impact": "One of the OR-triggers for the exposure \"App repackaging & hardcoded-secret extraction\" — fires when secrets_hardcoded_in_config_or_iac is true (is_true), since an attacker decompiles the package and recovers the secret by string/entropy analysis (ATT&CK T1036.001).",
+    "security_impact": "The exposure \"App repackaging & hardcoded-secret extraction\" fires when this is true, since an attacker decompiles the package and recovers the secret by string/entropy analysis.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Decompile the APK/IPA and run static analysis / string + entropy scanning over binary, resources, and bundled config.",
+        "instruction": "Decompile the APK/IPA of the current release and run a secret scanner that hides the values over the code, the binary, the resources and the bundled config. Don't list the strings of the app, because that shows the secrets too. For each finding, the app's owner says only what it is. Ask the owner also whether the app holds a key that the scan didn't find, for example in a file that the scanner skips.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: static analysis / string + entropy scan of the decompiled APK/IPA finds no long-lived API keys, private keys, or backend secrets; any per-device secret is provisioned at runtime over the authenticated channel. Insecure (this attribute true): secrets recoverable from the binary.",
+        "expected_output": "Secure: static analysis / string + entropy scan of the decompiled APK/IPA finds no long-lived API keys, private keys, or backend secrets, and the owner says that the app holds no other one; any per-device secret is provisioned at runtime over the authenticated channel. Insecure (this attribute true): secrets recoverable from the binary, or the owner knows of one that the scan didn't find. A scan that failed proves nothing. Check which files the scanner skips, such as binaries or archives. For these files, the owner's answer decides. If the owner can't say whether the app holds another one, or if nobody can say what a finding is, leave the question open, unless a real secret is found elsewhere.",
         "source": "OWASP Secrets Management Cheat Sheet"
       }
     ],
@@ -134,15 +134,15 @@
   {
     "option_name": "access_token_ttl_minutes",
     "option_description": "Lifetime of the mobile session's access token in minutes. Short-lived tokens bound the replay window of a token stolen off a lost or compromised device; long-lived tokens let a stolen bearer token be replayed until expiry.",
-    "security_impact": "One of the AND/OR conditions for the exposure \"Long-lived bearer token theft and replay\" — fires when access_token_ttl_minutes is greater than 60 (gt 60), making a stolen token replayable for a long window (ATT&CK T1528, T1550.001).",
+    "security_impact": "The exposure \"Long-lived bearer token theft and replay\" fires when the answer is above 60, \"Access Token Sender-Constrained\" is false, \"Refresh Token Rotation Enabled\" is false and \"Server-Side Token Revocation Supported\" is false. In this case a stolen token can be replayed for a long time (ATT&CK T1528, T1550.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Read the access-token lifetime from the authorization server / token issuance config and express it in minutes (the dossier frames token TTL as a server-side OAuth attestation, not a single device command).",
+        "instruction": "Read the access-token lifetime from the authorization server / token issuance config and express it in minutes (it is set on the server, so no single command on the device shows it). If this app's clients or scopes have different lifetimes, enter the longest one.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: short access-token TTL (minutes), refresh-token rotation with reuse-detection, and DPoP (RFC 9449) or mTLS (RFC 8705) binding tokens to the device key. Insecure: long-lived plain bearer tokens accepted from any client. The exposure fires when TTL exceeds 60 minutes.",
+        "expected_output": "Secure: short access-token TTL (minutes), refresh-token rotation with reuse-detection, and DPoP (RFC 9449) or mTLS (RFC 8705) binding tokens to the device key. Insecure: long-lived plain bearer tokens accepted from any client. A value above 60 minutes counts towards the exposure, which fires only if none of the three safeguards is in place: a sender-constrained token, refresh-token rotation, server-side revocation. Nobody can show the lifetime: leave the question open.",
         "source": "RFC 9700 — OAuth 2.0 Security Best Current Practice"
       }
     ],
@@ -157,7 +157,7 @@
   {
     "option_name": "sender_constrained",
     "option_description": "Whether the access token is sender-constrained (bound to the device's key via DPoP per RFC 9449 or mTLS per RFC 8705) rather than a plain bearer token replayable verbatim.",
-    "security_impact": "One of the conditions for the exposure \"Long-lived bearer token theft and replay\" — fires when sender_constrained is false (is_false), so a token exfiltrated from device storage/logs can be replayed verbatim from attacker hardware (ATT&CK T1550.001).",
+    "security_impact": "The exposure \"Long-lived bearer token theft and replay\" fires when this is false, \"Access Token TTL (Minutes)\" is above 60, \"Refresh Token Rotation Enabled\" is false and \"Server-Side Token Revocation Supported\" is false, so a token exfiltrated from device storage/logs can be replayed verbatim from attacker hardware (ATT&CK T1550.001).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -165,7 +165,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: short access-token TTL (minutes), refresh-token rotation with reuse-detection, and DPoP (RFC 9449) or mTLS (RFC 8705) binding tokens to the device key. Insecure: long-lived plain bearer tokens accepted from any client.",
+        "expected_output": "Access tokens are bound to the device key with DPoP (RFC 9449) or mTLS (RFC 8705), and the server rejects a token without the proof: true (secure). Plain bearer tokens, also short-lived ones: false (insecure). Nobody can say: leave the question open.",
         "source": "RFC 9700 — OAuth 2.0 Security Best Current Practice"
       }
     ],
@@ -178,7 +178,7 @@
   {
     "option_name": "refresh_token_rotation_enabled",
     "option_description": "Whether refresh tokens are rotated on use with reuse-detection (RFC 9700). Without rotation a stolen refresh token mints fresh access tokens indefinitely and replay goes undetected.",
-    "security_impact": "One of the conditions for the exposure \"Long-lived bearer token theft and replay\" — fires when refresh_token_rotation_enabled is false (is_false) (ATT&CK T1528).",
+    "security_impact": "The exposure \"Long-lived bearer token theft and replay\" fires when this is false, \"Access Token TTL (Minutes)\" is above 60, \"Access Token Sender-Constrained\" is false and \"Server-Side Token Revocation Supported\" is false (T1528).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -186,7 +186,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: short access-token TTL (minutes), refresh-token rotation with reuse-detection, and DPoP (RFC 9449) or mTLS (RFC 8705) binding tokens to the device key. Insecure: long-lived plain bearer tokens accepted from any client.",
+        "expected_output": "Refresh tokens are rotated on each use, and the reuse of a retired one is detected and triggers revocation: true (secure). No rotation, or rotation without reuse detection: false (insecure). The owner shows that the app gets no refresh tokens at all: true, with a note that says so and who showed it, if the access token lives 60 minutes or less. If it lives longer: false. Nobody can say: leave the question open.",
         "source": "RFC 9700 — OAuth 2.0 Security Best Current Practice"
       }
     ],
@@ -199,15 +199,15 @@
   {
     "option_name": "server_side_revocation_supported",
     "option_description": "Whether the backend exposes a server-side revocation/logout path that immediately invalidates a device's access and refresh tokens (e.g. on reported device loss/theft).",
-    "security_impact": "One of the conditions for the exposure \"Long-lived bearer token theft and replay\" — fires when server_side_revocation_supported is false (is_false), so stolen-token access persists until natural expiry with no recovery (ATT&CK T1528).",
+    "security_impact": "The exposure \"Long-lived bearer token theft and replay\" fires when this is false, \"Access Token TTL (Minutes)\" is above 60, \"Access Token Sender-Constrained\" is false and \"Refresh Token Rotation Enabled\" is false, so stolen-token access persists until natural expiry with no recovery (ATT&CK T1528).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm a server-side revocation/logout endpoint exists that immediately invalidates a device's access+refresh tokens on demand and the app supports remote/local wipe.",
+        "instruction": "Confirm a server-side revocation/logout endpoint exists that immediately invalidates a device's access+refresh tokens on demand.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: a server-side revocation/logout endpoint invalidates the device's access+refresh tokens immediately, and the app supports remote/local wipe of stored secrets. Insecure: revoked only by waiting for token expiry; no app-data wipe.",
+        "expected_output": "A server-side revocation/logout endpoint invalidates the device's access and refresh tokens immediately: true (secure). Tokens end only when they expire, or only the refresh token can be revoked: false (insecure). Whether the app can wipe its data doesn't change the answer. Nobody can say: leave the question open.",
         "source": "OWASP OAuth2 Cheat Sheet"
       }
     ],
@@ -220,16 +220,16 @@
   {
     "option_name": "excluded_from_device_backup",
     "option_description": "Attests sensitive data (tokens, credentials, PII) is excluded from OS/cloud device backups — Android android:allowBackup=\"false\" or backup/dataExtractionRules excluding secret stores, and iOS Keychain items using a ...ThisDeviceOnly accessibility class.",
-    "security_impact": "One of the OR-triggers for the exposure \"Sensitive data leakage via backups, logs, clipboard, screen capture\" — fires when excluded_from_device_backup is false (is_false), so secrets ride into backups and leak to an attacker who restores/harvests them (ATT&CK T1115).",
+    "security_impact": "The exposure \"Sensitive data leakage via backups, logs, clipboard, screen capture\" fires when this is false, so secrets ride into backups and leak to an attacker who restores/harvests them (ATT&CK T1115).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the AndroidManifest for allowBackup (and dataExtractionRules/fullBackupContent).",
-        "command": "grep -i allowBackup AndroidManifest.xml",
+        "command": "grep -noE 'android:(allowBackup|fullBackupContent|dataExtractionRules)=\"[^\"]*\"' AndroidManifest.xml",
         "file_path": "AndroidManifest.xml",
         "navigation": null,
-        "expected_output": "Secure: android:allowBackup=\"false\" (or fullBackupContent/dataExtractionRules excluding secret stores). Insecure: allowBackup=\"true\" with secrets in backed-up paths. iOS: secrets use ...ThisDeviceOnly Keychain accessibility so they are never written to iCloud backups.",
-        "source": "Apple — kSecAttrAccessibleWhenUnlockedThisDeviceOnly"
+        "expected_output": "android:allowBackup=\"false\": secure for Android. allowBackup=\"true\", or no allowBackup line, because the default is true: open each rules file that fullBackupContent or dataExtractionRules names, and see whether it keeps the secret stores and PII out of the backup. It does: secure for Android. No rules file, or one that leaves them in, with secrets or PII in backed-up paths: false (insecure). Ask the app's owner where the app keeps PII, on Android and on iOS: PII in a file or database that is backed up means false. Nobody can say: leave the question open, unless something else already means false. An error means that nothing was read. iOS: secrets use ...ThisDeviceOnly Keychain accessibility so they are never written to iCloud backups.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -250,7 +250,7 @@
   {
     "option_name": "screen_capture_protection_enabled",
     "option_description": "Attests sensitive screens block screenshots/screen-recording and resist overlay/tapjacking — Android FLAG_SECURE on sensitive windows (plus filterTouchesWhenObscured), and iOS hides/blurs sensitive content in the app-switcher snapshot.",
-    "security_impact": "One of the OR-triggers for the exposure \"Sensitive data leakage via backups, logs, clipboard, screen capture\" — fires when screen_capture_protection_enabled is false (is_false), so sensitive screens are freely screenshot/recorded/overlaid (ATT&CK T1115).",
+    "security_impact": "The exposure \"Sensitive data leakage via backups, logs, clipboard, screen capture\" fires when this is false, so sensitive screens are freely screenshot/recorded/overlaid (ATT&CK T1115).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -271,7 +271,7 @@
   {
     "option_name": "sensitive_clipboard_hygiene",
     "option_description": "Attests secret-entry fields enforce clipboard/keyboard hygiene — secrets are not auto-copied to the shared clipboard and secret fields use secure/no-suggestion input types (iOS isSecureTextEntry / autocorrectionType=.no; Android inputType textNoSuggestions/textPassword).",
-    "security_impact": "One of the OR-triggers for the exposure \"Sensitive data leakage via backups, logs, clipboard, screen capture\" — fires when sensitive_clipboard_hygiene is false (is_false), so passwords/tokens land on the shared clipboard or keyboard cache readable by other apps (ATT&CK T1115).",
+    "security_impact": "The exposure \"Sensitive data leakage via backups, logs, clipboard, screen capture\" fires when this is false, so passwords/tokens land on the shared clipboard or keyboard cache readable by other apps (ATT&CK T1115).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -292,15 +292,15 @@
   {
     "option_name": "secrets_masked_in_logs",
     "option_description": "Attests credentials, tokens, and PII are excluded/masked from device logs (logcat / NSLog / crash-reporting SDKs) and debug logging is stripped from release builds.",
-    "security_impact": "One of the OR-triggers for the exposure \"Sensitive data leakage via backups, logs, clipboard, screen capture\" — fires when secrets_masked_in_logs is false (is_false), so secrets are written to device logs readable on a rooted device or harvested by crash services (CWE-532, ATT&CK T1115).",
+    "security_impact": "The exposure \"Sensitive data leakage via backups, logs, clipboard, screen capture\" fires when this is false, so secrets are written to device logs readable on a rooted device or harvested by crash services (CWE-532, ATT&CK T1115).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Capture device logs on a test device and grep for secrets at runtime; confirm release builds strip debug logging.",
-        "command": "adb logcat | grep -iE 'token|password|authorization|bearer'",
+        "instruction": "On a test device with a test account, use the app, then count the log lines that name a credential. Do not print them. Confirm that release builds strip debug logging.",
+        "command": "adb logcat -d --pid=\"$(adb shell pidof -s <package>)\" | grep -ciE 'token|password|authorization|bearer'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: no credentials/tokens/PII appear in device logs at any verbosity; debug logging stripped from release builds. Insecure: secrets visible in logcat/NSLog or shipped to a crash service.",
+        "expected_output": "0: no logcat line has one of these four words. That alone isn't enough. Above 0, find the app's own log calls in the source and see whether they write the value: a value in the log is insecure, a mask or only the name is not. An adb error means that no device was read, or that the app is not running. Ask the app's owner also whether the app logs PII, what the iOS app writes with NSLog, what the crash-reporting SDK sends, and whether release builds strip debug logging. No unmasked secret or PII in any of them, and debug logging is stripped: true (secure). Otherwise: false (insecure). Nobody can say: leave the question open, unless something else already means false.",
         "source": "MITRE CWE-532 Insertion of Sensitive Information into Log File"
       }
     ],
@@ -313,7 +313,7 @@
   {
     "option_name": "deep_link_origin_validated",
     "option_description": "Interpreted boolean — deep-link / custom-URL-scheme / intent handlers validate the origin and parameters of the inbound link and re-check authorization server-side before acting.",
-    "security_impact": "One of the OR-triggers for the exposure \"Malicious deep link & untrusted client-supplied data\" — fires when deep_link_origin_validated is false (is_false), where a crafted link or intent drives a sensitive action or leaks data without checks (ATT&CK T1204.001).",
+    "security_impact": "The exposure \"Malicious deep link & untrusted client-supplied data\" fires when this is false. A crafted link or intent can then drive a sensitive action or leak data without checks.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -334,7 +334,7 @@
   {
     "option_name": "deep_link_url_scheme_validation",
     "option_description": "Enum over the deep-link/URL-scheme validation posture: 'validated_authorized' (handlers validate origin+params, prefer verified App Links, minimize exported components) vs 'unvalidated_deep_links' (a crafted link/intent triggers sensitive actions or leaks data without checks).",
-    "security_impact": "One of the OR-triggers for the exposure \"Malicious deep link & untrusted client-supplied data\" — fires when deep_link_url_scheme_validation equals \"unvalidated_deep_links\" (eq) (ATT&CK T1204.001).",
+    "security_impact": "The exposure \"Malicious deep link & untrusted client-supplied data\" fires when the answer is \"unvalidated_deep_links\".",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -355,7 +355,7 @@
   {
     "option_name": "server_side_allowlist_validation",
     "option_description": "Interpreted boolean — the backend re-validates every request from the untrusted mobile client with allow-list input validation and authorization independent of any client-side gate.",
-    "security_impact": "One of the OR-triggers for the exposure \"Malicious deep link & untrusted client-supplied data\" — fires when server_side_allowlist_validation is false (is_false), where the backend relies on client-supplied input being well-formed or on the app to enforce business rules (ATT&CK T1190).",
+    "security_impact": "The exposure \"Malicious deep link & untrusted client-supplied data\" fires when this is false, where the backend relies on client-supplied input being well-formed or on the app to enforce business rules.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -376,7 +376,7 @@
   {
     "option_name": "client_asserted_state_trusted_serverside",
     "option_description": "Interpreted boolean — whether the backend trusts client-asserted state (entitlements, prices, identifiers, geofence/jailbreak/integrity claims) supplied by the mobile app. The secure posture is false (client claims are advisory; the server is the authority).",
-    "security_impact": "One of the OR-triggers for the exposure \"Malicious deep link & untrusted client-supplied data\" — fires when client_asserted_state_trusted_serverside is true (is_true), so a tampered or instrumented app bypasses enforcement (ATT&CK T1190).",
+    "security_impact": "The exposure \"Malicious deep link & untrusted client-supplied data\" fires when this is true, so a tampered or instrumented app bypasses enforcement.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -396,16 +396,16 @@
   },
   {
     "option_name": "biometric_local_auth_gates_secrets",
-    "option_description": "Interpreted attestation — access to keystore-held secrets and sensitive in-app actions is gated behind a device biometric/local-auth challenge (Android BiometricPrompt before key use; iOS Keychain items with a biometry-bound SecAccessControl, e.g. .biometryCurrentSet).",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing local-auth (biometric) gating of secrets\" — fires when biometric_local_auth_gates_secrets is false (is_false), so secrets are usable with no challenge on a momentarily-unlocked or stolen device (ATT&CK T1552).",
+    "option_description": "Interpreted attestation — access to keystore-held secrets and sensitive in-app actions is gated behind a device biometric/local-auth challenge (Android BiometricPrompt before key use; iOS Keychain items with a biometry-bound SecAccessControl, e.g. .biometryCurrentSet). The passcode of the device counts as such a challenge too. A validity time after the challenge counts only if it is at most five minutes.",
+    "security_impact": "The exposure \"Missing local-auth (biometric) gating of secrets\" fires when this is false, so secrets are usable with no challenge on a momentarily-unlocked or stolen device.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Confirm access to keystore-held secrets and sensitive in-app actions requires a fresh biometric/local-auth challenge.",
+        "instruction": "Confirm access to keystore-held secrets and sensitive in-app actions requires a fresh biometric/local-auth challenge. Ask the app's developers for each secret and each sensitive action how long it can be used after a challenge until the next one is needed. The guide for the question \"Keystore Keys Bound To User Authentication\" names the settings for this on Android and iOS.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: Android keys created with setUserAuthenticationRequired(true) (BiometricPrompt before use); iOS Keychain items with biometry-bound access control (SecAccessControl, .biometryCurrentSet). Insecure: secrets usable with no local-auth challenge.",
+        "expected_output": "Secure, if the time below holds too: Android keys created with setUserAuthenticationRequired(true) (BiometricPrompt before use); iOS Keychain items with an access control for biometry, for userPresence, which also accepts the passcode of the device, or for this passcode alone (SecAccessControl, for example .biometryCurrentSet or .userPresence); and the sensitive actions in the app ask for the challenge too. The time: each secret and each sensitive action needs a new challenge at every use, or at the latest five minutes after the last challenge. Unlocking the device can count as this challenge: on Android for a key that accepts this way of unlocking, on iOS for an app that accepts the last unlocking by fingerprint. The five minutes then run from the unlocking. Insecure: a secret or a sensitive action usable with no local-auth challenge, or with one that is more than five minutes old, also if the key or item itself is created as described. For a secret, a prompt that only the app shows isn't enough: if the key or item itself isn't created as described, it is insecure. For a sensitive action, the app's own prompt is enough. One that fails is enough, on Android or on iOS. Nobody can say whether a secret or a sensitive action needs a challenge, how the key or item is created, or how long a challenge stays valid: leave the question open, unless something else already means insecure.",
         "source": "Android Keystore system (Android Developers)"
       }
     ],
@@ -417,16 +417,16 @@
   },
   {
     "option_name": "keys_bound_to_user_authentication",
-    "option_description": "Interpreted attestation — keystore keys protecting secrets are cryptographically bound to user authentication so the OS will not release/use them without a fresh local-auth challenge (Android setUserAuthenticationRequired(true); iOS SecAccessControl with biometry/userPresence enforced by the Secure Enclave).",
-    "security_impact": "One of the OR-triggers for the exposure \"Missing local-auth (biometric) gating of secrets\" — fires when keys_bound_to_user_authentication is false (is_false), leaving keys usable on a stolen unlocked device (ATT&CK T1552).",
+    "option_description": "Interpreted attestation — keystore keys protecting secrets are cryptographically bound to user authentication so the OS will not release/use them without a fresh local-auth challenge (Android setUserAuthenticationRequired(true); iOS SecAccessControl with biometry/userPresence enforced by the Secure Enclave). A validity time after the challenge counts only if it is at most five minutes. The device passcode counts as a challenge too.",
+    "security_impact": "The exposure \"Missing local-auth (biometric) gating of secrets\" fires when this is false. This leaves keys usable on a stolen unlocked device.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Inspect how keystore keys are created to confirm they are auth-bound so the OS/Secure Enclave will not use them without a fresh local-auth challenge.",
+        "instruction": "Inspect how keystore keys are created to confirm they are auth-bound so the OS/Secure Enclave will not use them without a fresh local-auth challenge. Ask the app's developers for each key or Keychain item that protects a secret how it is created, and how long a challenge stays valid for it, in minutes. On Android, these are setUserAuthenticationRequired and the timeout in setUserAuthenticationParameters, or the value in the older method. On iOS, these are the access control, touchIDAuthenticationAllowableReuseDuration, and whether the app keeps its LAContext and uses it again.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Secure: Android keys created with setUserAuthenticationRequired(true) (BiometricPrompt before use); iOS Keychain items with biometry-bound access control (SecAccessControl, .biometryCurrentSet). Insecure: secrets usable with no local-auth challenge.",
+        "expected_output": "Secure, if the times below hold too: Android keys created with setUserAuthenticationRequired(true) (BiometricPrompt before use); iOS keys or Keychain items with an access control for biometry, userPresence or the passcode of the device (SecAccessControl, for example .biometryCurrentSet or .userPresence). In the code, the values of these settings stand in seconds: five minutes are 300. Insecure: secrets usable with no local-auth challenge. Android: a key without setUserAuthenticationRequired(true) never asks, so it is insecure, whatever its timeout is. With it, a timeout of 0 or no value in setUserAuthenticationParameters asks for a challenge at every use, and so does -1 in the older method: secure. Any other value is a validity time: secure if it is at most five minutes, insecure if it is longer. The time counts from the last sign-in that the key accepts, the unlocking of the device included. iOS: an item or key without an access control for biometry, userPresence or the passcode of the device never asks, so it is insecure, whatever the times are. A prompt that the app shows by itself before it reads such an item doesn't change this. With such an access control, two more things have to hold. First, touchIDAuthenticationAllowableReuseDuration isn't set, which means 0, or is at most five minutes. It counts from the last unlocking of the device by fingerprint, which counts as the challenge here. Second, the app doesn't use a kept LAContext again, or drops it at most five minutes after the challenge. If the app uses both, add the two times: together they may be at most five minutes, because the unlocking can already be the challenge. A kept LAContext gets no new challenge, whatever the setting says, so an app that uses it for longer is insecure. One key or item that fails makes the answer insecure, on Android or on iOS. Nobody can say how a key is created or how long a challenge stays valid: leave the question open, unless something else already means insecure.",
         "source": "Android Keystore system (Android Developers)"
       }
     ],
@@ -445,7 +445,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "The copy encrypted by the app, such as AES-GCM under a key held in the Android Keystore or iOS Keychain, means Application or field level. The copy found in cleartext in any of those places means None.",
+        "expected_output": "The copy encrypted by the app, such as AES-GCM under a key held in the Android Keystore or iOS Keychain, means Application or field level. The copy found in cleartext in any of those places means Storage level (disk, TDE, SSE) if the device's own storage encryption is on, otherwise None. iPhones and iPads always encrypt their storage, and so do Android devices that came with Android 10 or later. Only for older Android devices ask whether it is on. If the app runs on such devices too and nobody can say, leave the question open.",
         "source": "OWASP Cryptographic Storage Cheat Sheet"
       }
     ]

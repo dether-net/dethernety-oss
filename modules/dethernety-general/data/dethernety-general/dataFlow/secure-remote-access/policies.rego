@@ -392,7 +392,7 @@ exposures contains _split_tunnel_dns_traffic_leak_bridging_trust_zones_def if {
 
 _no_device_posture_endpoint_health_attestation_def := {
     "name": "No device posture / endpoint health attestation",
-    "description": "Admission to the tunnel/bastion is granted on user credential alone with no managed-device, EDR, patch, or disk-encryption signal, so a malware-infected or unmanaged endpoint becomes a trusted-zone foothold.",
+    "description": "Admission to the tunnel/bastion is granted without a managed device, or without a check of all four signals (patch level, EDR, disk encryption, version of the system) that keeps out a device that fails, so a malware-infected or unmanaged endpoint becomes a trusted-zone foothold.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",

@@ -1,162 +1,563 @@
 [
   {
-    "attribute_name": "access_audit_trail_enabled",
-    "option_name": "Access audit trail enabled",
+    "option_name": "access_audit_trail_enabled",
+    "option_description": "True when access to the customer data is logged on every store that holds it, reads as well as changes. A log of sign-ins or of administrator actions alone is not enough.",
+    "security_impact": "The exposure \"Audit-log tampering\" fires when this is false (ATT&CK T1070). Without such a log, nobody can say afterwards who read which data.",
     "how_to_obtain": [
-      "Verify per NIST SP 800-53 AU-2 / AU-3 that every read of the PII store is logged with subject, object, timestamp, and source; review the data-store's audit configuration (e.g. PostgreSQL pgaudit, MySQL audit plugin, MongoDB auditLog, AWS CloudTrail data events on S3/RDS/DynamoDB).",
-      "Run a benign authenticated SELECT against a PII table and confirm a record appears in the audit sink within the documented latency window — absence proves the trail is off (source: OWASP Logging Cheat Sheet, 'Event Attributes' section).",
-      "Cross-check against PCI DSS v4.0 Req 10.2.1.1 (all individual access to cardholder data is logged) and CIS Controls v8 Safeguard 8.5 (collect detailed audit logs).",
-      "Insecure value (false) is an OR-trigger of the 'Audit-log tampering' exposure — without the trail there is nothing for an attacker to tamper with, but the underlying detection gap is the same."
+      {
+        "type": "process_audit",
+        "instruction": "List every store that holds this data with its owner, for example databases, object storage, file shares and exports. Have the owner show for each one the setting that logs access.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: on every store, reads and changes are logged with who, what, when and from where. One store without such a log: false. Nobody can show it for a store: leave the question open, unless another one already means false.",
+        "source": "NIST SP 800-53 Rev 5 AU-2, AU-3"
+      },
+      {
+        "type": "command",
+        "instruction": "For data in Amazon S3, read which events the CloudTrail trail records.",
+        "command": "aws cloudtrail get-event-selectors --trail-name <trail-name>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Data events (or advanced selectors) for AWS::S3::Object cover the bucket with this data, read and write: this store is logged (supports true), if the trail is switched on; the last step shows whether records arrive. Only writes or only reads, only management events, or another bucket: this trail doesn't log all access to it, so false, unless another log does. An error: nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "For data in Azure Blob Storage, list the diagnostic settings of its blob service.",
+        "command": "az monitor diagnostic-settings list --resource <storage-account-resource-id>/blobServices/default",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The log categories StorageRead, StorageWrite and StorageDelete are on, or the category group allLogs is, and they go to a workspace, an archive or another log system: this store is logged (supports true). For another category group, such as audit, look up in the portal whether it holds these categories. No such setting, or one of the three is missing: false, unless another log does it. An error: nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner show that records really arrive: a recent one of an ordinary read, with its time and account, without the customer's data. Don't start a query for it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A recent record for each store: the log works. A store is read every day and has no record: false. A store is seldom read and has no record: that alone says nothing, so the steps before decide.",
+        "source": "OWASP Logging Cheat Sheet"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "audit_log_tamper_evident",
-    "option_name": "Audit log tamper-evident",
+    "option_name": "audit_log_tamper_evident",
+    "option_description": "True when a later change or deletion in the logs about access to the customer data would be noticed, or is not possible: storage that can only be added to or written once, or records that are chained or signed.",
+    "security_impact": "The exposure \"Audit-log tampering\" fires when this is false (ATT&CK T1070). An attacker who reaches the data can then also remove the traces of reading it.",
     "how_to_obtain": [
-      "Verify NIST SP 800-53 AU-9 evidence: audit logs are shipped to an append-only / WORM sink (S3 Object Lock, Azure Blob immutability, GCS Bucket Lock, dedicated SIEM with retention lock), and data-plane admins cannot modify or delete log entries.",
-      "Confirm cryptographic integrity: hash-chained / signed log streams (e.g. AWS CloudTrail log file validation via `aws cloudtrail validate-logs`, journald FSS, syslog-ng disk-buffer with HMAC).",
-      "Cross-check against PCI DSS v4.0 Req 10.3.2 (audit log files protected from modification) and Req 10.3.4 (file-integrity monitoring on logs).",
-      "Insecure value (false) is an OR-trigger of the 'Audit-log tampering' exposure — maps to MITRE ATT&CK T1562.008 (Disable or Modify Cloud Logs)."
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner of the logs show where the access logs of each store are kept, and what protects them there from a change or a deletion.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: all of these logs are in storage that can only be added to or written once, or their records are chained or signed, so that a change shows. One log that somebody can change or delete unnoticed: false. Nobody can show it: leave the question open, unless another log already means false.",
+        "source": "NIST SP 800-53 Rev 5 AU-9"
+      },
+      {
+        "type": "command",
+        "instruction": "For logs that AWS CloudTrail writes to S3, read whether the log files are signed and whether the bucket has Object Lock.",
+        "command": "aws cloudtrail describe-trails --query 'trailList[].{name: Name, validation: LogFileValidationEnabled}'; aws s3api get-object-lock-configuration --bucket <log-bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "validation true for the trail that logs these stores: a changed or deleted log file can be found (supports true). ObjectLockEnabled with a default retention in the mode COMPLIANCE: the files can't be deleted before it ends (supports true). In the mode GOVERNANCE, accounts with the right s3:BypassGovernanceRetention can still delete them, so it counts only if nobody has that right. One of the two, validation or Object Lock, is enough. validation false, and ObjectLockConfigurationNotFoundError or no default retention: false for these logs, unless something else protects them. An empty list of trails: ask where the logs are written. Another error: that part wasn't read.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "audit_management_restricted_to_privileged_subset",
-    "option_name": "Audit management restricted to privileged subset (separation of duties)",
+    "option_name": "audit_management_restricted_to_privileged_subset",
+    "option_description": "True when only a few people can change, shorten or delete the logs about access to the customer data, and none of them works with the data itself.",
+    "security_impact": "The exposure \"Audit-log tampering\" fires when this is false (ATT&CK T1070). Somebody who reads or changes the data can then also remove the evidence.",
     "how_to_obtain": [
-      "Per NIST SP 800-53 AU-9(4) separation of duties: list the IAM principals with permissions to rotate, delete, or reconfigure the audit-log sink and confirm they are disjoint from the data-plane principals who can read/write PII.",
-      "Inspect IAM policies — e.g. `aws iam simulate-principal-policy` against `logs:DeleteLogGroup` / `s3:PutBucketPolicy` on the log bucket; Azure RBAC `Microsoft.Insights/*` role assignments — data-plane admins must NOT hold these.",
-      "Review PCI DSS v4.0 Req 10.3.1 (read access to audit logs limited to job-related need) and Req 6.4.2 / 7.2 (separation of duties between development, operations, and audit).",
-      "Insecure (false) — same principal can both touch the data and erase the evidence — is an OR-trigger of the 'Audit-log tampering' exposure."
+      {
+        "type": "process_audit",
+        "instruction": "Have the administrators give two lists. The first: people and service accounts that can switch the logging off, change its settings, or shorten or delete the logs. The second: people and service accounts that can read or change the customer data. Rights through groups count too.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: the first list is short and named, and nobody stands on both. Somebody on both lists: false. This includes a standing role above both sides, such as an administrator of the whole platform or cloud account. A role that somebody has to activate for a limited time doesn't count. The first list is long, or holds a large group that doesn't need these rights: false too, because they aren't limited to a few. Nobody can give both lists: leave the question open.",
+        "source": "NIST SP 800-53 Rev 5 AU-9(4)"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "In a cloud, have the administrators check the first list against the rights that allow it. In AWS these include cloudtrail:StopLogging, cloudtrail:DeleteTrail, cloudtrail:UpdateTrail, cloudtrail:PutEventSelectors and logs:DeleteLogGroup, and every right to delete files in the bucket with the logs, to change its policy (s3:PutBucketPolicy) or to shorten how long it keeps them. In Azure, look for roles that can change the diagnostic settings (Microsoft.Insights) or the store of the logs.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Everybody who holds such a right stands on the first list: judge it as in the step before. Somebody is missing there: add them and compare the lists again.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "bulk_export_monitored_and_alerted",
-    "option_name": "Bulk export anomaly monitoring and alerting",
+    "option_name": "bulk_export_monitored_and_alerted",
+    "option_description": "True when unusually large reads or exports of the customer data raise an alert, for example by the number of rows, the volume or the number of queries. A log that nobody watches is not enough.",
+    "security_impact": "The exposure \"Bulk exfiltration without DLP or egress monitoring\" fires when this is false (ATT&CK T1567). Somebody with a valid or stolen account can then copy the whole customer table without being noticed.",
     "how_to_obtain": [
-      "Review the monitoring stack for volumetric anomaly rules on the PII store: row-count thresholds, byte-volume baselines, query-cardinality alerts (e.g. CloudWatch metric alarms on `BytesDownloaded` for S3, Datadog DB query-volume monitors, Splunk anomaly detection on SELECT row counts).",
-      "Run a synthetic bulk-export test: SELECT 10x the normal page size, or perform an S3 ListObjects + bulk GetObject, and confirm an alert fires within the documented SLA (source: OWASP Logging Cheat Sheet, 'Event Monitoring' section).",
-      "Cross-check against CIS Controls v8 Safeguard 13.3 (Deploy a Network Intrusion Detection Solution) and Safeguard 8.11 (Conduct Audit Log Reviews).",
-      "Insecure (false) is an OR-trigger of the 'Bulk exfiltration without DLP or egress monitoring' exposure — maps to MITRE ATT&CK T1030 (Data Transfer Size Limits) detection gap."
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner of the monitoring show, for each store with this data, the rule for unusually large reads or exports: what it measures, from which value on it reacts, and who gets the alert.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: every store has such a rule, it is on, and the alert reaches somebody who acts on it. One store without a rule, or a rule without an alert: false. Nobody can show it: leave the question open, unless another store already means false.",
+        "source": "OWASP Logging Cheat Sheet"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask for an earlier alert, or for the record of a test that the owner made with made-up data. Don't start a large export to try it out.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "An alert or a test that arrived: the rule works for this store (supports true). A test, or an unplanned export above the value of the rule, raised no alert: false. A planned export that the rule leaves out on purpose, such as the nightly backup, doesn't count. No alert and no test yet: that alone says nothing, so the step before decides.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "dlp_egress_controls_enabled",
-    "option_name": "DLP / egress controls on PII outbound paths",
+    "option_name": "dlp_egress_controls_enabled",
+    "option_description": "True when the ways out of the store (interfaces, SQL access, exports) are checked for customer data, and an unauthorized transfer of large amounts is blocked. A control that only reports is false.",
+    "security_impact": "The exposure \"Bulk exfiltration without DLP or egress monitoring\" fires when this is false (ATT&CK T1567). An attacker or an insider can then send the customer data to a web service or a cloud store, and nothing stops it.",
     "how_to_obtain": [
-      "Inspect the DLP coverage matrix: every outbound channel (HTTP API, SQL export, email, cloud-storage upload, removable media) has detection patterns for PII/PAN/health-data with block-or-quarantine action (source: CIS Controls v8 Safeguard 3.13 Deploy a Data Loss Prevention Solution).",
-      "Run a synthetic exfil test: upload a marked test PII payload (canary records, marked-credit-card test BIN) to an external web service and confirm the egress is blocked or alerts (source: MITRE ATT&CK T1567 Exfiltration Over Web Service).",
-      "Inspect product configuration: e.g. Symantec / Forcepoint DLP rule sets, Google Cloud DLP InspectJobs, AWS Macie sensitive-data findings; Netskope / Zscaler CASB egress rules.",
-      "Insecure (false) is an OR-trigger of the 'Bulk exfiltration without DLP or egress monitoring' exposure — covers MITRE ATT&CK T1567, T1567.002 (Exfiltration to Cloud Storage), and T1537 (Transfer Data to Cloud Account)."
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner list all ways on which this data can leave the store: interfaces, direct SQL access and exports. For data in files, sharing, e-mail, uploads to cloud storage and copies to removable media count too. Ask for each one which control checks it, for example data loss prevention (DLP) or a filter for outgoing traffic, and whether it blocks.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: a control on every way checks for this data and blocks an unauthorized transfer. One way without a control, or with one that only reports: false. Nobody can show it: leave the question open, unless another way already means false.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "gui",
+        "instruction": "If Microsoft Purview protects one of these ways, open the policy that covers this data, and read its mode, its locations and its actions.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Microsoft Purview portal > Data loss prevention > Policies: the policy that covers this data, its locations and its mode",
+        "expected_output": "The policy is on and has an action that blocks: it counts for the locations that it names (supports true). It only audits, notifies or shows a tip, lets every user go on in spite of the block, runs in simulation mode, or is off: it doesn't count.",
+        "source": "Microsoft Learn - Learn about data loss prevention"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask for the record of a transfer that was blocked, or of a test that the owner made with made-up data. Don't send any data out to try it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A blocked transfer: the control works (supports true). A test got through: false. No record: that alone says nothing, so the first step decides.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "governed_transfer_safeguards",
-    "option_name": "Governed cross-border transfer safeguards",
+    "option_name": "governed_transfer_safeguards",
+    "option_description": "True when every transfer of the customer data to a country without an adequacy decision of the EU is covered by safeguards under Article 46 GDPR, such as standard contractual clauses or binding corporate rules, and by a documented transfer impact assessment. True as well if there is no such transfer.",
+    "security_impact": "The exposure \"Data residency / sovereignty violation\" fires when this is false. A transfer without these safeguards can break the rules of the GDPR on transfers to countries outside the European Economic Area.",
     "how_to_obtain": [
-      "Inspect the record-of-processing: every cross-border transfer to a non-adequacy country must be covered by GDPR Article 46 safeguards — Standard Contractual Clauses (2021 Commission set), Binding Corporate Rules, or equivalent (source: GDPR Articles 44–49).",
-      "Confirm a documented Transfer Impact Assessment (TIA) post-Schrems II (CJEU C-311/18) for each transfer, addressing third-country surveillance law and supplementary technical measures.",
-      "Sample one active vendor / sub-processor that processes PII outside the controller's region and pull the signed SCC plus TIA — absence on any transfer means the attestation is false.",
-      "Insecure (false) is an OR-trigger of the 'Data residency / sovereignty violation' exposure."
+      {
+        "type": "process_audit",
+        "instruction": "Ask the data protection officer for all transfers of this data to countries outside the European Economic Area. Vendors, processors behind them and remote access from there count too. Ask which of these transfers an adequacy decision covers. A decision can cover only some companies in a country: for the United States, the recipient has to take part in the Data Privacy Framework.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No transfer, or an adequacy decision covers each one: true. Others are left: the next step decides. Nobody can give a complete list: leave the question open.",
+        "source": "GDPR Articles 44 to 49"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For each transfer that is left, have them show the signed safeguard (standard contractual clauses, binding corporate rules or an equivalent under Article 46) and the transfer impact assessment. Ask the data protection officer whether the safeguard is still valid, because older versions of the clauses can have run out.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A valid safeguard and the assessment are there for every transfer: true. One transfer without one of the two, or with a safeguard that is no longer valid: false. Nobody can show the papers for a transfer: leave the question open, unless another one already means false.",
+        "source": "GDPR Article 46; CJEU C-311/18 (Schrems II)"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "least_privilege_access_enforced",
-    "option_name": "Least-privilege access enforced",
+    "option_name": "least_privilege_access_enforced",
+    "option_description": "True when each person, role and service account can reach only the customer data that it needs, for a reason that is written down. If somebody can read everything without needing it, the answer is false, even if it is only one account.",
+    "security_impact": "The exposure \"Over-broad access to PII stores\" fires when this is false (ATT&CK T1213.006). One stolen account can then be enough to read the data of every customer.",
     "how_to_obtain": [
-      "Entitlement review shows access to personal-data tables / buckets granted by named role with documented business need; entitlements reviewed at least annually (source: CIS Controls v8 Safeguard 3.3 Configure Data Access Control Lists, Safeguard 6.8 Define and Maintain Role-Based Access Control).",
-      "Confirm PCI DSS v4.0 Req 7.2.1 access control system covers all components, Req 7.2.4 (review user access at least once every six months), Req 7.2.5 (manage application / service accounts).",
-      "Inspect IAM: `aws iam list-policies --scope Local` for the PII data store; flag any `*:*` or `<service>:*` on the PII resource. Cross-reference NIST SP 800-53 AC-6 (Least Privilege).",
-      "Insecure (false) is an OR-trigger of the 'Over-broad access to PII stores' exposure — maps to MITRE ATT&CK T1213 (Data from Information Repositories)."
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner of each store show the list of roles, people and service accounts with access, and the reason for each one.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: each entry has a reason and only the rights that it needs. An entry without a reason, or with rights far beyond it: false. Nobody can show the list: leave the question open, unless another store already means false.",
+        "source": "NIST SP 800-53 Rev 5 AC-6"
+      },
+      {
+        "type": "command",
+        "instruction": "For PostgreSQL, have the database's administrator list who has which right on the tables with this data. The command prints names and rights, no data.",
+        "command": "psql -tAc \"SELECT grantee, table_name, privilege_type FROM information_schema.role_table_grants WHERE table_schema = '<schema>';\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Each name on the list has a reason in the step before, and its rights go no further than that reason: supports true. PUBLIC, which means every role, a name without a reason, or a right far beyond the reason, such as DELETE for a role that only makes reports, on a table with this data: false. The list can leave out rights if the account that runs the command isn't a superuser, so a good list from such an account proves nothing. Superusers, roles that may read every table and the members of the listed roles don't stand here, so ask for them too. An empty list proves nothing: ask whether the database and the schema are the right ones. An error: nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "For stores in a cloud, have the administrators show the policies and roles that reach them, and look for rights that are too wide: a star for all actions or for all resources, or a role that is given for a whole account, subscription or project.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No such right reaches this data, except for a few named administrators who need it: supports true. Anybody else has one that reaches this data, whether a person, an application or a group: false. A wide right that doesn't reach this data, such as one for writing logs, doesn't count. Nobody can show it: leave the question open, unless another store already means false.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "pii_excluded_from_logs",
-    "option_name": "PII excluded from logs and telemetry",
+    "option_name": "pii_excluded_from_logs",
+    "option_description": "True when logs, error reports, traces and analytics events contain no customer data in plain form, such as names, e-mail addresses, card numbers or health data.",
+    "security_impact": "The exposure \"PII leakage into logs and telemetry\" fires when this is false. Logs are often kept longer and open to more people than the data store itself, so they become a second place from which the data can leak.",
     "how_to_obtain": [
-      "Log analysis: `grep -E '[0-9]{13,19}|[\\w.-]+@[\\w.-]+\\.\\w+|password=|authorization: bearer' <log_sample>` — should produce no hits; logging framework has redaction filters on known sensitive field names (source: OWASP Logging Cheat Sheet, 'Data to exclude' section).",
-      "Code review confirms structured logging with explicit, allow-listed fields; debug logs disabled in production; CWE-532 (Insertion of Sensitive Information into Log File) controls in place.",
-      "Inspect APM / distributed-tracing config (Datadog, New Relic, Honeycomb) for span-attribute denylists / scrubbers on `http.request.body`, `db.statement`, `user.email`.",
-      "Insecure (false) is an OR-trigger of the 'PII leakage into logs and telemetry' exposure — logs are typically retained longer and more broadly accessible than the primary data store."
+      {
+        "type": "process_audit",
+        "instruction": "Have the developers show what keeps customer data out of the application logs, the error reports, the traces and the analytics events: a list of the fields that may be logged, or a filter that covers all of this data. In traces, look at request bodies, database statements and user fields such as user.email.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: all four are covered, or not in use, unless the next step finds customer data or leaves the question open. One of them records such data in plain form: false. One of them has neither a list nor a filter, or one that still lets a part of this data through, for example names: have the developers say, from the code and the names of the fields, whether such data is written there. Nobody opens the records for this. If it is: false. If they find none, that proves nothing: leave the question open, unless another one already means false. Nobody can show it: leave the question open, unless another one already means false.",
+        "source": "OWASP Logging Cheat Sheet"
+      },
+      {
+        "type": "log_analysis",
+        "instruction": "Have the owner of the logs count the lines that look like customer data. The command shows it for card numbers. Don't print the lines.",
+        "command": "grep -cE '(^|[^0-9])[0-9]{4}([ -]?[0-9]{4}){3}([^0-9]|$)' <exported-log-file>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "1 or more: the count can also match other long numbers, so the developers say, from the code, which field writes them. Nobody prints or opens the lines for this. If it is customer data: false. Nobody can say: leave the question open, unless something else already means false. 0, or only harmless matches: that alone proves nothing, because the pattern knows only card numbers, so the first step decides. An error, or no file to count in: nothing was read, so this step says nothing, and the first step decides alone.",
+        "source": "OWASP Logging Cheat Sheet"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "residency_confined_to_approved_regions",
-    "option_name": "Residency confined to approved regions",
+    "option_name": "residency_confined_to_approved_regions",
+    "option_description": "True when all places where the customer data is stored or processed are in regions that are approved for it by law, contract or the customer. Backups, replicas, copies, caches and logs count too.",
+    "security_impact": "The exposure \"Data residency / sovereignty violation\" fires when this is false. Data in a region that is not approved breaks the rules of the GDPR or a contract.",
     "how_to_obtain": [
-      "Inventory check: pull the regions of every PII-bearing store — primary DB, replicas, snapshots, search indexes, caches, log sinks — via `aws ec2 describe-regions`, `aws s3api get-bucket-location`, `aws rds describe-db-instances --query '[].[DBInstanceIdentifier,AvailabilityZone]'`, GCP `gcloud asset search-all-resources`, Azure Resource Graph.",
-      "Cross-reference against the contract / regulator-approved region list (e.g. EEA + adequacy-decision countries for EU PII); any residency outside the list is insecure (source: GDPR Articles 44–49 + Schrems II CJEU C-311/18).",
-      "Confirm DR replicas, ad-hoc operational copies, and downstream processor locations are scoped — the dossier flags these as common silent escapes.",
-      "Insecure (false) is an OR-trigger of the 'Data residency / sovereignty violation' exposure — maps to MITRE ATT&CK T1537 (Transfer Data to Cloud Account) in the cross-account / region exfil sense."
+      {
+        "type": "process_audit",
+        "instruction": "Ask the data protection officer for the approved regions. Have the owners list every place with this data and its region: main stores, replicas, backups, disaster recovery, search indexes, caches, logs, copies for tests or analysis, and places at processors. Add the places from which the data is processed, for example by an analytics service or by support staff with remote access.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: every place is in an approved region. One place outside: false. No list of approved regions, or a place whose region nobody knows: leave the question open, unless another place already means false.",
+        "source": "GDPR Articles 44 to 49"
+      },
+      {
+        "type": "command",
+        "instruction": "For a bucket in Amazon S3, read its region and where it is replicated to.",
+        "command": "aws s3api get-bucket-location --bucket <bucket>; aws s3api get-bucket-replication --bucket <bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "LocationConstraint is an approved region, and each destination of a replication is in one too: this place is fine. It is empty or null: ask the administrator for the region. ReplicationConfigurationNotFoundError: there is no replication. An output with only the names of the destination buckets doesn't show their regions, so read those too. Another region: false. Another error: nothing was read.",
+        "source": "AWS S3 User Guide - Security best practices for Amazon S3"
+      },
+      {
+        "type": "command",
+        "instruction": "For a bucket in Google Cloud Storage, read its location.",
+        "command": "gcloud storage buckets describe gs://<bucket> --format='value(location,location_type)'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The location is an approved region, or a larger area that lies wholly in approved ones: this place is fine. Another location: false. An error: nothing was read.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "retention_schedule_enforced",
-    "option_name": "Retention schedule actively enforced",
+    "option_name": "retention_schedule_enforced",
+    "option_description": "True when a written schedule says how long the customer data is kept, and the data is really deleted at the end of that time, in the main stores and in the backups. A schedule that exists only on paper is false.",
+    "security_impact": "The exposure \"Indefinite retention and unsafe deletion\" fires when this is false. Data that nobody deletes makes a leak larger: it then also hits people who have not been customers for a long time.",
     "how_to_obtain": [
-      "Retention schedule is keyed by data class; automated purge job evidence (cron history, scheduled-task logs, lifecycle policy via `aws s3api get-bucket-lifecycle-configuration`); backups also rolled within the retention window (source: NIST SP 800-88 Rev. 2 Guidelines for Media Sanitization).",
-      "Confirm PCI DSS v4.0 Req 3.2.1: cardholder data storage is minimized; data exceeding retention is securely destroyed; Req 3.1 sets the data-retention and disposal policy requirement.",
-      "Cross-check GDPR Art. 5(1)(e) storage-limitation: documented purpose-linked retention period; sample DSAR fulfilment evidence to confirm purge actually runs.",
-      "Insecure (false) is an OR-trigger of the 'Indefinite retention and unsafe deletion' exposure."
+      {
+        "type": "process_audit",
+        "instruction": "Ask for the retention schedule for this data. Have the owner of each store show what deletes the data when its time is over, such as a scheduled job or a rule of the storage, and a record of its last run.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every kind of this data has a period, and on every main store something deletes it in time: supports true, and the next step checks the backups. A job needs a recent record of its run. For a rule of the storage, it is enough that the rule is on and that no data older than the period is left. No schedule, a kind of this data without a period, a store where nothing deletes the data, or data that is still there after its period: false. A job without a recent record, or nobody can show it: leave the question open, unless another store already means false.",
+        "source": "GDPR Article 5(1)(e)"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner of the backups show how long they are kept and what removes the old ones.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Old backups are removed after a fixed time that the schedule allows: supports true. Backups are kept without an end, or longer than the schedule allows: false. Nobody can show it: leave the question open, unless a store already means false.",
+        "source": "GDPR Article 5(1)(e)"
+      },
+      {
+        "type": "command",
+        "instruction": "For backups in Amazon S3, read the rules that delete old objects.",
+        "command": "aws s3api get-bucket-lifecycle-configuration --bucket <backup-bucket>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "An enabled rule covers the backups with an Expiration that fits the schedule, and with a NoncurrentVersionExpiration too if the bucket keeps versions: supports true. No such rule, or NoSuchLifecycleConfiguration: S3 deletes nothing by itself, so something else has to, or the answer is false. Another error: nothing was read.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "row_or_column_level_restriction",
-    "option_name": "Row-level / column-level access restriction",
+    "option_name": "row_or_column_level_restriction",
+    "option_description": "True when access is limited below the level of the whole table: each user or application sees only the rows or the columns that it needs, for example only its own tenant, or masked fields.",
+    "security_impact": "The exposure \"Over-broad access to PII stores\" fires when this is false (ATT&CK T1213.006). A right on the whole table means that one stolen account reads every customer in it.",
     "how_to_obtain": [
-      "Inspect database-level controls: PostgreSQL row-security policies (`SELECT * FROM pg_policies`), MySQL views with `WHERE` tenancy clauses, SQL Server Row-Level Security predicates, Snowflake row-access policies + dynamic-data-masking policies, BigQuery row-level access policies + column-level access tags.",
-      "Confirm PCI DSS v4.0 Req 7.2.1 (access control covers all components and accounts) and Req 7.2.5.1 (application / system accounts have access restricted to that necessary); CIS Controls v8 Safeguard 3.3 (Configure Data Access Control Lists).",
-      "Sample test: connect as a low-privilege role / service-account and SELECT — confirm the result excludes other tenants' rows and that PII columns return masked / null values.",
-      "Insecure (false) is an OR-trigger of the 'Over-broad access to PII stores' exposure — table-level grants without finer scope mean one compromised analyst reads everyone."
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner of each store show what limits access to rows or columns, for example row-level security, views with a filter for the tenant, masked columns or access tags, and for which accounts it applies.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: on every store with this data, such a limit applies to each user and application that reads it, except for a few named administrators and technical accounts that need whole tables, such as the one for backups. Another application or a user group reads whole tables without a limit: false. Nobody can show it: leave the question open, unless another store already means false.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "command",
+        "instruction": "For PostgreSQL, have the database's administrator list the policies for rows. The command prints the rules, no data.",
+        "command": "psql -tAc \"SELECT * FROM pg_policies;\"",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The tables with this data have a policy: read its condition. If it is only true, it limits nothing. Ask the administrator whether row security is switched on for these tables, and whether the application's account is exempt, for example as a superuser, as a role with BYPASSRLS or as the owner of the table. The condition limits the rows, row security is on, and the account isn't exempt: supports true. If one of these is missing, the policy doesn't count, and views or masked columns have to do it (step before). No line at all, or none for these tables: they have no policies for rows; ask whether it is the right database, and if so, the step before decides. An error: nothing was read.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask for the record of a test that the owner made: an ordinary account asked for data of another tenant or for a masked column. Don't sign in as somebody else to try it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The test showed no rows of others and no plain values: supports true. It showed them: false. No test: that alone says nothing, so the steps before decide.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "secrets_masked_in_logs",
-    "option_name": "Secrets masked / redacted in logs",
+    "option_name": "secrets_masked_in_logs",
+    "option_description": "True when a filter masks or replaces sensitive fields, such as passwords, tokens, card numbers and customers' personal data, before application logs, error reports, traces and analytics events are written or sent on to central systems or archives.",
+    "security_impact": "The exposure \"PII leakage into logs and telemetry\" fires when this is false. Without such a filter, sensitive values reach the central logs in plain form, where many people can read them for a long time.",
     "how_to_obtain": [
-      "Inspect the logging framework's redaction config: e.g. Logback `replace` patterns, log4j2 `ReplaceConverter`, Winston / Pino redact arrays, Serilog destructuring policies — must scrub known sensitive field names (`password`, `authorization`, `cookie`, `api_key`, card-number patterns) before sinks (source: OWASP Logging Cheat Sheet, 'Data to exclude' section).",
-      "Confirm coverage extends across centralised sinks: Splunk / Elastic / Loki forwarders apply props.conf / pipeline filters; distributed-tracing spans (OpenTelemetry) have processors stripping sensitive attributes.",
-      "Log analysis sample: `grep -iE 'authorization: bearer|password=|secret=|api[_-]?key=' <production_log_sample>` — should produce no hits over a 24-hour sample window (CWE-532 mitigation).",
-      "Insecure (false) is an OR-trigger of the 'PII leakage into logs and telemetry' exposure — together with `pii_excluded_from_logs` covers CWE-532 end-to-end."
+      {
+        "type": "process_audit",
+        "instruction": "Have the developers show the filter in the logging of the application and the fields that it masks, for example password, authorization, cookie, api_key, card numbers, and fields with customer data such as e-mail address, phone or ID number. Do the same for error reports, traces and analytics events.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: a filter masks these fields in all four before they reach the central systems, or the kind is not in use. One of them has no filter in the application, or one that leaves out some of these fields: the next step shows whether the collector masks them; if it doesn't: false. Nobody can show it: leave the question open, unless another one already means false.",
+        "source": "OWASP Logging Cheat Sheet"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner of the central logs show which sources arrive there without passing such a filter, and whether the collector masks them.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every source that can hold such fields is masked by the application or by the collector, before the logs are stored: supports true. Such a source comes in without either: false. A source that never holds such fields, as its owner can say, doesn't count. Nobody can show it: leave the question open, unless another source already means false.",
+        "source": "OWASP Logging Cheat Sheet"
+      },
+      {
+        "type": "log_analysis",
+        "instruction": "Have the owner of the logs count the lines with words that often stand before a secret. Don't print the lines.",
+        "command": "grep -ciE 'authorization: *bearer|password=|secret=|api[_-]?key=' <exported-log-file>",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "1 or more: the owner looks and says only whether a real value stands behind the word or a masked one. A real value: false. 0, or only masked values: that alone proves nothing, because the pattern doesn't know every kind, so the steps before decide. An error: nothing was read.",
+        "source": "OWASP Logging Cheat Sheet"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "secure_deletion_or_crypto_shred",
-    "option_name": "Secure deletion / crypto-shred at retention-end",
+    "option_name": "secure_deletion_or_crypto_shred",
+    "option_description": "True when customer data can't be brought back after the end of its time, in the main stores and in the backups: the storage is sanitized as in NIST SP 800-88 Rev. 2 (Clear, Purge or Destroy), or the data was encrypted and its key is destroyed. A mark such as \"deleted\" on the record is not enough.",
+    "security_impact": "The exposure \"Indefinite retention and unsafe deletion\" fires when this is false. Data that counts as deleted can then still be recovered and leak.",
     "how_to_obtain": [
-      "Confirm retention-end deletion applies NIST SP 800-88 Rev. 2 sanitization (Clear / Purge / Destroy) matched to media risk, OR crypto-shredding (KMS key destruction makes ciphertext unrecoverable) across primary stores AND backups.",
-      "Inspect KMS-key lifecycle for crypto-shred evidence: `aws kms schedule-key-deletion` audit history; key-rotation + decommission policy documented per OWASP Key Management Cheat Sheet 'Key Destruction'.",
-      "Confirm PCI DSS v4.0 Req 3.2.1 (data exceeding retention rendered unrecoverable) and Req 9.4.7 (electronic media destroyed when no longer needed).",
-      "Insecure (false) is an OR-trigger of the 'Indefinite retention and unsafe deletion' exposure — 'soft' logical deletes do not satisfy this."
+      {
+        "type": "process_audit",
+        "instruction": "Ask for the procedure that deletes this data at the end of its time, and for a record of the last time it ran. Go through every main store and the backups.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "True: each of them is sanitized by one of the three methods (Clear, Purge or Destroy), or the key of the encrypted data is destroyed (next step). One main store or the backups are left out, records are only marked as deleted, or an ordinary delete command is all that happens: false, because the data can still be recovered. Nobody can show it: leave the question open, unless another one already means false.",
+        "source": "NIST SP 800-88 Rev. 2"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Where a destroyed key makes the data unreadable, have the owner of the keys show three things: the data and its backups were encrypted only with this key, no copy of the key is left, and the key is really gone. A record that its deletion was ordered or planned is not enough, because the key still exists until then and the order can be taken back.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "All three are shown: the data can't be read any more (supports true). A copy of the key or an unencrypted copy of the data is left: false. The deletion is only planned: the key still exists, so false until it is gone, unless the storage is sanitized as in the step before. One of the three can't be shown: leave the question open, unless another store already means false.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {
-    "attribute_name": "shared_admin_accounts",
-    "option_name": "Shared admin / service accounts to PII store",
+    "option_name": "shared_admin_accounts",
+    "option_description": "True when several people use the same administrator or service account for the stores with the customer data, so that nobody can say who did something. An account that one service alone uses doesn't count, and neither does an emergency account if each use is recorded with the person's name.",
+    "security_impact": "The exposure \"Over-broad access to PII stores\" fires when this is true (ATT&CK T1213.006). A shared password that leaks can open the whole data set, and a query can't be traced to a person.",
     "how_to_obtain": [
-      "Per PCI DSS v4.0 Req 8.2.1: all access is identified to an individual user — generic / shared / group accounts to the PII data store are prohibited; confirm via `SELECT usename FROM pg_user`, MySQL `mysql.user`, AWS IAM users on the DB resource, MongoDB `db.getUsers()`.",
-      "Cross-check NIST SP 800-53 IA-2 (Identification and Authentication — Organizational Users): each user uniquely identified before access; CIS Controls v8 Safeguard 5.4 (Restrict Administrator Privileges to Dedicated Administrator Accounts).",
-      "Interview the on-call rota: confirm break-glass / emergency-access credentials are per-person (vaulted with checkout audit), not a shared root password.",
-      "Insecure (true) is an OR-trigger of the 'Over-broad access to PII stores' exposure — one credential compromise yields the whole dataset and queries cannot be attributed."
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner of each store list the administrator and service accounts, and say for each one which person or which service uses it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "False (secure): each account belongs to one person or one service. True (insecure): several people use one of them or know its password or key, for example a common admin, root or postgres account. For an emergency account, the next step decides. Nobody can say it for an account: leave the question open, unless another one already means true.",
+        "source": "NIST SP 800-53 Rev 5 IA-2"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the people on call how they get in during an emergency. Ask only for the way, never for a password.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Everybody has an account of their own, or takes the emergency account out of a vault that records the person and the time: it doesn't count as shared. A common password that several people know: true (insecure).",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "false",
+      "true"
     ]
   },
   {
-    "attribute_name": "soft_delete_leaves_recoverable_pii",
-    "option_name": "Soft-delete leaves recoverable PII",
+    "option_name": "soft_delete_leaves_recoverable_pii",
+    "option_description": "True when \"deleted\" customer data is only marked as deleted and is still there, or stays in replicas, search indexes, analytics stores or old backups. A backup may still hold the data until it is replaced at the end of its fixed time; that alone doesn't count.",
+    "security_impact": "The exposure \"Indefinite retention and unsafe deletion\" fires when this is true. Operators, queries or an attacker can then still reach data that everybody believes to be gone.",
     "how_to_obtain": [
-      "Review the deletion implementation: a soft-delete (tombstone column, `deleted_at` flag, status='inactive') that leaves the underlying row, plus its appearance in backups and replicas, is the insecure value (source: dossier 'retention_and_deletion_policy' surface).",
-      "Sample test: 'delete' a test PII record via the application, then connect as DB admin and confirm whether the row is still SELECTable; check whether the most recent backup still contains the row.",
-      "Confirm GDPR Art. 17 (Right to Erasure) compliance: subject-erasure runbook must propagate to primary, replicas, search indexes, analytics warehouses, AND backups within the retention rollover window.",
-      "Insecure (true) is an OR-trigger of the 'Indefinite retention and unsafe deletion' exposure — Marriott / H&M-class finding pattern."
+      {
+        "type": "process_audit",
+        "instruction": "Have the developers show what happens in the main store when a customer record is deleted: is the row removed, or does it get a mark such as deleted_at or status inactive? If it gets a mark first, ask what removes the row later, and when.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The row is removed, at once or by a job after a short fixed time: go on with the next step. It only gets a mark and stays, or is removed only after a long time or without a fixed date: true (insecure). Nobody can say it: leave the question open.",
+        "source": "general-knowledge"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask for the procedure for a request for erasure, and whether it reaches the replicas, search indexes, analytics stores and backups too.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "It reaches all of them, and backups with the data are replaced at the end of their fixed time: false (secure). One of them keeps the data, or backups are kept beyond that time: true (insecure). Nobody can show it: leave the question open, unless something else already means true.",
+        "source": "GDPR Article 17"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Have the owner look up a customer who was already erased, and say only whether anything is still found and where. The search has to go to the store itself and include records marked as deleted, because the application often hides them. Don't delete a record to try it.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Nothing is found any more, except in backups that are not yet at the end of their fixed time, in a marked row that the job from the first step will still remove within its short fixed time, or in records that the law requires you to keep: supports false. Other data is still there: true (insecure). No such case yet: that alone says nothing, so the steps before decide.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "false",
+      "true"
     ]
   },
   {
-    "attribute_name": "storage_destinations_documented",
-    "option_name": "Storage destinations inventoried and documented",
+    "option_name": "storage_destinations_documented",
+    "option_description": "True when the records of processing name every place where the customer data is stored, with its country or region. Backups, replicas, copies and places at processors count too.",
+    "security_impact": "The exposure \"Data residency / sovereignty violation\" fires when this is false. Without the full list, nobody can show that the data stays where it is allowed to be.",
     "how_to_obtain": [
-      "Per CIS Controls v8 Safeguards 3.1 / 3.2 / 3.7 (Establish and Maintain a Data Inventory, Manage Data Inventory, Establish and Maintain a Data Classification Scheme): data inventory covers structured + unstructured stores, primary + backups, with classification labels; reviewed >= annually.",
-      "Cross-check GDPR Art. 30 records-of-processing: each processing activity names every storage destination including geographic location; sub-processor list is current.",
-      "Inspect inventory tooling: AWS Macie / GCP Cloud DLP / Azure Purview discovery scans for PII across accounts; reconcile findings against the documented inventory — undiscovered storage means the attestation is false.",
-      "Insecure (false) is an OR-trigger of the 'Data residency / sovereignty violation' exposure — you cannot prove residency you do not know."
+      {
+        "type": "process_audit",
+        "instruction": "Ask the data protection officer for the records of processing for this data. Look for main stores, backups, replicas, copies for tests or analysis, and processors, each with its country or region.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "All of these are named with their place, or marked as not in use: the next step checks it. A place or its region is missing, or there are no such records: false.",
+        "source": "GDPR Article 30"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Compare them with what is really there: the list of stores of the operators, and the results of a discovery scan if you use one, such as Amazon Macie, Google Cloud DLP or Microsoft Purview.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every store with this data stands in the records with its right country or region: true. A store turns up that isn't in them, or with another region: false. The operators have no list of the stores: false, because the places are then unknown. You couldn't get an answer from them: leave the question open.",
+        "source": "general-knowledge"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
     ]
   },
   {

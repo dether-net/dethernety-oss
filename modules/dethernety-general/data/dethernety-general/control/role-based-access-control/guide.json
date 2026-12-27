@@ -2,7 +2,7 @@
   {
     "option_name": "permissions_granted_via_roles_only",
     "option_description": "Whether every effective permission is conferred only through a role assignment, with no direct user-to-permission grant, inline grant, or ad-hoc ACE that bypasses the role model (INCITS 359 Core RBAC invariant).",
-    "security_impact": "Satisfies \"Role-only permission grants with deny-by-default enforcement\" — fires when permissions_granted_via_roles_only is true — providing the Core RBAC role-only invariant (D3-UAP / mitigation M1026) that closes the direct-grant loophole T1098 (Account Manipulation) relies on. One of the OR-triggers (with deny_by_default_authorization) that establishes the role-only grant path.",
+    "security_impact": "The control \"Role-only permission grants with deny-by-default enforcement\" counts when this is true and \"Deny-by-Default Authorization\" is true. This provides the Core RBAC role-only invariant (D3-UAP / mitigation M1026) that closes the direct-grant loophole T1098 (Account Manipulation) relies on.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -34,21 +34,22 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "deny_by_default_authorization",
     "option_description": "Whether the authorization engine fails closed: access is denied unless an explicitly authorizing role grants it, with no default-allow fallthrough when no role matches.",
-    "security_impact": "Satisfies \"Role-only permission grants with deny-by-default enforcement\" — fires when deny_by_default_authorization is true — enforcing AC-3/AC-3(7) access enforcement so the engine returns deny on absence of an authorizing role, mitigating privilege escalation via default-allow (T1548). One of the OR-triggers (with permissions_granted_via_roles_only) of that countermeasure.",
+    "security_impact": "The control \"Role-only permission grants with deny-by-default enforcement\" counts when this is true and \"Permissions Granted Via Roles Only\" is true. This provides AC-3/AC-3(7) access enforcement, so the engine returns deny on absence of an authorizing role, mitigating privilege escalation via default-allow.",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Probe a protected resource as a principal that holds NO authorizing role and confirm the policy decision point returns deny; verify the engine's evaluation default is deny rather than an implicit allow on no-match.",
+        "instruction": "Ask the owner of the authorization engine to show that its evaluation default is deny rather than an implicit allow on no-match. Ask also for the dated record, newer than the last change of the policies, of their own test: a request for a protected resource as a principal that holds NO authorizing role, which the policy decision point should deny. Don't send the request yourself. The engine's settings come first wherever they can decide, but a grant in a fresh record counts, whatever they show.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Access denied for the unauthorized principal; policy default is deny (AC-3 enforce approved authorizations only). A grant on absence of a matching role = default-allow = insecure.",
+        "expected_output": "The policy default is deny (AC-3 enforce approved authorizations only), and no rule allows everything that no role covers: secure. In the record, access denied for the unauthorized principal supports it. A grant on absence of a matching role = default-allow = insecure. No record, or only an older one: the settings decide. Nobody can show the settings: leave the question open, unless a fresh record already means insecure.",
         "source": "NIST SP 800-53 AC-3 Access Enforcement / AC-3(7) RBAC policy"
       },
       {
@@ -63,17 +64,18 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "rbac_enforced_at_resource_pep",
     "option_description": "Whether the role-based authorization decision is enforced at the resource / policy enforcement point for every request — uniformly at system, application, and service levels — with no path (direct DB, object store, admin console, back-end API) that circumvents the role check.",
-    "security_impact": "Satisfies \"RBAC enforced at every resource path without bypass\" — fires when rbac_enforced_at_resource_pep is true — providing AC-3 access enforcement at the resource PEP so no unauthenticated or non-RBAC route reaches the resource, mitigating valid-account abuse and bypass (T1078). The sole trigger of that countermeasure.",
+    "security_impact": "The control \"RBAC enforced at every resource path without bypass\" counts when this is true. This provides AC-3 access enforcement at the resource PEP so no unauthenticated or non-RBAC route reaches the resource, mitigating valid-account abuse and bypass (T1078).",
     "how_to_obtain": [
       {
-        "type": "network_test",
-        "instruction": "Attempt to reach the protected resource via every known path — API, direct DB connection, object store, admin console — and confirm each applies the same role check rather than only the UI layer enforcing it.",
+        "type": "process_audit",
+        "instruction": "For every known path to the protected resource — API, direct DB connection, object store, admin console — read the access rules and confirm each applies the same role check rather than only the UI layer enforcing it. Try a path only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -92,42 +94,44 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "role_grants_least_privilege",
-    "option_description": "Whether each role authorizes only the accesses its task requires — permission sets scoped to the minimum needed, with no broad grants beyond task need and no wildcard or admin-equivalent grants (e.g. '*' actions/resources, superuser permissions).",
-    "security_impact": "Satisfies \"Least-privilege role scoping with privileged-role minimization\" — fires when role_grants_least_privilege is true — providing AC-6 least privilege (D3-UAP) that blunts valid-account abuse by minimizing what a compromised principal inherits (T1078). One of the OR-triggers (with privileged_roles_minimized, admins_use_separate_nonprivileged_accounts) of that countermeasure.",
+    "option_description": "Whether each role authorizes only the accesses its task requires — permission sets scoped to the minimum needed, with no broad grants beyond task need and no wildcard or admin-equivalent grants (e.g. '*' actions/resources, superuser permissions), except for the named administrator roles that \"Privileged Roles Minimized\" asks about. A role that a service uses, such as a deployment pipeline, isn't one of them. A '*' as the resource doesn't count for actions that accept no narrower one.",
+    "security_impact": "The control \"Least-privilege role scoping with privileged-role minimization\" counts when this is true, \"Privileged Roles Minimized\" is true and \"Admins Use Separate Non-Privileged Accounts\" is true. This provides AC-6 least privilege (D3-UAP) that blunts valid-account abuse by minimizing what a compromised principal inherits (T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
-        "instruction": "Review each role definition against its documented purpose; confirm no permission exceeds task need. Flag wildcard/admin-equivalent grants (Action:* Resource:*) and roles whose permission set exceeds their job function.",
+        "instruction": "Review each role definition against its documented purpose; confirm no permission exceeds task need. Ask the owner for the named administrator roles that \"Privileged Roles Minimized\" asks about, and whether a service uses one of them. Flag wildcard/admin-equivalent grants (Action:* Resource:*) in every other role, and roles whose permission set exceeds their job function.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Each role scoped to its task minimum; no wildcard / all-access / superuser entries. Over-broad roles or a few god-roles everyone holds = insecure.",
+        "expected_output": "Each role scoped to its task minimum; no wildcard / all-access / superuser entries, except in the named administrator roles. A role that a service uses, such as a deployment pipeline, isn't one of them. A '*' as the resource doesn't count for actions that accept no narrower one. AWS's Service Authorization Reference shows which actions these are: in its table of actions, the column \"Resource types\" is empty. Any other such entry in any other role = insecure. Over-broad roles or a few god-roles everyone holds = insecure. Nobody can say which roles are the named administrator roles, or show what the roles allow: leave the question open, unless something else already means insecure.",
         "source": "NIST SP 800-53 AC-6 Least Privilege"
       },
       {
         "type": "command",
-        "instruction": "Use the cloud access analyzer / Access Advisor last-accessed data to confirm role permissions are actually used and surface unused over-broad permissions for removal.",
-        "command": "aws accessanalyzer list-findings  # unused-access analyzer; or review IAM Access Advisor last-accessed data per role",
+        "instruction": "Use the cloud access analyzer / Access Advisor last-accessed data to confirm role permissions are actually used and surface unused over-broad permissions for removal. For AWS, list the unused-access analyzers in the Region where they were created, then the findings of the analyzer. For an analyzer of the whole organization, use `--type ORGANIZATION_UNUSED_ACCESS`. Without an analyzer, review the IAM Access Advisor last-accessed data of each role.",
+        "command": "aws accessanalyzer list-analyzers --type ACCOUNT_UNUSED_ACCESS ; aws accessanalyzer list-findings-v2 --analyzer-arn <analyzer-arn>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Roles show permissions actually used; unused/over-broad permissions flagged. Persistent unused broad permissions = scope creep = insecure.",
-        "source": "CIS AWS Foundations Benchmark (IAM.28 Access Analyzer)"
+        "expected_output": "Roles show permissions actually used; unused/over-broad permissions flagged. Persistent unused broad permissions = scope creep = insecure, except in the named administrator roles from the step before. No analyzer in the list, or an error, answers nothing. An empty list of findings counts only if the analyzer's status is ACTIVE.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "privileged_roles_minimized",
     "option_description": "Whether privileged/admin roles are held by a minimal, named set of principals rather than broadly assigned, limiting the standing-escalation blast radius of any single compromised principal.",
-    "security_impact": "Satisfies \"Least-privilege role scoping with privileged-role minimization\" — fires when privileged_roles_minimized is true — providing AC-6(2)/AC-6(5) privileged-access minimization that mitigates abuse of elevation control (T1548). One of the OR-triggers (with role_grants_least_privilege, admins_use_separate_nonprivileged_accounts) of that countermeasure.",
+    "security_impact": "The control \"Least-privilege role scoping with privileged-role minimization\" counts when this is true, \"Role Grants Follow Least Privilege\" is true and \"Admins Use Separate Non-Privileged Accounts\" is true. This provides AC-6(2)/AC-6(5) privileged-access minimization that mitigates abuse of elevation control (T1548).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -140,23 +144,24 @@
       },
       {
         "type": "command",
-        "instruction": "For AWS, list which principals can assume each admin role / are attached to AdministratorAccess; for Azure AD/Entra review Privileged Role Administrator and Global Administrator assignments (ideally via PIM eligible-vs-active).",
-        "command": "aws iam get-account-authorization-details --filter Role  # cross-ref AdministratorAccess attachments and AssumeRole trust ; az role assignment list --role 'Owner' --all",
+        "instruction": "For AWS, list which principals can assume each admin role / have administrator rights through a policy; for Azure, list the Owner assignments with the az commands. In the AWS output, look for AdministratorAccess, and for your own policies, managed or inline, that allow Action * on Resource *: on users, on groups (their members are the users with that group in GroupList) and on roles, and for who may assume those roles. For Azure AD/Entra, open the Entra admin center > Roles & admins, and read the assignments of Global Administrator and of Privileged Role Administrator (ideally via PIM eligible-vs-active).",
+        "command": "aws iam get-account-authorization-details --filter User Group Role LocalManagedPolicy\naz role assignment list --all --subscription <subscription-id> --query \"[?roleDefinitionName=='Owner']\"\naz role assignment list --role 'Owner' --scope /subscriptions/<subscription-id> --include-inherited",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A short, named list of admin-role principals matching the authorized set; Azure PIM shows privileged roles as eligible (just-in-time) rather than permanently active for most members.",
+        "expected_output": "A short, named list of admin-role principals matching the authorized set; Azure PIM shows privileged roles as eligible (just-in-time) rather than permanently active for most members. The first az command lists the subscription and what is below it, the second what is granted at or above it. The az commands do not show Entra directory roles such as Global Administrator. An empty list or an error is not an answer.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "admins_use_separate_nonprivileged_accounts",
     "option_description": "Whether holders of privileged roles perform routine, non-administrative work from separate non-privileged roles/accounts, so day-to-day activity does not run with standing elevated privilege.",
-    "security_impact": "Satisfies \"Least-privilege role scoping with privileged-role minimization\" — fires when admins_use_separate_nonprivileged_accounts is true — providing AC-6(5) dedicated-admin separation (CIS 5.4) that limits exposure of privileged credentials during routine work, mitigating elevation abuse (T1548). One of the OR-triggers of that countermeasure.",
+    "security_impact": "The control \"Least-privilege role scoping with privileged-role minimization\" counts when this is true, \"Role Grants Follow Least Privilege\" is true and \"Privileged Roles Minimized\" is true. This provides AC-6(5) dedicated-admin separation (CIS 5.4) that limits exposure of privileged credentials during routine work, mitigating elevation abuse (T1548).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -179,13 +184,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "segregation_of_duties_enforced",
     "option_description": "Whether separation of duties is enforced over documented mutually-exclusive (toxic) duty pairs via Static SoD (a principal cannot be assigned both roles) and/or Dynamic SoD (cannot activate both in one session), encoded as SSD/DSD constraints and blocked at decision time — not merely policy on paper.",
-    "security_impact": "Satisfies \"Separation of duties enforced over toxic role combinations\" — fires when segregation_of_duties_enforced is true — providing AC-5 separation of duties (INCITS 359 SSD/DSD) that prevents a single principal completing a maker=checker workflow, mitigating fraud/account manipulation (T1098). The sole trigger of that countermeasure.",
+    "security_impact": "The control \"Separation of duties enforced over toxic role combinations\" counts when this is true. This provides AC-5 separation of duties (INCITS 359 SSD/DSD) that prevents a single principal completing a maker=checker workflow, mitigating fraud/account manipulation (T1098).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -198,7 +204,7 @@
       },
       {
         "type": "process_audit",
-        "instruction": "Run a positive enforcement probe: attempt to assign (SSD) or activate in one session (DSD) both halves of a documented toxic pair and confirm the engine refuses it.",
+        "instruction": "Run a positive enforcement probe: attempt to assign (SSD) or activate in one session (DSD) both halves of a documented toxic pair and confirm the engine refuses it. Use a test account, and take the assignment back afterwards. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -208,13 +214,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "role_definitions_documented_and_governed",
     "option_description": "Whether every role has a documented purpose, named owner, and an explicitly defined permission set on record, so the role model is intelligible and authoritative rather than an opaque accretion of grants.",
-    "security_impact": "Satisfies \"Role definitions governed with role-explosion hygiene\" — fires when role_definitions_documented_and_governed is true — providing the documented RBAC scheme CIS 6.8 requires, the governance baseline that makes weakening edits (T1484) detectable. One of the OR-triggers (with role_change_control_enforced, role_model_rationalized_no_explosion) of that countermeasure.",
+    "security_impact": "The control \"Role definitions governed with role-explosion hygiene\" counts when this is true, \"Role Change Control Enforced\" is true and \"Role Model Rationalized (No Role Explosion)\" is true. This provides the documented RBAC scheme CIS 6.8 requires, the governance baseline that makes weakening edits detectable.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -228,13 +235,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "role_change_control_enforced",
     "option_description": "Whether role definitions and their permission sets are maintained under formal change control (request, review/approval, and recorded change history) so role-definition edits cannot drift ungoverned.",
-    "security_impact": "Satisfies \"Role definitions governed with role-explosion hygiene\" — fires when role_change_control_enforced is true — providing the governed role-change workflow that mitigates domain/tenant policy modification to weaken access control (T1484). One of the OR-triggers (with role_definitions_documented_and_governed, role_model_rationalized_no_explosion) of that countermeasure.",
+    "security_impact": "The control \"Role definitions governed with role-explosion hygiene\" counts when this is true, \"Role Definitions Documented and Governed\" is true and \"Role Model Rationalized (No Role Explosion)\" is true. This provides the governed role-change workflow that mitigates domain/tenant policy modification to weaken access control.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -257,13 +265,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "role_model_rationalized_no_explosion",
     "option_description": "Whether the role model is actively kept rationalized via role mining/consolidation and role hierarchy rather than accreting near-duplicate single-member roles, preventing role explosion that re-creates direct-grant behaviour.",
-    "security_impact": "Satisfies \"Role definitions governed with role-explosion hygiene\" — fires when role_model_rationalized_no_explosion is true — providing the role-hierarchy/hygiene facet (INCITS 359 Hierarchical RBAC) that keeps the model governable so least privilege stays meaningful. One of the OR-triggers (with role_definitions_documented_and_governed, role_change_control_enforced) of that countermeasure.",
+    "security_impact": "The control \"Role definitions governed with role-explosion hygiene\" counts when this is true, \"Role Definitions Documented and Governed\" is true and \"Role Change Control Enforced\" is true. A role hierarchy (INCITS 359 Hierarchical RBAC) without role explosion keeps the model governable, so least privilege stays meaningful.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -277,13 +286,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "periodic_privilege_recertification",
     "option_description": "Whether role/permission assignments are reviewed on a defined cadence via attestation campaigns: each grant is explicitly confirmed or revoked by an accountable reviewer and the recertification results are recorded.",
-    "security_impact": "Satisfies \"Periodic access recertification with centralized authority\" — fires when periodic_privilege_recertification is true — providing AC-6(7) review of user privileges that closes the gap where access outlives its need, mitigating privilege accumulation (T1098). One of the OR-triggers (with recertification_max_interval_days, centralized_authorization_directory) of that countermeasure.",
+    "security_impact": "The control \"Periodic access recertification with centralized authority\" counts when this is true, \"Recertification Maximum Interval (Days)\" is 90 or less and \"Centralized Authorization Directory\" is true. This provides AC-6(7) review of user privileges that closes the gap where access outlives its need, mitigating privilege accumulation (T1098).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -306,13 +316,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "recertification_max_interval_days",
     "option_description": "Maximum elapsed days between successive access-recertification campaigns for a given assignment. A bounded cadence (commonly <= 90 days, tighter for privileged roles) ensures access does not outlive its need.",
-    "security_impact": "Satisfies \"Periodic access recertification with centralized authority\" — fires when recertification_max_interval_days is at or below the policy threshold — quantifying the AC-6(7) review cadence so privilege accumulation (T1098) cannot persist between reviews. One of the OR-triggers (with periodic_privilege_recertification, centralized_authorization_directory) of that countermeasure.",
+    "security_impact": "The control \"Periodic access recertification with centralized authority\" counts when the answer is 90 or less, \"Periodic Privilege Recertification\" is true and \"Centralized Authorization Directory\" is true. An interval within this limit bounds the AC-6(7) review cadence, so privilege accumulation (T1098) cannot persist between reviews.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -320,7 +331,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "A bounded interval at or below the policy threshold (e.g. 90). An unbounded or >1yr interval means access can outlive its need = insecure.",
+        "expected_output": "A bounded interval at or below the policy threshold (e.g. 90). An unbounded or >1yr interval means access can outlive its need = insecure. If there is no recurring campaign, do not enter 0: leave the question unanswered and note it.",
         "source": "NIST SP 800-53 AC-6(7) Review of User Privileges"
       },
       {
@@ -343,7 +354,7 @@
   {
     "option_name": "centralized_authorization_directory",
     "option_description": "Whether access is centralized through a directory/IdP acting as a single source of truth, so grants and revocations apply consistently rather than across N disconnected role tables where stale access lingers.",
-    "security_impact": "Satisfies \"Periodic access recertification with centralized authority\" — fires when centralized_authorization_directory is true — providing CIS 6.7/5.6 centralized access control so a single leaver/revoke action removes access everywhere, mitigating orphaned standing access (T1078). One of the OR-triggers (with periodic_privilege_recertification, recertification_max_interval_days) of that countermeasure.",
+    "security_impact": "The control \"Periodic access recertification with centralized authority\" counts when this is true, \"Periodic Privilege Recertification\" is true and \"Recertification Maximum Interval (Days)\" is 90 or less. This provides CIS 6.7/5.6 centralized access control so a single leaver/revoke action removes access everywhere, mitigating orphaned standing access (T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -360,19 +371,20 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Application inventory shows federation/SCIM to the central directory; few or no apps with standalone local role tables.",
+        "expected_output": "Every in-scope application takes its roles from the central directory (federation/SCIM). An in-scope application with its own standalone role table = insecure.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "joiner_mover_leaver_lifecycle_enforced",
     "option_description": "Whether role assignments are bound to identity-lifecycle events from the authoritative HR/identity source: joiners provisioned per least privilege, and movers/transfers have prior-position roles removed as part of granting new ones, so a transferred principal does not retain standing access from previous duties (no privilege accumulation / role creep).",
-    "security_impact": "Satisfies \"Joiner-mover-leaver lifecycle deprovisioning enforced\" — fires when joiner_mover_leaver_lifecycle_enforced is true — providing AC-2 account management / CIS 6.1-6.2 lifecycle binding that prevents transfer-driven privilege accumulation, mitigating orphaned standing access (T1078) and account manipulation (T1098). One of the OR-triggers (with offboarding_credential_revocation_enforced) of that countermeasure.",
+    "security_impact": "The control \"Joiner-mover-leaver lifecycle deprovisioning enforced\" counts when this is true and \"Offboarding Credential Revocation Enforced\" is true. This provides AC-2 account management / CIS 6.1-6.2 lifecycle binding that prevents transfer-driven privilege accumulation, mitigating orphaned standing access (T1078) and account manipulation.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -395,13 +407,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "offboarding_credential_revocation_enforced",
     "option_description": "Whether, on a leaver/termination event, all role assignments and access for the principal are revoked promptly within the defined policy window, removing the orphaned standing-access foothold a terminated principal would otherwise retain.",
-    "security_impact": "Satisfies \"Joiner-mover-leaver lifecycle deprovisioning enforced\" — fires when offboarding_credential_revocation_enforced is true — providing CIS 6.2 immediate-on-termination deprovisioning / AC-2 that removes the leaver foothold, mitigating orphaned standing access (T1078). One of the OR-triggers (with joiner_mover_leaver_lifecycle_enforced) of that countermeasure.",
+    "security_impact": "The control \"Joiner-mover-leaver lifecycle deprovisioning enforced\" counts when this is true and \"Joiner-Mover-Leaver Lifecycle Enforced\" is true. This provides CIS 6.2 immediate-on-termination deprovisioning / AC-2 that removes the leaver foothold, mitigating orphaned standing access (T1078).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -424,13 +437,14 @@
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "identity_access_audit_logging_enabled",
     "option_description": "Whether identity and access events are captured to a centralized audit log (single source of truth), so access-control activity is recorded rather than going unlogged.",
-    "security_impact": "Satisfies \"Role assignment and change audit logging integrity\" — fires when identity_access_audit_logging_enabled is true — providing the AU-family audit capture that makes access-control activity detectable, underpinning detection of account manipulation (T1098) and policy weakening (T1484). One of the OR-triggers (with role_assignment_changes_logged, audit_log_tamper_evident) of that countermeasure.",
+    "security_impact": "The control \"Role assignment and change audit logging integrity\" counts when this is true, \"Role Assignment Changes Logged\" is true and \"Audit Log Tamper-Evident\" is true. This provides the AU-family audit capture that makes access-control activity detectable, underpinning detection of account manipulation (T1098) and policy weakening.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -444,26 +458,27 @@
       {
         "type": "command",
         "instruction": "For AWS, confirm a CloudTrail multi-Region trail is enabled and delivering management events (which include IAM/role-change events) to a central log destination.",
-        "command": "aws cloudtrail describe-trails ; aws cloudtrail get-trail-status --name <trail>",
+        "command": "aws cloudtrail describe-trails ; aws cloudtrail get-trail-status --name <trail> ; aws cloudtrail get-event-selectors --trail-name <trail>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "At least one IsMultiRegionTrail: true trail with IsLogging: true delivering to a central S3/CloudWatch destination. No active trail = access events unlogged = insecure.",
+        "expected_output": "At least one IsMultiRegionTrail: true trail with IsLogging: true delivering to a central S3/CloudWatch destination. Its event selectors include management events, read and write: IncludeManagementEvents: true with ReadWriteType: All, or an advanced selector with eventCategory Management and no filter that leaves out identity or access events. A trail without management events does not count. No active trail = access events unlogged = insecure.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "role_assignment_changes_logged",
-    "option_description": "Whether role assignment and change events specifically — grant, revoke, role-definition edits, and privileged-membership changes — are recorded with the actor, target principal, role, and timestamp, making account manipulation and policy-weakening edits attributable (T1098, T1484).",
-    "security_impact": "Satisfies \"Role assignment and change audit logging integrity\" — fires when role_assignment_changes_logged is true — providing AC-2(7) monitoring of role assignments/changes so account manipulation (T1098) and role/policy modification (T1484) are attributable. One of the OR-triggers (with identity_access_audit_logging_enabled, audit_log_tamper_evident) of that countermeasure.",
+    "option_description": "Whether role assignment and change events specifically — grant, revoke, role-definition edits, and privileged-membership changes — are recorded with the actor, target principal, role, and timestamp, making account manipulation and policy-weakening edits attributable (T1098).",
+    "security_impact": "The control \"Role assignment and change audit logging integrity\" counts when this is true, \"Identity & Access Audit Logging Enabled\" is true and \"Audit Log Tamper-Evident\" is true. This provides AC-2(7) monitoring of role assignments/changes so account manipulation (T1098) and role/policy modification are attributable.",
     "how_to_obtain": [
       {
         "type": "log_analysis",
-        "instruction": "Make a test role assignment and confirm an audit event captures the actor, target principal, role, and timestamp; also confirm role-definition edits and privileged-membership changes generate equivalent events.",
+        "instruction": "Find a recent role change in the audit log and check that the event has the actor, the target principal, the role and the time. Check the same for a role-definition edit and a change of privileged membership.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -472,23 +487,24 @@
       },
       {
         "type": "command",
-        "instruction": "For AWS, query CloudTrail for IAM role-mutation events to confirm they are recorded with the calling identity and parameters.",
-        "command": "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=AttachRolePolicy  # also AddUserToGroup, PutRolePolicy, AttachUserPolicy",
+        "instruction": "For AWS, query CloudTrail for IAM role-mutation events to confirm they are recorded with the calling identity and parameters. Take a role change that you know of from the last 90 days and look for its event. Run the command again for AddUserToGroup, PutRolePolicy, AttachUserPolicy and DetachRolePolicy. Outside the standard AWS partition, use the Region that records the IAM events there.",
+        "command": "aws cloudtrail lookup-events --region us-east-1 --lookup-attributes AttributeKey=EventName,AttributeValue=AttachRolePolicy",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Events returned with userIdentity (actor), requestParameters (target principal/role), and eventTime (timestamp). Absence of role-mutation events = insecure.",
+        "expected_output": "Events returned with userIdentity (actor), requestParameters (target principal/role), and eventTime (timestamp). A known role change without an event = insecure. An empty list without a known change, or an error, answers nothing.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   },
   {
     "option_name": "audit_log_tamper_evident",
     "option_description": "Whether the centralized audit store is tamper-protected (append-only / write-once / integrity-sealed) so logged role changes cannot be silently altered or deleted by an attacker covering tracks.",
-    "security_impact": "Satisfies \"Role assignment and change audit logging integrity\" — fires when audit_log_tamper_evident is true — providing AU-9 protection of audit information so logged role/policy changes cannot be silently erased, preserving attribution against track-covering (T1484/T1098). One of the OR-triggers (with identity_access_audit_logging_enabled, role_assignment_changes_logged) of that countermeasure.",
+    "security_impact": "The control \"Role assignment and change audit logging integrity\" counts when this is true, \"Identity & Access Audit Logging Enabled\" is true and \"Role Assignment Changes Logged\" is true. This provides AU-9 protection of audit information so logged role/policy changes cannot be silently erased, preserving attribution against track-covering (T1098).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -496,22 +512,23 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Audit store configured append-only/WORM/integrity-sealed with no actor able to silently mutate records. Locally mutable logs or admins able to delete log entries = insecure.",
+        "expected_output": "Audit store configured append-only/WORM/integrity-sealed with no actor able to silently mutate records. Locally mutable logs, or log entries that somebody can change or delete without a trace = insecure.",
         "source": "NIST SP 800-53 AC-2(7) (monitor role assignments) ; AU family / AU-9 Protection of Audit Information"
       },
       {
         "type": "command",
-        "instruction": "For AWS, verify CloudTrail log-file validation is enabled and the destination S3 bucket has Object Lock (WORM) / restrictive bucket policy so log files are tamper-evident.",
-        "command": "aws cloudtrail describe-trails --query 'trailList[].LogFileValidationEnabled' ; aws s3api get-object-lock-configuration --bucket <log-bucket>",
+        "instruction": "For AWS, see whether CloudTrail log-file validation is on, or whether the destination S3 bucket has Object Lock (WORM). Also ask the owner who can change the trail and the bucket.",
+        "command": "aws cloudtrail describe-trails --query 'trailList[].{Name:Name,Bucket:S3BucketName,Validation:LogFileValidationEnabled}' ; aws s3api get-object-lock-configuration --bucket <log-bucket>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "LogFileValidationEnabled: true and the log bucket has Object Lock (COMPLIANCE/GOVERNANCE) enabled. Validation off or bucket writable/deletable = not tamper-evident = insecure.",
+        "expected_output": "Validation is true for the trail that keeps the role changes, or the log bucket has Object Lock with a default retention (COMPLIANCE or GOVERNANCE), and only a few named administrators can change the trail or the bucket (secure). Neither of the two, or more people who can change them = insecure. The error ObjectLockConfigurationNotFoundError means that there is no Object Lock; another error answers nothing.",
         "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
     "typical_values": [
-      "true"
+      "true",
+      "false"
     ]
   }
 ]

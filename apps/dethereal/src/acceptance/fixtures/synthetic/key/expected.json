@@ -5,7 +5,7 @@
   "stub_note": "Elements with attributes the source leaves silent hold an attribute stub: the fields the source settles set to their key values and every other field null. The stubs were generated with an earlier release of the module's class templates, not the pinned ones: they still hold, as null, fields the pinned templates no longer have, and some lack a pinned field the key does not tag. Regenerating them with the pinned templates is a change of its own. Exposures the platform computes from a null field are the platform's output on an honest null stub, not a fact about the system. Known limits: exposure truth comes from one class per element, so x-idp and x-logplatform under an allowed alternate class produce other exposure names; and the boundaries' enforcement fields (implicit_deny_enabled, allow_any_inbound, egress_filtering) are not in the Network Segment template, so their stubs do not hold them. d-admin-commands is System Configuration, and no data class asks a transit question, so its plaintext channel shows only on f-bastion-admin. A stored copy's protection (encryption at rest, its key, its backups) is a value on the holder's link to the item, in the model's structure, not an attribute of either.",
   "module": {
     "name": "dethernety-general",
-    "class_cache_sha256": "5de76e09fdee049f2327088b076e84ccb67e00f85f2f13699c1cba78542cfcd3",
+    "class_cache_sha256": "f1b76f6a5d9f78d179776a74d50d797c69378b2d74ee07434f048e13f33854bc",
     "rule": "a run whose class cache for these class ids differs is invalid, not failed"
   },
   "prompt_ids": [

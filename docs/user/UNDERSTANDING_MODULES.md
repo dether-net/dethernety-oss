@@ -112,24 +112,24 @@ Modules use OPA/Rego policies to analyze your configurations:
 
 ```rego
 # Example: a Web Server class policy (shortened)
-_unpatched_server_software_cve_rce_dos_def := {
-    "name": "Unpatched server-software CVE (RCE / DoS)",
-    "criticality": "high",
+_server_hardening_gaps_info_disclosure_def := {
+    "name": "Server hardening gaps & info disclosure",
+    "criticality": "medium",
     "exploited_by": [
-        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1190"}  # Exploit Public-Facing Application
+        {"label": "MitreAttackTechnique", "property": "attack_id", "value": "T1592.002"}  # Gather Victim Host Information: Software
     ]
 }
 
-unpatched_server_software_cve_rce_dos[_unpatched_server_software_cve_rce_dos_def] if {
-    input.days_since_last_security_patch > 30  # Your configuration
+server_hardening_gaps_info_disclosure[_server_hardening_gaps_info_disclosure_def] if {
+    not input.server_version_tokens_disabled   # Your configuration; an unanswered attribute counts too
 }
 
-unpatched_server_software_cve_rce_dos[_unpatched_server_software_cve_rce_dos_def] if {
-    not input.software_version_patched         # An unanswered attribute counts too
+server_hardening_gaps_info_disclosure[_server_hardening_gaps_info_disclosure_def] if {
+    not input.directory_autoindex_disabled     # Another route to the same exposure
 }
 
-exposures contains _unpatched_server_software_cve_rce_dos_def if {
-    count(unpatched_server_software_cve_rce_dos) > 0  # Result: exposure with its attack technique mapping
+exposures contains _server_hardening_gaps_info_disclosure_def if {
+    count(server_hardening_gaps_info_disclosure) > 0  # Result: exposure with its attack technique mapping
 }
 ```
 

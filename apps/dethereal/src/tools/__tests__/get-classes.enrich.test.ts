@@ -76,13 +76,15 @@ describe('the enrich view of a class', () => {
   })
 
   it('reads a guide that names its fields by attribute_name, with plain steps', () => {
-    const tokens = shippedClass('data/authentication-tokens')
-    const entry = tokens.guide.find((e: any) => typeof e.attribute_name === 'string' && Array.isArray(e.how_to_obtain) && typeof e.how_to_obtain[0] === 'string')
-    expect(entry, 'the shipped guide still keys by attribute_name').toBeDefined()
-    const field = enrichView(tokens).find((f) => f.name === entry.attribute_name)!
     // Its option_name is a title, and it carries no option description: the template's description stands.
-    expect(field.description).toBe(tokens.template.schema.properties[entry.attribute_name].description)
-    expect(field.how_to_obtain![0]).toEqual({ instruction: entry.how_to_obtain[0] })
+    const view = enrichView({
+      template: { schema: { properties: { token_lifetime: { type: 'string', enum: ['short', 'long'], description: 'How long a token is valid.' } } } },
+      guide: [{ option_name: 'Token lifetime', attribute_name: 'token_lifetime', how_to_obtain: ['Read the lifetime in the server\'s settings.', 'Ask the team that runs it.'] }],
+    } as never)
+    expect(view).toEqual([{
+      name: 'token_lifetime', value_type: 'string', enum: ['short', 'long'], description: 'How long a token is valid.',
+      how_to_obtain: [{ instruction: 'Read the lifetime in the server\'s settings.' }, { instruction: 'Ask the team that runs it.' }],
+    }])
   })
 
   it('keeps a field the guide does not cover, drops an entry for a field the template lacks, and takes a field\'s first entry', () => {

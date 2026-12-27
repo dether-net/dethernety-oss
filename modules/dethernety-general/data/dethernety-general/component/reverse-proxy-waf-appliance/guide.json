@@ -1,26 +1,35 @@
 [
   {
     "option_name": "waf_blocking_mode_enabled",
-    "option_description": "True only when ModSecurity SecRuleEngine is 'On' so the WAF executes disruptive/blocking actions; false for 'DetectionOnly' (logs but never blocks — fail-open) or 'Off' (engine disabled).",
-    "security_impact": "One of the OR-triggers of \"WAF disabled / detection-only / fail-open\" — fires when SecRuleEngine is not 'On' (is_false), letting attacks reach fronted apps unblocked (MITRE T1190).",
+    "option_description": "True only when ModSecurity SecRuleEngine is 'On' so the WAF executes disruptive/blocking actions; false for 'DetectionOnly' (logs but never blocks — fail-open) or 'Off' (engine disabled). True only when ModSecurity is also switched on in the web server for every site that it should protect (in nginx \"modsecurity on;\").",
+    "security_impact": "The exposure \"WAF disabled / detection-only / fail-open\" fires when this is false (SecRuleEngine is not 'On', or ModSecurity isn't switched on for a site that it should protect). This lets attacks reach fronted apps unblocked (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the ModSecurity SecRuleEngine directive and interpret it — true only for 'On'.",
+        "instruction": "Read the ModSecurity SecRuleEngine directive and interpret it — true only for 'On', and only if step 3 is good too. Ask the owner whether a rule switches the engine off, or to DetectionOnly, for some requests, and for which.",
         "command": "grep -R 'SecRuleEngine' /etc/modsecurity/ /etc/nginx/",
         "file_path": "/etc/modsecurity/modsecurity.conf",
         "navigation": null,
-        "expected_output": "SecRuleEngine On (blocking, true). 'DetectionOnly' = process rules but never block; 'Off' = disabled (both false)",
+        "expected_output": "SecRuleEngine On (blocking): supports true, and step 3 decides about the sites. 'DetectionOnly' = process rules but never block; 'Off' = disabled (both false). A line with # in front and a file that isn't loaded don't count. If the file of a site sets another value, that value counts for this site: DetectionOnly or Off for one site that ModSecurity should protect means false. A rule that switches the engine off, or to DetectionOnly, for a site or path that it should protect: false. Nobody can say whether there is such a rule: leave the question open, unless something else already means false. No output or an error means that nothing was read: ask the owner where the file stands. For another web server, search its folder in place of /etc/nginx/.",
         "source": "ModSecurity Reference Manual (v3.x) — Configuration Directives"
       },
       {
-        "type": "command",
-        "instruction": "Send a benign CRS-tripping probe (e.g. an obvious SQLi pattern) and confirm the appliance returns a 403 rather than passing it through, proving blocking mode is live.",
-        "command": "curl -so /dev/null -w '%{http_code}\\n' \"https://<proxy-host>/?id=1%20OR%201=1--\"",
+        "type": "network_test",
+        "instruction": "Ask the owner for the dated record of a test in which the proxy gets a request with a test string in the URL. Don't make the test yourself. If there is no record that is newer than the last change of the WAF's settings or rules, the owner can make the test now. Steps 1 and 3 come first wherever they can decide, but a bad result in a fresh record counts, whatever they show. For the test, a harmless string that every rule set knows, such as a script tag with an alert, is enough. The owner sends the same request without the string first, and reads the status only. The record names the site and gives the status of both requests. The owner makes the test only on a test system that has the production settings.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "403 (blocking active) — a 200/upstream response indicates DetectionOnly/Off",
+        "expected_output": "The plain request is answered and the one with the string gets 403 or 406: the WAF blocks on this site, and step 3 decides about the others. Both are answered normally: DetectionOnly or Off, or ModSecurity isn't switched on for this site. If ModSecurity should protect this site, that means false, whatever steps 1 and 3 show. The plain request is refused too, nothing answers, or the request with the string gets another error: the test shows nothing, and steps 1 and 3 decide. No record, or only an older one: no answer from this step, and steps 1 and 3 decide.",
         "source": "general-knowledge"
+      },
+      {
+        "type": "config_file",
+        "instruction": "Ask the owner which sites and paths ModSecurity should protect. Then read for each of them whether it is switched on in the web server. The command is for nginx: under each file it lists the sites (server, server_name), their paths (location), the files that they include and the lines that switch ModSecurity on or off. For another web server, the owner shows for each of these sites where ModSecurity is switched on.",
+        "command": "grep -RnoE '^[[:space:]]*(http[[:space:]]*\\{|server[[:space:]]*\\{|server_name[[:space:]]+[^;#]+|location[[:space:]]+[^{;#]+|include[[:space:]]+[^;#]+|modsecurity[[:space:]]+(on|off))' /etc/nginx/",
+        "file_path": "/etc/nginx/nginx.conf",
+        "navigation": null,
+        "expected_output": "Every site that ModSecurity should protect has 'modsecurity on', in its own server block, for all sites in the http block above, or, if only one path should be protected, in the location block of this path, and nothing below switches it off again: true, if step 1 is good too. 'modsecurity off' for a site or a path that it should protect, or no line that switches it on there: false, because it is off by default. If a site has an include line, the lines of the included file count for this site too. A file that nginx doesn't load doesn't count. The command doesn't show where a block ends. If a modsecurity line stands after a location line, open the file and see whether it belongs to the path or to the whole site. The command shows only what stands at the start of a line: if a whole block stands on one line, open the file there. An error, or no server line at all: nothing was read. Nobody can say which sites it should protect, or whether it is switched on there: leave the question open, unless something else already means false.",
+        "source": "ModSecurity-nginx connector - source code (modsecurity directive)"
       }
     ],
     "value_type": "boolean",
@@ -32,24 +41,24 @@
   {
     "option_name": "waf_request_body_inspection_enabled",
     "option_description": "True only when ModSecurity SecRequestBodyAccess is 'On', so POST/JSON/multipart request bodies are buffered and inspected; false ('Off') lets body payloads bypass the WAF even with the engine on.",
-    "security_impact": "One of the OR-triggers of \"WAF disabled / detection-only / fail-open\" — fires when SecRequestBodyAccess is not 'On' (is_false), letting request-body injection/XSS bypass inspection (MITRE T1190).",
+    "security_impact": "The exposure \"WAF disabled / detection-only / fail-open\" fires when this is false (SecRequestBodyAccess is not 'On'). This lets request-body injection/XSS bypass inspection (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the ModSecurity SecRequestBodyAccess directive; true only when 'On'.",
-        "command": "grep -R 'SecRequestBodyAccess' /etc/modsecurity/",
+        "command": "grep -RnE '^[^#]*SecRequestBodyAccess' /etc/modsecurity/ /etc/nginx/",
         "file_path": "/etc/modsecurity/modsecurity.conf",
         "navigation": null,
-        "expected_output": "SecRequestBodyAccess On (true) — Off lets request-body payloads bypass inspection",
-        "source": "ModSecurity Reference Manual (v3.x) — Configuration Directives"
+        "expected_output": "SecRequestBodyAccess On in the rules that nginx loads (see modsecurity_rules_file in its settings): true. Off lets request-body payloads bypass inspection: false. No line in these rules: it isn't set to On, so false. A file that nginx doesn't load doesn't count. An error for a folder that is not there is expected; if the folder with the loaded rules was not read, this answers nothing.",
+        "source": "general-knowledge"
       },
       {
-        "type": "command",
-        "instruction": "POST an obvious attack payload in the body and confirm it is blocked, proving body inspection is active.",
-        "command": "curl -so /dev/null -w '%{http_code}\\n' -X POST -d \"q=1' OR '1'='1\" https://<proxy-host>/",
+        "type": "network_test",
+        "instruction": "Send the proxy a POST with a test string in the body and read the status only: a harmless string that every rule set knows, such as a script tag with an alert, is enough. Send the same request without the string first. First check that the same string in the URL is blocked. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "403 (body inspected and blocked) — a passthrough response indicates bodies are not inspected",
+        "expected_output": "The plain request is answered and the one with the string gets 403 or 406: the WAF blocks. The same answer for both means that bodies are not inspected, but only if the string in the URL is blocked. If that is not blocked either, this test answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -62,24 +71,33 @@
   {
     "option_name": "waf_anomaly_threshold_effective",
     "option_description": "True only when OWASP CRS is deployed AND its anomaly scoring is tuned to actually block — paranoia level set (tx.blocking_paranoia_level >= 1) and the inbound block threshold (tx.inbound_anomaly_score_threshold, default 5) low enough that malicious requests trip it.",
-    "security_impact": "One of the OR-triggers of \"WAF disabled / detection-only / fail-open\" — fires (is_false) when CRS is absent or the threshold/paranoia level is set so scores never trip a block — a neutered ruleset (MITRE T1190).",
+    "security_impact": "The exposure \"WAF disabled / detection-only / fail-open\" fires when this is false: CRS is absent or the threshold/paranoia level is set so scores never trip a block — a neutered ruleset (MITRE T1190).",
     "how_to_obtain": [
+      {
+        "type": "config_file",
+        "instruction": "Check that nginx loads the CRS: find the file that modsecurity_rules_file names, and follow its Include lines.",
+        "command": "grep -RnE '^[[:space:]]*(Include|modsecurity_rules_file)[[:space:]]' /etc/modsecurity/ /etc/nginx/",
+        "file_path": "/etc/nginx/nginx.conf",
+        "navigation": null,
+        "expected_output": "The file that modsecurity_rules_file names includes both crs-setup.conf and the CRS rule files (such as rules/*.conf): go on with the next step. If it doesn't, the CRS is not in use: false. No line with modsecurity_rules_file: ask the owner from where nginx loads its rules. An error for a folder that is not there is expected.",
+        "source": "general-knowledge"
+      },
       {
         "type": "config_file",
         "instruction": "Read the CRS paranoia-level setvar (rule id 900000) and interpret whether a paranoia level >= 1 is active.",
         "command": "grep -RE 'tx.blocking_paranoia_level|setvar:tx.paranoia_level' /etc/modsecurity/ /etc/nginx/",
         "file_path": "/etc/modsecurity/crs/crs-setup.conf",
         "navigation": null,
-        "expected_output": "SecAction id:900000 ... setvar:tx.blocking_paranoia_level=1 (default 1, secure baseline)",
+        "expected_output": "SecAction id:900000 ... setvar:tx.blocking_paranoia_level=1 or higher (secure baseline): go on with the next step. A line with # in front is not in force. If no line is in force, the loaded CRS uses its default 1, which is fine too.",
         "source": "OWASP CRS — Paranoia Levels documentation / crs-setup.conf.example"
       },
       {
         "type": "config_file",
         "instruction": "Read the CRS inbound anomaly-score block threshold (rule id 900110) and judge whether it is low enough that malicious requests reach it.",
-        "command": "grep -RE 'tx.inbound_anomaly_score_threshold' /etc/modsecurity/",
+        "command": "grep -RE 'tx.inbound_anomaly_score_threshold' /etc/modsecurity/ /etc/nginx/",
         "file_path": "/etc/modsecurity/crs/crs-setup.conf",
         "navigation": null,
-        "expected_output": "SecAction id:900110 ... setvar:tx.inbound_anomaly_score_threshold=5 (default/secure); a very high value neuters blocking (false)",
+        "expected_output": "SecAction id:900110 ... setvar:tx.inbound_anomaly_score_threshold=5 (default/secure, true if the steps before are good too); a very high value neuters blocking (false). A line with # in front is not in force. If no line is in force, the loaded CRS uses its default 5.",
         "source": "OWASP CRS — Paranoia Levels documentation / crs-setup.conf.example"
       }
     ],
@@ -92,24 +110,24 @@
   {
     "option_name": "waf_fails_closed_on_error",
     "option_description": "True only when the appliance fails CLOSED on a WAF/engine error — a ModSecurity processing error, body-size/parse limit, or connector fault denies the request rather than forwarding it unfiltered.",
-    "security_impact": "One of the OR-triggers of \"WAF disabled / detection-only / fail-open\" — fires (is_false) when the proxy fails OPEN, forwarding unfiltered traffic to the backend whenever the WAF errors out (MITRE T1190).",
+    "security_impact": "The exposure \"WAF disabled / detection-only / fail-open\" fires when this is false: the proxy fails OPEN, forwarding unfiltered traffic to the backend whenever the WAF errors out (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Review the appliance error-handling posture — ModSecurity SecRequestBodyLimitAction / SecResponseBodyLimitAction and the nginx-connector fault handling — to determine whether an over-limit or engine error rejects rather than processes-partial/passes.",
-        "command": "grep -RE 'SecRequestBodyLimitAction|SecResponseBodyLimitAction|SecRequestBodyLimit' /etc/modsecurity/",
+        "command": "grep -RE 'SecRequestBodyLimitAction|SecResponseBodyLimitAction|SecRequestBodyLimit' /etc/modsecurity/ /etc/nginx/",
         "file_path": "/etc/modsecurity/modsecurity.conf",
         "navigation": null,
-        "expected_output": "SecRequestBodyLimitAction Reject (fails closed, true) — 'ProcessPartial' / passthrough on error indicates fail-open (false)",
+        "expected_output": "SecRequestBodyLimitAction Reject (fails closed) supports true; the next step decides about engine faults. SecRequestBodyLimitAction ProcessPartial, or passthrough on error, indicates fail-open (false). No line with SecRequestBodyLimitAction: the documented default is Reject, which supports true too; the next step confirms it. SecResponseBodyLimitAction ProcessPartial concerns only long responses and does not mean false. A line with # in front is not in force. An error for a folder that is not there is expected; if the folder with the loaded rules was not read, this answers nothing.",
         "source": "ModSecurity Reference Manual (v3.x) — Configuration Directives"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm with the appliance operators how the proxy behaves when the WAF engine/connector faults (denied vs forwarded unfiltered), since fail-open posture is partly operational rather than a single directive.",
+        "instruction": "Confirm with the appliance operators how the proxy behaves when the WAF engine/connector faults (denied vs forwarded unfiltered), since fail-open posture is partly operational rather than a single directive. If the step before found no line with SecRequestBodyLimitAction, ask also what happens to a request body over the limit.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Documented behaviour that a WAF/connector fault denies the request (fail-closed); any 'pass traffic through on WAF failure' answer is fail-open",
+        "expected_output": "Documented behaviour that a WAF/connector fault denies the request, and a body over the limit too (fail-closed); any 'pass traffic through on WAF failure' answer is fail-open",
         "source": "general-knowledge"
       }
     ],
@@ -122,11 +140,11 @@
   {
     "option_name": "ambiguous_length_headers_rejected",
     "option_description": "Whether the proxy rejects/normalizes requests carrying conflicting message-length framing (both Content-Length and Transfer-Encoding, duplicate CL, or an unhonoured TE) rather than forwarding an ambiguously-framed request to the backend.",
-    "security_impact": "One of the OR-triggers of \"HTTP request smuggling / desync\" — fires (is_false) when CL/TE conflicts are accepted, the precondition for CL.TE / TE.CL smuggling (MITRE T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync\" fires when this is false: CL/TE conflicts are accepted, the precondition for CL.TE / TE.CL smuggling (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send crafted requests with both Content-Length and Transfer-Encoding (and a duplicate CL) and observe whether the proxy 400s/normalizes or forwards them ambiguously.",
+        "instruction": "Send crafted requests with both Content-Length and Transfer-Encoding (and a duplicate CL) and observe whether the proxy 400s/normalizes or forwards them ambiguously. The probes can disturb other users' requests on a shared connection. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -134,13 +152,13 @@
         "source": "general-knowledge"
       },
       {
-        "type": "config_file",
-        "instruction": "Confirm merge_slashes and strict URI/body handling are at secure defaults, since loose request handling contributes to ambiguous framing acceptance.",
-        "command": "grep -R 'merge_slashes' /etc/nginx/",
-        "file_path": "/etc/nginx/nginx.conf",
+        "type": "command",
+        "instruction": "Read the nginx version.",
+        "command": "nginx -v 2>&1",
+        "file_path": null,
         "navigation": null,
-        "expected_output": "merge_slashes on; or absent (default on, secure) — 'off' weakens request normalization",
-        "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
+        "expected_output": "1.21.1 or later refuses a request with both Content-Length and Transfer-Encoding: supports true. An older version proves nothing. The test in the step before decides.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -152,11 +170,11 @@
   {
     "option_name": "http_parsing_strict_consistent",
     "option_description": "Whether the proxy and the backend it fronts parse HTTP identically and strictly — same handling of bare LF vs CRLF, leading/trailing header whitespace, duplicate headers, chunk-extension/trailer edge cases, and nginx error_page-redirect URI handling (CVE-2019-20372).",
-    "security_impact": "One of the OR-triggers of \"HTTP request smuggling / desync\" — fires (is_false) when proxy and upstream parse differently, enabling desync where one hop sees a request the other does not (MITRE T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync\" fires when this is false: proxy and upstream parse differently, enabling desync where one hop sees a request the other does not (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Send requests exercising bare-LF line endings, header whitespace, and duplicate headers and compare how the proxy and backend each interpret them for any boundary divergence.",
+        "instruction": "Send requests exercising bare-LF line endings, header whitespace, and duplicate headers and compare how the proxy and backend each interpret them for any boundary divergence. The probes can disturb other users' requests on a shared connection. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -169,7 +187,7 @@
         "command": "nginx -v 2>&1",
         "file_path": null,
         "navigation": null,
-        "expected_output": "nginx version at/above the CVE-2019-20372 fix; pre-fix builds are vulnerable to error_page-redirect desync",
+        "expected_output": "nginx version at/above the CVE-2019-20372 fix; pre-fix builds are vulnerable to error_page-redirect desync. A package of a Linux distribution can have the fix although its number is lower: read the package version (dpkg -l nginx or rpm -q nginx) and look it up in the distribution's security tracker. If the fix is in it, it counts as fixed. The version that runs counts. If nginx wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means false is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or the step before, already means false.",
         "source": "nginx security advisories — version-CVE mapping"
       }
     ],
@@ -182,11 +200,20 @@
   {
     "option_name": "http2_downgrade_desync_mitigated",
     "option_description": "Whether HTTP/2 (or HTTP/3) terminated from clients and forwarded to the backend over HTTP/1.1 is sanitized on downgrade — validating pseudo-headers, rejecting injected CR/LF and smuggled CL/TE in HTTP/2 header values, and bounding chunked re-encoding.",
-    "security_impact": "One of the OR-triggers of \"HTTP request smuggling / desync\" — fires (is_false) when raw HTTP/2 header content is re-emitted into HTTP/1.1 unchecked (H2.CL / H2.TE desync) (MITRE T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync\" fires when this is false: raw HTTP/2 header content is re-emitted into HTTP/1.1 unchecked (H2.CL / H2.TE desync) (MITRE T1190).",
     "how_to_obtain": [
       {
+        "type": "config_file",
+        "instruction": "Check whether the proxy takes HTTP/2 or HTTP/3 from clients at all.",
+        "command": "grep -RnE '^[^#]*(http2[[:space:]]+on|listen[^;#]*(http2|quic))' /etc/nginx/",
+        "file_path": "/etc/nginx/nginx.conf",
+        "navigation": null,
+        "expected_output": "No line and no error, and the owner shows that nginx loads no settings from another folder: the proxy takes no HTTP/2 or HTTP/3 from clients, so there is no downgrade: true. Note that, and who showed it. A line: go on with the next step. An error answers nothing.",
+        "source": "general-knowledge"
+      },
+      {
         "type": "network_test",
-        "instruction": "Over an HTTP/2 connection, inject CR/LF and embedded CL/TE into header values and observe whether the proxy rejects/normalizes them before downgrading to HTTP/1.1.",
+        "instruction": "Over an HTTP/2 connection, inject CR/LF and embedded CL/TE into header values and observe whether the proxy rejects/normalizes them before downgrading to HTTP/1.1. The probes can disturb other users' requests on a shared connection. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -199,7 +226,7 @@
         "command": "nginx -v 2>&1",
         "file_path": null,
         "navigation": null,
-        "expected_output": "nginx version at/above the latest HTTP/2-related advisory fixes per the security advisory list",
+        "expected_output": "nginx version at/above the latest HTTP/2-related advisory fixes per the security advisory list. The version that runs counts. If nginx wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means false is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or the step before, already means false.",
         "source": "nginx security advisories — version-CVE mapping"
       }
     ],
@@ -212,7 +239,7 @@
   {
     "option_name": "affected_by_published_smuggling_cve",
     "option_description": "Interpreted from the running nginx/ModSecurity build: true when the appliance runs a version affected by a published request-smuggling/desync advisory (notably nginx CVE-2019-20372) or an open CISA KEV smuggling entry — i.e. below the relevant fix version.",
-    "security_impact": "One of the OR-triggers of \"HTTP request smuggling / desync\" — fires (is_true) when the build is a pre-fix or EoL build affected by a smuggling advisory (MITRE T1190).",
+    "security_impact": "The exposure \"HTTP request smuggling / desync\" fires when this is true: the build is affected by a smuggling advisory and doesn't have the fix (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -220,7 +247,7 @@
         "command": "nginx -v 2>&1; (nginx -V 2>&1 | tr ' ' '\\n' | grep -i modsec)",
         "file_path": null,
         "navigation": null,
-        "expected_output": "nginx version at/above the highest relevant smuggling-advisory fix version (false); a pre-fix/EoL build sets it true",
+        "expected_output": "nginx version at/above the highest relevant smuggling-advisory fix version (false); a build below one of these fix versions sets it true. A build that nobody maintains any more isn't true for that reason alone: it counts here only if a smuggling advisory affects it and the fix is missing. A package of a Linux distribution can have the fix although its number is lower: read the package version (dpkg -l nginx or rpm -q nginx) and look it up in the distribution's security tracker. If the fix is in it, false. An error means that nothing was read: ask the owner for the version. If nobody can show the version, or whether the package has the fix, leave the question open, unless something else already means true. The versions that run count, also that of libModSecurity, which nginx loads. If nginx wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means true is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or something else, already means true.",
         "source": "nginx security advisories — version-CVE mapping"
       },
       {
@@ -229,7 +256,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No open KEV smuggling entry applies to the running version (false); a matching open KEV entry sets it true",
+        "expected_output": "No open KEV smuggling entry applies to the running version (false); a matching open KEV entry sets it true, unless the distribution's advisory says that every version that counts has the fix",
         "source": "general-knowledge"
       }
     ],
@@ -241,25 +268,25 @@
   },
   {
     "option_name": "backend_only_reachable_via_proxy",
-    "option_description": "Whether the backend application servers are reachable ONLY through the reverse proxy / WAF (segmentation / firewall / security-group rules make the proxy the sole ingress path).",
-    "security_impact": "One of the OR-triggers of \"Backend reachable around the proxy & SSRF\" — fires (is_false) when backends are directly internet-reachable, letting clients bypass WAF inspection and TLS/access policy (MITRE T1090).",
+    "option_description": "Whether the backend application servers are reachable ONLY through the reverse proxy / WAF (segmentation / firewall / security-group rules make the proxy the sole ingress path). Monitoring, health checks, administration and the application's own hosts or pods may reach the backend too, if no client can use them as a way in. Clients and any untrusted host or pod may not.",
+    "security_impact": "The exposure \"Backend reachable around the proxy & SSRF\" fires when this is false: backends are directly internet-reachable, letting clients bypass WAF inspection and TLS/access policy.",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From an untrusted network, attempt to reach the backend application servers directly (bypassing the proxy) to prove no alternate ingress path exists.",
+        "instruction": "Ask the owner of the backend application servers for the dated record of a test with this command, made from an untrusted network directly to the servers (bypassing the proxy), to prove no alternate ingress path exists. If there is none, do the next step first. Only if the rules and the addresses don't decide there, the owner can make the test; do not make it yourself. An open port in a fresh record counts, whatever the rules say. If Docker or Podman publishes a backend port under another number, the test uses the number that the host publishes. The test must be newer than the last change of the rules and of the way the ports are published. At the same time, the backends must have answered the proxy or a request on their own host, on the same ports, because the ports of a stopped backend look closed too. Ask also for such a test from an untrusted host in the same network segment, and in a cluster from an untrusted pod. If others can reach the host over IPv6, the test has to cover its IPv6 address too, with the option -6. For a container in a macvlan or ipvlan network, the test has to use the container's own address, not the address of the host that it runs on.",
         "command": "nmap -Pn -p <backend-ports> <backend-host-or-range>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Backend ports filtered/unreachable from untrusted networks; only the proxy's listener answers (true)",
+        "expected_output": "One backend port open in a test that is new enough: false, whatever the rules say. Backend ports filtered/closed, while the backends answered as described: they count as closed to the network that the test came from, also if only an ordinary rule on the host protects them. This supports true; the next step decides for the other networks. Closed ports in a test that is too old, or without a sign that the backends were running, prove nothing. If others can reach the host over IPv6 and the test doesn't cover its IPv6 address, a closed port in this test proves nothing, unless the rules show the port closed over IPv6 or the port isn't open or published on any IPv6 address. If the backend runs in a container that uses neither the host's network nor a macvlan or ipvlan network, and doesn't run in a cluster, and its port is published only on 127.0.0.1 or not at all, a closed port proves nothing either, because this test doesn't reach it. No test, or one that proves nothing: go on with the next step.",
         "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the firewall / security-group / network-policy rules to confirm only the proxy is permitted to reach the backend tier.",
+        "instruction": "Review the firewall / security-group / network-policy rules to confirm only the proxy is permitted to reach the backend tier. For each rule, note whether it stands in front of the backend's host or on the host itself. Then ask the owner about each backend port. Ask whether another host than the proxy can reach the host at all, also one in the same network segment, and in a cluster whether a pod other than the proxy can reach the port. Ask on which address of the host the port is open or published. If the service runs in a container, ask whether it uses the host's network, stands in a macvlan or ipvlan network, or runs in a cluster such as Kubernetes, and if so, on which address it listens there and which network rules limit the port. In a cluster, ask also whether its network plugin enforces these rules, and whether the pod uses the host's network. If Docker or Podman runs the container, ask which of the two it is and its version, whether it runs as root, whether Docker works in its experimental nftables mode or is set to \"iptables\": false, whether another host than the proxy stands in the same network segment, and whether a firewall in front of the host also filters the traffic inside that segment. For Podman, ask also whether Docker runs on the same host, and whether Podman uses netavark's driver for firewalld. Ask also which other containers share a network with this one, and which of them may reach the port. Ask which hosts, pods or containers for monitoring, health checks and administration, and which of the application's own, may reach the backend, and whether a client can use one of them as a way in. The traffic to a port that Docker or Podman, run as root, publishes on more than 127.0.0.1 gets past an ordinary rule on the host, such as one in ufw or INPUT. Ask the two things about the network segment also for a service without a container. Ask which rules limit the port and where they stand, and also what happens to everybody else: whether the rule itself refuses them, the policy of the chain, or of the chain that calls it, or a later DROP or REJECT, and whether a rule before that lets others in. If others can reach the host over IPv6, ask about the rules for IPv6 too, whether the port is open or published on an IPv6 address, whether the container has an IPv6 address of its own, and whether Docker is set to \"userland-proxy\": false. If StrictForwardPorts=yes limits the port, ask whether firewalld itself opens it, and to whom. Ask also whether something else than this proxy leads clients to a backend port, such as another proxy, a load balancer or a port forwarding, or in a cluster a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Ingress rules to backend ports allow only the proxy's address(es) — default-deny from elsewhere (true)",
+        "expected_output": "Rules that count, as described below, let only the proxy's address(es) reach the backend ports — default-deny from elsewhere: true, unless the test in the step before shows a port open. Judge each backend port by what follows; one false is enough for false. Monitoring, health checks, administration and the application's own hosts, pods or containers may reach the backend too, if no client can use them as a way in: judge them like the proxy in this whole step. Clients and any untrusted host or pod may not. If nobody can say whether a client can use one of them, leave the question open, unless something else already means false. If the owner shows that no other host than the proxy can reach the host at all, also none in the same network segment, and in a cluster no pod other than the proxy can reach the port, or that no other host or pod than the proxy has a route to the port, also none in the same network segment: true, whatever the rules say, unless a test that counts shows the port open. The backend runs without a container and listens only on 127.0.0.1, or a rule that counts lets only the proxy reach the port: true, unless a test that counts shows the port open. If something else than this proxy, such as another proxy, a load balancer or a port forwarding, or in a cluster a Service, an Ingress, a Gateway, an address in externalIPs or a hostPort, passes clients or untrusted hosts on to a backend port without going through this proxy: false, also if the port is open only on 127.0.0.1 or a rule protects it. A Service, an address in externalIPs or a hostPort doesn't do this if no client and no untrusted host can reach it, for example because a firewall in front of the nodes lets only the proxy reach it, or if a NetworkPolicy that counts, as described below, also refuses those who come this way. If nobody can say whether something does, leave the question open, unless something else already means false. [::1] counts like 127.0.0.1 here, in every place. A private address alone shows nothing, because on a cloud host a public address can lead to it. Other sources are allowed and no other rule limits the port, or no rule limits a port that other hosts can reach: false, unless a test that counts shows the port closed to each network that should not reach it and each other host in the same network segment. In AWS, the rules of all security groups of a host add up, so another security group is never such a rule; a network ACL or a firewall in front can be one. For another provider, the owner shows whether its rules add up. In this whole step, a firewall in front of the host doesn't count for another host than the proxy in the same network segment, unless it also filters the traffic inside that segment; for such a host, another rule that counts or a test that counts, as described below, has to show the port closed. If the answer depends on this and nobody can say, leave the question open, unless something else already means false, or such a test decides. If such a host can reach the port past the firewall, and neither another rule that counts nor one of the unproven rules named below, nor StrictForwardPorts=yes while Docker publishes the port and firewalld opens it only to allowed hosts, limits the port for it: false, unless such a test shows the port closed to that host. A rule on the host that lets the proxy in limits nothing by itself: the chain, or the chain that calls it, also needs the policy DROP, or a later DROP or REJECT for everybody else, and no rule before that may let others in. One rule that itself refuses everybody else, such as a DROP for every other address, is enough too, if no rule before it lets others in. In DOCKER-USER, the DROP or REJECT has to stand in that chain itself. Without that, the rules on the host don't limit the port. If others can reach the port over IPv6, the rules for IPv6 have to do the same. If the port isn't open or published on any IPv6 address, IPv6 doesn't matter, neither for the rules nor for the test. If a container without an IPv6 address publishes the port on an IPv6 address of the host, Docker's own proxy takes that traffic, and neither a rule in DOCKER-USER nor StrictForwardPorts=yes stops it. There, only a firewall in front of the host or a test that counts shows the port closed. With only an ordinary rule for IPv6 on the host, leave the question open, unless something else decides, such as a test that counts. If Docker is set to \"userland-proxy\": false, such a port isn't open over IPv6. If a container uses the host's network, or runs in a cluster such as Kubernetes, publishing doesn't decide, but the address that the port listens on there, and the network rules. In a cluster, a Service of the usual type, ClusterIP, can be reached only from inside the cluster, unless an Ingress, a Gateway or an address in externalIPs leads to it. If one does, the port counts as published to everybody whom it lets in. If somebody who should not reach the port gets through to it this way: false, also if a NetworkPolicy lets in only the Ingress or the Gateway itself. This doesn't hold if the Ingress or the Gateway is itself this proxy. Other pods can still reach the port, unless a network rule inside the cluster keeps them out. A firewall in front of the host doesn't keep out other pods of the cluster; for them, only a network rule inside the cluster counts. A NetworkPolicy counts only if it lets in nobody but the allowed hosts and pods, the cluster's network plugin enforces it, and the pod isn't on the host's network. If it doesn't count, judge the port as if there were no such policy. A pod on the host's network is judged like a container on the host's network: an ordinary rule on the host counts there. If only such a rule keeps other pods of the cluster out, leave the question open, unless something else already means false, or the owner's dated record of a test from another pod shows whether the port is closed to it. If nobody can say whether a NetworkPolicy counts, leave the question open, unless something else decides, such as a test that counts. Only on 127.0.0.1, or a rule lets only the proxy in: true, except for a pod on the host's network where only an ordinary rule on the host keeps the other pods out: there, the sentences above hold. In a cluster, if the port listens on more than 127.0.0.1 and neither a network rule inside the cluster nor, for a pod on the host's network, an ordinary rule on the host keeps an untrusted pod out: false, unless the owner shows that no untrusted pod can reach the port, or a test that counts shows the port closed to that pod. If nobody can say whether the cluster has such a network rule, leave the question open, unless something else already means false, or a test that counts decides. A test from outside the cluster doesn't show the port closed to other pods. On more than 127.0.0.1, and no rule limits it: false, unless the owner shows that no other host or pod than the proxy has a route to the port, also none in the same network segment, or a test that counts shows the port closed to each network that should not reach it and each other host in the same network segment. If nobody can say this, or whether the container is of this kind, leave the question open, unless something else already means false. A service without a container is judged like one in a container on the host's network: an ordinary rule on the host counts there, but one in DOCKER-USER or StrictForwardPorts=yes doesn't. A container in a macvlan or ipvlan network stands in the network like a machine of its own. For such a container, judge in this whole step who can reach the container at its own address, not who can reach the host that it runs on. Publishing doesn't decide there either, but the address that the service listens on and the network rules, and rules on the container's host don't count for it. In any other container, a port that isn't published, or only on 127.0.0.1, is closed to other hosts if Docker is version 28.0.0 or newer and \"iptables\" isn't set to false: true. Another container that shares a network with this one reaches the port without publishing, so it has to be an allowed one, however the port is published and whatever else this step says. A container that belongs to the application itself, such as its database, counts as allowed, if no client can use it as a way in. If any other container that isn't allowed shares the network: false, unless the owner's dated record of a test from that container, on the service's own address in that network and the port of the container, shows the port closed. This test too has to be newer than the last change of the rules and of the networks, and the service has to have answered there at the same time, to an allowed host or to a request on its own host. For this test, it doesn't matter whether the port is published. If nobody can say which containers share the network, leave the question open, unless something else already means false. With an older version of Docker, with \"iptables\": false or with Podman, a port that isn't published, or only on 127.0.0.1, counts as true only if no host other than the proxy stands in the same network segment. If one does, false; if nobody knows, leave the question open, unless something else already means false. A firewall in front of the host replaces this condition only if it also filters the traffic inside that segment and lets only the proxy reach the port: then true. If the answer depends on the version of Docker, on \"iptables\": false, on whether Docker or Podman runs the container, or on what the firewall filters, and nobody can say, leave the question open, unless something else already means false. For a port that a container publishes on more than 127.0.0.1, one of these is enough, if it lets only the proxy reach the published port and blocks everybody else: (1) a firewall in front of the host; (2) if Docker publishes the port as root in its normal setup: in the chain DOCKER-USER, a DROP or REJECT for everybody else, for the container's port, or for the host's port with --ctorigdstport, because the traffic otherwise goes on to Docker's own rules; (3) firewalld with StrictForwardPorts=yes, if Docker publishes the port as root in its normal setup, or Podman as root without netavark's driver for firewalld, but only as long as firewalld doesn't open the port itself. If firewalld opens it to anybody who isn't allowed, StrictForwardPorts=yes doesn't limit the port, in any setup. If firewalld opens it only to allowed hosts and Docker publishes it too, leave the question open, unless something else decides, such as another rule that counts or a test that counts. Nobody has shown whether these work: a rule in DOCKER-USER for a port of Podman if Docker runs on the same host too; StrictForwardPorts=yes for a port of Docker in its experimental nftables mode or with \"iptables\": false; any rule on the host for a port of rootless Docker or rootless Podman. If none of (1) to (3) protects the port, but one of the unproven rules just named does, leave the question open, unless something else already means false, or a test that counts shows the port open, or closed to each network that should not reach it and each other host in the same network segment that no rule that counts already keeps out. Do the same if nobody can show the rules, if no rule limits the port and nobody can say whether another host than the proxy has a route to it, also one in the same network segment, or if the answer depends on whether, by whom or how a container publishes the port, or on what else runs on the host, and nobody can say. Any other rule on the host doesn't count for such a port. If only such rules protect it, judge the port as if no rule limits it, unless a test that counts shows the port closed to each network that should not reach it and each other host in the same network segment. A test counts only if it is newer than the last change of the rules and of the way the port is published, if it used the number that the host publishes, and if the backend answered on that same port at the same time, to the proxy or to a request on the host itself. A closed port counts only for the network, or for the host in the segment, that the test came from. If the port was open to a host that should not reach it, no rule counts: false. If others can reach the host over IPv6 and the test doesn't cover its IPv6 address, a closed port in this test proves nothing, unless the rules show the port closed over IPv6 or the port isn't open or published on any IPv6 address. Unless the container uses the host's network, stands in a macvlan or ipvlan network, or runs in a cluster such as Kubernetes, a closed port in this test proves nothing for a container's port that isn't published, or only on 127.0.0.1: the version of Docker and the network segment decide there, as above. The step before is such a test for the place that it came from.",
         "source": "general-knowledge"
       }
     ],
@@ -272,12 +299,12 @@
   {
     "option_name": "ssrf_protection_on_proxied_requests",
     "option_description": "Whether the proxy constrains where proxied/redirected requests may go (proxy_pass bound to fixed trusted upstreams, no open-forwarding, redirect/Location handling validated, internal address ranges blocked) so it cannot be coerced into reaching internal endpoints.",
-    "security_impact": "One of the OR-triggers of \"Backend reachable around the proxy & SSRF\" — fires (is_false) when permissive/attacker-influenced proxying enables SSRF to internal services the proxy is meant to gate (MITRE T1090).",
+    "security_impact": "The exposure \"Backend reachable around the proxy & SSRF\" fires when this is false: permissive/attacker-influenced proxying enables SSRF to internal services the proxy is meant to gate.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Inspect proxy_pass targets and any dynamic-resolution / redirect handling — confirm upstreams are fixed trusted values, not derived from request input.",
-        "command": "grep -RE 'proxy_pass|proxy_redirect|resolver' /etc/nginx/",
+        "instruction": "Inspect proxy_pass targets and any dynamic-resolution / redirect handling — confirm upstreams are fixed trusted values, not derived from request input. The command prints each target's host, not its path or parameters, which can hold a key.",
+        "command": "grep -RnoE '^[[:space:]]*(location[^{}#]*\\{[[:space:]]*)?(proxy_pass|proxy_redirect|resolver)[[:space:]]+([a-z$_]+://)?[^/;?@[:space:]]+' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
         "expected_output": "proxy_pass points at fixed named upstreams; no attacker-influenced/variable targets or open-forwarding (true)",
@@ -285,7 +312,7 @@
       },
       {
         "type": "network_test",
-        "instruction": "Attempt to coerce the proxy toward internal address ranges via request input or redirect following and confirm such targets are refused.",
+        "instruction": "Attempt to coerce the proxy toward internal address ranges via request input or redirect following and confirm such targets are refused. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -302,7 +329,7 @@
   {
     "option_name": "forwarded_headers_sanitized",
     "option_description": "True when the proxy strips/overwrites client-supplied X-Forwarded-For / X-Forwarded-Proto / X-Real-IP with trusted server-side values rather than passing attacker-controlled copies to the backend.",
-    "security_impact": "One of the OR-triggers of \"Forwarded-header spoofing / Host attacks\" — fires (is_false) when spoofable forwarded headers reach the upstream, enabling client-IP spoofing, IP-allowlist bypass, and auth/logging confusion (MITRE T1071).",
+    "security_impact": "The exposure \"Forwarded-header spoofing / Host attacks\" fires when this is false: spoofable forwarded headers reach the upstream, enabling client-IP spoofing, IP-allowlist bypass, and auth/logging confusion.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -310,16 +337,16 @@
         "command": "grep -RE 'proxy_set_header (X-Forwarded|X-Real-IP|Host)' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; X-Forwarded-Proto $scheme; present and authoritative (true)",
+        "expected_output": "X-Forwarded-For and X-Real-IP set to $remote_addr, and X-Forwarded-Proto set to $scheme, in every place that passes requests on: true. $proxy_add_x_forwarded_for by itself doesn't count, because it keeps what the client sent and only appends an address: false. It can be right if the application trusts only the entries that its own proxies wrote, or if another trusted proxy in front overwrites the header and clients can't get past that one. No line for one of the headers: ask whether the client's copy reaches the application. An error means that nothing was read. For another proxy, the owner shows the same settings. Nobody can show them: leave the question open, unless a fresh record in the next step already means false.",
         "source": "nginx ngx_http_proxy_module — upstream TLS verification"
       },
       {
         "type": "network_test",
-        "instruction": "Send a request with a forged X-Forwarded-For and confirm the value reaching the backend/logs is the proxy-set value, not the attacker's.",
+        "instruction": "Ask the owner of the proxy for the dated record, newer than the last change of its settings, of their own request with this command, which carries a forged X-Forwarded-For, and of the value that reached the backend/logs: it should be the proxy-set value, not the forged one. Don't send the request yourself. The settings in the step before come first wherever they can decide, but a forged value that reached the backend in a fresh record counts as described below, whatever they show.",
         "command": "curl -s -H 'X-Forwarded-For: 1.2.3.4' https://<proxy-host>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Backend/log sees the real client IP appended by the proxy, not the spoofed 1.2.3.4 alone (true)",
+        "expected_output": "In the record, the backend gets only the real client IP: supports true for this header. 1.2.3.4 still stands in the header, alone or with the real address behind it: false, unless the application trusts only the entries that its own proxies wrote, or the test went around another trusted proxy in front that overwrites the header and that clients can't get past. Nobody saw the value at the backend, no record, or only an older one: the step before decides. It decides on the other headers too, which this request doesn't test.",
         "source": "general-knowledge"
       }
     ],
@@ -332,24 +359,24 @@
   {
     "option_name": "host_header_validated",
     "option_description": "True when the proxy validates/normalizes the inbound Host header and sets it to a trusted server-side value (proxy_set_header Host $host; with a default-deny server_name / explicit virtual-host match) so untrusted Host values cannot reach the backend.",
-    "security_impact": "One of the OR-triggers of \"Forwarded-header spoofing / Host attacks\" — fires (is_false) when an attacker-supplied Host passes through, enabling Host-header injection, cache poisoning, and password-reset poisoning (MITRE T1071).",
+    "security_impact": "The exposure \"Forwarded-header spoofing / Host attacks\" fires when this is false: an attacker-supplied Host passes through, enabling Host-header injection, cache poisoning, and password-reset poisoning.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Confirm a default-deny / explicit server_name match exists and proxy_set_header Host is set to a trusted value.",
-        "command": "grep -RE 'server_name|proxy_set_header Host' /etc/nginx/",
+        "instruction": "Find the default server for each listen address: the block marked default_server, otherwise the first block for that address. nginx gives it every request whose Host matches no server_name. Read what it does with such a request, and what proxy_set_header Host is set to.",
+        "command": "grep -RnE '^[[:space:]]*(server[[:space:]]*\\{|listen|server_name|return|ssl_reject_handshake|proxy_set_header[[:space:]]+Host)' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "Explicit server_name vhosts (no catch-all that forwards arbitrary Host) and proxy_set_header Host $host; (true)",
-        "source": "nginx ngx_http_proxy_module — upstream TLS verification"
+        "expected_output": "For each listen address, the default server passes no request on, for example with return 444, a 4xx status or ssl_reject_handshake on, and the other servers have explicit names and pass on $host or a fixed name: true. $http_host in one of them: false, because it is the client's raw header, and a request with a full address in its first line can carry another name there. Every proxied request gets a fixed name as Host: true too. Without a proxy_set_header Host line, nginx sends the name from proxy_pass, which is normally fixed. A default server that passes requests on with Host $host or $http_host: false, also if it has an explicit server_name. An error means that nothing was read. For another proxy, the owner shows the same settings. Nobody can show them: leave the question open, unless a fresh record in the next step already means false.",
+        "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Send a request with an arbitrary Host header and confirm the proxy rejects it or normalizes it rather than routing it to the backend.",
-        "command": "curl -s -H 'Host: evil.example' https://<proxy-host>/",
+        "instruction": "Ask the owner of the proxy for the dated record, newer than the last change of its settings, of their own test with these commands: a normal request, then one with an arbitrary Host header, which the proxy should reject or normalize rather than route to the backend. Don't send the requests yourself. The settings in the step before come first wherever they can decide, but an application that answered the second request in a fresh record counts as described below, whatever they show.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' https://<proxy-host>/; curl -sS -o /dev/null -w '%{http_code}\\n' -H 'Host: evil.example' https://<proxy-host>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Untrusted Host rejected / served by default-deny vhost — not forwarded to the backend (true)",
+        "expected_output": "In the record, the first request is answered, and the proxy itself refuses the second, with a 4xx status or by closing the connection without an answer: supports true for this address, and the step before decides, because this test shows neither $http_host nor the other listen addresses. The second gets the application's answer: false, unless the step before shows that the proxy sends a fixed name as Host. If nobody can say whether the proxy or the application answered, the step before decides. If the first request fails too, the test answers nothing. No record, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -362,7 +389,7 @@
   {
     "option_name": "trusted_proxy_chain_configured",
     "option_description": "True when the appliance defines an explicit trusted upstream-proxy set (nginx set_real_ip_from / real_ip_header / real_ip_recursive) so only X-Forwarded-* values from known intermediaries are honored for the real client IP.",
-    "security_impact": "A secondary OR-trigger of \"Forwarded-header spoofing / Host attacks\" — fires (is_false) when the proxy trusts forwarded headers from any source, so a directly-connecting attacker can forge the apparent client IP (MITRE T1071).",
+    "security_impact": "The exposure \"Forwarded-header spoofing / Host attacks\" fires when this is false (the proxy trusts forwarded headers from any source). A directly-connecting attacker can then forge the apparent client IP.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -370,7 +397,7 @@
         "command": "grep -RE 'set_real_ip_from|real_ip_header|real_ip_recursive' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "set_real_ip_from <known-intermediary-CIDRs>; real_ip_header X-Forwarded-For; (true) — absent or 0.0.0.0/0 is false",
+        "expected_output": "set_real_ip_from <known-intermediary-CIDRs>; real_ip_header X-Forwarded-For; (true, if the next step agrees). 0.0.0.0/0 is false. Absent: false if another proxy, CDN or load balancer stands in front. If the owner shows that clients connect directly, there is no such chain, and nginx takes the client address from the connection: true. Note that, and who showed it. An error means that nothing was read.",
         "source": "nginx ngx_http_proxy_module — upstream TLS verification"
       },
       {
@@ -392,7 +419,7 @@
   {
     "option_name": "server_version_tokens_disabled",
     "option_description": "True when the proxy suppresses its software/version banner in the Server header and error pages (nginx 'server_tokens off;'); the default 'on' leaks 'nginx/1.x.y'.",
-    "security_impact": "One of the OR-triggers of \"Information leakage & missing response hardening\" — fires (is_false) when version tokens are exposed, aiding version-specific exploit targeting (MITRE T1592).",
+    "security_impact": "The exposure \"Information leakage & missing response hardening\" fires when this is false: version tokens are exposed, aiding version-specific exploit targeting (MITRE T1592.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -400,16 +427,16 @@
         "command": "grep -R 'server_tokens' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "server_tokens off; (true) — default is on, which leaks the version (false)",
+        "expected_output": "server_tokens off; (true) — default is on, which leaks the version (false). on in one server or location: false, also if off stands elsewhere. A commented-out line doesn't count. An error means that nothing was read. For another proxy, the owner shows its own setting for the banner. Nobody can show the setting: the next step says when a fresh record decides; otherwise leave the question open",
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       },
       {
         "type": "command",
-        "instruction": "Confirm the live Server header carries no version.",
-        "command": "curl -sI https://<proxy-host> | grep -i '^Server:'",
+        "instruction": "Ask the owner of the proxy for the dated record, newer than the last change of its settings, of their own test with this command, which shows whether the live Server header carries a version. Don't send the request yourself. The setting in the step before comes first wherever it can decide, but the proxy's own version in a fresh record counts, whatever it shows.",
+        "command": "curl -sS -o /dev/null -D - https://<proxy-host> | grep -iE '^(HTTP/|server:)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Server: nginx (no version, true) vs Server: nginx/1.x.y (false)",
+        "expected_output": "In the record, the last HTTP/ line is the status. Server: nginx without a version, or a status without a Server line (true), vs Server: nginx/1.x.y (false). A CDN in front can send its own Server line or remove this one: then the proxy's settings decide. No output or a curl error answers nothing. No record, or only an older one: the settings decide too. Nobody can show the settings: with a CDN in front, leave the question open. Without one, the proxy's own version at one of its addresses means false. No version at any of them, and none on an error page either, means true. Otherwise leave the question open.",
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       }
     ],
@@ -422,7 +449,7 @@
   {
     "option_name": "security_response_headers_enforced",
     "option_description": "True when the proxy adds hardening response headers to fronted responses — X-Content-Type-Options: nosniff, X-Frame-Options/frame-ancestors CSP, and Referrer-Policy — via add_header ... always.",
-    "security_impact": "One of the OR-triggers of \"Information leakage & missing response hardening\" — fires (is_false) when these headers are absent, exposing clients to MIME-sniffing, clickjacking, and referrer leakage (MITRE T1592).",
+    "security_impact": "The exposure \"Information leakage & missing response hardening\" fires when this is false (the hardening response headers are absent). This exposes clients to MIME-sniffing, clickjacking, and referrer leakage (MITRE T1592.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -430,16 +457,16 @@
         "command": "grep -RiE 'add_header (X-Content-Type-Options|X-Frame-Options|Content-Security-Policy|Referrer-Policy)' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "add_header X-Content-Type-Options nosniff always; plus frame-ancestors/X-Frame-Options and Referrer-Policy (true)",
+        "expected_output": "add_header X-Content-Type-Options nosniff always; plus frame-ancestors/X-Frame-Options and Referrer-Policy (true); one of the three missing: false. If a location or server block has an add_header line of its own, whatever header it sets, don't assume that it takes over the lines of the block around it: open the file and see whether the headers stand there again. If they don't, a fresh record of a page from that block shows whether they are sent there; without one, leave the question open. An error means that nothing was read. For another proxy, the owner shows the same settings. Nobody can show them: leave the question open, unless a fresh record in the next step already means false",
         "source": "nginx ngx_http_headers_module — add_header for security headers"
       },
       {
         "type": "command",
-        "instruction": "Confirm the headers appear on a live response.",
-        "command": "curl -sI https://<proxy-host> | grep -iE 'x-content-type-options|x-frame-options|content-security-policy|referrer-policy'",
+        "instruction": "Ask the owner of the proxy for the dated record, newer than the last change of its settings, of their own test with this command, which shows whether the headers appear on a live response. Don't send the request yourself. The settings in the step before come first wherever they can decide, but a page without one of the headers in a fresh record counts, whatever they show.",
+        "command": "curl -sS -o /dev/null -D - https://<proxy-host> | grep -iE '^(HTTP/|x-content-type-options:|x-frame-options:|content-security-policy:|referrer-policy:)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All three hardening headers present (true); any missing means false",
+        "expected_output": "In the record, the last HTTP/ line is the status. X-Content-Type-Options, Referrer-Policy, and X-Frame-Options or a CSP with frame-ancestors: supports true, and the step before decides, because this is one page only; one of the three missing below the status means false. frame-ancestors * counts as missing, also beside X-Frame-Options, because browsers then follow frame-ancestors. A redirect or an error status is not the page: the owner repeats with an address that answers 200. No output or a curl error answers nothing. No record, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -452,24 +479,24 @@
   {
     "option_name": "error_responses_sanitized",
     "option_description": "True when error/error_page responses are generic rather than verbose output that leaks internal paths, upstream identity, stack traces, or directory listings (autoindex off).",
-    "security_impact": "One of the OR-triggers of \"Information leakage & missing response hardening\" — fires (is_false) when error responses leak internal detail aiding reconnaissance and appliance-bypass (MITRE T1592).",
+    "security_impact": "The exposure \"Information leakage & missing response hardening\" fires when this is false: error responses leak internal detail aiding reconnaissance and appliance-bypass (MITRE T1592.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Confirm custom generic error_page handlers are configured and autoindex is off across the config tree.",
-        "command": "grep -RE 'error_page|autoindex' /etc/nginx/",
+        "command": "grep -RnoE '(^|[;{[:space:]])(error_page[[:space:]]+[^;#]+|(proxy_intercept_errors|autoindex)[[:space:]]+(on|off))' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "error_page maps to generic pages and autoindex off (true) — default upstream errors / autoindex on is false",
+        "expected_output": "error_page maps to generic pages and autoindex off (true) — default upstream errors / autoindex on is false. Without proxy_intercept_errors on, the upstream's own error pages still reach the client. No autoindex line means off. A commented-out line can be printed without its #: open the file at the line. An error means that nothing was read. For another proxy, the owner shows the same settings. Nobody can show them: leave the question open, unless a fresh record in the next step already means false.",
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       },
       {
         "type": "command",
-        "instruction": "Trigger an error (e.g. a non-existent path or oversized request) and confirm the response body is generic with no internal paths, upstream identity, or stack traces.",
+        "instruction": "Ask the owner of the proxy for the dated record, newer than the last change of its settings and the error pages, of their own test with this command, which asks for a path that does not exist. The owner looks at the answer and says whether the body is generic, with no internal paths, upstream identity, or stack traces. Don't send the request yourself. The settings in the step before come first wherever they can decide, but internal detail in a fresh record counts, whatever they show.",
         "command": "curl -s https://<proxy-host>/nonexistent-$(date +%s)",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Generic 404/error page with no internal path, upstream name, or stack trace (true)",
+        "expected_output": "In the record, a generic 404/error page with no internal path, upstream name, or stack trace: supports true. One of these in the page: false. An error of another kind, such as a 500 from the application, can look different: the step before decides on it. No answer, no record or only an older one: the step before decides too",
         "source": "general-knowledge"
       }
     ],
@@ -482,7 +509,7 @@
   {
     "option_name": "backend_identifying_headers_stripped",
     "option_description": "True when the proxy strips backend-identifying response headers (Server, X-Powered-By, X-AspNet-Version, upstream framework banners) via proxy_hide_header before relaying to the client.",
-    "security_impact": "One of the OR-triggers of \"Information leakage & missing response hardening\" — fires (is_false) when backend identity headers are relayed unchanged, leaking backend stack/version detail (MITRE T1592).",
+    "security_impact": "The exposure \"Information leakage & missing response hardening\" fires when this is false: backend identity headers are relayed unchanged, leaking backend stack/version detail (MITRE T1592.002).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -490,16 +517,16 @@
         "command": "grep -R 'proxy_hide_header' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "proxy_hide_header X-Powered-By; proxy_hide_header Server; etc. covering upstream banners (true)",
+        "expected_output": "proxy_hide_header X-Powered-By; proxy_hide_header Server; etc. covering upstream banners (true). A banner that a backend sends, and that neither a line hides nor the proxy leaves out by itself: false. An error means that nothing was read. For another proxy, the owner shows the same settings. The owner of the backends can also show that they send none: true. Nobody can show the settings: a good fresh record of the next step for every backend decides, if the owner also says that no other header in these answers names a backend's product; without it, leave the question open",
         "source": "nginx ngx_http_proxy_module — upstream TLS verification"
       },
       {
         "type": "command",
-        "instruction": "Inspect a live proxied response for residual backend banner headers.",
-        "command": "curl -sI https://<proxy-host> | grep -iE 'x-powered-by|x-aspnet-version|^Server:'",
+        "instruction": "Ask the owner of the proxy for the dated record, newer than the last change of the proxy and the backends, of their own test with this command, which shows whether a live proxied response has residual backend banner headers. The owner repeats it for an address of each backend. Don't send the request yourself. The settings in the step before come first wherever they can decide, but a backend's banner in a fresh record counts, whatever they show.",
+        "command": "curl -sS -o /dev/null -D - https://<proxy-host> | grep -iE '^(HTTP/|x-powered-by:|x-aspnet-version:|server:)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No X-Powered-By / X-AspNet-Version and no backend Server banner relayed (true)",
+        "expected_output": "In the record, the last HTTP/ line is the status. A status with no X-Powered-By, no X-AspNet-Version and no backend Server line (true). One of them means that a backend's banner is passed on (false). The proxy's own Server line does not count. A redirect or an error status is not the page: the owner repeats with an address that answers 200. No output or a curl error answers nothing. No record, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -512,7 +539,7 @@
   {
     "option_name": "request_rate_limiting_enabled",
     "option_description": "True when the proxy enforces L7 per-client request-rate limiting — a limit_req_zone declared in http{} and limit_req applied to sensitive/all locations with a sane rate+burst.",
-    "security_impact": "One of the OR-triggers of \"L7 rate-limit & DoS gaps\" — fires (is_false) when no rate zone is configured, leaving an unbounded request rate to backends (MITRE T1498).",
+    "security_impact": "The exposure \"L7 rate-limit & DoS gaps\" fires when this is false: no rate zone is configured, leaving an unbounded request rate to backends.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -525,11 +552,11 @@
       },
       {
         "type": "network_test",
-        "instruction": "Burst requests beyond the configured rate and confirm the proxy returns 503/429 once the limit is exceeded.",
-        "command": "for i in $(seq 1 50); do curl -so /dev/null -w '%{http_code} ' https://<proxy-host>/; done",
+        "instruction": "From one client, send a few requests more than the configured rate and burst allow, and read the statuses. Do not go far beyond the limit. Send them at the same time, not one after another. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Rate-limited responses (503/429) appear after the burst budget is exhausted (true); all 200 with no limit means false",
+        "expected_output": "Rate-limited responses (503/429) appear after the burst budget is exhausted (true); all 200 with no limit means false. Answers that become slower also show a limit.",
         "source": "general-knowledge"
       }
     ],
@@ -542,7 +569,7 @@
   {
     "option_name": "connection_limits_enforced",
     "option_description": "True when the proxy caps concurrent per-client connections — a limit_conn_zone declared and limit_conn applied — so a single source cannot exhaust the connection pool.",
-    "security_impact": "One of the OR-triggers of \"L7 rate-limit & DoS gaps\" — fires (is_false) when no connection cap exists, letting one source exhaust the pool (MITRE T1498).",
+    "security_impact": "The exposure \"L7 rate-limit & DoS gaps\" fires when this is false: no connection cap exists, letting one source exhaust the pool.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -572,24 +599,24 @@
   {
     "option_name": "slowloris_timeouts_configured",
     "option_description": "True when slowloris/slow-POST-mitigating client timeouts are tightened — client_header_timeout, client_body_timeout, and send_timeout set to short app-appropriate values rather than left unbounded.",
-    "security_impact": "One of the OR-triggers of \"L7 rate-limit & DoS gaps\" — fires (is_false) when timeouts are loose/unbounded, letting a slow client hold connections open (MITRE T1498).",
+    "security_impact": "The exposure \"L7 rate-limit & DoS gaps\" fires when this is false: timeouts are loose/unbounded, letting a slow client hold connections open.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the client timeout directives and judge whether they are tightened versus the 60s/60s/75s defaults.",
+        "instruction": "Read the client timeout directives and judge whether client_header_timeout, client_body_timeout and send_timeout are all tightened versus their default of 60s.",
         "command": "grep -RE 'client_body_timeout|client_header_timeout|keepalive_timeout|send_timeout' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "client_body_timeout/client_header_timeout tightened (e.g. 10-15s) rather than left at large defaults (true)",
+        "expected_output": "client_header_timeout, client_body_timeout and send_timeout all set to short values that fit the application (e.g. 10-15s): true. One of them not set, so that the default of 60s applies, or set to a large value: false. An error means that nothing was read.",
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       },
       {
         "type": "network_test",
-        "instruction": "Open a connection and drip headers/body slowly to confirm the proxy times the connection out promptly.",
+        "instruction": "Open a connection, send a part of the headers, then nothing more, and note when the proxy closes it. Do the same with a part of the body. Do this only on a test system that has the production settings, with its owner's agreement.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Slow/partial requests are dropped after the short timeout (true); held open indefinitely means false",
+        "expected_output": "Both connections are closed after the short timeouts: supports true; the step before decides, because this test doesn't show send_timeout. One of them held open much longer means false",
         "source": "general-knowledge"
       }
     ],
@@ -602,7 +629,7 @@
   {
     "option_name": "request_size_limits_enforced",
     "option_description": "True when request body/header size caps are in place — client_max_body_size sized to the app (not 0/unbounded) and large_client_header_buffers at a sane bound — to prevent memory-exhaustion DoS and oversized-header abuse.",
-    "security_impact": "One of the OR-triggers of \"L7 rate-limit & DoS gaps\" — fires (is_false) when client_max_body_size is 0/unbounded without justification (MITRE T1498).",
+    "security_impact": "The exposure \"L7 rate-limit & DoS gaps\" fires when this is false: client_max_body_size is 0/unbounded without justification.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -614,9 +641,9 @@
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       },
       {
-        "type": "command",
-        "instruction": "POST an oversized body and confirm the proxy returns 413 Request Entity Too Large.",
-        "command": "head -c 50M /dev/zero | curl -so /dev/null -w '%{http_code}\\n' --data-binary @- https://<proxy-host>/",
+        "type": "network_test",
+        "instruction": "Send a body slightly larger than the configured limit and read the status. Check in the back end's log that the request did not arrive there: a refusal by the application itself does not show a limit at the edge. Do this only on a test system that has the production settings, with its owner's agreement.",
+        "command": null,
         "file_path": null,
         "navigation": null,
         "expected_output": "413 once the size cap is exceeded (true); a 200/passthrough indicates an unbounded limit (false)",
@@ -632,7 +659,7 @@
   {
     "option_name": "ddos_protection_in_place",
     "option_description": "True when upstream/edge L7 DoS protection fronts the appliance (a scrubbing/CDN/WAF DoS tier) so the proxy is not the sole line of defense against volumetric and application-layer floods.",
-    "security_impact": "One of the OR-triggers of \"L7 rate-limit & DoS gaps\" — fires (is_false) when no upstream DoS protection exists and the appliance can be overwhelmed directly (MITRE T1498).",
+    "security_impact": "The exposure \"L7 rate-limit & DoS gaps\" fires when this is false: no upstream DoS protection exists and the appliance can be overwhelmed directly.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -640,16 +667,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "An upstream DoS-protection tier is documented and active in front of the proxy (true)",
+        "expected_output": "An upstream DoS-protection tier is documented and active in front of the proxy, and the public name doesn't lead past it to the proxy's own address (true). No such tier, or a public name that leads past it: false. Nobody can show it: leave the question open, unless a fresh record in the next step already means false",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Resolve the public hostname and confirm traffic transits a scrubbing/CDN edge rather than hitting the appliance IP directly.",
-        "command": "dig +short <proxy-host>; curl -sI https://<proxy-host> | grep -iE 'via|server|cf-ray|x-cache'",
+        "instruction": "Ask the operators for the dated output of these commands, newer than the last change of the DNS entries and the edge: they resolve the public hostname and show whether traffic transits a scrubbing/CDN edge rather than hitting the appliance IP directly. Don't send the request yourself. You can look up the public name yourself: that is only a DNS query.",
+        "command": "dig +short <proxy-host>; curl -sS -o /dev/null -D - https://<proxy-host> | grep -iE '^(HTTP/|via:|server:|cf-ray:|x-cache:)'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Edge/CDN markers present and the origin appliance IP is not directly resolvable (true)",
+        "expected_output": "The addresses come first, then the status and the headers. Edge/CDN markers present and the origin appliance IP is not directly resolvable: supports true, and the step before decides whether the protection is active. One of the public names or addresses leads straight to the appliance itself: false, unless the operators show that the protection stands in the network path in front of that address. via and x-cache can also come from your own cache. A missing marker proves nothing: compare the addresses with the provider's own ranges. No output or a curl error answers nothing. No output of the operators, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -662,24 +689,24 @@
   {
     "option_name": "status_endpoints_access_restricted",
     "option_description": "True when the proxy's introspection/status surface (nginx stub_status, ModSecurity/metrics endpoints) is gated to trusted networks or authenticated admins via an allow/deny ACL or auth, not reachable from untrusted networks.",
-    "security_impact": "One of the OR-triggers of \"Exposed admin/status surface & excess privilege\" — fires (is_false) when stub_status/metrics answer untrusted/internet clients (MITRE T1190).",
+    "security_impact": "The exposure \"Exposed admin/status surface & excess privilege\" fires when this is false: stub_status/metrics answer untrusted/internet clients (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inspect the location blocks serving /status, /nginx_status, /metrics for an allow/deny ACL or auth.",
-        "command": "grep -RnE 'stub_status|location .*(status|metrics)' /etc/nginx/",
+        "command": "grep -RnoE '^[[:space:]]*(stub_status|location[[:space:]]+[^{#]+|(allow|deny)[[:space:]]+[^;#]+|(auth_basic|auth_request)([[:space:]]+off)?)' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "stub_status locations carry allow <trusted>; deny all; (or auth) and are not on a public listener (true)",
+        "expected_output": "stub_status locations carry allow <trusted>; deny all; (or auth) and are not on a public listener (true). No stub_status, metrics or other status location in the configuration, and the owner shows that there is none elsewhere: true. Note that, and who showed it. The line numbers show which rule stands in which location; a location written on one line shows only its start. Commented-out lines are left out. An error means that nothing was read. auth_basic off or auth_request off means no sign-in there. A status location without such a rule and without a sign-in, on a listener that untrusted networks reach: false. A rule that refuses every untrusted address, or a sign-in, on such a listener: true, because untrusted clients don't get the page. No rule, but a listener that only trusted networks reach: true too. Nobody can show the rules: leave the question open, unless a fresh record in the next step already means false.",
         "source": "nginx ngx_http_core_module — banner, methods, body/header limits"
       },
       {
         "type": "network_test",
-        "instruction": "From an untrusted network, request the status endpoints and confirm they are refused.",
-        "command": "curl -so /dev/null -w '%{http_code}\\n' https://<proxy-host>/nginx_status",
+        "instruction": "Ask the owner of the proxy for the dated record, newer than the last change of its settings, of their own requests with this command from an untrusted network, which the status endpoints should refuse. The owner repeats it for the address, port and path of every status location that the step before found. Don't send the requests yourself. The rules in the step before come first wherever they can decide, but a status page that was served in a fresh record counts, whatever they show.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' https://<proxy-host>:<port>/<status-path>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "403/404 from untrusted source (true); a 200 stub_status page means false",
+        "expected_output": "In the record, 401 or 403 for each of them, or 404 for a path that is really configured (supports true); a 200 with the status page for one of them means false. A 404 for a path that is not configured, or 000, proves nothing: the step before decides. So it does without a record, or with only an older one.",
         "source": "general-knowledge"
       }
     ],
@@ -692,15 +719,15 @@
   {
     "option_name": "edge_management_interfaces_not_internet_reachable",
     "option_description": "True when the appliance's administrative/configuration interfaces (admin/config UI and any out-of-band management listener) are confined to a management network or VPN and not reachable from the public internet.",
-    "security_impact": "An OR-trigger of \"Exposed admin/status surface & excess privilege\" — fires (is_false) when the proxy admin/config interface is internet-exposed (MITRE T1190).",
+    "security_impact": "The exposure \"Exposed admin/status surface & excess privilege\" fires when this is false: the proxy admin/config interface is internet-exposed (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From the public internet, attempt to reach the appliance admin/config UI and any management listener to prove they are not exposed.",
+        "instruction": "Ask the owner of the appliance for the dated record of a test with this command, made from the public internet, to prove that the admin/config UI and any management listener are not exposed. If there is none, the owner can make the test; do not make it yourself. The test must be newer than the last change of the rules and of the interfaces' addresses. At the same time, the interfaces must have answered an allowed host, because the port of a stopped interface looks closed too.",
         "command": "nmap -Pn -p <admin-mgmt-ports> <proxy-public-ip>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Management/admin ports filtered/unreachable from the public internet (true)",
+        "expected_output": "A management/admin port open in a test that is new enough: false, whatever the rules say. All of them closed or filtered, while the interfaces answered an allowed host: true, if the next step agrees. No test, one that is too old, or one without a sign that the interfaces were running: the next step decides.",
         "source": "general-knowledge"
       },
       {
@@ -709,7 +736,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Admin/config interfaces documented as management-network/VPN-only (true)",
+        "expected_output": "Admin/config interfaces documented as management-network/VPN-only: true, unless the step before shows an open port. The owner shows that the proxy has no admin interface on the network, as with plain nginx, and that SSH to its host can't be reached from the internet: true too. Note that, and who showed it. One of them can be reached from the public internet: false. If nobody can show it, leave the question open, unless the step before already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -722,24 +749,24 @@
   {
     "option_name": "control_plane_api_not_publicly_exposed",
     "option_description": "True when the appliance's control-plane/configuration API is not bound to or reachable from public/untrusted networks.",
-    "security_impact": "One of the OR-triggers of \"Exposed admin/status surface & excess privilege\" — fires (is_false) when the management/config API answers untrusted callers, broadening attack surface beyond the data-plane path (MITRE T1190).",
+    "security_impact": "The exposure \"Exposed admin/status surface & excess privilege\" fires when this is false: the management/config API answers untrusted callers, broadening attack surface beyond the data-plane path (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "From an untrusted network, attempt to reach the control-plane/config API endpoint and confirm it is refused.",
-        "command": "curl -so /dev/null -w '%{http_code}\\n' https://<proxy-public-ip>:<api-port>/",
+        "instruction": "Ask the owner of the appliance for the dated record of a test with this command, made from an untrusted network, to confirm that the control-plane/config API endpoint is refused. If there is none, the owner can make the test; do not make it yourself. The test must be newer than the last change of the rules and of the API's address. At the same time, the API must have answered an allowed host or a request on the appliance itself, because the port of a stopped API looks closed too.",
+        "command": "curl -sS --noproxy '*' --connect-timeout 10 -o /dev/null -w '%{http_code}\\n' https://<proxy-public-ip>:<api-port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Connection refused/filtered from untrusted networks (true); a reachable API endpoint means false",
+        "expected_output": "Connection refused/filtered from untrusted networks, while the API answered as described: true, if the next step agrees. A reachable API endpoint, in a test that is new enough, means false, whatever the rules say. Any HTTP status, an error about the certificate or about SSL/TLS, an empty reply, a reset connection, or a timeout after the connection was made, shows that the endpoint can be reached. If the message doesn't say when the timeout came, the test has to be repeated with a longer time limit. The command goes around web proxies. A status that one on the way sent anyway is no answer, and neither is a timeout or a refused connection if this network reaches the internet only through one. Any other error, such as a host name that was not found, is no answer either. No test, one that is too old, or one without a sign that the API was running: go on with the next step.",
         "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Review the API listener bind address and firewall rules to confirm it is not bound to a public interface.",
+        "instruction": "Review the API listener bind address and firewall rules to confirm it is not bound to a public interface. For a private address, ask the owner whether public or untrusted networks can reach it, for example because a public address leads to it.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Control-plane API bound to a private/management interface only (true)",
+        "expected_output": "Control-plane API bound only to a private/management interface that public/untrusted networks can't reach, or firewall rules keep these networks away from it: true, unless the step before shows that it can be reached. A private address alone is no good answer, because a public one can lead to it. Bound to a public interface, or to a private one that public/untrusted networks can reach, and no rule limits it: false. Nobody can show the address or the rules, or say whether these networks can reach it: leave the question open, unless the step before already means false",
         "source": "general-knowledge"
       }
     ],
@@ -752,7 +779,7 @@
   {
     "option_name": "worker_process_runs_unprivileged",
     "option_description": "True when nginx worker processes drop to a dedicated unprivileged account (the `user` directive set to e.g. nginx/www-data) rather than running as root; only the master may be root.",
-    "security_impact": "One of the OR-triggers of \"Exposed admin/status surface & excess privilege\" — fires (is_false) when workers run as root / not least-privilege, amplifying the blast radius of a proxy compromise (MITRE T1190).",
+    "security_impact": "The exposure \"Exposed admin/status surface & excess privilege\" fires when this is false: workers run as root / not least-privilege, amplifying the blast radius of a proxy compromise (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -782,7 +809,7 @@
   {
     "option_name": "least_privilege_access_enforced",
     "option_description": "True when the appliance enforces least-privilege for its own runtime and operators (no excess OS capabilities, scoped admin roles, no broad ambient privilege).",
-    "security_impact": "One of the OR-triggers of \"Exposed admin/status surface & excess privilege\" — fires (is_false) when the appliance runs with excess privilege that magnifies a control-surface compromise (MITRE T1190).",
+    "security_impact": "The exposure \"Exposed admin/status surface & excess privilege\" fires when this is false: the appliance runs with excess privilege that magnifies a control-surface compromise (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "command",
@@ -812,24 +839,24 @@
   {
     "option_name": "config_file_permissions_restricted",
     "option_description": "True when the proxy/WAF configuration files (nginx.conf, /etc/nginx/, /etc/modsecurity/, CRS setup) are owned by root/admin and not group/world-writable, with restrictive modes (e.g. 0640/0644, dirs 0750).",
-    "security_impact": "One of the OR-triggers of \"Exposed admin/status surface & excess privilege\" — fires (is_false) when config integrity/permissions are weak (world- or service-account-writable config) (MITRE T1190).",
+    "security_impact": "The exposure \"Exposed admin/status surface & excess privilege\" fires when this is false: config integrity/permissions are weak (world- or service-account-writable config) (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Run a permissions sweep over the config tree to find any group/world/service-account-writable files.",
-        "command": "find /etc/nginx /etc/modsecurity -type f \\( -perm -o+w -o -perm -g+w \\) -ls; stat -c '%a %U %G %n' /etc/nginx/nginx.conf",
+        "instruction": "Run a permissions sweep over the config tree to find any files and folders that the group or everybody can write, or that do not belong to root. If the rules lie in another folder than /etc/modsecurity, name that one instead.",
+        "command": "find /etc/nginx /etc/modsecurity \\( -type f -o -type d \\) \\( -perm -o+w -o -perm -g+w -o ! -user root \\) -ls",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "No world/group-writable config files; files root-owned at 0640/0644, dirs 0750 (true)",
+        "expected_output": "No line and no error: true. A line shows a file or folder that others than root can write, or that does not belong to root: false, unless it belongs to an administrator's account and neither its group nor everybody can write it. An error means that this file or folder was not read, so it answers nothing for it.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Confirm the ModSecurity/CRS config tree is likewise root-owned and not writable by service accounts.",
-        "command": "find /etc/modsecurity -type d -perm -o+w -ls; stat -c '%a %U %G %n' /etc/modsecurity/crs/crs-setup.conf",
+        "instruction": "Confirm the CRS setup file is likewise root-owned and not writable by service accounts.",
+        "command": "stat -c '%a %U %G %n' /etc/modsecurity/crs/crs-setup.conf",
         "file_path": "/etc/modsecurity/crs/crs-setup.conf",
         "navigation": null,
-        "expected_output": "CRS/ModSecurity config root-owned, not service-account- or world-writable (true)",
+        "expected_output": "The file belongs to root or an administrator's account, and neither its group nor everybody can write it (such as 640 or 644): supports true; the step before decides for the rest. Otherwise false. An error means that the file lies elsewhere: repeat with its path.",
         "source": "general-knowledge"
       }
     ],
@@ -842,7 +869,7 @@
   {
     "option_name": "access_logging_enabled",
     "option_description": "True when nginx access logging is enabled to a collected destination with a SIEM-suitable log_format (client IP, request line, status, upstream) — the access_log directive must not be 'access_log off;'.",
-    "security_impact": "One of the OR-triggers of \"Logging gaps & blinded detection\" — fires (is_false) when proxied requests, including attacks reaching the appliance, leave no record.",
+    "security_impact": "The exposure \"Logging gaps & blinded detection\" fires when this is false: proxied requests, including attacks reaching the appliance, leave no complete, collected record.",
     "how_to_obtain": [
       {
         "type": "config_file",
@@ -850,16 +877,16 @@
         "command": "grep -RE 'access_log|log_format' /etc/nginx/",
         "file_path": "/etc/nginx/nginx.conf",
         "navigation": null,
-        "expected_output": "access_log /var/log/nginx/access.log <format>; (true) — 'access_log off;' is insecure for a security appliance (false)",
+        "expected_output": "access_log is on for every site, its log_format has the client IP, request line, status and upstream ($upstream_addr), and the owner shows that the file or syslog target is collected: true. A log_format can run over several lines: open the file at the line. 'access_log off;' for a site, the format combined, which has no upstream and which nginx uses if no other is named, or a file that nobody collects: false. An error means that nothing was read.",
         "source": "nginx ngx_http_log_module — access logging"
       },
       {
         "type": "log_analysis",
-        "instruction": "Confirm new entries actually appear in the access log when requests are made.",
-        "command": "tail -n 5 /var/log/nginx/access.log",
+        "instruction": "Note the access log's size and time, open a page through the proxy, and look again. Do not print the entries: they hold client addresses, and sometimes tokens in URLs.",
+        "command": "stat -c '%s %y' /var/log/nginx/access.log",
         "file_path": "/var/log/nginx/access.log",
         "navigation": null,
-        "expected_output": "Recent request lines with client IP, request, status, and upstream fields (true)",
+        "expected_output": "The size and the time change after your request: supports true; the step before decides about the format and the collection. Unchanged means that this site logs elsewhere or not at all: read its access_log line. An error message means nothing was read, so it answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -872,24 +899,24 @@
   {
     "option_name": "waf_audit_logging_enabled",
     "option_description": "True when ModSecurity transaction audit logging is active — SecAuditEngine RelevantOnly (or On) with SecAuditLog pointed at a collected path.",
-    "security_impact": "One of the OR-triggers of \"Logging gaps & blinded detection\" — fires (is_false) when SecAuditEngine is Off / SecAuditLog unset, so blocked/flagged WAF events are never captured.",
+    "security_impact": "The exposure \"Logging gaps & blinded detection\" fires when this is false, for example when SecAuditEngine is Off / SecAuditLog unset, so blocked/flagged WAF events are never captured.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read SecAuditEngine and SecAuditLog and confirm audit logging is on to a collected path.",
-        "command": "grep -RE 'SecAuditEngine|SecAuditLog' /etc/modsecurity/",
+        "command": "grep -RE 'SecAuditEngine|SecAuditLog' /etc/modsecurity/ /etc/nginx/",
         "file_path": "/etc/modsecurity/modsecurity.conf",
         "navigation": null,
-        "expected_output": "SecAuditEngine RelevantOnly and SecAuditLog /var/log/modsec_audit.log (true) — Off/unset is false",
+        "expected_output": "SecAuditEngine RelevantOnly or On, and SecAuditLog names a file, such as /var/log/modsec_audit.log, that the owner shows is collected: true. Off, unset, or a file that nobody collects is false. A line with # in front is not in force. An error for a folder that is not there is expected.",
         "source": "ModSecurity Reference Manual (v3.x) — Configuration Directives"
       },
       {
         "type": "log_analysis",
-        "instruction": "Confirm a flagged transaction actually produces an audit-log entry.",
-        "command": "tail -n 20 /var/log/modsec_audit.log",
+        "instruction": "Compare the audit log's size and time with those of a transaction the WAF is known to have flagged. Do not print the entries: they hold request headers and bodies.",
+        "command": "stat -c '%s %y' /var/log/modsec_audit.log",
         "file_path": "/var/log/modsec_audit.log",
         "navigation": null,
-        "expected_output": "Audit entries for flagged/blocked transactions present (true)",
+        "expected_output": "The file is not empty, and its time is at or after the last flagged transaction: supports true; the step before decides about the collection. A size of 0, or an older time, means flagged transactions are not written. An error message means nothing was read, so it answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -902,15 +929,15 @@
   {
     "option_name": "logs_stored_on_separate_system",
     "option_description": "True when the appliance's access and WAF audit logs are shipped off-host to a SIEM or separate log-collection system rather than kept only on the appliance.",
-    "security_impact": "One of the OR-triggers of \"Logging gaps & blinded detection\" — fires (is_false) when logs are local-only and lost/tampered with on a proxy compromise, with no central correlation.",
+    "security_impact": "The exposure \"Logging gaps & blinded detection\" fires when this is false: logs are local-only and lost/tampered with on a proxy compromise, with no central correlation.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Check the host's log-forwarding configuration (rsyslog/syslog-ng/Fluent Bit/agent) for the nginx and ModSecurity log paths.",
-        "command": "grep -RnE 'nginx|modsec' /etc/rsyslog.conf /etc/rsyslog.d/ /etc/fluent-bit/ 2>/dev/null",
+        "instruction": "Check the host's log-forwarding configuration (rsyslog/syslog-ng/Fluent Bit/agent) for the nginx and ModSecurity log paths. The command prints file names, not the lines: open each file in an editor.",
+        "command": "grep -RlE 'nginx|modsec' /etc/rsyslog.conf /etc/rsyslog.d/ /etc/fluent-bit/",
         "file_path": "/etc/rsyslog.d/",
         "navigation": null,
-        "expected_output": "A forwarding rule shipping access/audit logs to a remote SIEM/collector (true)",
+        "expected_output": "A forwarding rule shipping access/audit logs to a remote SIEM/collector (true). An error for a folder that is not there is expected",
         "source": "general-knowledge"
       },
       {
@@ -932,7 +959,7 @@
   {
     "option_name": "blocked_request_alerting_enabled",
     "option_description": "True when alerting is configured to notify on blocked or anomalous requests (WAF deny events / anomaly-score spikes raise a SIEM alert) rather than leaving captured events unread.",
-    "security_impact": "One of the OR-triggers of \"Logging gaps & blinded detection\" — fires (is_false) when even captured attack events sit unread, so adversary activity goes unnoticed.",
+    "security_impact": "The exposure \"Logging gaps & blinded detection\" fires when this is false: even captured attack events sit unread, so adversary activity goes unnoticed.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -962,16 +989,16 @@
   {
     "option_name": "unpatched_known_rce_cve",
     "option_description": "True when the running nginx and/or libModSecurity/CRS build is affected by a published, exploitable advisory (e.g. CVE-2019-20372 and later) that has NOT been patched on the internet-facing appliance.",
-    "security_impact": "One of the OR-triggers of \"Unpatched / EoL proxy or WAF engine\" — fires (is_true) when a known, patchable RCE/critical CVE remains open (MITRE T1190).",
+    "security_impact": "The exposure \"Unpatched / EoL proxy or WAF engine\" fires when this is true: a known, patchable RCE/critical CVE remains open (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read the running nginx and ModSecurity build and cross-check against the nginx advisory list and CISA KEV.",
-        "command": "nginx -v 2>&1; (nginx -V 2>&1 | tr ' ' '\\n' | grep -i modsec)",
+        "instruction": "Read the versions of nginx, libModSecurity and the CRS and cross-check them against the nginx advisory list, the advisories of ModSecurity and the CRS, and CISA KEV.",
+        "command": "nginx -v 2>&1; dpkg -l 2>/dev/null | grep -iE 'nginx|modsecurity'; rpm -qa 2>/dev/null | grep -iE 'nginx|modsecurity'; pkg-config --modversion modsecurity 2>/dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "nginx version at/above all relevant advisory fix versions (false); a build below a known RCE/critical fix sets it true",
-        "source": "nginx security advisories — version-CVE mapping"
+        "expected_output": "nginx, libModSecurity and the CRS at/above all relevant advisory fix versions (false); a build below a known RCE/critical fix sets it true, unless it is a distribution's package and the distribution's security tracker says that the fix is in this package version. A version that is not in the output: ask the owner. If nobody can show it, leave the question open, unless another part already means true. The versions that run count, also that of libModSecurity, which nginx loads. If nginx wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means true is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or something else, already means true.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
@@ -979,7 +1006,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No open KEV RCE/critical entry applies (false); a matching open KEV entry sets it true",
+        "expected_output": "No open KEV RCE/critical entry applies (false); a matching open KEV entry sets it true, unless the distribution's advisory says that every version that counts has the fix",
         "source": "general-knowledge"
       }
     ],
@@ -992,24 +1019,24 @@
   {
     "option_name": "proxy_engine_supported_version",
     "option_description": "True when the nginx and ModSecurity v3 build in production is a vendor-supported, non-end-of-life release still receiving security fixes (nginx -v resolves to a current supported branch; libModSecurity is a maintained v3 build).",
-    "security_impact": "One of the OR-triggers of \"Unpatched / EoL proxy or WAF engine\" — fires (is_false) when the engine is an EoL/unsupported build that no longer receives advisory fixes (MITRE T1190).",
+    "security_impact": "The exposure \"Unpatched / EoL proxy or WAF engine\" fires when this is false: the engine is an EoL/unsupported build that no longer receives advisory fixes (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Read the running nginx version and ModSecurity build and confirm both are on supported, non-EoL branches.",
-        "command": "nginx -v 2>&1; (nginx -V 2>&1 | tr ' ' '\\n' | grep -i modsec)",
+        "command": "nginx -v 2>&1; dpkg -l 2>/dev/null | grep -iE 'nginx|modsecurity'; rpm -qa 2>/dev/null | grep -iE 'nginx|modsecurity'; pkg-config --modversion modsecurity 2>/dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "nginx resolves to a current supported branch and libModSecurity is a maintained v3 build (true)",
-        "source": "nginx security advisories — version-CVE mapping"
+        "expected_output": "nginx resolves to a current supported branch, or it is the package of a distribution release that still gets security updates for it, and libModSecurity is a maintained v3 build (true). No version of libModSecurity in the output: ask the owner which one was built in. If nobody can show it, leave the question open, unless nginx itself is no longer supported. The versions that run count, also that of libModSecurity, which nginx loads. If nginx wasn't restarted since the last update, the version from before counts; if nobody knows, both count, and one that means false is enough. If the version from before counts and nobody can say which one it was, leave the question open, unless a version that counts, or something else, already means false.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Cross-check the resolved version against the vendor support/EoL lifecycle to confirm it still receives security fixes.",
+        "instruction": "Cross-check the resolved version against the vendor support/EoL lifecycle to confirm it still receives security fixes. For a distribution's package, the distribution's support decides, not that of nginx.org.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Version is within the supported lifecycle window (true); an EoL branch means false",
+        "expected_output": "Version is within the supported lifecycle window (true); an EoL branch that did not come as such a package, or a package that gets no security updates any more, means false",
         "source": "general-knowledge"
       }
     ],
@@ -1022,15 +1049,15 @@
   {
     "option_name": "crs_ruleset_updated",
     "option_description": "True when the OWASP CRS rule set deployed under ModSecurity is on a current maintained release and refreshed on a defined cadence, so new attack signatures and rule fixes are present.",
-    "security_impact": "Contributes to \"Unpatched / EoL proxy or WAF engine\" — combined with a missed patch SLA, stale signatures plus an unpatched engine fire the exposure (MITRE T1190).",
+    "security_impact": "The exposure \"Unpatched / EoL proxy or WAF engine\" fires when this is false and \"Edge Appliance Patched Within SLA\" is false. The signatures are then stale and the engine is unpatched (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Read the deployed CRS version from its setup file / version marker.",
-        "command": "grep -RiE 'OWASP_CRS|crs.?version|setvar:tx.crs_setup_version' /etc/modsecurity/crs/",
+        "command": "grep -RhoiE 'OWASP_CRS/[0-9.]+|crs_setup_version=[0-9]+' /etc/modsecurity/crs/ | sort -u",
         "file_path": "/etc/modsecurity/crs/crs-setup.conf",
         "navigation": null,
-        "expected_output": "A current maintained CRS release version (e.g. CRS 4.x) (true)",
+        "expected_output": "A current maintained CRS release version (e.g. CRS 4.x) (true). No output: the version is not written there, so ask how the rules were installed. An error means that nothing was read. crs_setup_version=4100 means 4.10.0. It is the version of the setup file: the rules can be newer, and their files carry OWASP_CRS/<version>. On Debian they are under /usr/share/modsecurity-crs.",
         "source": "OWASP CRS — crs-setup.conf.example"
       },
       {
@@ -1052,7 +1079,7 @@
   {
     "option_name": "edge_appliance_patched_within_sla",
     "option_description": "True when security patches for this internet-facing edge appliance (nginx, libModSecurity, CRS, and OS) are applied within the organization's remediation SLA — e.g. KEV-listed and critical CVEs patched within the mandated window.",
-    "security_impact": "Contributes to \"Unpatched / EoL proxy or WAF engine\" — fires (is_false) when patching lags the SLA and the CRS ruleset is also stale (MITRE T1190).",
+    "security_impact": "The exposure \"Unpatched / EoL proxy or WAF engine\" fires when this is false (patching lags the SLA) and \"CRS Ruleset Updated\" is false. The appliance then lacks patches, and its CRS ruleset is stale as well (MITRE T1190).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -1060,16 +1087,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "nginx/libModSecurity/CRS/OS patches applied within the mandated window (true); overdue items mean false",
+        "expected_output": "nginx/libModSecurity/CRS/OS patches applied within the mandated window (true); overdue items mean false. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. If nobody can show the records, leave the question open, unless the next step shows a security update that has waited longer than the SLA.",
         "source": "general-knowledge"
       },
       {
         "type": "command",
-        "instruction": "Check the OS package state and update history for the proxy/WAF packages to corroborate patch currency.",
-        "command": "apt-get -s upgrade 2>/dev/null | grep -iE 'nginx|modsec'; rpm -qa --last 2>/dev/null | grep -iE 'nginx|modsec'",
+        "instruction": "Check the pending security updates of the OS and the proxy/WAF packages to corroborate patch currency. The first line is for Debian and Ubuntu: it shows the date of the package lists, then the pending updates, without installing them. The second line is for Red Hat and its relatives.",
+        "command": "stat -c '%y %n' /var/lib/apt/lists; apt-get -s dist-upgrade | grep '^Inst'\ndnf updateinfo list --security",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No pending security updates for nginx/ModSecurity; recent install dates within SLA (true)",
+        "expected_output": "No security update listed, no error, and on Debian or Ubuntu package lists from the last days: supports true; the step before decides. A security update that has waited longer than the SLA: false. On Debian and Ubuntu, the source in the line, such as Debian-Security or jammy-security, shows a security update. Old lists or an error answer nothing. nginx, ModSecurity or a CRS that was not installed as a package does not appear here.",
         "source": "general-knowledge"
       }
     ],

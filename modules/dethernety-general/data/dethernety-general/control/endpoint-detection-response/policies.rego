@@ -4,10 +4,10 @@ package _dt_built_in.countermeasures.endpoint_detection_response
 
 _edr_agent_present_on_all_endpoints_with_tamper_protection_def := {
     "name": "EDR agent present on all endpoints with tamper protection",
-    "description": "A healthy EDR/anti-malware agent is deployed and checked-in on 100% of inventoried endpoints (coverage reconciled to the asset inventory), and agent self-/tamper-protection prevents users, local admins, or malware from disabling, uninstalling, or altering it. Closes the coverage gap and the Impair-Defenses (T1562.001) evasion path.",
+    "description": "A healthy EDR/anti-malware agent is deployed and checked-in on 100% of inventoried endpoints (coverage reconciled to the asset inventory), and agent self-/tamper-protection prevents users, local admins, or malware from disabling, uninstalling, or altering it. Closes the coverage gap and the Impair-Defenses evasion path.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.6,
     "responds_with": [
         {
@@ -16,14 +16,6 @@ _edr_agent_present_on_all_endpoints_with_tamper_protection_def := {
             "value": "M1049",
             "attributes": {
                 "justification": "EDR/anti-malware agent deployed on all inventoried endpoints is the Antivirus/Antimalware mitigation (M1049)."
-            }
-        },
-        {
-            "label": "MitreAttackMitigation",
-            "property": "attack_id",
-            "value": "M1040",
-            "attributes": {
-                "justification": "Behavior Prevention on Endpoint (M1040) \u2014 the tamper-protected behavioral agent prevents malicious on-host activity."
             }
         },
         {
@@ -41,7 +33,7 @@ _edr_agent_present_on_all_endpoints_with_tamper_protection_def := {
             "property": "attack_id",
             "value": "T1685",
             "attributes": {
-                "justification": "Agent self-/tamper-protection prevents users, admins, or malware from disabling or modifying the security tool, mitigating Impair Defenses: Disable or Modify Tools (T1562.001)."
+                "justification": "Agent self-/tamper-protection prevents users, admins, or malware from disabling or modifying the security tool, mitigating Disable or Modify Tools (T1685)."
             }
         }
     ],
@@ -49,7 +41,6 @@ _edr_agent_present_on_all_endpoints_with_tamper_protection_def := {
 }
 
 edr_agent_present_on_all_endpoints_with_tamper_protection[_edr_agent_present_on_all_endpoints_with_tamper_protection_def] if {
-    input.edr_agent_active_with_tamper_protection == true
     input.edr_agent_active_with_tamper_protection == true
 }
 
@@ -62,7 +53,7 @@ _real_time_behavioral_detection_enabled_def := {
     "description": "Real-time behavioral/heuristic detection of malicious execution behavior (process injection, suspicious spawn lineage, script execution) is enabled rather than signature-only matching, so novel and stealthy malware is caught. Maps to D3FEND Process Analysis (D3-PA) and ATT&CK mitigation M1040, defending against T1059, T1055, and T1204.",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.4,
     "responds_with": [
         {
@@ -133,7 +124,7 @@ _anti_ransomware_mass_change_detection_and_rollback_enabled_def := {
     "description": "Behavioral anti-ransomware rules detect mass file-modification/encryption patterns and halt + isolate the offending process before widespread encryption, with remediation/rollback restoring files to a known-good state. Mitigates Data Encrypted for Impact (T1486 via M1040); grounded in real ransomware campaigns DeadBolt (CVE-2022-27593) and Qlocker (CVE-2021-28799).",
     "type": "misconfiguration",
     "category": "",
-    "criticality": "critical",
+    "criticality": "high",
     "score": 8.8,
     "responds_with": [
         {
@@ -188,7 +179,7 @@ _automated_containment_and_host_isolation_enabled_def := {
             "property": "d3fendId",
             "value": "D3-NI",
             "attributes": {
-                "justification": "Detection-triggered host network isolation/quarantine that severs lateral movement and C2 while preserving the management channel is the D3FEND Isolate-tactic technique Network Isolation (D3-NI), per the dossier config_surface mapping and NIST SP 800-83r1 \u00a74.3.4."
+                "justification": "Network Isolation: after a detection the agent cuts the host off from the network and keeps only the management channel, which stops lateral movement and command and control (NIST SP 800-83r1 \u00a74.3.4)."
             }
         },
         {
@@ -196,7 +187,17 @@ _automated_containment_and_host_isolation_enabled_def := {
             "property": "d3fendId",
             "value": "D3-EI",
             "attributes": {
-                "justification": "Endpoint containment that isolates/quarantines malicious execution on the host is the D3FEND Isolate-tactic technique Execution Isolation (D3-EI), per the dossier config_surface mapping for automated_containment_host_isolation."
+                "justification": "Execution Isolation: containment on the endpoint quarantines the malicious code, so that it can't go on running."
+            }
+        }
+    ],
+    "isolates": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1021",
+            "attributes": {
+                "justification": "Isolating a host when something is detected cuts its remote connections, which limits an adversary's movement to or from it over services such as SSH."
             }
         }
     ],
@@ -302,6 +303,16 @@ _centralized_telemetry_forwarded_to_monitored_siem_soc_def := {
     "criticality": "high",
     "score": 7.1,
     "responds_with": [],
+    "mitigates": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1070",
+            "attributes": {
+                "justification": "EDR telemetry sent to a monitored SIEM keeps a record off the host, so activity stays visible even if an adversary deletes traces on the endpoint."
+            }
+        }
+    ],
     "attack_vector": "NETWORK"
 }
 

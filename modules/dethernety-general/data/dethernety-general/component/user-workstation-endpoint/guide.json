@@ -1,25 +1,25 @@
 [
   {
     "option_name": "office_macro_execution_blocked",
-    "option_description": "Whether Office VBA macros originating from the internet are blocked by policy (macro-block GPO / Defender ASR) so a phishing attachment cannot auto-execute a macro on open.",
-    "security_impact": "One of the OR-triggers of the exposure \"Phishing-driven user execution (initial access)\" — fires when macros are enabled by default (office_macro_execution_blocked false) and a malicious attachment can run a macro on open (ATT&CK T1204/T1059).",
+    "option_description": "Whether Office VBA macros originating from the internet are blocked by policy (\"Block macros from running in Office files from the Internet\", set to Enabled for each Office program in use that has it, or a policy that blocks all macros) so a phishing attachment cannot auto-execute a macro on open.",
+    "security_impact": "The exposure \"Phishing-driven user execution (initial access)\" fires when this is false (no policy blocks these macros). A malicious attachment can then run a macro on open (ATT&CK T1204).",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "Read the PowerShell execution policy (the macro/script policy surface) and confirm the macro-block GPO/Defender ASR rule for internet-sourced Office documents is deployed.",
-        "command": "Get-ExecutionPolicy -List",
+        "instruction": "As the everyday user, read for each Office app whether the policy blocks macros in files from the internet.",
+        "command": "Get-ItemProperty -Path 'HKCU:\\Software\\Policies\\Microsoft\\Office\\16.0\\*\\Security' -Name blockcontentexecutionfrominternet -ErrorAction SilentlyContinue | Select-Object PSPath,blockcontentexecutionfrominternet",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Machine/CurrentUser policy AllSigned or RemoteSigned with a macro-block GPO in place (secure); Unrestricted/Bypass or no macro-block policy (insecure).",
-        "source": "CIS Controls v8 Control 10 — Malware Defenses"
+        "expected_output": "1 for every Office app in use that has this policy: these macros are blocked by policy, so true (secure). 0 for an app, no line for it, or no output: this setting doesn't block them there. The policy can also come from another place, so the next step decides.",
+        "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the GPO/Intune setting 'Block macros from running in Office files from the Internet' (or the equivalent ASR rule GUID) is enforced for the Office apps in scope.",
+        "instruction": "Confirm the GPO/Intune setting 'Block macros from running in Office files from the Internet' is set to Enabled for each Office app in use that has it, or that another policy blocks all macros there. Defender's attack surface reduction (ASR) rules don't count here: they limit what a macro can do, but none of them blocks macros because the file comes from the internet. Office on a Mac has its own setting: read the macro policy for it in the MDM.",
         "command": null,
         "file_path": null,
         "navigation": "Group Policy / Intune: Office macro settings — 'Block macros from running in Office files from the Internet' set to Enabled.",
-        "expected_output": "Internet-sourced macros blocked by policy (secure); macros allowed/enabled by default (insecure).",
+        "expected_output": "The policy is Enabled for every Office app in use that has it (Access, Excel, PowerPoint, Project, Publisher, Visio, Word), or another policy blocks all macros there: true (secure). A policy that only shows a warning, which the user can answer by enabling the macro, doesn't block them. In \"VBA Macro Notification Settings\", that is \"Disable all with notification\", and also the policy set to Disabled. \"Disable all except digitally signed macros\" still lets the user start a signed one, so it doesn't block all macros either. \"Disable all without notification\" counts as a policy that blocks all macros. Neither holds for one of these apps: false (insecure). On a Mac, the macro policy in the MDM counts instead: it blocks these macros: true; it doesn't, or there is none: false. Current versions of Office on Windows block these macros by default too, but the question asks for a policy, so this default doesn't count. If the owner shows that no Office app that runs VBA macros is installed, answer true. Note that and who showed it, and answer again if that changes. Nobody can show the policy: leave the question open, unless another app already means false.",
         "source": "general-knowledge"
       }
     ],
@@ -31,25 +31,25 @@
   },
   {
     "option_name": "script_execution_constrained",
-    "option_description": "Whether script/command-interpreter execution is constrained (PowerShell Constrained Language mode plus AllSigned/RemoteSigned execution policy, signed-only scripts), cutting the phishing-to-execution path via PowerShell/VBA/shell.",
-    "security_impact": "One of the OR-triggers of the exposure \"Phishing-driven user execution (initial access)\" — fires when interpreters can run arbitrary unsigned payloads (script_execution_constrained false), enabling ATT&CK T1059 command/scripting abuse.",
+    "option_description": "Whether script/command-interpreter execution is constrained (PowerShell Constrained Language mode plus AllSigned/RemoteSigned execution policy, signed-only scripts), cutting the phishing-to-execution path via PowerShell/VBA/shell. A Mac or a Linux PC has no such setting: true with a note.",
+    "security_impact": "The exposure \"Phishing-driven user execution (initial access)\" fires when this is false (interpreters can run arbitrary unsigned payloads). This enables command/scripting abuse.",
     "how_to_obtain": [
       {
         "type": "config_file",
-        "instruction": "List the effective PowerShell execution policy at each scope on the macro/script policy surface.",
+        "instruction": "On a Windows PC, list the effective PowerShell execution policy at each scope on the macro/script policy surface.",
         "command": "Get-ExecutionPolicy -List",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Machine/CurrentUser policy AllSigned or RemoteSigned (secure); Unrestricted/Bypass (insecure).",
+        "expected_output": "A Mac or a Linux PC has no such setting: answer true with a note, and leave out the next step. \"Application Allowlisting Enforced\" and \"EDR/AV Behavior Monitoring Enabled\" judge these devices. If the element stands for Windows PCs too, these decide the answer. On a Windows PC, the first scope in the list that isn't Undefined counts. AllSigned, RemoteSigned or Restricted: this half is met, and the next step has to show ConstrainedLanguage too before you answer true. The same holds if every scope is Undefined, because the default of a Windows client then applies, which is one of these. Unrestricted or Bypass: false (insecure).",
         "source": "CIS Controls v8 Control 10 — Malware Defenses"
       },
       {
         "type": "command",
-        "instruction": "Confirm PowerShell runs in Constrained Language mode (typically enforced by WDAC/AppLocker).",
+        "instruction": "In a PowerShell window of the everyday user, confirm PowerShell runs in Constrained Language mode (typically enforced by WDAC/AppLocker).",
         "command": "$ExecutionContext.SessionState.LanguageMode",
         "file_path": null,
         "navigation": null,
-        "expected_output": "ConstrainedLanguage (secure); FullLanguage with no allowlisting (insecure).",
+        "expected_output": "ConstrainedLanguage, and the first step's half is met: true (secure). FullLanguage, or the first step showed Unrestricted or Bypass: false (insecure).",
         "source": "general-knowledge"
       }
     ],
@@ -62,24 +62,24 @@
   {
     "option_name": "application_allowlisting_enforced",
     "option_description": "Whether application/script allowlisting is enforced (WDAC/AppLocker on Windows; Gatekeeper assessments on macOS) so only approved, signed binaries may execute, blocking unsigned/unknown phishing payloads.",
-    "security_impact": "One of the OR-triggers of the exposure \"Phishing-driven user execution (initial access)\" — fires when any downloaded binary may run (application_allowlisting_enforced false), the on-host execution step of ATT&CK T1204.",
+    "security_impact": "The exposure \"Phishing-driven user execution (initial access)\" fires when this is false (any downloaded binary may run). Running such a binary is the on-host execution step of a phishing attack (ATT&CK T1204).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "On macOS check Gatekeeper assessment state; on Windows confirm a WDAC/AppLocker policy is deployed.",
+        "instruction": "On macOS check Gatekeeper assessment state; on Windows go on with the next step.",
         "command": "spctl --status",
         "file_path": null,
         "navigation": null,
-        "expected_output": "macOS: \"assessments enabled\" (Gatekeeper on, secure); \"assessments disabled\" (insecure). Windows: confirm WDAC/AppLocker policy deployed.",
+        "expected_output": "macOS: \"assessments enabled\" (Gatekeeper on, secure); \"assessments disabled\" (insecure). Windows: the next step decides.",
         "source": "CIS Controls v8 Control 2 — Inventory and Control of Software Assets; Control 10"
       },
       {
         "type": "command",
-        "instruction": "On Windows, enumerate effective AppLocker policy to confirm allowlisting rules are present and enforcing.",
-        "command": "Get-AppLockerPolicy -Effective -Xml",
+        "instruction": "On Windows, run each line on its own. The first reads the effective AppLocker policy, the second whether the service that AppLocker needs is running, the third whether a WDAC policy is enforced for applications.",
+        "command": "Get-AppLockerPolicy -Effective -Xml\nGet-Service AppIDSvc | Select-Object Status,StartType\nGet-CimInstance -ClassName Win32_DeviceGuard -Namespace root\\Microsoft\\Windows\\DeviceGuard | Select-Object UsermodeCodeIntegrityPolicyEnforcementStatus",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Enforcing rule collections for Exe/Script/Msi (secure); no policy or AuditOnly (insecure).",
+        "expected_output": "AppLocker enforces rules for Exe, Script and Msi and its service AppIDSvc is Running, or the WDAC status is 2 (enforced): true (secure). Neither of them, for example no AppLocker policy, AuditOnly or a stopped AppIDSvc, and a WDAC status of 0 (off) or 1 (audit): false (insecure). An error is not an answer.",
         "source": "general-knowledge"
       }
     ],
@@ -92,7 +92,7 @@
   {
     "option_name": "web_dns_content_filtering_enabled",
     "option_description": "Whether protective DNS plus web/email content filtering is active on the endpoint to block known-malicious domains and phishing-payload download/callback.",
-    "security_impact": "One of the OR-triggers of the exposure \"Phishing-driven user execution (initial access)\" — fires when arbitrary domains are resolvable and no web/email filtering blocks the lure (web_dns_content_filtering_enabled false).",
+    "security_impact": "The exposure \"Phishing-driven user execution (initial access)\" fires when this is false: arbitrary domains are resolvable and no web/email filtering blocks the lure.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -100,16 +100,16 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "Endpoint resolves via protective DNS and web filtering policy is applied (secure); unfiltered resolution (insecure).",
+        "expected_output": "Endpoint resolves via protective DNS and web filtering policy is applied (secure); unfiltered resolution (insecure). Nobody can show the policy: leave the question open, unless a fresh record in the next step already means insecure.",
         "source": "CIS Controls v8 Control 9/13 — content filtering and network monitoring"
       },
       {
         "type": "network_test",
-        "instruction": "Attempt to resolve a known test/blocked malicious domain from the endpoint to confirm protective DNS sinkholes it.",
+        "instruction": "Ask the owner of the DNS filter for the dated record, newer than the last change of its policy, of their own look-up with this command from the endpoint: a test domain that the filter's vendor offers for this, which protective DNS should sinkhole. Don't make the look-up yourself, and nobody opens a really malicious address. The policy in the step before comes first wherever it can decide, but a normal answer in a fresh record counts, whatever it shows.",
         "command": "nslookup <known-blocked-test-domain>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Resolution blocked/sinkholed by protective DNS (secure); domain resolves normally (insecure).",
+        "expected_output": "In the record, the answer is the filter's sinkhole or block address, or the log of the DNS filter shows the block: protective DNS works, and true (secure) also needs the web/email filtering of the first step. The domain resolves to its normal address: no protective DNS, so false (insecure). A timeout or \"non-existent domain\" without an entry in the filter's log proves nothing. No record, or only an older one: the step before decides.",
         "source": "general-knowledge"
       }
     ],
@@ -122,7 +122,7 @@
   {
     "option_name": "behavior_monitoring_enabled",
     "option_description": "Whether EDR/AV behavior-based monitoring is active on the endpoint so post-click payload execution and fileless/behavior-only malware are detected and blocked.",
-    "security_impact": "An OR-trigger of both \"Phishing-driven user execution (initial access)\" and \"Malware execution with disabled or stale endpoint protection\" — fires when behavior monitoring is off (behavior_monitoring_enabled false) and a payload executes undetected.",
+    "security_impact": "The exposures \"Phishing-driven user execution (initial access)\" and \"Malware execution with disabled or stale endpoint protection\" fire when this is false (behavior monitoring is off). A payload then executes undetected.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -130,7 +130,7 @@
         "command": "Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,OnAccessProtectionEnabled,BehaviorMonitorEnabled,IoavProtectionEnabled",
         "file_path": null,
         "navigation": null,
-        "expected_output": "BehaviorMonitorEnabled : True (secure); False indicates behavior monitoring is disabled (insecure).",
+        "expected_output": "If Defender is the product that protects this PC: BehaviorMonitorEnabled : True (secure), False (insecure). If another EDR/AV does, these fields don't count and its console decides: behavior monitoring on for this PC is true, off is false. An error is not an answer.",
         "source": "Get-MpComputerStatus (Defender) Microsoft Learn"
       }
     ],
@@ -143,7 +143,7 @@
   {
     "option_name": "edr_av_present",
     "option_description": "Endpoint anti-malware (EDR/AV) is installed and its service is running (Get-MpComputerStatus AMServiceEnabled and AntivirusEnabled both True). The core malware-defense control on the endpoint.",
-    "security_impact": "An OR-trigger of the exposure \"Malware execution with disabled or stale endpoint protection\" — fires when the core malware-defense control is absent (edr_av_present false) and malware executes unimpeded.",
+    "security_impact": "The exposure \"Malware execution with disabled or stale endpoint protection\" fires when this is false (the core malware-defense control is absent). Malware then executes unimpeded.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -151,7 +151,7 @@
         "command": "Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,OnAccessProtectionEnabled,BehaviorMonitorEnabled,IoavProtectionEnabled",
         "file_path": null,
         "navigation": null,
-        "expected_output": "AMServiceEnabled : True and AntivirusEnabled : True (secure); either False indicates the agent is absent/disabled (insecure).",
+        "expected_output": "AMServiceEnabled : True and AntivirusEnabled : True (secure). Either is False: Defender doesn't protect this PC, but if another EDR/AV is installed and its service is running, the answer is still true. No such product is running at all: false (insecure). An error is not an answer.",
         "source": "Get-MpComputerStatus (Defender) Microsoft Learn"
       }
     ],
@@ -164,7 +164,7 @@
   {
     "option_name": "realtime_protection_enabled",
     "option_description": "Real-time / on-access scanning is active (Get-MpComputerStatus RealTimeProtectionEnabled and OnAccessProtectionEnabled True) so files are inspected on access and boot/logon autostart persistence is observed.",
-    "security_impact": "An OR-trigger of both \"Malware execution with disabled or stale endpoint protection\" and \"Boot-level persistence / firmware bootkit\" — fires when real-time protection is off (realtime_protection_enabled false), so files execute without on-access inspection and persistence goes unmonitored.",
+    "security_impact": "The exposures \"Malware execution with disabled or stale endpoint protection\" and \"Boot-level persistence / firmware bootkit\" fire when this is false (real-time protection is off). Files then execute without on-access inspection, and persistence goes unmonitored.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -172,7 +172,7 @@
         "command": "Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,OnAccessProtectionEnabled,BehaviorMonitorEnabled,IoavProtectionEnabled",
         "file_path": null,
         "navigation": null,
-        "expected_output": "RealTimeProtectionEnabled : True and OnAccessProtectionEnabled : True (secure); either False indicates real-time protection is disabled (insecure).",
+        "expected_output": "If Defender is the product that protects this PC: RealTimeProtectionEnabled : True and OnAccessProtectionEnabled : True (secure), either one False (insecure). If another EDR/AV does, these fields don't count and its console decides: on-access scanning on for this PC is true, off is false. An error is not an answer.",
         "source": "Get-MpComputerStatus (Defender) Microsoft Learn"
       }
     ],
@@ -185,7 +185,7 @@
   {
     "option_name": "edr_tamper_protection_enabled",
     "option_description": "Tamper protection prevents malware or a local actor from disabling AV/EDR or altering its settings (Get-MpComputerStatus IsTamperProtected True).",
-    "security_impact": "An OR-trigger of the exposure \"Malware execution with disabled or stale endpoint protection\" — fires when tamper protection is off (edr_tamper_protection_enabled false), letting an Impair-Defenses actor (ATT&CK T1562) silently disable the agent.",
+    "security_impact": "The exposure \"Malware execution with disabled or stale endpoint protection\" fires when this is false (tamper protection is off). An attacker who wants to impair the defenses can then silently disable the agent.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -193,7 +193,7 @@
         "command": "Get-MpComputerStatus | Select-Object IsTamperProtected",
         "file_path": null,
         "navigation": null,
-        "expected_output": "IsTamperProtected : True (secure) — protection settings cannot be silently disabled; False (insecure).",
+        "expected_output": "If Defender is the product that protects this PC: IsTamperProtected : True (secure), so protection settings cannot be silently disabled; False (insecure). If another EDR/AV does, only the tamper protection setting in its console counts: on is true, off is false. An error is not an answer.",
         "source": "Protect security settings with tamper protection — Microsoft Defender for Endpoint, Microsoft Learn"
       }
     ],
@@ -206,7 +206,7 @@
   {
     "option_name": "antivirus_signature_age_days",
     "option_description": "Age in days of the anti-malware signature/definition package (Get-MpComputerStatus AntivirusSignatureAge). Stale signatures miss known threats.",
-    "security_impact": "An OR-trigger of the exposure \"Malware execution with disabled or stale endpoint protection\" — fires when above the freshness threshold (>3 days), because stale signatures miss known threats; secure endpoints sit at or near 0.",
+    "security_impact": "The exposure \"Malware execution with disabled or stale endpoint protection\" fires when the answer is above 3. The freshness threshold is 3 days, because stale signatures miss known threats. Secure endpoints sit at or near 0.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -214,7 +214,7 @@
         "command": "Get-MpComputerStatus | Select-Object AntivirusSignatureAge,AntivirusSignatureLastUpdated,AntivirusSignatureVersion,AntispywareSignatureAge",
         "file_path": null,
         "navigation": null,
-        "expected_output": "AntivirusSignatureAge near 0 with a recent AntivirusSignatureLastUpdated timestamp (secure); a large age value (insecure).",
+        "expected_output": "If Defender is the product that protects this PC, enter AntivirusSignatureAge: 0 to 3 is secure, more is insecure. If another EDR/AV does, ignore Defender's number and enter the days since that product's last definition update. If the owner shows that the product uses no signature or definition files and that its sensor is up to date, enter 0, and note that and who showed it. An error is not an answer.",
         "source": "Get-MpComputerStatus (Defender) Microsoft Learn"
       }
     ],
@@ -228,7 +228,7 @@
   {
     "option_name": "removable_media_control_enabled",
     "option_description": "Removable-media device control restricts USB mass-storage write/execute via policy.",
-    "security_impact": "An OR-trigger of the exposure \"Malware execution with disabled or stale endpoint protection\" — fires when device control is off (removable_media_control_enabled false), letting removable media seed a malware payload (ATT&CK T1091 Replication Through Removable Media).",
+    "security_impact": "The exposure \"Malware execution with disabled or stale endpoint protection\" fires when this is false (device control is off). Removable media can then seed a malware payload (Replication Through Removable Media).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -249,15 +249,15 @@
   {
     "option_name": "os_patch_current",
     "option_description": "True when the OS and third-party client software (browser, document readers) have no missing critical/important security updates per the org patch SLA.",
-    "security_impact": "An OR-trigger of the exposure \"Exploitation of unpatched OS / third-party client software\" — fires when patches are missing (os_patch_current false), leaving known-vulnerable client software exploitable via web or document content (ATT&CK T1203).",
+    "security_impact": "The exposure \"Exploitation of unpatched OS / third-party client software\" fires when this is false (patches are missing). This leaves known-vulnerable client software exploitable via web or document content (ATT&CK T1203).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "List the most recently installed hotfixes/cumulative updates and cross-check the latest InstalledOn date against the vendor patch SLA.",
-        "command": "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 5",
+        "instruction": "On Windows, list the installed updates by date, and compare them with the updates that Microsoft has published since. Look for pending updates of the OS, the browser and the document readers in the update history or in the patch management.",
+        "command": "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object HotFixID, Description, InstalledOn",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A recent InstalledOn date for the latest cumulative update (secure); a months-old last patch (insecure).",
+        "expected_output": "No critical or important update of the OS, the browser or the document readers has been missing for longer than your patch rules allow: true (secure). One is missing for longer: false (insecure). A missing row or an empty date alone proves nothing: Windows can leave the date empty, and Get-HotFix doesn't list every update. The update history or the patch management decides then. Get-HotFix shows nothing about browsers and document readers. An empty list of missing updates counts only if the device has really asked for updates and the tool also covers these programs. An OS or a program that no longer gets security updates isn't current: false. Nobody can produce such a list: leave the question open, unless something already means false. An error is not an answer.",
         "source": "CIS Controls v8 Control 4 / Control 2 — patch and software currency"
       }
     ],
@@ -270,15 +270,15 @@
   {
     "option_name": "automatic_updates_enabled",
     "option_description": "True when automatic OS and software updates are enabled so security fixes install without manual intervention within the SLA window.",
-    "security_impact": "An OR-trigger of the exposure \"Exploitation of unpatched OS / third-party client software\" — fires when auto-update is disabled (automatic_updates_enabled false), since the endpoint drifts out of date and remains exploitable (ATT&CK T1203).",
+    "security_impact": "The exposure \"Automatic updates are off, or nobody has looked\" fires when this is false, and as long as the question is open. If automatic updates are off, the next fix waits until somebody installs it.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm patches are being applied automatically by inspecting recent install cadence; cross-check the OS/MDM auto-update policy.",
-        "command": "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 5",
+        "instruction": "On Windows, see how regularly updates get installed. The next step on the policy decides; this list only backs it.",
+        "command": "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object HotFixID, Description, InstalledOn",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Regular recent InstalledOn dates indicating auto-update applies fixes within SLA (secure); stale cadence (insecure).",
+        "expected_output": "Dates in every month, also in the last one: this fits automatic updates, but somebody can also have installed them by hand. A gap: look at the update history or in the patch management before you count it, because Windows can leave the date empty, and Get-HotFix doesn't list every update. An error is not an answer.",
         "source": "CIS Controls v8 Control 4 / Control 2 — patch and software currency"
       },
       {
@@ -300,15 +300,15 @@
   {
     "option_name": "days_since_last_security_patch",
     "option_description": "Number of days since the most recent security patch / cumulative update was installed (latest InstalledOn date via Get-HotFix or equivalent).",
-    "security_impact": "An OR-trigger of the exposure \"Exploitation of unpatched OS / third-party client software\" — fires when it exceeds 30 days, indicating the patch SLA has lapsed (ATT&CK T1203); a hardened endpoint stays near 0.",
+    "security_impact": "This is for information and raises no exposure. \"OS and Client Software Patch-Current\" asks whether updates are missing.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Find the latest InstalledOn date and compute days between today and that date (or use the OS/software last-update timestamp).",
-        "command": "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 5",
+        "instruction": "On Windows, find the date of the newest security or cumulative update, and count the days from then to today. On another OS, use the date of its last security update.",
+        "command": "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object HotFixID, Description, InstalledOn",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A recent latest InstalledOn date yielding a small day count (secure); a months-old date yielding >30 days (insecure).",
+        "expected_output": "Enter the number of days. Other kinds of updates in the list don't count. If a row has no date, or the newest date is old, look at the update history or in the patch management before you enter a number: Windows can leave the date empty, and Get-HotFix doesn't list every update. An error is not an answer.",
         "source": "CIS Controls v8 Control 4 / Control 2 — patch and software currency"
       }
     ],
@@ -322,7 +322,7 @@
   {
     "option_name": "credential_guard_enabled",
     "option_description": "Windows Defender Credential Guard is running (Win32_DeviceGuard SecurityServicesRunning includes 1), isolating LSASS-derived secrets (NTLM hashes, Kerberos TGTs, cached domain credentials) in a VBS-protected container.",
-    "security_impact": "An OR-trigger of the exposure \"Local credential theft and reuse\" — fires when Credential Guard is off (credential_guard_enabled false) and LSASS secrets are harvestable for reuse (ATT&CK T1552 Unsecured Credentials).",
+    "security_impact": "The exposure \"Local credential theft and reuse\" fires when this is false (Credential Guard is off). LSASS secrets are then harvestable for reuse.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -343,7 +343,7 @@
   {
     "option_name": "lsa_protection_enabled",
     "option_description": "LSA protection (RunAsPPL — LSASS runs as a Protected Process Light) is enabled, blocking unprivileged/userland tools from opening LSASS to dump credential material.",
-    "security_impact": "An OR-trigger of the exposure \"Local credential theft and reuse\" — fires when LSASS is unprotected (lsa_protection_enabled false) and credential-dumping tooling can read secrets directly (ATT&CK T1552).",
+    "security_impact": "The exposure \"Local credential theft and reuse\" fires when this is false (LSASS is unprotected). Credential-dumping tooling can then read secrets directly.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -351,16 +351,16 @@
         "command": "Get-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa' -Name RunAsPPL",
         "file_path": null,
         "navigation": null,
-        "expected_output": "RunAsPPL = 1 (or 2 for UEFI-locked) (secure); missing or 0 (insecure).",
+        "expected_output": "1 or 2, and the PC was restarted since the value was set: true (secure). Not restarted since: LSASS isn't protected yet, so false until the restart. 0: false (insecure). The value is missing, which the command reports as an error: look in the System log for the Wininit event 12, \"LSASS.exe was started as a protected process\". It is there since the last start: true. It isn't there, although the log still holds the last start: false. macOS and Linux have no LSASS: answer true, and note the operating system.",
         "source": "general-knowledge"
       },
       {
         "type": "process_audit",
-        "instruction": "Confirm the RunAsPPL setting is enforced via GPO/Intune across the fleet, not just set locally.",
+        "instruction": "See whether the RunAsPPL setting comes from GPO/Intune or was only set locally. This only backs the first step.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "RunAsPPL enforced centrally (secure); unmanaged / not configured (insecure).",
+        "expected_output": "RunAsPPL enforced centrally: this supports true. Set only locally, or not configured by a policy: the first step's answer stands.",
         "source": "general-knowledge"
       }
     ],
@@ -373,15 +373,15 @@
   {
     "option_name": "endpoint_runs_as_least_privileged_user",
     "option_description": "Interactive day-to-day user accounts are standard users and the local Administrators group is limited to authorized admin accounts (least privilege, NIST AC-6).",
-    "security_impact": "An OR-trigger of the exposure \"Local credential theft and reuse\" — fires when the everyday user holds local admin rights (endpoint_runs_as_least_privileged_user false), granting the elevation needed to access LSASS, the SAM, and cached secrets (ATT&CK T1552).",
+    "security_impact": "The exposure \"Local credential theft and reuse\" fires when this is false (the everyday user holds local admin rights). These rights grant the elevation needed to access LSASS, the SAM, and cached secrets.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate the local Administrators group and confirm only authorized admin/service accounts are members.",
-        "command": "Get-LocalGroupMember -Group Administrators",
+        "instruction": "On Windows, enumerate the local Administrators group and confirm only authorized admin/service accounts are members. The command names the group by its fixed ID, because its name is translated in some languages of Windows.",
+        "command": "Get-LocalGroupMember -SID S-1-5-32-544",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only authorized admin/service accounts listed (secure); the everyday interactive user present (insecure).",
+        "expected_output": "The command lists only direct members, so look up the members of each listed group in the directory too. Only authorized admin/service accounts are listed, and the everyday user is in none of the listed groups: true (secure). The everyday user is listed or belongs to a listed group, or an account is there that nobody authorized: false (insecure). An error is not an answer. If the command stops because it can't resolve a member, use net localgroup (Get-LocalGroup -SID S-1-5-32-544).Name instead.",
         "source": "NIST SP 800-53 Rev 5 AC-6 Least Privilege; CIS Controls v8 Control 5/6"
       },
       {
@@ -403,7 +403,7 @@
   {
     "option_name": "phishing_resistant_mfa_enabled",
     "option_description": "Device/identity sign-in and resource access enforce phishing-resistant MFA (FIDO2/WebAuthn, Windows Hello for Business, or certificate) rather than password-only or phishable OTP/push.",
-    "security_impact": "An OR-trigger of the exposure \"Local credential theft and reuse\" — fires when password-only/phishable auth is used (phishing_resistant_mfa_enabled false), so stolen endpoint credentials can be replayed to move laterally (ATT&CK T1078 Valid Accounts).",
+    "security_impact": "The exposure \"Local credential theft and reuse\" fires when this is false (password-only/phishable auth is used). Stolen endpoint credentials can then be replayed to move laterally (ATT&CK T1078 Valid Accounts).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -424,7 +424,7 @@
   {
     "option_name": "endpoint_full_disk_encryption_on",
     "option_description": "Full-disk encryption is on and complete for the system volume (BitLocker: VolumeStatus=FullyEncrypted, ProtectionStatus=On, EncryptionPercentage=100; FileVault: 'FileVault is On.').",
-    "security_impact": "An OR-trigger of the exposure \"Lost or stolen device data exposure\" — fires when the disk is unencrypted or the protector is suspended (endpoint_full_disk_encryption_on false), leaving local data and cached credentials readable to an offline attacker (ATT&CK T1052).",
+    "security_impact": "The exposure \"Lost or stolen device data exposure\" fires when this is false (the disk is unencrypted or the protector is suspended). This leaves local data and cached credentials readable to an offline attacker.",
     "how_to_obtain": [
       {
         "type": "command",
@@ -453,16 +453,16 @@
   },
   {
     "option_name": "tpm_present_and_ready",
-    "option_description": "A TPM is present and ready (TpmPresent=True and TpmReady=True via Get-Tpm, TPM 2.0 expected) to anchor boot/credential integrity and the disk-encryption key.",
-    "security_impact": "An OR-trigger of both \"Lost or stolen device data exposure\" and \"Boot-level persistence / firmware bootkit\" — fires when no ready TPM is available (tpm_present_and_ready false), so the encryption key is more readily extractable offline and boot integrity is not hardware-anchored.",
+    "option_description": "A TPM is present and ready (TpmPresent=True and TpmReady=True via Get-Tpm, TPM 2.0 expected) to anchor boot/credential integrity and the disk-encryption key. On a Mac, Apple silicon or a T2 chip counts as true. An older Mac without a T2 chip means false.",
+    "security_impact": "The exposures \"Lost or stolen device data exposure\" and \"Boot-level persistence / firmware bootkit\" fire when this is false (no ready TPM is available). The encryption key is then more readily extractable offline, and boot integrity is not hardware-anchored.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Read TPM presence and readiness via Get-Tpm (TPM 2.0 expected); where disk encryption is in use also confirm the BitLocker KeyProtector includes Tpm.",
+        "instruction": "On Windows, read TPM presence and readiness via Get-Tpm (TPM 2.0 expected); where disk encryption is in use also read the types of the BitLocker key protectors with `(Get-BitLockerVolume -MountPoint C:).KeyProtector.KeyProtectorType`. Do not shorten this command: without its last part, it can print the recovery password. On a Mac, read the chip in About This Mac. If it isn't Apple silicon, look in System Information, Controller, for \"Apple T2 chip\". On Linux, run `cat /sys/class/tpm/tpm0/tpm_version_major` instead, and then `systemd-analyze has-tpm2; echo $?`, which prints as its last line the number that the check ended with.",
         "command": "Get-Tpm",
         "file_path": null,
         "navigation": null,
-        "expected_output": "TpmPresent : True and TpmReady : True (secure). TpmPresent : False (insecure / unsupported).",
+        "expected_output": "Windows: TpmPresent : True and TpmReady : True, and the PC's administrator shows that it is a TPM 2.0 (secure). TpmPresent or TpmReady False, or an older version than 2.0 (insecure). Both are True and nobody can say which version it is: leave the question open. If BitLocker is in use and none of its protector types is Tpm, TpmPin, TpmStartupKey, TpmPinStartupKey or TpmNetworkKey, note it: the TPM doesn't protect the disk key then, but this answer doesn't change. Mac: Apple silicon, or an \"Apple T2 chip\" in System Information (secure). An older Mac with neither (insecure). Linux: the file holds 2, or the check ended with 0 (secure). The file holds another number and the check didn't end with 0 (insecure). The file is missing and the check ended with another number: ask the owner to show in the PC's firmware settings whether there is a TPM 2.0 that is switched on. If there is none, or it is switched off: insecure. Otherwise leave the question open. Any other error is not an answer.",
         "source": "Confirm-SecureBootUEFI / TPM guidance, Microsoft Learn (tpm.msc, Get-Tpm)"
       }
     ],
@@ -475,15 +475,15 @@
   {
     "option_name": "screen_lock_timeout_minutes",
     "option_description": "Inactivity timeout in minutes after which the device automatically locks and requires a password/biometric to wake.",
-    "security_impact": "An OR-trigger of the exposure \"Lost or stolen device data exposure\" — fires when the timeout exceeds 15 minutes, widening the window during which a lost or unattended device exposes an unlocked, decrypted session.",
+    "security_impact": "The exposure \"Lost or stolen device data exposure\" fires when the answer is above 15 or is 0. With 0, the screen never locks by itself. A long timeout and a missing one both widen the window during which a lost or unattended device exposes an unlocked, decrypted session.",
     "how_to_obtain": [
       {
         "type": "gui",
-        "instruction": "Read the machine-inactivity / require-password-after-screen-saver setting and confirm a short timeout with password required on wake.",
+        "instruction": "Read after how many minutes without input the screen locks. On Windows there are several ways, and the one that locks first counts: the machine inactivity limit, which is in seconds (0 or not set means no limit; once it is set, the PC also locks when the screen saver starts or the display turns off); a screen saver that is on, has a timeout and asks for a password; a sleep timeout together with 'Require a password when a computer wakes'; and on a managed PC the policy MaxInactivityTimeDeviceLock with a value above 0, which is in minutes and works only if DevicePasswordEnabled is 0. Dynamic lock doesn't count, because it reacts to a paired phone going out of range and isn't a timer. On macOS, read two settings: how long the Mac can be inactive before the screen saver starts or the display turns off, whichever is shorter, and the delay before a password is required. On a laptop, Windows or Mac, these times can differ between battery and plugged in: work out both cases and use the longer result. If the screen never locks by itself in one of the two cases, enter 0.",
         "command": null,
         "file_path": null,
-        "navigation": "Windows: Settings > Accounts > Sign-in options / GPO 'Interactive logon: Machine inactivity limit'. macOS: System Settings > Lock Screen + 'Require password after screen saver begins'.",
-        "expected_output": "Inactivity timeout set short (<= 15 min) and password required on wake (secure); disabled or very long (insecure).",
+        "navigation": "Windows: Settings > Accounts > Sign-in options / GPO 'Interactive logon: Machine inactivity limit'; for the screen saver, GPO User Configuration > Control Panel > Personalization; for display and sleep, the power settings. macOS: System Settings > Lock Screen: the inactivity times for the display, and 'Require password after screen saver begins or display is turned off'. The time of the screen saver stands there too up to macOS 15; in newer versions, look in the screen saver's own settings.",
+        "expected_output": "Windows: turn seconds into minutes, round up, and take the shortest time that locks the PC. macOS: add the inactivity time and the delay, where 'Immediately' counts as 0, and round the sum up to whole minutes. 1 to 15 is secure, more is insecure. Enter 0 only if the screen never locks by itself, which is insecure too: on Windows, no inactivity limit and no other automatic lock; on a Mac, the screen saver never starts and the display never turns off, or no password is asked for. If the setting can't be read, that is no answer.",
         "source": "CIS Controls v8 Control 4 — Secure Configuration of Enterprise Assets and Software"
       }
     ],
@@ -497,7 +497,7 @@
   {
     "option_name": "remote_wipe_enabled",
     "option_description": "The organization can remotely lock/wipe this endpoint via MDM/UEM (an available, tested Wipe/Retire/Lock action in the MDM console).",
-    "security_impact": "An OR-trigger of the exposure \"Lost or stolen device data exposure\" — fires when there is no remote-wipe capability (remote_wipe_enabled false), so a lost or stolen device cannot be remediated, prolonging exposure of local data and cached credentials (NIST SP 800-124 Rev. 2).",
+    "security_impact": "The exposure \"Lost or stolen device data exposure\" fires when this is false (there is no remote-wipe capability). A lost or stolen device then cannot be remediated, which prolongs the exposure of local data and cached credentials (NIST SP 800-124 Rev. 2).",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -505,7 +505,7 @@
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "MDM console shows the device with available Wipe/Retire/Lock actions (secure); device not actionable (insecure).",
+        "expected_output": "The MDM console shows the device with an available Wipe/Retire/Lock action, and the owner has a record that the action was tested, on this or a similar device: true (secure). Not available, or never tested: false (insecure). If nobody can show whether it was tested, leave the question open. Don't start a wipe to find out.",
         "source": "NIST SP 800-124 Rev. 2 — Guidelines for Managing the Security of Mobile Devices in the Enterprise"
       }
     ],
@@ -518,15 +518,15 @@
   {
     "option_name": "secure_boot_enabled",
     "option_description": "UEFI Secure Boot is enabled so only signed bootloaders/firmware run, preventing boot-level persistence and bootkits (verified via Confirm-SecureBootUEFI).",
-    "security_impact": "An OR-trigger of the exposure \"Boot-level persistence / firmware bootkit\" — fires when Secure Boot is disabled (secure_boot_enabled false), leaving the boot chain open to unsigned/tampered boot components (ATT&CK T1547).",
+    "security_impact": "The exposure \"Boot-level persistence / firmware bootkit\" fires when this is false (Secure Boot is disabled). This leaves the boot chain open to unsigned/tampered boot components (ATT&CK T1547).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm UEFI Secure Boot state via PowerShell (or the firmware/UEFI Secure Boot setting).",
+        "instruction": "On Windows, confirm UEFI Secure Boot state via PowerShell, run as administrator (or the firmware/UEFI Secure Boot setting). On Linux, run 'mokutil --sb-state' instead. On a Mac with Apple silicon or a T2 chip, ask the owner to show the security level in the Startup Security Utility, without changing it.",
         "command": "Confirm-SecureBootUEFI",
         "file_path": null,
         "navigation": null,
-        "expected_output": "True (Secure Boot enabled, secure). False (disabled, insecure). Error if BIOS/non-UEFI.",
+        "expected_output": "Windows: True (Secure Boot enabled, secure). False (disabled, insecure). \"Cmdlet not supported on this platform\": the PC starts in BIOS mode, without Secure Boot, so false (insecure). Linux: \"SecureBoot enabled\" is true, \"SecureBoot disabled\" is false. \"EFI variables are not supported on this system\": the PC starts in BIOS mode, without Secure Boot, so false too. Mac: Full Security is true, No Security is false. An Intel Mac without a T2 chip has no Secure Boot: false. With a level in between, answer true only if the owner shows that the Mac still starts nothing but signed system software. \"Access was denied\" or any other error is not an answer.",
         "source": "Confirm-SecureBootUEFI (SecureBoot) Microsoft Learn"
       }
     ],
@@ -539,15 +539,15 @@
   {
     "option_name": "managed_device_enrollment_enforced",
     "option_description": "The endpoint is enrolled and compliant in the org MDM/UEM (Intune/Jamf) so policy, patch, and configuration are centrally enforced and remote wipe is possible.",
-    "security_impact": "An OR-trigger of the exposure \"Unmanaged / unmonitored endpoint with network exposure\" — fires when the device is unenrolled/unmanaged/non-compliant (managed_device_enrollment_enforced false), escaping central control.",
+    "security_impact": "The exposure \"Unmanaged / unmonitored endpoint with network exposure\" fires when this is false (the device is unenrolled/unmanaged/non-compliant). The device then escapes central control.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Confirm the device is Azure AD joined and MDM-enrolled on Windows (or check macOS enrollment).",
+        "instruction": "Read the enrollment state on the device: on Windows with the command below, on macOS with 'profiles status -type enrollment'. Then look the device up in the MDM/UEM console: see whether it is enrolled, whether it meets the company's rules, and whether at least one of the company's own rules applies to it. If you can't see this yourself, ask the console's administrator to show it.",
         "command": "dsregcmd /status",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Windows: AzureAdJoined : YES and MDM enrollment URLs present (secure); not joined / not enrolled (insecure). macOS: 'profiles status -type enrollment'.",
+        "expected_output": "AzureAdJoined : YES with MDM enrollment URLs, or on macOS \"MDM enrollment: Yes\", shows at most that the device is enrolled, so it isn't enough for true. The MDM/UEM console decides. The device is listed there as enrolled and compliant, and at least one of the company's own rules applies to it: true (secure). Only a rule counts that the console checks before it calls a device compliant (in Intune: a compliance policy). Settings that it only sends to the device don't count. It is listed as compliant, but none of the company's own rules applies to it: false (insecure), because then nobody checked it against such a rule. Intune shows a device like this as compliant by default, and its built-in policy isn't a rule of the company's own. The device isn't listed as enrolled, or it isn't compliant: false (insecure). The console hasn't checked the device yet: look again after the check, and leave the question open until then. The console doesn't say whether the device is compliant: its administrator shows whether the device meets the company's rules, and this decides. If the company has no such rule for the device: false (insecure). Nobody can show this, or which rules apply to the device: leave the question open, unless something else already means false.",
         "source": "NIST SP 800-124 Rev. 2 — Guidelines for Managing the Security of Mobile Devices in the Enterprise"
       }
     ],
@@ -560,7 +560,7 @@
   {
     "option_name": "endpoint_audit_logs_centralised",
     "option_description": "Endpoint security/EDR alerts and OS security logs are forwarded to a central SIEM/EDR cloud so detections and incident evidence survive a compromised host.",
-    "security_impact": "An OR-trigger of the exposure \"Unmanaged / unmonitored endpoint with network exposure\" — fires when logs are local-only or forwarding is broken (endpoint_audit_logs_centralised false), so a compromise goes undetected.",
+    "security_impact": "The exposure \"Unmanaged / unmonitored endpoint with network exposure\" fires when this is false (logs are local-only or forwarding is broken). A compromise then goes undetected.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -580,17 +580,17 @@
   },
   {
     "option_name": "host_firewall_enabled",
-    "option_description": "The host-based firewall is enabled on ALL profiles (Domain/Private/Public) to limit inbound exposure and lateral movement.",
-    "security_impact": "An OR-trigger of the exposure \"Unmanaged / unmonitored endpoint with network exposure\" — fires when any profile is disabled (host_firewall_enabled false), exposing inbound surface and lateral-movement opportunity.",
+    "option_description": "The host-based firewall is enabled on ALL profiles (Domain/Private/Public) to limit inbound exposure and lateral movement. On Linux, true when a host firewall, such as nftables, ufw or firewalld, refuses incoming connections by default and lets in only what is needed.",
+    "security_impact": "The exposure \"Unmanaged / unmonitored endpoint with network exposure\" fires when this is false (the firewall is disabled on at least one profile, or a Linux PC has none that refuses incoming connections by default and lets in only what is needed). This exposes inbound surface and gives an opportunity for lateral movement.",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "On Windows, read the firewall profile state for all three profiles.",
-        "command": "Get-NetFirewallProfile | Select-Object Name,Enabled",
+        "command": "Get-NetFirewallProfile -PolicyStore ActiveStore | Select-Object Name,Enabled",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Enabled : True for Domain, Private, and Public profiles (secure). Any False (insecure).",
-        "source": "CIS Controls v8 Control 4 — Secure Configuration of Enterprise Assets and Software"
+        "expected_output": "If Windows Firewall protects this PC: Enabled : True for Domain, Private, and Public profiles (secure). Any False (insecure). If another product's firewall does, these fields don't count and its console decides: on for all networks is true, off for one of them is false. An error or no output is not an answer.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
@@ -598,8 +598,17 @@
         "command": "/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate",
         "file_path": null,
         "navigation": null,
-        "expected_output": "macOS: \"Firewall is enabled. (State = 1)\" (secure); State = 0 (insecure).",
+        "expected_output": "macOS: State = 1 (the firewall is enabled), or State = 2 (it also blocks all incoming connections that aren't essential): true (secure). State = 0: false (insecure). An error or no output is not an answer.",
         "source": "CIS Controls v8 Control 4 — Secure Configuration of Enterprise Assets and Software"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "On Linux, ask the PC's administrator to show which host firewall is running, such as nftables, ufw or firewalld, what it does with incoming connections by default, and which incoming connections its rules let in.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Linux: a host firewall is running, it refuses incoming connections by default, and its rules let in only what is needed: true (secure). No host firewall is running, it accepts incoming connections by default, or it lets in more than is needed: false (insecure). If there are several sets of rules, judge what gets in after all of them together. An empty list of rules means that there is no firewall only if the administrator shows that the list was read with enough rights. An error is not an answer. Nobody can show the rules: leave the question open.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -611,7 +620,7 @@
   {
     "option_name": "vpn_ztna_posture_gating_enabled",
     "option_description": "Off-network access to corporate systems is enforced through VPN/ZTNA with device-compliance/posture gating rather than direct internet exposure.",
-    "security_impact": "An OR-trigger of the exposure \"Unmanaged / unmonitored endpoint with network exposure\" — fires when there is direct internet exposure or no posture check (vpn_ztna_posture_gating_enabled false), giving off-network exposure of corporate resources.",
+    "security_impact": "The exposure \"Unmanaged / unmonitored endpoint with network exposure\" fires when this is false (there is direct internet exposure or no posture check). Corporate resources are then exposed to access from outside the network.",
     "how_to_obtain": [
       {
         "type": "process_audit",

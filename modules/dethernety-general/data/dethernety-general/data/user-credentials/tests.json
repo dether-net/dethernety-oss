@@ -10,7 +10,7 @@
       "rate_limiting_or_lockout_enabled": false,
       "breached_password_screening_enabled": false,
       "mfa_available": false,
-      "max_consecutive_failed_attempts": 100,
+      "max_consecutive_failed_attempts": 100000,
       "generic_failure_responses": false,
       "constant_time_login_responses": false,
       "password_min_length": 0,
@@ -45,7 +45,7 @@
       "rate_limiting_or_lockout_enabled": true,
       "breached_password_screening_enabled": true,
       "mfa_available": true,
-      "max_consecutive_failed_attempts": 0,
+      "max_consecutive_failed_attempts": 1,
       "generic_failure_responses": true,
       "constant_time_login_responses": true,
       "password_min_length": 8,
@@ -86,6 +86,7 @@
     },
     "expectedExposures": [
       "Weak / unsalted / fast password hashes",
+      "Online brute force and credential stuffing",
       "Weak credential-strength policy"
     ]
   },

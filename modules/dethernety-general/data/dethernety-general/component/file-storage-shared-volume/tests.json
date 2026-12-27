@@ -14,8 +14,6 @@
       "null_session_access_allowed": true,
       "nfs_auth_sys_only": true,
       "smb_signing_required": false,
-      "smb3_encryption_required": false,
-      "reject_unencrypted_access": false,
       "smb_ntlm_blocked": false,
       "nfs_export_security_flavor": "sys",
       "nfs_no_root_squash_set": true,
@@ -38,12 +36,12 @@
     },
     "expectedExposures": [
       "NFS no_root_squash privilege escalation / data tampering",
-      "SMB relay / signing-downgrade and cleartext interception (AiTM)",
+      "SMB relay and signing downgrade (AiTM)",
       "Ransomware mass-encryption of shares",
       "Unpatched NAS appliance firmware (online brute force surface)",
       "SMBv1 wormable remote code execution",
-      "Anonymous / guest / null-session access",
       "Internet-exposed / unsegmented file-sharing service",
+      "Anonymous / guest / null-session access",
       "Over-broad / world-readable shares (least-privilege failure)",
       "Bulk data exfiltration without DLP or access auditing",
       "Data remanence on decommissioned media"
@@ -64,8 +62,6 @@
       "null_session_access_allowed": false,
       "nfs_auth_sys_only": false,
       "smb_signing_required": true,
-      "smb3_encryption_required": true,
-      "reject_unencrypted_access": true,
       "smb_ntlm_blocked": true,
       "nfs_export_security_flavor": "krb5",
       "nfs_no_root_squash_set": false,
@@ -103,8 +99,6 @@
       "null_session_access_allowed": false,
       "nfs_auth_sys_only": false,
       "smb_signing_required": true,
-      "smb3_encryption_required": true,
-      "reject_unencrypted_access": true,
       "smb_ntlm_blocked": true,
       "nfs_export_security_flavor": "sys",
       "nfs_no_root_squash_set": false,
@@ -126,8 +120,8 @@
       "rate_limiting_or_lockout_enabled": true
     },
     "expectedExposures": [
-      "SMB relay / signing-downgrade and cleartext interception (AiTM)",
-      "SMBv1 wormable remote code execution"
+      "SMBv1 wormable remote code execution",
+      "Anonymous / guest / null-session access"
     ]
   },
   {
@@ -135,7 +129,7 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "SMB relay / signing-downgrade and cleartext interception (AiTM)",
+      "SMB relay and signing downgrade (AiTM)",
       "Ransomware mass-encryption of shares",
       "Unpatched NAS appliance firmware (online brute force surface)",
       "Internet-exposed / unsegmented file-sharing service",

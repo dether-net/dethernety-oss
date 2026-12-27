@@ -17,7 +17,7 @@
       "logs_stored_on_separate_system": {
         "type": "boolean",
         "title": "Logs Stored on Separate System",
-        "description": "True when the aggregated correlation substrate is stored on a system separate from the monitored assets, so an attacker who compromises a source cannot erase its own copy of the multi-step trail. Contextual to centralization here and load-bearing in the retention facet."
+        "description": "True when the aggregated correlation substrate is stored on a system separate from the monitored assets, so an attacker who compromises a source cannot erase its own copy of the multi-step trail. This answer is context for centralization and matters for retention. It doesn't count as protection by itself."
       },
       "cross_source_correlation_enabled": {
         "type": "boolean",
@@ -34,7 +34,7 @@
       "detection_rules_attack_mapped": {
         "type": "boolean",
         "title": "Detection Rules ATT&CK-Mapped",
-        "description": "Attested true when every enabled detection/correlation rule is tagged with one or more MITRE ATT&CK technique IDs, so coverage can be quantified per technique rather than assumed.",
+        "description": "Attested true when every enabled detection/correlation rule is tagged with one or more MITRE ATT&CK technique IDs, so coverage can be quantified per technique rather than assumed. A rule for which no technique fits, such as one for operations, may go without an ID, if the rule itself or a list says so. Any other enabled rule without one means false.",
         "default": false
       },
       "attack_coverage_measured_and_trended": {
@@ -78,7 +78,7 @@
       "authentication_thresholding_enabled": {
         "type": "boolean",
         "title": "Authentication Thresholding Enabled",
-        "description": "Authentication-event thresholding/anomaly analysis is enabled — abnormal volumes or patterns of authentication events (failed-logon spikes, off-baseline access patterns) are detected, complementing static rules to catch brute-force and credential-reuse attacks.",
+        "description": "Authentication-event thresholding/anomaly analysis is enabled — abnormal volumes or patterns of authentication events (failed-logon spikes, off-baseline access patterns) are detected, complementing static rules to catch brute-force and credential-reuse attacks. True only when the thresholds come from a learned baseline of what is normal here. A rule with a fixed number of failed sign-ins doesn't count.",
         "default": false
       },
       "detection_as_code_version_controlled": {
@@ -109,7 +109,7 @@
       "clocks_synced_to_trusted_time_source": {
         "type": "boolean",
         "title": "Clocks Synced to Trusted Time Source",
-        "description": "All log-producing sources synchronize their clocks to at least two approved/trusted NTP time sources, so emitted event timestamps share a common, drift-bounded reference. When false, clock drift mis-orders the events of an attack chain and makes cross-source correlation unreliable.",
+        "description": "All log-producing sources synchronize their clocks to at least two approved/trusted NTP time sources, so emitted event timestamps share a common, drift-bounded reference. A host with only one source is fine too, if that is the cloud provider's own time service, which counts by itself, or an internal time server or a domain controller that itself follows at least two trusted sources or the provider's service. When false, clock drift mis-orders the events of an attack chain and makes cross-source correlation unreliable.",
         "default": false
       },
       "timestamps_in_utc": {

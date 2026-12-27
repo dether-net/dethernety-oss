@@ -207,14 +207,16 @@ _log_flood_index_flooding_denial_of_service_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1499.003",
+            "value": "T1685",
             "attributes": {}
         },
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1685",
-            "attributes": {}
+            "value": "T1499.002",
+            "attributes": {
+                "justification": "An adversary can inject logs in high volume until the SIEM's index storage or license runs out and events are dropped, because no overflow protection holds the flood back."
+            }
         }
     ],
     "attack_vector": "NETWORK"

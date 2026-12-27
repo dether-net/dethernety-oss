@@ -155,8 +155,10 @@ _exposed_management_interface_data_plane_running_as_root_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1190",
-            "attributes": {}
+            "value": "T1133",
+            "attributes": {
+                "justification": "An adversary can reach a load balancer management interface exposed to untrusted networks and use it to change the configuration, re-point backends or delete the load balancer."
+            }
         }
     ],
     "attack_vector": "NETWORK"
@@ -211,7 +213,7 @@ exposures contains _silent_chokepoint_disabled_access_logging_waf_fail_open_def 
 
 _unpatched_lb_software_firmware_cve_def := {
     "name": "Unpatched LB software / firmware CVE",
-    "description": "Running an end-of-life or pre-fix nginx/HAProxy/appliance build exposes the chokepoint to memory-corruption and protocol CVEs (resolver, mp4 module, request-smuggling, HTTP/2 DoS); server_tokens leaking the version aids targeted exploitation.",
+    "description": "Running an end-of-life or pre-fix nginx/HAProxy/appliance build exposes the chokepoint to memory-corruption and protocol CVEs (resolver, mp4 module, request-smuggling, HTTP/2 DoS).",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -222,7 +224,7 @@ _unpatched_lb_software_firmware_cve_def := {
             "property": "attack_id",
             "value": "T1190",
             "attributes": {
-                "justification": "An unpatched/EOL nginx/HAProxy or appliance build on the internet-facing chokepoint is directly exploitable via Exploit Public-Facing Application; version-banner disclosure (server_tokens on) further enables targeted, version-specific CVE exploitation."
+                "justification": "An unpatched/EOL nginx/HAProxy or appliance build on the internet-facing chokepoint is directly exploitable via Exploit Public-Facing Application."
             }
         }
     ],
@@ -237,10 +239,34 @@ unpatched_lb_software_firmware_cve[_unpatched_lb_software_firmware_cve_def] if {
     input.unpatched_known_rce_cve == true
 }
 
-unpatched_lb_software_firmware_cve[_unpatched_lb_software_firmware_cve_def] if {
+exposures contains _unpatched_lb_software_firmware_cve_def if {
+    count(unpatched_lb_software_firmware_cve) > 0
+}
+
+_software_name_or_version_visible_def := {
+    "name": "Software name or version visible",
+    "description": "The load balancer shows its software's name or version in its responses. That tells an attacker which known flaws to try. It isn't a flaw by itself.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.3,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1592.002",
+            "attributes": {
+                "justification": "The load balancer tells everyone who sends it a request which software or version it runs. An attacker can collect that without signing in, and choose the known flaws to try (Gather Victim Host Information: Software, T1592.002)."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK"
+}
+
+software_name_or_version_visible[_software_name_or_version_visible_def] if {
     input.version_banner_disclosed == true
 }
 
-exposures contains _unpatched_lb_software_firmware_cve_def if {
-    count(unpatched_lb_software_firmware_cve) > 0
+exposures contains _software_name_or_version_visible_def if {
+    count(software_name_or_version_visible) > 0
 }

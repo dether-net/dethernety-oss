@@ -106,7 +106,7 @@ exposures contains _malware_execution_with_disabled_or_stale_endpoint_protection
 
 _exploitation_of_unpatched_os_third_party_client_software_def := {
     "name": "Exploitation of unpatched OS / third-party client software",
-    "description": "Known-vulnerable client software (OS, browser, document readers) is exploited via web or document content on an out-of-date endpoint to gain code execution. Mitigated by patching within SLA and automatic updates.",
+    "description": "Known-vulnerable client software (OS, browser, document readers) is exploited via web or document content on an out-of-date endpoint to gain code execution. Mitigated by patching within SLA.",
     "type": "misconfiguration",
     "category": "",
     "criticality": "high",
@@ -124,14 +124,6 @@ _exploitation_of_unpatched_os_third_party_client_software_def := {
 
 exploitation_of_unpatched_os_third_party_client_software[_exploitation_of_unpatched_os_third_party_client_software_def] if {
     not input.os_patch_current
-}
-
-exploitation_of_unpatched_os_third_party_client_software[_exploitation_of_unpatched_os_third_party_client_software_def] if {
-    not input.automatic_updates_enabled
-}
-
-exploitation_of_unpatched_os_third_party_client_software[_exploitation_of_unpatched_os_third_party_client_software_def] if {
-    input.days_since_last_security_patch > 30
 }
 
 exposures contains _exploitation_of_unpatched_os_third_party_client_software_def if {
@@ -218,6 +210,10 @@ lost_or_stolen_device_data_exposure[_lost_or_stolen_device_data_exposure_def] if
 }
 
 lost_or_stolen_device_data_exposure[_lost_or_stolen_device_data_exposure_def] if {
+    input.screen_lock_timeout_minutes == 0
+}
+
+lost_or_stolen_device_data_exposure[_lost_or_stolen_device_data_exposure_def] if {
     not input.remote_wipe_enabled
 }
 
@@ -284,14 +280,7 @@ _unmanaged_unmonitored_endpoint_with_network_exposure_def := {
     "category": "",
     "criticality": "high",
     "score": 7.5,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1210",
-            "attributes": {}
-        }
-    ],
+    "exploited_by": [],
     "attack_vector": "NETWORK"
 }
 
@@ -313,4 +302,23 @@ unmanaged_unmonitored_endpoint_with_network_exposure[_unmanaged_unmonitored_endp
 
 exposures contains _unmanaged_unmonitored_endpoint_with_network_exposure_def if {
     count(unmanaged_unmonitored_endpoint_with_network_exposure) > 0
+}
+
+_automatic_updates_off_or_nobody_has_looked_def := {
+    "name": "Automatic updates are off, or nobody has looked",
+    "description": "The workstation doesn't install updates by itself, or nobody has checked. It can be up to date today. If automatic updates are off, the next fix waits until somebody installs it.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "medium",
+    "score": 5.9,
+    "exploited_by": [],
+    "attack_vector": "NETWORK"
+}
+
+automatic_updates_off_or_nobody_has_looked[_automatic_updates_off_or_nobody_has_looked_def] if {
+    not input.automatic_updates_enabled
+}
+
+exposures contains _automatic_updates_off_or_nobody_has_looked_def if {
+    count(automatic_updates_off_or_nobody_has_looked) > 0
 }

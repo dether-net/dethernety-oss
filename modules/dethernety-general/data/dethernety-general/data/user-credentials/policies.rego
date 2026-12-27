@@ -309,6 +309,10 @@ online_brute_force_and_credential_stuffing[_online_brute_force_and_credential_st
     input.max_consecutive_failed_attempts > 100
 }
 
+online_brute_force_and_credential_stuffing[_online_brute_force_and_credential_stuffing_def] if {
+    input.max_consecutive_failed_attempts == 0
+}
+
 exposures contains _online_brute_force_and_credential_stuffing_def if {
     count(online_brute_force_and_credential_stuffing) > 0
 }

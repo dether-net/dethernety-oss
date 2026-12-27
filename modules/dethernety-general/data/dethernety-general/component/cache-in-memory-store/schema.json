@@ -5,91 +5,91 @@
       "data_store_publicly_routable": {
         "type": "boolean",
         "title": "Data Store Publicly Routable",
-        "description": "Interpreted from the cache's bind/listen configuration: true when the instance listens on a publicly or broadly reachable interface (e.g. bind 0.0.0.0, '* -::*', or all interfaces) rather than loopback (127.0.0.1) or a specific trusted private IP. Derived by the assessor from `bind`. True is the insecure (exposed) state.",
+        "description": "Read from the cache's bind/listen configuration: true when the instance listens on a publicly or broadly reachable interface (e.g. bind 0.0.0.0, '* -::*', or all interfaces) rather than loopback (127.0.0.1) or a specific trusted private IP. In a container with a network of its own, the address inside it doesn't decide. True when others than its own applications can reach the port: because it is published on an address of the host, because the cluster lets them, or because an untrusted host in the same network segment gets to the container. True is the insecure (exposed) state.",
         "default": false
       },
       "default_user_unauthenticated": {
         "type": "boolean",
         "title": "Default User Unauthenticated",
-        "description": "Interpreted boolean over the composite Redis ACL/auth state: true when the built-in 'default' user is reachable with no credentials — shipped as 'user default on nopass ~* &* +@all' with no requirepass and no ACL password set. Modeled as an interpreted boolean because the real key is a composite directive that cannot be safely substring-matched. True is the insecure (unauthenticated full-access) state.",
+        "description": "Read from the composite Redis ACL/auth state: true when the built-in 'default' user is reachable with no credentials — shipped as 'user default on nopass ~* &* +@all' with no requirepass and no ACL password set. True is the insecure (unauthenticated full-access) state.",
         "default": false
       },
       "protected_mode_enabled": {
         "type": "boolean",
         "title": "Protected Mode Enabled",
-        "description": "Maps to Redis `protected-mode`: the safety net (default yes) that, when bound to all interfaces with no password, accepts only loopback connections. true = 'yes' (secure); the condition fires on is_false ('no'), which on a reachable interface with no auth opens unauthenticated network access.",
+        "description": "Maps to Redis `protected-mode`: the safety net (default yes) that, when bound to all interfaces with no password, accepts only loopback connections. true = 'yes' (secure); false = 'no', which on a reachable interface with no auth opens unauthenticated network access. The exposure fires when the answer is false and \"Data Store Publicly Routable\" is true.",
         "default": false
       },
       "bind": {
         "type": "string",
         "title": "Bind Interfaces (raw)",
-        "description": "Raw Redis `bind` value (network interfaces the cache listens on), e.g. '0.0.0.0', '* -::*', '127.0.0.1 -::1', or a specific private IP. Source field the assessor interprets into data_store_publicly_routable; retained for context, not directly triggered."
+        "description": "Raw Redis `bind` value (network interfaces the cache listens on), e.g. '0.0.0.0', '* -::*', '127.0.0.1 -::1', or a specific private IP. It helps to answer \"Data Store Publicly Routable\". This answer raises no finding by itself."
       },
       "requirepass": {
         "type": "string",
-        "title": "Requirepass (raw)",
-        "description": "Raw Redis `requirepass` value — legacy single-password auth for the default user. Empty ('') means no password is set via this mechanism; combined with the ACL state it determines default_user_unauthenticated. Retained for context, not directly triggered (ACL-based auth may set the default user password instead)."
+        "title": "Requirepass (set or not)",
+        "description": "Whether Redis has a password in its `requirepass` setting (the legacy single-password sign-in of the default user). Never record the password itself: answer 'configured' when one is set, and leave this empty when none is. Together with the ACL state it decides \"Default User Unauthenticated\". It raises nothing by itself, and with ACLs the default user's password may be set there instead."
       },
       "persistence_enabled": {
         "type": "boolean",
         "title": "Persistence Enabled",
-        "description": "Whether the cache writes in-memory state to disk via RDB snapshots (the 'save' schedule) or the append-only file (appendonly yes). When true for a session/token tier, transient secrets are durably written to disk. True is the firing (insecure) value for this transient-secret store because it creates the at-rest exposure surface the cache was meant to avoid.",
+        "description": "Whether the cache writes in-memory state to disk via RDB snapshots (the 'save' schedule) or the append-only file (appendonly yes). When true for a session/token tier, transient secrets are durably written to disk. True is the insecure value for this transient-secret store because it creates the at-rest exposure surface the cache was meant to avoid.",
         "default": false
       },
       "dump_files_world_readable": {
         "type": "boolean",
         "title": "Dump Files World-Readable",
-        "description": "Whether the persistence directory and its dump.rdb/appendonly files carry broad (world/group-readable) filesystem permissions, letting any local user or co-tenant read the persisted secrets. Positive-insecure complement of the shared 'config_files_not_world_readable' attestation, modeled this way to keep the within-AND-group condition a directly-auditable hazard rather than a double negative. True fires the exposure."
+        "description": "Whether the persistence directory and its dump.rdb/appendonly files carry broad (world/group-readable) filesystem permissions, letting any local user or co-tenant read the persisted secrets. The exposure fires when this is true and \"Persistence Enabled\" is true."
       },
       "cache_patched_within_sla": {
         "type": "boolean",
         "title": "Cache Patched Within SLA",
-        "description": "Whether the running Redis engine has been patched within the remediation SLA to a release fixing known critical CVEs — notably CVE-2025-49844 (RediShell), the Lua use-after-free enabling sandbox escape to native RCE. Secure value is true; the exposure fires when false (an unpatched build exposing the Lua UAF). Aligned with the workspace patch-currency facet (edge_appliance_patched_within_sla).",
+        "description": "Whether the running Redis or Valkey engine has been patched within the remediation SLA to a release fixing known critical CVEs — notably CVE-2025-49844 (RediShell), the Lua use-after-free enabling sandbox escape to native RCE. A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. In a service that a cloud provider runs, the fix that is applied decides, not the number: at AWS the service update with the fix or a later one, elsewhere the provider's own statement. If nobody can say, leave the question open. Secure value is true; the exposure fires when this is false (an unpatched build exposing the Lua UAF) and \"Scripting Restricted For App Users\" is false.",
         "default": false
       },
       "scripting_restricted_for_app_users": {
         "type": "boolean",
         "title": "Scripting Restricted For App Users",
-        "description": "Whether EVAL/EVALSHA/SCRIPT/FCALL (the Lua scripting attack surface) is removed from the credentials applications actually use — i.e. app/named ACL users carry '-@scripting' rather than inheriting the default user's '+@all'. Interpreted boolean over the ACL command-category directive (not a raw-substring match). Secure value is true; the exposure fires when false (scripting reachable, leaving the RediShell sandbox-escape surface available).",
+        "description": "Whether EVAL/EVALSHA/SCRIPT/FCALL (the Lua scripting attack surface) is removed from the credentials applications actually use — i.e. app/named ACL users carry '-@scripting' rather than inheriting the default user's '+@all'. Read from the ACL command-category directive. Secure value is true; the exposure fires when this is false (scripting reachable, leaving the RediShell sandbox-escape surface available) and either \"Cache Patched Within SLA\" is false or \"Unpatched Known RCE CVE\" is true.",
         "default": false
       },
       "unpatched_known_rce_cve": {
         "type": "boolean",
         "title": "Unpatched Known RCE CVE",
-        "description": "Interpreted boolean: the running redis_version is at or below the vulnerable range for a known critical remote-code-execution CVE that remains unremediated — specifically CVE-2025-49844 (RediShell). Models the version-exposure verdict without substring-matching the raw version string. Secure value is false; the exposure fires when true.",
+        "description": "True when the version of the running Redis or Valkey engine is at or below the vulnerable range for a known critical remote-code-execution CVE that remains unremediated — specifically CVE-2025-49844 (RediShell). A package in which the distribution has fixed the flaw under an older version number counts as fixed; the distribution's advisory decides then, not the number. In a service that a cloud provider runs, the fix that is applied decides, not the number: at AWS the service update with the fix or a later one, elsewhere the provider's own statement. If nobody can say, leave the question open. Secure value is false; the exposure fires when this is true and \"Scripting Restricted For App Users\" is false or unanswered.",
         "default": false
       },
       "redis_version": {
         "type": "string",
         "title": "Redis Version (raw)",
-        "description": "Raw running engine version string from 'redis-cli INFO server | grep redis_version'. Context only — interpreted against the CVE-2025-49844 (RediShell) fixed-release cutoff to derive cache_patched_within_sla / unpatched_known_rce_cve. Not pattern-matched directly (version-substring comparison is polarity-unsafe in RE2)."
+        "description": "Raw running engine version string from 'redis-cli INFO server | grep redis_version'. On Valkey, record valkey_version. Compare it with the CVE-2025-49844 (RediShell) fixed-release cutoff to answer \"Cache Patched Within SLA\" and \"Unpatched Known RCE CVE\". This question raises no finding by itself."
       },
       "dangerous_commands_acl_restricted": {
         "type": "boolean",
         "title": "Dangerous Commands ACL-Restricted",
-        "description": "Whether app/named ACL users carry -@dangerous/-@admin so destructive/administrative commands (FLUSHALL, FLUSHDB, KEYS, CONFIG, SHUTDOWN, DEBUG) are not grantable to them. Interpreted by the assessor from `ACL GETUSER`/`ACL LIST` against the `ACL CAT dangerous` set — true only when those categories are excluded from the credentials apps actually use. FALSE (dangerous commands still reachable by app credentials) fires this destructive-command-access exposure.",
+        "description": "Whether app/named ACL users carry -@dangerous/-@admin so destructive/administrative commands (FLUSHALL, FLUSHDB, KEYS, CONFIG, SHUTDOWN, DEBUG) are not grantable to them. Assessed from each app user's command rules, read without the password hashes, against the `ACL CAT dangerous` set — true only when those categories are excluded from the credentials apps actually use. The exposure fires when this is false (dangerous commands still reachable by app credentials) and \"Dangerous Commands Renamed Or Disabled\" is false.",
         "default": false
       },
       "dangerous_commands_renamed_or_disabled": {
         "type": "boolean",
         "title": "Dangerous Commands Renamed Or Disabled",
-        "description": "Whether dangerous commands are neutralised at the engine level via the legacy `rename-command` mechanism (e.g. `rename-command FLUSHALL \"\"` to disable, or renamed to an unguessable token) for CONFIG/FLUSHALL/FLUSHDB/KEYS/DEBUG/SHUTDOWN. Interpreted from `grep '^rename-command'` (composite string, read as an interpreted boolean rather than substring-matched). FALSE (all commands available under normal names) is the secondary trigger; AND-ed with the ACL facet it means destructive commands are reachable by neither defence."
+        "description": "Whether dangerous commands are neutralised at the engine level via the legacy `rename-command` mechanism (e.g. `rename-command FLUSHALL \"\"` to disable, or renamed to an unguessable token) for each of CONFIG/FLUSHALL/FLUSHDB/KEYS/DEBUG/SHUTDOWN. One of them left under its normal name means false. The exposure fires when this is false and \"Dangerous Commands ACL-Restricted\" is false: neither defence then blocks destructive commands."
       },
       "least_privilege_access_enforced": {
         "type": "boolean",
         "title": "Least-Privilege Access Enforced",
-        "description": "Whether least-privilege named users exist for applications (each scoped to the keys/commands it needs) rather than every client authenticating as the all-powerful built-in `default` user (`+@all`). For Redis, interpreted from `ACL LIST` / a configured `aclfile` defining per-app users. FALSE (only the single full-access default user exists, so any compromised app credential inherits FLUSHALL/CONFIG/KEYS) fires this exposure on its own.",
+        "description": "Whether least-privilege named users exist for applications (each scoped to the keys/commands it needs) rather than every client authenticating as the all-powerful built-in `default` user (`+@all`). For Redis, assessed from the user names in `ACL USERS` and each application user's rules, read without the password hashes, or from a configured `aclfile`, read without its passwords and hashes, defining per-app users. The exposure fires when this is false (only the single full-access default user exists, so any compromised app credential inherits FLUSHALL/CONFIG/KEYS).",
         "default": false
       },
       "aclfile": {
         "type": "string",
         "title": "ACL File Path (raw)",
-        "description": "Raw `CONFIG GET aclfile` value — path to the external ACL file defining least-privilege named users. Empty means only the built-in default user exists; supports deriving `least_privilege_access_enforced`. Context only, not a trigger."
+        "description": "Raw `CONFIG GET aclfile` value — path to the external ACL file defining least-privilege named users. Users can also stand in `user` lines of redis.conf or be made with ACL SETUSER, so an empty value doesn't prove that only the built-in default user exists. This answer helps with \"Least-Privilege Access Enforced\" and raises no finding by itself."
       },
       "maxmemory_limit_set": {
         "type": "boolean",
         "title": "Maxmemory Limit Set",
-        "description": "Interpreted from the Redis 'maxmemory' config key: true when a sized non-zero memory cap is configured (e.g. 4gb), false when maxmemory is 0/unset (unbounded growth). With no cap a flood of writes drives the host to OOM, taking down the hot-data tier that fronts authentication and session state.",
+        "description": "Read from the Redis 'maxmemory' config key: true when a sized non-zero memory cap is configured (e.g. 4gb), false when maxmemory is 0/unset (unbounded growth). With no cap a flood of writes drives the host to OOM, taking down the hot-data tier that fronts authentication and session state.",
         "default": false
       },
       "maxmemory_policy": {
@@ -110,33 +110,33 @@
       "maxmemory": {
         "type": "string",
         "title": "Maxmemory (raw)",
-        "description": "Raw value of the Redis 'maxmemory' config key (e.g. \"0\" for unbounded, or a byte limit like \"4gb\"). Retained as context for the assessor; the load-bearing trigger is the interpreted boolean maxmemory_limit_set derived from this value."
+        "description": "Raw value of the Redis 'maxmemory' config key (e.g. \"0\" for unbounded, or a byte limit like \"4gb\"). Use it to answer \"Maxmemory Limit Set\". This question raises no finding by itself."
       },
       "persistent_logging_absent": {
         "type": "boolean",
         "title": "Persistent Logging Absent",
-        "description": "Interpreted: Redis has no durable log destination — `logfile` is empty AND syslog is not enabled — so operational/audit logs go to volatile stdout only and are not retained off-box. Derived from `CONFIG GET logfile` (empty) together with the absence of `syslog-enabled yes`; true means there is no persistent audit trail. Modeled as an interpreted boolean because the security depends on the combination of two raw fields rather than any single substring.",
+        "description": "True when Redis has no durable log destination — `logfile` is empty, syslog is not enabled, and nothing collects and keeps stdout — so operational/audit logs are lost when the process ends or the machine restarts. There is then no persistent audit trail. Read from `CONFIG GET logfile` (empty) together with the absence of `syslog-enabled yes`, and from what happens to stdout: systemd's journal counts only if it is kept across a restart of the machine, a container's output only if it is sent to a place that outlives the container.",
         "default": false
       },
       "logfile": {
         "type": "string",
         "title": "Logfile (raw)",
-        "description": "Raw Redis `logfile` config value (`CONFIG GET logfile`). Empty with no syslog means logs are emitted to stdout only (volatile). Retained for context to derive `persistent_logging_absent`."
+        "description": "Raw Redis `logfile` config value (`CONFIG GET logfile`). Empty with no syslog means that the logs go to stdout only. They last only if something collects and keeps them there, such as systemd's journal or the log collection of a container platform. This answer helps with \"Persistent Logging Absent\"."
       },
       "syslog_enabled": {
         "type": "boolean",
         "title": "Syslog Enabled (raw)",
-        "description": "Raw Redis `syslog-enabled` config value. When true, Redis ships logs to syslog (which can forward off-box for durable retention). Used together with `logfile` to derive `persistent_logging_absent`."
+        "description": "Raw Redis `syslog-enabled` config value. When true, Redis ships logs to syslog (which can forward off-box for durable retention). Together with \"Logfile (raw)\", this answer helps with \"Persistent Logging Absent\"."
       },
       "slowlog_log_slower_than": {
         "type": "integer",
         "title": "Slowlog Log Slower Than (microseconds)",
-        "description": "Redis `slowlog-log-slower-than` threshold in microseconds. A negative value (-1) disables the slow-query log entirely — the closest Redis has to command-level audit/observability — removing any record of abusive/expensive commands (KEYS, big SORT, repeated AUTH failures) that signal scraping, brute-force, or DoS. Secure is a positive microsecond threshold (e.g. 10000); insecure (firing) is < 0."
+        "description": "Redis `slowlog-log-slower-than` threshold in microseconds. A negative value (-1) disables the slow-query log entirely — the closest Redis has to command-level audit/observability — removing any record of abusive/expensive commands (KEYS, big SORT, repeated AUTH failures) that signal scraping, brute-force, or DoS. Secure is a positive microsecond threshold (e.g. 10000); insecure is < 0."
       },
       "access_audit_trail_enabled": {
         "type": "boolean",
         "title": "Access Audit Trail Enabled",
-        "description": "Whether a durable audit trail of access (who connected, when) is captured and retained for this component. Supporting context for the audit-logging posture; not itself the trigger for this exposure."
+        "description": "Whether a durable audit trail of access (who connected, when) is captured and retained for this component. Supporting context for the audit-logging posture; it raises no finding by itself."
       },
       "security_events_fully_logged": {
         "type": "boolean",

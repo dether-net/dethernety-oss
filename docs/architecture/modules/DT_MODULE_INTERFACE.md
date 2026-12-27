@@ -969,6 +969,34 @@ For a component or security-boundary class, the base implementations append one 
 
 **Guidance on a data item's secrecy.** A data class's guide can add its own guidance to the platform's [secrecy fields](../dt-core/PROTECTION_FACTS.md#a-data-items-secrecy) with an entry whose `option_name` is `secrecyPeriod` or `secretUntil`. The editor shows such an entry after the platform's text, under `For <class name>`. For guidance on a module's link field, see [A class's own guidance on a link field](#the-contract).
 
+**Guidance on the flows that touch a component.** A component class's guide (`guide.json`) can carry entries for the questions of the data flows that touch the element. `<question>` is the flow class's own attribute key, and the other fields are those of any guide entry:
+
+| `option_name` | Shown on |
+|---------------|----------|
+| `flow.in.<question>` | A flow that ends at the element |
+| `flow.out.<question>` | A flow that starts at the element |
+
+```json
+[
+  {
+    "option_name": "flow.in.min_version",
+    "option_description": "For the connection from a client to Example Load Balancer: the listener's policy sets the lowest TLS version.",
+    "how_to_obtain": [{ "type": "command", "instruction": "Read the listener's policy.", "command": "example-lb listener show" }]
+  },
+  {
+    "option_name": "flow.out.min_version",
+    "option_description": "For the connection from Example Load Balancer to a backend: the backend pool's settings set the lowest TLS version."
+  }
+]
+```
+
+- **Where it shows.** In the expanded view of the flow's attributes, with the flow class's own guide entry for the question; a question without such an entry shows none. The component's own form never shows these entries. See [Element Settings Window → Help from the flow's ends](../frontend/LLD/SETTINGS_WINDOW.md#help-from-the-flows-ends).
+- **Component classes only.** A flow starts and ends only at components, so no other class type carries them.
+- **Passed through unchanged.** The platform neither checks nor rewrites these entries. A platform version without this feature ignores them.
+- **Plain text.** The text is never rendered as HTML.
+- **Start each text with the hop it is for.** The arrow follows the data, and a flow that pulls data can be drawn either way, so the direction alone does not say who connects to whom.
+- **One role, both names.** A product that only ever serves, or only ever calls, gives its text under both `flow.in.<question>` and `flow.out.<question>`.
+
 ---
 
 ### getExposures(id, classId, token?)

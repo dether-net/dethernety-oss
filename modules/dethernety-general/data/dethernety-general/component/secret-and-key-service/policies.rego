@@ -132,16 +132,7 @@ _keys_exportable_def := {
     "category": "",
     "criticality": "medium",
     "score": 6.8,
-    "exploited_by": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1552.004",
-            "attributes": {
-                "justification": "Exportable key material can be copied out of the service and used wherever the adversary holds it."
-            }
-        }
-    ],
+    "exploited_by": [],
     "attack_vector": "NETWORK",
     "question_key": "key_storage"
 }

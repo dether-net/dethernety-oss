@@ -41,13 +41,13 @@
       "authenticated_ntp_enabled": false
     },
     "expectedExposures": [
-      "Exposed / unauthenticated management plane",
-      "Weak SNMP community-string abuse",
-      "Weak / cleartext management credentials and missing AAA",
       "Routing-protocol injection / route hijack",
-      "On-path interception and boundary bridging pivot",
       "Firmware tampering / unsigned-image implant",
+      "Exposed / unauthenticated management plane",
       "Unpatched known-exploited CVEs and legacy services",
+      "On-path interception and boundary bridging pivot",
+      "Weak / cleartext management credentials and missing AAA",
+      "Weak SNMP community-string abuse",
       "Control-plane / network denial of service",
       "Logging, change-audit, and NTP gaps"
     ]
@@ -97,7 +97,7 @@
   },
   {
     "name": "Mixed Typical",
-    "description": "Typical deployment: secure booleans baseline (all-boolean class — identical to All Secure)",
+    "description": "Typical deployment: secure booleans, weak enum choices",
     "input": {
       "http_admin_ui_disabled": true,
       "telnet_disabled_ssh_only": true,
@@ -143,13 +143,13 @@
     "description": "Empty input — tests default value handling",
     "input": {},
     "expectedExposures": [
-      "Exposed / unauthenticated management plane",
-      "Weak SNMP community-string abuse",
-      "Weak / cleartext management credentials and missing AAA",
       "Routing-protocol injection / route hijack",
-      "On-path interception and boundary bridging pivot",
       "Firmware tampering / unsigned-image implant",
+      "Exposed / unauthenticated management plane",
       "Unpatched known-exploited CVEs and legacy services",
+      "On-path interception and boundary bridging pivot",
+      "Weak / cleartext management credentials and missing AAA",
+      "Weak SNMP community-string abuse",
       "Control-plane / network denial of service",
       "Logging, change-audit, and NTP gaps"
     ]

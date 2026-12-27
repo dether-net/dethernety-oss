@@ -5,7 +5,7 @@
       "http_admin_ui_disabled": {
         "type": "boolean",
         "title": "Cleartext HTTP Admin UI Disabled",
-        "description": "True when the cleartext HTTP management web UI is disabled ('no ip http server'; if web mgmt is required, only 'ip http secure-server' behind an 'ip http access-class' ACL). False (insecure) means a cleartext, unauthenticated, possibly internet-reachable admin web UI is enabled — the entry point of the CVE-2023-20198 -> CVE-2023-20273 implant chain.",
+        "description": "True when the cleartext HTTP management web UI is disabled ('no ip http server'; if web mgmt is required, only 'ip http secure-server' behind an 'ip http access-class' ACL). If web mgmt stays on and the router has IPv6 addresses, the same limit has to hold for IPv6. False (insecure) means a cleartext, unauthenticated, possibly internet-reachable admin web UI is enabled, or one over HTTPS without such a list, unless Management Plane Protection accepts HTTPS only on a management interface that untrusted hosts can't reach, and the router has no IPv6 address that they can reach — the entry point of the CVE-2023-20198 -> CVE-2023-20273 implant chain.",
         "default": false
       },
       "telnet_disabled_ssh_only": {
@@ -17,19 +17,19 @@
       "ssh_v2_only_enforced": {
         "type": "boolean",
         "title": "SSH Version 2 Only Enforced",
-        "description": "True when only SSH protocol version 2 is permitted ('ip ssh version 2'). False (insecure) means SSHv1 is allowed or the version is unpinned (SSHv1 fallback), exposing known cryptographic weaknesses enabling downgrade/credential interception. Modeled as an interpreted boolean to avoid the '1'-substring trap in 'version 2'.",
+        "description": "True when only SSH protocol version 2 is permitted ('ip ssh version 2'). False (insecure) means SSHv1 is allowed or the version is unpinned (SSHv1 fallback), exposing known cryptographic weaknesses enabling downgrade/credential interception.",
         "default": false
       },
       "vty_access_class_restricted": {
         "type": "boolean",
         "title": "VTY Access-Class Restriction Applied",
-        "description": "True when vty lines bind an 'access-class <acl> in' (or Management Plane Protection) scoping remote admin (SSH/HTTPS/SNMP/NETCONF) to authorized management subnets. False (insecure) means vty lines have no access-class and the control surface is reachable from any source — the dominant initial-access vector for routers.",
+        "description": "True when an 'access-class <acl> in' on every vty line that accepts connections, or Management Plane Protection, limits remote sign-in to authorized management subnets. If the router has IPv6 addresses, the same limit has to hold for IPv6. The access-class doesn't limit HTTPS or SNMP; \"Cleartext HTTP Admin UI Disabled\" and \"SNMP Access ACL-Restricted\" ask about these. \"Infrastructure ACL Restricts Management Access\" asks about NETCONF. False (insecure) means that a vty line that accepts connections has neither an access-class nor Management Plane Protection and the control surface is reachable from any source — the dominant initial-access vector for routers.",
         "default": false
       },
       "edge_management_interfaces_not_internet_reachable": {
         "type": "boolean",
         "title": "Edge Management Interfaces Not Internet-Reachable",
-        "description": "True when the device's management/control interfaces (SSH, HTTPS web UI, SNMP, NETCONF) are not reachable from the public internet or untrusted networks — out-of-band or ACL/segmentation isolated. False (insecure) means an admin interface is internet-exposed, the precondition that turned CVE-2023-20198 into mass exploitation. Canonical cross-component workspace attribute.",
+        "description": "True when the device's management/control interfaces (SSH, HTTPS web UI, SNMP, NETCONF) are not reachable from the public internet or untrusted networks — out-of-band or ACL/segmentation isolated. False (insecure) means an admin interface is internet-exposed, the precondition that turned CVE-2023-20198 into mass exploitation.",
         "default": false
       },
       "snmpv3_auth_priv_required": {
@@ -53,12 +53,12 @@
       "snmp_access_acl_restricted": {
         "type": "boolean",
         "title": "SNMP Access ACL-Restricted",
-        "description": "True when SNMP access (any retained community or SNMPv3 access) is restricted by an access-list scoped to authorized management subnets. False (insecure) means SNMP is reachable from any/untrusted source. Secondary trigger to the SNMPv3/community controls."
+        "description": "True when SNMP access (any retained community or SNMPv3 access) is restricted by an access-list scoped to authorized management subnets. If the router has IPv6 addresses, the same limit has to hold for IPv6. False (insecure) means SNMP is reachable from any/untrusted source."
       },
       "centralized_aaa_enabled": {
         "type": "boolean",
         "title": "Centralized AAA Enabled",
-        "description": "True when centralized AAA governs admin authentication, authorization, and accounting ('aaa new-model' bound to TACACS+/RADIUS with local fallback only). False (insecure) means access falls back to shared local/line passwords with no per-admin accountability or command accounting.",
+        "description": "True when centralized AAA governs admin authentication, authorization, and accounting ('aaa new-model' bound to TACACS+/RADIUS with local fallback only). The console port too has to ask the central servers first, and may use local accounts only if none of them answers. False (insecure) means access falls back to shared local/line passwords with no per-admin accountability or command accounting.",
         "default": false
       },
       "strong_password_hashing_enabled": {
@@ -70,18 +70,18 @@
       "service_password_encryption_enabled": {
         "type": "boolean",
         "title": "Service Password-Encryption Enabled",
-        "description": "True when 'service password-encryption' obfuscates otherwise-plaintext passwords in the running-config. False (insecure) means credentials sit fully cleartext. This is only Type-7 reversible obfuscation — a secondary defense-in-depth trigger behind strong_password_hashing_enabled."
+        "description": "True when 'service password-encryption' obfuscates otherwise-plaintext passwords in the running-config. False (insecure) means credentials sit fully cleartext. This is only Type-7 reversible obfuscation and doesn't replace \"Strong Password Hashing Enabled\". A false or missing answer raises the exposure even when that one is true."
       },
       "default_accounts_removed_or_changed": {
         "type": "boolean",
         "title": "Default Accounts Removed or Changed",
-        "description": "True when default/factory and reused administrative accounts and passwords have been removed or changed to strong unique credentials. False (insecure) means default/reused passwords permit trivial credential-based initial access. Canonical reuse attribute.",
+        "description": "True when default/factory and reused administrative accounts and passwords have been removed or changed to strong unique credentials. False (insecure) means default/reused passwords permit trivial credential-based initial access.",
         "default": false
       },
       "shared_admin_accounts": {
         "type": "boolean",
         "title": "Shared Admin Accounts In Use",
-        "description": "True (insecure) when administrators share common (line/enable/local) accounts rather than per-admin identities, destroying accountability and amplifying credential reuse. Canonical reuse attribute whose secure state is false — fires with is_true on the insecure (shared) state."
+        "description": "True (insecure) when administrators share common (line/enable/local) accounts rather than per-admin identities, destroying accountability and amplifying credential reuse. Secure value is false; the exposure fires when accounts are shared."
       },
       "bgp_session_authentication_enabled": {
         "type": "boolean",
@@ -92,7 +92,7 @@
       "igp_neighbor_authentication_enabled": {
         "type": "boolean",
         "title": "IGP Neighbor Authentication Enabled",
-        "description": "True when IGP adjacencies (OSPF/EIGRP) require cryptographic neighbor authentication (OSPF message-digest keys, EIGRP md5 key-chains) on adjacency-forming interfaces. False (insecure) lets a rogue on-link device form an adjacency and inject or blackhole routes.",
+        "description": "True when all IGP adjacencies (OSPF, OSPFv3, EIGRP, IS-IS) require cryptographic neighbor authentication (MD5 or HMAC-SHA keys, for OSPFv3 also IPsec) on every interface that forms them. False (insecure) lets a rogue on-link device form an adjacency and inject or blackhole routes.",
         "default": false
       },
       "bgp_rpki_origin_validation_enabled": {
@@ -140,18 +140,18 @@
       "signed_images_only_enforced": {
         "type": "boolean",
         "title": "Signed-Images-Only Policy Enforced",
-        "description": "True when device policy permits loading only Cisco-signed images, rejecting unsigned or modified firmware at install/boot time. False means an attacker who can stage an image can install an unsigned/bootkit image. Secondary trigger behind firmware_integrity_verified / secure_boot."
+        "description": "True when device policy permits loading only Cisco-signed images, rejecting unsigned or modified firmware at install/boot time. False means an attacker who can stage an image can install an unsigned/bootkit image."
       },
       "unpatched_known_rce_cve": {
         "type": "boolean",
         "title": "Unpatched Known-Exploited RCE CVE Present",
-        "description": "True (insecure) when the router runs an EoL/unpatched IOS or IOS-XE train affected by a CISA-KEV / known-exploited router CVE (e.g. CVE-2023-20198 + CVE-2023-20273 Web UI implant chain, or CVE-2018-0171 Smart Install). Secure (patched) is false; this exposure fires on true. Canonical reuse attribute.",
+        "description": "True (insecure) when the router runs an EoL/unpatched IOS or IOS-XE train affected by a CISA-KEV / known-exploited router CVE (e.g. CVE-2023-20198 + CVE-2023-20273 Web UI implant chain, or CVE-2018-0171 Smart Install). Secure (patched) is false; this exposure fires on true.",
         "default": false
       },
       "edge_appliance_patched_within_sla": {
         "type": "boolean",
         "title": "Edge Appliance Patched Within SLA",
-        "description": "True when this internet-/edge-facing router runs a vendor-supported release with all applicable KEV-listed CVEs patched within the BOD-22-01 remediation SLA. False (insecure) means an out-of-SLA edge appliance is left exposed to a known-exploited router CVE. Canonical reuse attribute.",
+        "description": "True when this internet-/edge-facing router runs a vendor-supported release and every flaw from CISA's list of exploited flaws (KEV) that applies was patched within the organisation's own deadline, and never later than 14 days after it was listed. False (insecure) means that the router was left exposed to a known-exploited flaw for longer.",
         "default": false
       },
       "smart_install_disabled": {
@@ -163,7 +163,7 @@
       "legacy_services_disabled": {
         "type": "boolean",
         "title": "Legacy/Insecure Services Disabled",
-        "description": "True when the router's legacy/insecure services are all disabled ('no service tcp/udp-small-servers', 'no ip finger', 'no ip bootp server', 'no mop enabled', 'no service pad', 'no ip source-route', 'no cdp run' on untrusted edges). False (insecure) means any of these widen the attack surface and leak topology."
+        "description": "True when the router's legacy/insecure services are all disabled ('no service tcp/udp-small-servers', 'no ip finger', 'no ip bootp server', 'no mop enabled', 'no service pad', 'no ip source-route', CDP off on untrusted interfaces ('no cdp enable' on each of them, or 'no cdp run' for the whole router)). False (insecure) means any of these widen the attack surface and leak topology."
       },
       "control_plane_policing_enabled": {
         "type": "boolean",
@@ -174,7 +174,7 @@
       "ddos_protection_in_place": {
         "type": "boolean",
         "title": "DDoS Protection In Place",
-        "description": "True when effective DDoS / volumetric-and-protocol-flood protection covers this component (here, control-plane flood mitigation such as CoPP, hardware control-plane protection, or upstream scrubbing). False (insecure) means the route processor is exposed to denial-of-service flooding (T1498/T1499). AND-grouped with control_plane_policing_enabled. Canonical reuse attribute.",
+        "description": "True when effective DDoS / volumetric-and-protocol-flood protection covers this component (here, control-plane flood mitigation such as CoPP, hardware control-plane protection, or upstream scrubbing). False (insecure) means the route processor is exposed to denial-of-service flooding (T1498/T1499). The exposure fires when this and \"Control Plane Policing (CoPP) Enabled\" are both false or unanswered.",
         "default": false
       },
       "management_plane_protection_enabled": {
@@ -185,12 +185,12 @@
       "infrastructure_acl_mgmt_access": {
         "type": "boolean",
         "title": "Infrastructure ACL Restricts Management Access",
-        "description": "True when management-plane access (SSH/SNMP/NETCONF) is restricted to authorized management networks via vty 'access-class' / an infrastructure ACL, so untrusted hosts cannot direct floods of management/control traffic at the route processor. False (insecure) means management services are reachable from any/internet. AND-grouped with management_plane_protection_enabled."
+        "description": "True when management-plane access (SSH/SNMP/NETCONF) is restricted to authorized management networks, by an access list on each of these services that runs, or by an infrastructure ACL on every untrusted interface (a vty 'access-class' covers only sign-in on the vty lines), so untrusted hosts cannot direct floods of management/control traffic at the route processor. If the router has IPv6 addresses, the same limit has to hold for IPv6. False (insecure) means management services are reachable from any/internet. The exposure fires when this is false and \"Management Plane Protection (MPP) Enabled\" is false."
       },
       "logs_stored_on_separate_system": {
         "type": "boolean",
         "title": "Logs Stored on Separate System",
-        "description": "True when the router ships logs to a remote syslog destination at adequate severity ('logging host <syslog>' with 'logging trap' >= informational, 'service timestamps log datetime'). False (insecure) means logging is local-only/absent, leaving no tamper-resistant, time-correlatable record of attacker activity. Canonical reuse attribute.",
+        "description": "True when the router ships logs to a remote syslog destination at adequate severity ('logging host <syslog>' with 'logging trap' >= informational, 'service timestamps log datetime'). False (insecure) means logging is local-only/absent, leaving no tamper-resistant, time-correlatable record of attacker activity.",
         "default": false
       },
       "config_change_audit_logging_enabled": {
@@ -202,7 +202,7 @@
       "clocks_synced_to_trusted_time_source": {
         "type": "boolean",
         "title": "Clocks Synced to Trusted Time Source",
-        "description": "True when the router's clock is synchronized to a trusted, accurate time source (NTP) so log entries are correlatable across systems. False (insecure) means clocks are unsynced/untrustworthy, enabling timestomping and defeating cross-device forensic correlation. Canonical reuse attribute.",
+        "description": "True when the router's clock is synchronized to a trusted, accurate time source (NTP) so log entries are correlatable across systems. False (insecure) means clocks are unsynced/untrustworthy, enabling timestomping and defeating cross-device forensic correlation.",
         "default": false
       },
       "authenticated_ntp_enabled": {

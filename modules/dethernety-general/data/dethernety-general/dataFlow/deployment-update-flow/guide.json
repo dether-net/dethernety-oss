@@ -4,29 +4,29 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without TLS to the service's port and see whether it answers in plaintext.",
-        "command": "curl -sv http://<host>:<port>/ -o /dev/null",
+        "instruction": "Ask the owner on which ports the service listens, and whether its settings let a client connect without TLS on one of them, for example on port 80 beside 443, or because TLS is offered but not required. One port that serves plaintext is enough for Optional. A port that serves only something else than this flow, such as health checks or metrics, doesn't count. Ask also for the dated record of a test with this command against each of the ports that count. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but plaintext in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "curl -sS -o /dev/null -w '%{http_code}\\n' http://<host>:<port>/",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A refused connection, a TLS error or a redirect to https:// means plaintext is not served. A normal response in plaintext means Optional (or None, if TLS is not offered at all).",
+        "expected_output": "The settings let nobody connect without TLS, or a plain HTTP port only redirects to https://: Required, unless a fresh record shows plaintext. A client can connect with or without TLS: Optional. TLS is not offered at all: None, unless a tunnel or service mesh encrypts the whole path. Then it is Required if nobody can reach the service around it, otherwise Optional. A test made through that tunnel, from inside the mesh or on the server itself shows only the inner connection, so it doesn't count there. In the record, the command prints the status code only. The service's own answer means that plaintext is served: Optional, or None if TLS is not offered at all. A 3xx does not say where it leads: check in the server's settings that it goes to https://, which counts as Required. A 403 can be the refusal of plain HTTP itself: if the owner shows that the settings refuse every request over plain HTTP, plaintext is refused. A 400 can come from a TLS port that refuses plain HTTP, and a 426 asks for an upgrade: neither shows that plaintext is served. The owner then repeats the test with https:// and -k: if that answers, or if the server refuses it with an alert, such as certificate required or handshake failure, this port speaks TLS and refuses plaintext. If the error is \"wrong version number\", this port speaks only plain HTTP: ask the owner whether the service answers calls there (plaintext is served) or refuses every one of them (plaintext is refused). Any other error answers nothing. 000 means no HTTP answer. For an HTTP service it counts as refused plaintext when the TLS step on the same host and port succeeds. For any other protocol it shows nothing: the listener settings decide, or a record of the owner's test with the service's own client with TLS turned off. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
-        "instruction": "Check that the same port completes a TLS handshake.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the same port offers TLS, by its settings, and for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "CONNECTED, a certificate chain and a negotiated protocol mean TLS is offered.",
+        "expected_output": "In the record, \"CONNECTION ESTABLISHED\" with a protocol version means that TLS is offered. So does an alert from the server, such as handshake failure: it refused this client, over TLS. \"wrong version number\" means that the port does not start with TLS: for a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. PostgreSQL and LDAP give \"unexpected eof\" or an errno line instead: that answers nothing until the option is added. A timeout or a refused connection answers nothing. The test needs OpenSSL: the openssl that macOS ships (LibreSSL) has no -brief option. No record, or only an older one: the settings decide.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "network_test",
         "instruction": "Probe each hop the deploy flow crosses (registry pull, kube-apiserver call, GitOps webhook) with a TLS handshake, and record the weakest hop.",
-        "command": "openssl s_client -connect <registry-or-apiserver>:443 -servername <registry-or-apiserver> </dev/null",
+        "command": "openssl s_client -connect <registry-or-apiserver>:443 -servername <registry-or-apiserver> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A completed handshake on every hop, with no hop reached in plaintext, means Required. A hop reached over plain HTTP means None, or Optional (plaintext still accepted) where the same endpoint also serves TLS.",
+        "expected_output": "\"CONNECTION ESTABLISHED\" on every hop shows that TLS is offered. It means Required only if every hop also refuses plaintext, or only redirects it to https://, as the first step describes it; otherwise Optional (plaintext still accepted). A hop reached over plain HTTP means None, or Optional (plaintext still accepted) where the same endpoint also serves TLS. A timeout or a refused connection answers nothing.",
         "source": "NIST SP 800-52r2 (TLS Implementation)"
       }
     ],
@@ -45,11 +45,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Try a handshake that offers only TLS 1.1.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_1 </dev/null",
+        "instruction": "Ask the owner which protocol versions the server's TLS settings allow, for example ssl_protocols in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. The settings of the TLS library on that system count too: if the owner shows that it refuses a version, the server doesn't accept it. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but an older version in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A handshake failure means TLS 1.1 is refused. A completed handshake means Below TLS 1.2. Repeat with -tls1_2 to tell TLS 1.2 from TLS 1.3.",
+        "expected_output": "Where SSH 2, IKEv2, WireGuard or SMB 3 does the encrypting instead of TLS: Other, current. For TLS, the oldest version that the settings allow, or that the record lists, is the answer: SSLv3, TLSv1.0 or TLSv1.1 means Below TLS 1.2. TLSv1.2 means TLS 1.2, and TLSv1.3 alone means TLS 1.3. The test needs a current nmap: older releases do not list TLS 1.3. No version listed answers nothing. A failed openssl s_client -tls1_1 handshake proves nothing by itself: OpenSSL's default security level refuses TLS 1.0 and 1.1 on the client, unless the owner adds -cipher 'DEFAULT:@SECLEVEL=0', which lets the client offer them. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
@@ -79,11 +79,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Look at the key exchange group the server negotiates.",
+        "instruction": "Ask the owner which key exchange groups and cipher suites the server's TLS settings allow, and whether every client of this flow offers an ML-KEM group. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weaker result in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": "openssl s_client -connect <host>:<port> -servername <host> -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid; ECDHE or X25519 alone means ephemeral; an RSA key exchange suite (TLS_RSA_WITH_…) means static RSA.",
+        "expected_output": "By the settings: they allow only ML-KEM groups, and nothing older than TLS 1.3: Post-quantum or hybrid. If they allow other groups too, the answer is the same if all clients of this flow are known to offer ML-KEM and the server prefers it. Otherwise, the suite that the clients of this flow get decides. Any TLS 1.3 suite, or an older one with ECDHE or DHE in the name: Ephemeral. A suite for TLS 1.2 or older without them, such as AES256-GCM-SHA384 or TLS_RSA_WITH_AES_256_GCM_SHA384: Static RSA. A suite for TLS 1.2 or older whose name starts with PSK or TLS_PSK: Pre-shared key. In the record, \"Negotiated TLS1.3 group: X25519MLKEM768\" or another ML-KEM group means post-quantum or hybrid only if every client of this flow gets one. To check, the owner repeats the command with -groups X25519:P-256:P-384:P-521 added, which offers no ML-KEM. If the server refuses it with an alert, such as handshake failure, the owner repeats it once more with -tls1_2 in place of -groups and its list, because ML-KEM exists only in TLS 1.3. If the server refuses that too: post-quantum or hybrid. A refusal because the client shows no certificate answers nothing here: the owner repeats the test with a client certificate, or the settings decide. If one of the two connects, the server still serves clients without ML-KEM: judge that output instead, unless all clients of this flow are known to offer ML-KEM, which is post-quantum or hybrid too. TLS 1.3 with another group, such as X25519, or a cipher suite whose name starts with ECDHE- or DHE-: ephemeral. TLS 1.2 or below with a cipher suite whose name starts with neither, for example AES256-GCM-SHA384: static RSA, or Pre-shared key if the name starts with PSK. OpenSSL before 3.5 offers no ML-KEM: if it shows a classical result or the server refuses it, the test has to be repeated with OpenSSL 3.5 or later. For a service that starts in plaintext and then switches to TLS, the owner adds -starttls smtp, imap, ldap, mysql or postgres. A timeout, a refused connection or another error, such as \"unexpected eof\" or \"wrong version number\", answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF draft-ietf-tls-ecdhe-mlkem"
       },
       {
@@ -112,11 +112,11 @@
     "how_to_obtain": [
       {
         "type": "config_review",
-        "instruction": "Find the caller's TLS settings and look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full).",
+        "instruction": "The owner of the caller looks at its TLS settings and tells you only those on the certificate check. Don't open the file: a password can stand beside them. Among these settings, look for verification turned off (verify=False, insecure_skip_verify, -k, rejectUnauthorized: false, sslmode=require without verify-full). Look also for a name check that is turned off (check_hostname=False, sslmode=verify-ca, a hostname verifier that accepts everything). If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
         "command": null,
         "file_path": null,
         "navigation": null,
-        "expected_output": "No such setting and a trusted CA bundle means Trusted CA; a fixed fingerprint means Pinned; verification off means Self-signed or not validated.",
+        "expected_output": "A fixed fingerprint means Pinned. Otherwise, verification off means Self-signed or not validated. So does the name check off, unless the caller checks another identity in the certificate instead, such as the SPIFFE ID. No such setting means Trusted CA only if the caller has a trusted CA bundle and checks the chain and the name by default: its owner shows that, because some clients check nothing by default, for example nginx as a proxy. For PostgreSQL, a missing sslmode setting does not show that the certificate is checked, because the usual default, prefer, checks nothing. There, Trusted CA needs sslmode=verify-full or another client setting that checks the chain and the name. Where a service mesh makes the TLS connection, let its owner show whether its proxies check the certificate against the CA of the mesh: Trusted CA (public or your own) if they do, Self-signed or not validated if they don't. Nobody can show the caller's settings: Unknown.",
         "source": "OWASP Transport Layer Security Cheat Sheet"
       },
       {
@@ -134,16 +134,16 @@
         "command": "grep -rniE 'insecure-skip-tls-verify|insecureSkipVerify|insecure-registries|skip_verify|insecure_skip_verify|insecure:[[:space:]]*\"?true|insecure-skip-server-verification' ~/.kube/ /etc/containerd/ /etc/docker/ ./argocd/",
         "file_path": "~/.kube/config, /etc/containerd/config.toml, /etc/containerd/certs.d/*/hosts.toml, /etc/docker/daemon.json, Argo CD repository secrets and CLI flags",
         "navigation": null,
-        "expected_output": "No match on any deploy-flow client means the clients check the server: Trusted CA (public or your own), a private cluster CA in the kubeconfig included. insecure-skip-tls-verify: true, insecureSkipVerify: true, a registry under insecure-registries, containerd's skip_verify = true (hosts.toml) or insecure_skip_verify = true, an Argo CD repository with insecure: \"true\", or the --insecure-skip-server-verification flag means Self-signed or not validated.",
+        "expected_output": "No match on any machine that deploys, and no such setting in the Argo CD repository secrets or in the flags of the CI jobs, which the command doesn't read, means the clients check the server: Trusted CA (public or your own), a private cluster CA in the kubeconfig included. If the folder of a client that this flow uses is missing or can't be read, no match answers nothing for that client. The same holds for a client whose settings stand elsewhere, such as Git, Podman or Skopeo: for these, the first step decides. insecure-skip-tls-verify: true, insecureSkipVerify: true, a registry under insecure-registries, containerd's skip_verify = true (hosts.toml) or insecure_skip_verify = true, an Argo CD repository with insecure: \"true\", or the --insecure-skip-server-verification flag means Self-signed or not validated.",
         "source": "general-knowledge"
       },
       {
         "type": "network_test",
-        "instruction": "Check that each hop's certificate chains to a CA in the bundle the deploy clients use.",
-        "command": "openssl s_client -connect <registry-or-apiserver>:443 -servername <registry-or-apiserver> -CAfile <client-ca-bundle> -verify_return_error </dev/null",
+        "instruction": "Ask the owner of the deploy clients for the dated record, newer than the last change of the certificates and the CA bundle, of their own test with this command, which shows whether each hop's certificate chains to a CA in the bundle the deploy clients use. Don't connect yourself. If a hop uses another port than 443, the owner puts that one in its place. For each hop, the owner uses the CA bundle of the client that connects there, for example the cluster CA in the kubeconfig.",
+        "command": "openssl s_client -connect <registry-or-apiserver>:443 -servername <registry-or-apiserver> -verify_hostname <registry-or-apiserver> -CAfile <client-ca-bundle> -verify_return_error -brief </dev/null",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verify return code: 0 (ok) means the clients can check the server: Trusted CA (public or your own), if their configuration leaves the check on. A verify error means the clients connect only by knowing that certificate in advance (Pinned certificate or key) or by skipping the check (Self-signed or not validated).",
+        "expected_output": "In the record, \"Verification: OK\" for every hop means the clients can check the server: Trusted CA (public or your own), if the steps before show that their configuration leaves the check on. A verify error on a hop means the clients connect there only by knowing that certificate in advance (Pinned certificate or key, if the owner shows that) or by skipping the check (Self-signed or not validated). One hop that skips the check is enough for Self-signed or not validated. A timeout or a refused connection answers nothing. No record, or only an older one: the clients' settings in the steps before decide.",
         "source": "NIST SP 800-52r2 (TLS Implementation)"
       }
     ],
@@ -162,16 +162,16 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "List the cipher suites the server accepts.",
-        "command": "nmap --script ssl-enum-ciphers -p <port> <host>",
+        "instruction": "Ask the owner which cipher suites the server's TLS settings allow, for example ssl_ciphers in nginx, or the TLS policy of a load balancer. If a setting is missing, the default of the installed version counts. Ask also for the dated record of a test with this command. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but a weak suite in a fresh record counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "nmap --script +ssl-enum-ciphers -p <port> <host>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Only grade-A AEAD suites means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted.",
+        "expected_output": "In the settings and in the record: only AEAD suites (GCM, CCM or CHACHA20 in the name; in the record, all with grade A) means Strong only; CBC, RC4, 3DES or export suites means Weak accepted; NULL or anonymous suites means Null or anonymous accepted. No suite listed answers nothing. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "NIST SP 800-52 Rev. 2"
       },
       {
         "type": "what_counts",
-        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
+        "instruction": "Also Weak accepted: a Diffie-Hellman group below 2048 bits (IKEv1, IKEv2, and the DHE suites of TLS), a server certificate with an RSA key below 2048 bits or a SHA-1 signature, and insecure renegotiation on TLS 1.2.",
         "command": null,
         "file_path": null,
         "navigation": null,
@@ -194,11 +194,11 @@
     "how_to_obtain": [
       {
         "type": "network_test",
-        "instruction": "Connect without a client certificate.",
-        "command": "openssl s_client -connect <host>:<port> -servername <host> </dev/null",
+        "instruction": "Ask the owner whether the server's settings require a certificate from the caller, only ask for one, or do neither, for example ssl_verify_client in nginx, and whether this holds for every path that this flow uses. Ask also for the dated record of a test with this command, which connects without a client certificate. Don't make the test yourself. If there is no record that is newer than the last change of these settings, the owner can make the test now. The settings come first wherever they can decide, but if the service answers the request of a caller without a certificate in a fresh record, that counts, whatever they say. If a step further down gives a rule for your product or protocol, follow it where the two differ. In every step, the owner makes the tests, not you, and a bad result in a fresh record counts, unless the step says why it doesn't.",
+        "command": "openssl s_client -connect <host>:<port> -servername <host> -tls1_2 </dev/null 2>&1 | grep -oE 'Acceptable client certificate CA names|Client Certificate Types|Cipher is [A-Z0-9_()-]+|alert [a-z ]+|wrong version number|(connect|read|write):errno|unexpected eof'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "\"Acceptable client certificate CA names\" followed by a handshake failure means Required; the names with a completed handshake means Optional; neither means No.",
+        "expected_output": "By the settings: every caller needs a certificate that the server checks: Required. The server asks for one, but serves callers without it too: Optional. It doesn't ask, or it accepts any certificate without checking who issued it: No. In the record, \"Client Certificate Types\" or \"Acceptable client certificate CA names\" means that the server asks for a client certificate. Asked, with an alert such as handshake failure or bad certificate: Required, whatever cipher is named, unless the settings show that the server accepts any certificate. Asked, with a cipher, no alert and no errno or unexpected eof line: Optional, unless the service refuses the caller afterwards: nginx, for example, completes the handshake and then answers 400, which is Required. A cipher and neither line: No, unless the settings require a certificate for every path that this flow uses, which is Required: some servers ask for it only when the request arrives, and this command sends none. Asked, and then \"read:errno\", \"write:errno\" or \"unexpected eof\": the server dropped the connection, which can mean Required: read its settings. \"Cipher is (NONE)\" without an alert, \"connect:errno\" or no output answers nothing. So does \"wrong version number\", or an errno or unexpected eof line when no certificate was asked for: for a service that starts in plaintext, the owner adds -starttls smtp, imap, ldap, mysql or postgres. The command uses TLS 1.2, because TLS 1.3 refuses a missing certificate only after the handshake looks complete. A server that accepts only TLS 1.3 gives a protocol version alert: read its settings instead. No record, or only an older one: the settings decide. Nobody can show the settings, and no fresh record answers it: Unknown.",
         "source": "IETF RFC 8446"
       }
     ],
@@ -215,25 +215,25 @@
   {
     "option_name": "artifact_supply_chain_signed_provenance_verified",
     "option_description": "Attests that the deploying environment cryptographically verifies a SLSA provenance attestation (or equivalent signed in-toto attestation) on every artifact before admission, with the signature chained to a pinned builder identity, OIDC issuer, and expected source repo/ref — never admitting an artifact pulled by tag alone.",
-    "security_impact": "Triggers exposure \"Unsigned/unverified artifact admitted (SLSA bypass)\" — this attribute is the sole OR-condition, firing when artifact_supply_chain_signed_provenance_verified is false (T1195.002 Compromise Software Supply Chain). Without verified provenance the deploy channel will accept a tampered or substituted image as legitimate.",
+    "security_impact": "The exposure \"Unsigned/unverified artifact admitted (SLSA bypass)\" fires when this is false. Without verified provenance the deploy channel will accept a tampered or substituted image as legitimate (T1195.002 Compromise Software Supply Chain).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Run cosign verify-attestation against a representative production image, pinning the expected builder workflow identity and OIDC issuer; success with a SLSA provenance predicate that matches the expected source repo/ref proves the verification path is wired correctly.",
-        "command": "cosign verify-attestation --type slsaprovenance --certificate-identity-regexp '<expected-builder-workflow>' --certificate-oidc-issuer https://token.actions.githubusercontent.com <image-ref>",
+        "instruction": "Run cosign verify-attestation against a representative production image, pinning the expected builder workflow identity and OIDC issuer; success with a SLSA provenance predicate that matches the expected source repo/ref shows that this image has the provenance. The next step shows whether the environment checks it.",
+        "command": "cosign verify-attestation --type slsaprovenance1 --certificate-identity-regexp '<expected-builder-workflow>' --certificate-oidc-issuer https://token.actions.githubusercontent.com <image-ref>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Verification passes AND predicate buildType / builder.id / externalParameters.sourceRepo / sourceRef match policy (secure). Failure or 'no matching attestations' = insecure.",
+        "expected_output": "Verification passes AND predicate buildType / builder.id / externalParameters.sourceRepo / sourceRef match policy: this supports true, and the next step decides. The type slsaprovenance1 is for provenance v1. If it finds none, repeat with --type slsaprovenance, which is for v0.2. 'no matching attestations' for both: ask the owner which type, issuer and identity, or which key, the builds use, and repeat with them. If the builds use GitHub's own attestation action, verify with gh attestation verify. No attestation then, or a predicate that doesn't match the policy: false (insecure). A network, sign-in or other error answers nothing.",
         "source": "SLSA v1.0 Verifying Artifacts spec; Sigstore cosign verify-attestation reference"
       },
       {
         "type": "config_file",
-        "instruction": "Inspect the cluster admission policies (Sigstore policy-controller ClusterImagePolicy or Kyverno verifyImages) for a SLSA provenance verification step pinned to issuer/identity and source repo; audit-only or absent policy means provenance is never enforced.",
-        "command": "kubectl get clusterimagepolicy -o yaml",
-        "file_path": "ClusterImagePolicy / Kyverno ClusterPolicy verifyImages block",
+        "instruction": "Inspect the cluster admission policies (Sigstore policy-controller ClusterImagePolicy, Kyverno verifyImages or Gatekeeper constraints) for a SLSA provenance verification step pinned to issuer/identity and source repo; audit-only or absent policy means provenance is never enforced. Check also which images and namespaces the policy covers, and what happens to a reference by tag alone.",
+        "command": "kubectl get clusterimagepolicy -o yaml; kubectl get clusterpolicies.kyverno.io,policies.kyverno.io -A -o yaml; kubectl get constraints -o yaml",
+        "file_path": "ClusterImagePolicy / Kyverno ClusterPolicy verifyImages block / Gatekeeper constraints",
         "navigation": null,
-        "expected_output": "A policy exists requiring --type slsaprovenance with predicateType https://slsa.dev/provenance/v1 and pinned issuer/identity in enforce mode (secure); no policy or audit-only mode (insecure).",
-        "source": "Sigstore policy-controller overview; Kyverno verifyImages sigstore docs"
+        "expected_output": "A policy in enforce mode requires a SLSA provenance attestation (predicateType https://slsa.dev/provenance/v1 or v0.2) or an equivalent signed in-toto attestation, with pinned issuer/identity and source repo. It covers every image and namespace of this flow, and a reference by tag alone is rejected or replaced by its digest: true (secure). One of these missing, no policy, or audit-only mode: false (insecure). An error for an engine that you don't use is expected. Before you record false because no policy is listed, ask the cluster's owner whether another engine or kind of policy checks the provenance. An error for the engine in use answers nothing.",
+        "source": "general-knowledge"
       }
     ],
     "value_type": "boolean",
@@ -245,16 +245,16 @@
   {
     "option_name": "commits_signed",
     "option_description": "Attestation that every commit on the deploy ref is cryptographically signed (GPG, SSH, S/MIME, or keyless Sigstore/gitsign) and the signature is verifiable against an authorised identity.",
-    "security_impact": "One of the OR-conditions for exposure \"Unsigned commits reach deploy branch\" — fires when commits_signed is false (T1195.002 Compromise Software Supply Chain). Unsigned commits ride the channel into prod as unattributable changes.",
+    "security_impact": "The exposure \"Unsigned commits reach deploy branch\" fires when this is false. Unsigned commits ride the channel into prod as unattributable changes (T1195.002 Compromise Software Supply Chain).",
     "how_to_obtain": [
       {
         "type": "command",
         "instruction": "Run git log with signature display on the deploy ref over a meaningful window (e.g. last 20 commits) and confirm every commit shows a valid signature from an authorised key.",
-        "command": "git log --show-signature -n 20 <deploy-ref>",
+        "command": "git log -n 20 --format='%h %G? %GS' <deploy-ref>",
         "file_path": null,
         "navigation": null,
-        "expected_output": "All recent commits show 'Good signature' from a known signer (secure); any 'no signature' / 'unknown signature' line (insecure).",
-        "source": "GitHub Docs — About commit signature verification; Sigstore Gitsign docs"
+        "expected_output": "Each line shows the commit, a letter for its signature and the signer. G for every commit, from a known signer: true (secure). N (no signature) or B (bad signature): false (insecure). E or U, or N together with an error about gpg.ssh.allowedSignersFile: the signer's key, its trust or the signers file is missing on this machine, so set it up and repeat. X, Y or R: the signature or its key has expired or was revoked. Ask the repository's owner whether it was valid when the commit was made: if not, false. No output, or another error, answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
@@ -262,7 +262,7 @@
         "command": "git config --get commit.gpgsign && git config --get gpg.format",
         "file_path": "~/.gitconfig (user-scope) or repo .git/config",
         "navigation": null,
-        "expected_output": "commit.gpgsign=true; gpg.format=ssh or x509 (secure). Unset (insecure).",
+        "expected_output": "commit.gpgsign=true supports true, with gpg.format ssh, x509, openpgp or unset, which means GPG. commit.gpgsign unset or false: signing isn't automatic on this machine, and the step before decides.",
         "source": "GitHub Docs — Signing commits / Telling Git about your signing key; Sigstore Gitsign docs"
       }
     ],
@@ -274,25 +274,25 @@
   },
   {
     "option_name": "required_signatures_enforced_on_deploy_ref",
-    "option_description": "Attestation that the repository ruleset / branch protection on the deploy ref enforces the required_signatures rule so unsigned commits are rejected at push time rather than relying on contributor discipline.",
-    "security_impact": "One of the OR-conditions for exposure \"Unsigned commits reach deploy branch\" — fires when required_signatures_enforced_on_deploy_ref is false (T1195.002). Even if developers sign by convention, without the platform rule a single unsigned push lands on prod.",
+    "option_description": "Attestation that a repository ruleset or a classic branch protection rule on the deploy ref requires signed commits, so unsigned commits are rejected at push time rather than relying on contributor discipline.",
+    "security_impact": "The exposure \"Unsigned commits reach deploy branch\" fires when this is false (T1195.002). Even if developers sign by convention, without the platform rule a single unsigned push lands on prod.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query the GitHub Rules API for the deploy ref and filter for a required_signatures rule entry — its presence is what enforces the policy server-side.",
-        "command": "gh api repos/:owner/:repo/rules/branches/main | jq '.[] | select(.type==\"required_signatures\")'",
+        "instruction": "Query the GitHub Rules API for the deploy ref and filter for a required_signatures rule entry — its presence is what enforces the policy server-side. This API shows only rulesets, not classic branch protection.",
+        "command": "gh api repos/:owner/:repo/rules/branches/<deploy-ref> | jq '.[] | select(.type==\"required_signatures\")'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A JSON object describing a required_signatures rule (secure); empty output / no match (insecure).",
+        "expected_output": "A JSON object describing a required_signatures rule (secure); empty output / no match: no ruleset requires signed commits, but a classic branch protection rule still can, so the next step decides. An error from gh or jq answers nothing.",
         "source": "GitHub Docs — Available rules for rulesets; About commit signature verification"
       },
       {
         "type": "gui",
-        "instruction": "Open the repository's Rulesets / Branch protection settings in the GitHub UI for the deploy ref and visually confirm 'Require signed commits' is enabled.",
+        "instruction": "Open the repository's Rulesets / Branch protection settings in the GitHub UI for the deploy ref and visually confirm 'Require signed commits' is enabled. The path leads to the rulesets. If none of them requires signed commits, look also at the classic branch protection rules in the repository's settings.",
         "command": null,
         "file_path": null,
         "navigation": "Repo → Settings → Rules → Rulesets → <deploy-ref ruleset> → Branch rules → 'Require signed commits' checked",
-        "expected_output": "'Require signed commits' is enabled and the ruleset is in Active enforcement (secure); rule absent or in Evaluate-only mode (insecure).",
+        "expected_output": "'Require signed commits' is enabled for the deploy ref, in a ruleset in Active enforcement or in a classic branch protection rule (secure). A rule that covers only other branches doesn't count. Neither of the two, or only a ruleset in Evaluate-only mode (insecure). If you can't see both places, the rulesets and the classic branch protection rules, leave the question open, unless step 1 or the place that you can see shows the rule.",
         "source": "GitHub Docs — Available rules for rulesets"
       }
     ],
@@ -305,21 +305,21 @@
   {
     "option_name": "cicd_pipeline_identity_per_environment_no_long_lived_keys",
     "option_description": "Attestation that the CI/CD pipeline authenticates to each target environment with a distinct, short-lived, federated workload identity (e.g. GitHub Actions OIDC pinned by sub/audience to repo:<owner>/<repo>:environment:<env>, federated to per-environment cloud roles) rather than a single long-lived static cloud credential shared across all environments.",
-    "security_impact": "Sole OR-condition for exposure \"Shared long-lived CI key compromises all environments\" — fires when cicd_pipeline_identity_per_environment_no_long_lived_keys is false (T1078 Valid Accounts). A leaked shared key collapses blast-radius to one token across every environment.",
+    "security_impact": "The exposure \"Shared long-lived CI key compromises all environments\" fires when this is false. A single leaked shared key reaches every environment at once (T1078 Valid Accounts).",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Inventory CI environments and workflows: confirm separate GitHub environments exist with environment-scoped secrets/roles and that deploy workflows declare permissions.id-token: write plus an environment: <name> on the deploy job.",
-        "command": "gh api repos/:owner/:repo/environments && grep -r 'permissions:\\s*id-token: write' .github/workflows/",
+        "command": "gh api repos/{owner}/{repo}/environments --jq '[.environments[].name]'\ngrep -rnoE '(^|[{,])[[:space:]]*id-token:[[:space:]]*write|^[[:space:]]*environment:[[:space:]]*[^[:space:]#]*' .github/workflows/\ngh api --paginate repos/{owner}/{repo}/actions/secrets --jq '[.secrets[].name]'\ngh api --paginate repos/{owner}/{repo}/actions/organization-secrets --jq '[.secrets[].name]'",
         "file_path": ".github/workflows/*.yml + GitHub environments API response",
         "navigation": null,
-        "expected_output": "Separate environments with environment-scoped roles AND id-token: write on the deploy job (secure). A single org-wide long-lived cloud key in repo secrets (insecure).",
-        "source": "GitHub Docs — Configuring OpenID Connect in Cloud providers; Google Cloud Workload Identity Federation with deployment pipelines"
+        "expected_output": "Separate environments with environment-scoped roles AND id-token: write on the deploy job, and no long-lived cloud key in the repo or org secrets (secure). A single org-wide long-lived cloud key in repo secrets (insecure). The last two commands print the names of the repo and org secrets only. For a name that points to a cloud key, such as AWS_SECRET_ACCESS_KEY, ask its owner whether it is a long-lived cloud key: if so, false (insecure). The owner can't say: leave the question open, unless another place already means false. An environment: line with nothing after it has its name below. A gh or grep error answers nothing.",
+        "source": "general-knowledge"
       },
       {
         "type": "command",
         "instruction": "Dump the cloud trust policy attached to each deploy role and confirm the sub/audience claim pins to repo:<owner>/<repo>:environment:<env> for the specific environment — wildcard subs are the smoking gun for a shared identity.",
-        "command": "aws iam get-role --role-name <deploy-role> --query 'AssumeRolePolicyDocument' (or: gcloud iam workload-identity-pools providers describe <provider> --location=global --workload-identity-pool=<pool>)",
+        "command": "aws iam get-role --role-name <deploy-role> --query 'Role.AssumeRolePolicyDocument' (or: gcloud iam workload-identity-pools providers describe <provider> --location=global --workload-identity-pool=<pool>)",
         "file_path": null,
         "navigation": null,
         "expected_output": "Trust policy pins sub/aud to repo:<owner>/<repo>:environment:<env> per environment (secure). Wildcard sub or any-repo trust (insecure).",
@@ -335,15 +335,15 @@
   {
     "option_name": "deploy_ref_protected_branch_only",
     "option_description": "Attests that the deploy workflow / environment is gated so it can only fire from a protected branch (or protected tag) — i.e. GitHub environment deployment_branch_policy.protected_branches=true, or an equivalent ref restriction in the CI platform.",
-    "security_impact": "One of the OR-conditions for exposure \"Deploy triggered from unprotected branch / fork\" — fires when deploy_ref_protected_branch_only is false (T1195.002, T1078). A push to any branch or a fork PR could otherwise drive the deploy flow.",
+    "security_impact": "The exposure \"Deploy triggered from unprotected branch / fork\" fires when this is false. A push to any branch or a fork PR can then drive the deploy flow.",
     "how_to_obtain": [
       {
         "type": "api",
-        "instruction": "Query the environment's deployment-branch-policies and confirm protected_branches=true (or a tightly scoped custom allow-list of refs).",
-        "command": "gh api repos/:owner/:repo/environments/<prod>/deployment-branch-policies",
+        "instruction": "Query the environment's deployment_branch_policy and confirm protected_branches=true (or custom patterns that match only protected branches or tags).",
+        "command": "gh api repos/:owner/:repo/environments/<prod> | jq '{name, deployment_branch_policy}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "deployment_branch_policy.protected_branches=true (secure); custom_branch_policies allowing any ref or no policy at all (insecure).",
+        "expected_output": "The environment's name shows that it was read. protected_branches true: true (secure). deployment_branch_policy null: no restriction, so false (insecure). custom_branch_policies true: list the patterns with gh api repos/:owner/:repo/environments/<prod>/deployment-branch-policies. True only if they match nothing but protected branches or tags, otherwise false. name null, or an error, answers nothing.",
         "source": "GitHub Docs — Deployments and environments (environment protection rules)"
       },
       {
@@ -365,15 +365,15 @@
   {
     "option_name": "deploy_required_reviewers_configured",
     "option_description": "Attests that the deployment environment (e.g. prod) has required human reviewers configured as an environment protection rule, so a deploy cannot proceed without explicit approval — even from a protected branch.",
-    "security_impact": "One of the OR-conditions for exposure \"Deploy triggered from unprotected branch / fork\" — fires when deploy_required_reviewers_configured is false (T1195.002, T1078). Without it the channel runs unattended on every qualifying push.",
+    "security_impact": "The exposure \"Deploy triggered from unprotected branch / fork\" fires when this is false. Without required reviewers, the channel runs unattended on every qualifying push.",
     "how_to_obtain": [
       {
         "type": "api",
         "instruction": "Pull the environment object via the GitHub API and inspect protection_rules for a required_reviewers entry with non-empty reviewers — and verify reviewers are not just the deploying actor.",
-        "command": "gh api repos/:owner/:repo/environments/<prod> | jq '.protection_rules'",
+        "command": "gh api repos/:owner/:repo/environments/<prod> | jq '{name, protection_rules}'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "A required_reviewers protection rule listing one or more humans/teams (secure); no required_reviewers entry or self-approval allowed (insecure).",
+        "expected_output": "The environment's name shows that it was read. A required_reviewers protection rule listing at least one human or team other than the deploying actor (secure); no required_reviewers entry, or only the deploying actor in it (insecure). name null, or an error, answers nothing.",
         "source": "GitHub Docs — Deployments and environments (environment protection rules)"
       },
       {
@@ -382,7 +382,7 @@
         "command": null,
         "file_path": null,
         "navigation": "Repo → Settings → Environments → <prod> → Required reviewers",
-        "expected_output": "'Required reviewers' enabled with named reviewers (secure); disabled (insecure).",
+        "expected_output": "'Required reviewers' enabled with at least one reviewer other than the deploying actor (secure); disabled, or only the deploying actor listed (insecure).",
         "source": "GitHub Docs — Deployments and environments"
       }
     ],
@@ -395,24 +395,24 @@
   {
     "option_name": "secrets_injected_at_runtime_not_baked_in",
     "option_description": "Attests that secrets traversing the deployment channel are injected into the running workload at deploy/start time from an external secret store (Vault Agent, Secrets-Store CSI, External Secrets Operator) — never embedded in the image, ConfigMap, Dockerfile, or build artifact carried by the flow.",
-    "security_impact": "One of the OR-conditions for exposure \"Secrets baked into artifact instead of runtime-injected\" — fires when secrets_injected_at_runtime_not_baked_in is false (T1552.001 Unsecured Credentials: Credentials in Files). Baked secrets propagate to every environment and every image puller.",
+    "security_impact": "The exposure \"Secrets baked into artifact instead of runtime-injected\" fires when this is false. Baked secrets propagate to every environment and every image puller (T1552.001 Unsecured Credentials: Credentials in Files).",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Scan the production image's layer history and run a secret-scanner over the image to detect credentials embedded at build time.",
-        "command": "docker history --no-trunc <image> | grep -iE 'PASSWORD|TOKEN|SECRET|KEY=' ; trivy image --scanners secret <image>",
+        "instruction": "Run a secret scanner over the production image's layers and settings. The first command names the file, the rule and the line of each finding. Its rules know the common key formats, not an ordinary password, so the second command lists the names of ENV settings and build arguments that point to a credential. Neither shows a value.",
+        "command": "trivy image --quiet --scanners secret --image-config-scanners secret --format json <image> | jq '{image: .ArtifactName, findings: [.Results[]? | .Target as $t | .Secrets[]? | {file: $t, rule: .RuleID, line: .StartLine}]}'\ndocker history --no-trunc --format '{{.CreatedBy}}' <image> | grep -oiE '(^|[[:space:]])[A-Z0-9_]*(PASS|PWD|TOKEN|SECRET|KEY|CREDENTIAL|_URL|_URI|_DSN|CONNECTION_?STRING)[A-Z0-9_]*=' | sort -u",
         "file_path": null,
         "navigation": null,
-        "expected_output": "No matches and trivy reports no secret findings (secure); any hit (insecure).",
+        "expected_output": "Empty findings next to the image's name, and no output from the second command, is the secure result for the image: go on with the next step. For each finding of the scan and each listed name, the image's owner says only whether a real credential stands there, yes or no, because a name can also hold a path or an empty default. One real credential is a secret built into the image: false (insecure). None is a real credential: go on with the next step. The owner can't say: leave the question open, unless another place already means false. No image name in the first output, or an error, means that nothing was read.",
         "source": "Sigstore/Chainguard image-hygiene guidance; CIS Docker / Kubernetes Benchmark"
       },
       {
         "type": "config_file",
-        "instruction": "Inspect a representative production pod spec for Vault sidecar annotations, Secrets-Store CSI volumes, or ExternalSecret references — the canonical runtime-injection markers.",
-        "command": "kubectl get pod <p> -o yaml | grep -E 'secretProviderClass|vault.hashicorp.com/agent-inject|external-secrets'",
+        "instruction": "Inspect a representative production pod spec for Vault sidecar annotations, Secrets-Store CSI volumes, or ExternalSecret references — the canonical runtime-injection markers. The owner of the deploy manifests, the Dockerfile and the ConfigMaps looks there for inlined secret values and says only whether there are any. The commands are for Kubernetes. Elsewhere, or if the program fetches the secrets itself, the deployment's settings or its owner show where the secrets come from.",
+        "command": "kubectl get pod <p> -o json | jq '{annotations: ((.metadata.annotations // {}) | keys), csi: [.spec.volumes[]?.csi.driver // empty]}'; kubectl get externalsecrets",
         "file_path": "Pod spec annotations / volumes",
         "navigation": null,
-        "expected_output": "Secrets-Store CSI volume, Vault sidecar inject annotation, or ExternalSecret reference present (secure); env values hard-coded or pulled from a baked ConfigMap (insecure).",
+        "expected_output": "secrets-store.csi.k8s.io among the csi drivers, a vault.hashicorp.com/agent-inject annotation, or an ExternalSecret for this workload, or, outside Kubernetes or if the program fetches the secrets itself, the deployment's settings or its owner's word: the secrets come from an external secret store. If all of them do, and neither the image nor the manifests hold a secret: true (secure). If the pod shows none of these three markers, or they don't cover every secret, the manifest's owner says where the other env values come from, without showing them. One secret that is hard-coded, or comes from a baked ConfigMap: false (insecure). No secret is inlined, but one comes from another source, such as a Kubernetes Secret that no external store fills: leave the question open. Leave it open also if nobody can say where the secrets come from, unless another place already means false. An error from the second command can mean that External Secrets is not installed.",
         "source": "HashiCorp Vault Kubernetes sidecar tutorial; Secrets-Store CSI driver docs"
       }
     ],
@@ -425,15 +425,15 @@
   {
     "option_name": "secret_scanning_enabled",
     "option_description": "Attests that the deploy pipeline runs a blocking secret scanner (gitleaks, trufflehog, trivy --scanners secret, detect-secrets) on the artifact AND on rendered Helm/Kustomize manifests before applying — catching credentials that slipped past commit-time hooks.",
-    "security_impact": "One of the OR-conditions for exposure \"Secrets baked into artifact instead of runtime-injected\" — fires when secret_scanning_enabled is false (T1552.001). Without a deploy-time scan, leaked credentials slip through the channel undetected.",
+    "security_impact": "The exposure \"Secrets baked into artifact instead of runtime-injected\" fires when this is false (T1552.001). Without a deploy-time scan, leaked credentials slip through the channel undetected.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Grep CI workflow definitions for a blocking secret-scanner step (gitleaks, trufflehog, trivy --scanners secret, detect-secrets) running on the artifact and on rendered manifests.",
-        "command": "grep -rE 'gitleaks|trufflehog|trivy.*secret|detect-secrets' .github/workflows/ .gitlab-ci.yml",
+        "command": "grep -rnoiE 'gitleaks|trufflehog|detect-secrets|trivy|scanners[:= ]+[\"'\"'\"']?[a-z,]+|secret[-_]detection|(continue-on-error|allow_failure):[[:space:]]*true' .github/workflows/ .gitlab-ci.yml",
         "file_path": "CI workflow definitions (.github/workflows/, .gitlab-ci.yml, etc.)",
         "navigation": null,
-        "expected_output": "A blocking step running gitleaks / trufflehog / trivy --scanners secret on the artifact and Helm/Kustomize render output (secure); no scan or warn-only continue-on-error step (insecure).",
+        "expected_output": "A blocking step running gitleaks / trufflehog / trivy --scanners secret on the artifact and Helm/Kustomize render output (secure); no scan or warn-only step (continue-on-error or allow_failure) (insecure). The command prints only the place and the match: open the file there to judge it. A commented-out line does not count. An error for the CI system you do not use is expected; errors for both mean that nothing was read.",
         "source": "NIST SP 800-218 SSDF PW.7 (Review and analyze code); GitHub Advanced Security secret-scanning docs"
       },
       {
@@ -455,24 +455,24 @@
   {
     "option_name": "artifact_references_immutable_digest_pinned",
     "option_description": "Attestation that every manifest crossing this deployment flow references its artifact by immutable digest (sha256:...) rather than a mutable tag (:latest, :prod, :stable).",
-    "security_impact": "Sole OR-condition for exposure \"Mutable tag swap after verification (no digest pinning)\" — fires when artifact_references_immutable_digest_pinned is false (T1036 Masquerading, T1195.002). A registry can repoint the tag post-verification so restarting pods pull a substituted image — what policy verified is no longer what runs.",
+    "security_impact": "The exposure \"Mutable tag swap after verification (no digest pinning)\" fires when this is false (T1195.002). A registry can repoint the tag post-verification so restarting pods pull a substituted image — what policy verified is no longer what runs.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Enumerate every running container's image reference across all namespaces and filter out anything that lacks an @sha256: digest — non-empty output names every offending manifest.",
-        "command": "kubectl get pods -A -o jsonpath='{range .items[*]}{.spec.containers[*].image}{\"\\n\"}{end}' | grep -v '@sha256:'",
+        "instruction": "Enumerate every running container's image reference across all namespaces, and list those that lack an @sha256: digest, each with its namespace.",
+        "command": "kubectl get pods -A -o json | jq -r '.items[] | .metadata.namespace as $n | .spec | ((.containers // []) + (.initContainers // []))[] | \"\\($n) \\(.image)\"' | grep -v '@sha256:'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Empty output: all images digest-pinned (secure). Any image without @sha256:... (insecure).",
-        "source": "SLSA v1.0 Verifying Artifacts — 'compare artifact digest to provenance statement subject' presumes digest pinning"
+        "expected_output": "Each line shows the namespace and an image without a digest. Judge only the images that this flow deploys, those of init containers included: one of them in the list is insecure. None is secure, if the workloads of this flow run in this cluster and the next step finds no tag. Images that the cluster's provider installs, such as those in kube-system, don't count. An error means that nothing was read.",
+        "source": "general-knowledge"
       },
       {
         "type": "config_file",
         "instruction": "Grep rendered Helm/Kustomize output and the GitOps manifest repo for image: references that end in a tag rather than a digest — the source-of-truth view of what the flow actually applies.",
-        "command": "grep -rE '^\\s*image:\\s*[^@]+$' rendered-manifests/",
+        "command": "grep -rnE '^[[:space:]]*(-[[:space:]]+)?image:[[:space:]]*[^@]+$' rendered-manifests/",
         "file_path": "Rendered Helm/Kustomize output / GitOps manifest repo",
         "navigation": null,
-        "expected_output": "No matches (secure); any tag-only image: line (insecure).",
+        "expected_output": "No matches and no error (secure); any tag-only image: line (insecure). An error means that nothing was read.",
         "source": "general-knowledge"
       }
     ],
@@ -485,7 +485,7 @@
   {
     "option_name": "centralized_log_aggregation",
     "option_description": "Attests that deploy events crossing this flow are streamed to a central, out-of-account audit log/SIEM, so post-incident attribution does not depend on logs the deploying identity can edit.",
-    "security_impact": "One of the OR-conditions for exposure \"No central audit of deploy events\" — fires when centralized_log_aggregation is false (T1562.008 Impair Defenses: Disable or Modify Cloud Logs, T1070 Indicator Removal). Without central aggregation, deploy events never reach a tamper-evident store.",
+    "security_impact": "The exposure \"No central audit of deploy events\" fires when this is false. Without central aggregation, deploy events never reach a tamper-evident store. This helps attackers who disable or modify cloud logs or remove their traces (T1070 Indicator Removal).",
     "how_to_obtain": [
       {
         "type": "log_analysis",
@@ -493,16 +493,16 @@
         "command": "Check SIEM ingestion: query for cloudtrail/CloudAudit/Kubernetes audit events with verb=create resource=deployments OR eventName=UpdateService over last 7d",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Deploy events present, retained per policy, with actor identity and artifact digest visible (secure). Missing source, audit pipeline disabled, or events absent (insecure).",
+        "expected_output": "Deploy events present, retained per policy, with actor identity and artifact digest visible, and the store is in an account that the deploying identity can't edit, which the SIEM's owner can show (secure). Missing source, audit pipeline disabled, events absent, or a store that the deploying identity can edit (insecure).",
         "source": "Kubernetes audit logs SIEM integration practice (Exabeam/LogRhythm guidance); Wiz 'What is SIEM' cloud-native logging"
       },
       {
         "type": "config_file",
-        "instruction": "Inspect the kube-apiserver audit policy to confirm deploy-relevant verbs are logged at RequestResponse granularity rather than Metadata-only.",
-        "command": "kubectl get --raw /api/v1/namespaces/kube-system/configmaps/audit-policy -o yaml",
+        "instruction": "If the deploy events come from Kubernetes, confirm that the cluster records them. Ask the cluster's administrator for the file that the API server's option --audit-policy-file names, or, for a managed cluster, whether audit logging is on.",
+        "command": null,
         "file_path": "Kubernetes API server --audit-policy-file",
         "navigation": null,
-        "expected_output": "Policy logs RequestResponse for deployments.apps, rollouts, jobs (secure); audit policy absent or Metadata-only on deploy verbs (insecure).",
+        "expected_output": "The policy logs the deploy verbs for deployments.apps, rollouts and jobs at Metadata or above: the cluster records the events. This alone doesn't mean true: the step before decides whether they reach the central store. Metadata names the actor, but not the image, so the artifact digest then has to come from another record, such as that of the CI. Audit logging off, or level None for the deploy verbs: the cluster records no deploy events, so false (insecure), unless the deploy controller or the CI sends them to the central store. Nobody can show it: the step before decides.",
         "source": "Kubernetes documentation on audit logging"
       }
     ],
@@ -515,7 +515,7 @@
   {
     "option_name": "audit_log_tamper_evident",
     "option_description": "Attests that the audit log destination is tamper-evident — write-once / append-only / cryptographically chained — and hosted in an account the deploying identity cannot edit or delete from.",
-    "security_impact": "One of the OR-conditions for exposure \"No central audit of deploy events\" — fires when audit_log_tamper_evident is false (T1562.008, T1070). Without WORM/cross-account isolation, a cluster-admin or compromised deploy identity can erase its tracks even when forwarding is on.",
+    "security_impact": "The exposure \"No central audit of deploy events\" fires when this is false (T1070). Without WORM/cross-account isolation, a cluster-admin or compromised deploy identity can erase its tracks even when forwarding is on.",
     "how_to_obtain": [
       {
         "type": "process_audit",
@@ -545,24 +545,24 @@
   {
     "option_name": "drift_detection_enabled",
     "option_description": "Attests that the deployment flow runs continuous reconciliation (GitOps controller such as Argo CD selfHeal / Flux, or scheduled terraform plan -detailed-exitcode wired to alerts) against a declared source-of-truth, so any out-of-band change to running config is detected and alerted.",
-    "security_impact": "One of the OR-conditions for exposure \"Out-of-band drift in running config undetected\" — fires when drift_detection_enabled is false (T1098.006 Account Manipulation: Additional Container Cluster Roles, T1562 Impair Defenses). Without reconciliation, direct kubectl/console changes go unnoticed.",
+    "security_impact": "The exposure \"Out-of-band drift in running config undetected\" fires when this is false. Without reconciliation, direct kubectl/console changes go unnoticed.",
     "how_to_obtain": [
       {
         "type": "config_file",
         "instruction": "Search the GitOps configuration tree for selfHeal / automated sync policies — the marker that the controller is actively reverting drift rather than just rendering.",
-        "command": "grep -r 'selfHeal\\|automated' argocd-applications/",
+        "command": "grep -rnoE '^[[:space:]]*(selfHeal|automated|prune|enabled):[^#]*' argocd-applications/",
         "file_path": "Argo CD Application spec.syncPolicy",
         "navigation": null,
-        "expected_output": "syncPolicy.automated.selfHeal=true OR drift alerts wired to SIEM (secure); manual sync only with no monitoring (insecure).",
+        "expected_output": "syncPolicy.automated.selfHeal=true OR drift alerts wired to SIEM (secure); manual sync only with no monitoring (insecure). An automated: line with nothing after it has its settings below. Commented-out lines are left out. An error means that nothing was read. enabled: false under automated turns the automatic sync off.",
         "source": "Configuration drift detection / SIEM correlation guidance (CoreView, Entro)"
       },
       {
         "type": "command",
-        "instruction": "List Argo CD apps (or Flux Kustomizations) and confirm the controller is healthy and its sync policy is automated; a controller in degraded/manual state is not detecting drift.",
-        "command": "argocd app list -o wide   # or: flux get kustomizations",
+        "instruction": "List Argo CD apps (or Flux Kustomizations) and confirm that the controller works on the apps of this flow, and that it reverts drift or reports it with an alert.",
+        "command": "argocd app list -o wide   # or: flux get kustomizations -A",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Apps listed with SYNC POLICY = Auto and HEALTH = Healthy (secure); SYNC POLICY = Manual or controller not installed (insecure).",
+        "expected_output": "Argo CD: Auto as the sync policy counts only together with selfHeal from the step before or with a drift alert, and Manual only with a drift alert (secure). Without them: false (insecure). Flux: ready and not suspended (secure); suspended (insecure). Not ready: ask its owner whether it still reconciles; if not, false. If this flow deploys with Flux HelmReleases, they count only with spec.driftDetection.mode enabled, or warn together with an alert; without that, false. No controller: true if a scheduled terraform plan -detailed-exitcode is wired to alerts, otherwise false. An error answers nothing.",
         "source": "general-knowledge"
       }
     ],
@@ -574,16 +574,16 @@
   },
   {
     "option_name": "running_config_matches_baseline",
-    "option_description": "Attests that, at assessment time, the running configuration of the target environment is in sync with the declared source-of-truth baseline (argocd app diff / flux diff / terraform plan reports no differences).",
-    "security_impact": "One of the OR-conditions for exposure \"Out-of-band drift in running config undetected\" — fires when running_config_matches_baseline is false (T1098.006, T1562). Even with reconciliation configured, drift currently present means it is not being evicted in practice.",
+    "option_description": "Attests that, at assessment time, the running configuration of the target environment is in sync with the declared source-of-truth baseline (the reconciler reports it in sync, or `terraform plan -detailed-exitcode`, with its output discarded, ends with exit code 0; 1 is an error and answers nothing).",
+    "security_impact": "The exposure \"Out-of-band drift in running config undetected\" fires when this is false. Even with reconciliation configured, drift currently present means it is not being evicted in practice.",
     "how_to_obtain": [
       {
         "type": "command",
-        "instruction": "Run the reconciler's diff at assessment time against the production app/stack and confirm no differences — the point-in-time check that drift is not currently persisting.",
-        "command": "argocd app diff <app> --refresh   # or: flux diff kustomization <name>   # or: terraform plan -detailed-exitcode",
+        "instruction": "Run the reconciler's diff at assessment time against the production app/stack and confirm no differences — the point-in-time check that drift is not currently persisting. Read the status only: a diff can show the values of changed settings. With Flux, read the Ready condition: kubectl get kustomizations -A.",
+        "command": "argocd app get <app> -o json | jq -r '.status.sync.status'",
         "file_path": null,
         "navigation": null,
-        "expected_output": "Exit code 0 / 'no differences' (secure, in sync). Non-zero diff = drift currently present (insecure).",
+        "expected_output": "Synced (secure). OutOfSync = drift currently present (insecure). Unknown, or an error, means that the comparison did not run, so it answers nothing.",
         "source": "Argo CD / Flux docs (industry pattern referenced in Microsoft 365 and CoreView drift-management guidance)"
       },
       {

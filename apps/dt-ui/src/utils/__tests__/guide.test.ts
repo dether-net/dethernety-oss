@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classGuideEntry, factGuideLayers, guideLayer } from '../guide'
+import { classGuideEntry, factGuideLayers, flowEndGuideEntry, guideLayer } from '../guide'
 
 /** A fact's guide in layers: the platform's text, then each class's entry for the fact, under the class's name. */
 
@@ -51,6 +51,28 @@ describe('a layer\'s steps', () => {
       ],
     })
     expect(layer.steps.map(group => [group.type, group.items.length])).toEqual([['Config file', 2], ['Command', 1], ['Steps', 1]])
+  })
+})
+
+describe('a component class\'s help for a question on its flows', () => {
+  const guide = [
+    { option_name: 'min_version', option_description: 'The component\'s own question' },
+    { option_name: 'flow.in.min_version', option_description: 'For a flow that ends here' },
+    { option_name: 'flow.out.min_version', option_description: 'For a flow that starts here' },
+    { option_name: 'flow.out.key_exchange', how_to_obtain: [{ command: 'show exchange' }] },
+  ]
+
+  it('is the entry of the flow\'s direction, and never the component\'s own of the same name', () => {
+    expect(flowEndGuideEntry(guide, 'target', 'min_version')?.option_description).toBe('For a flow that ends here')
+    expect(flowEndGuideEntry(guide, 'source', 'min_version')?.option_description).toBe('For a flow that starts here')
+  })
+
+  it('is none when the class has it for the other direction only, or its guide is not a list', () => {
+    expect(flowEndGuideEntry(guide, 'source', 'key_exchange')).toBeDefined()
+    expect(flowEndGuideEntry(guide, 'target', 'key_exchange')).toBeUndefined()
+    for (const none of [undefined, null, { 'flow.in.min_version': 'x' }, 'flow.in.min_version']) {
+      expect(flowEndGuideEntry(none, 'target', 'min_version')).toBeUndefined()
+    }
   })
 })
 
