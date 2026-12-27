@@ -3,7 +3,7 @@
   "harness": "opencode",
   "version": "<VERSION>",
   "generatedFrom": "59708494500ba79a9f0642def6442660eb88b6049e1a079633f1c86214c380a5",
-  "contentHash": "5522414d9e445d4389a07e5a1bd51b281a67916d839cea15d4f542c3868c66be",
+  "contentHash": "79caade55b7dd76732597d3f5191dfe318ed59fffb72f8680d60c77b58419d3f",
   "files": [
     {
       "path": "bundles/opencode/agents/dethereal-enricher.md",
@@ -43,7 +43,7 @@
     },
     {
       "path": "bundles/opencode/plugins/dethereal.ts",
-      "sha256": "098ff75a91e4b624b97daa3ce9f954edac673068cdc55f5c5d681de6ed77fde1"
+      "sha256": "21029486fbcca8bff9cb5a39c49c5c5fa7e4f4947156672a4063e7b729ce91a5"
     },
     {
       "path": "bundles/opencode/skills/dethereal-audit/SKILL.md",

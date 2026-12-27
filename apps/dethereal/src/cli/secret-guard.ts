@@ -59,7 +59,7 @@ import {
 import { type GuardDecision, type RawEvent, openRegular, rawEventFrom, readOpened, readRegularText } from './config-guard.js'
 import { resolveProjectRoot } from '../utils/project-root.js'
 import { LINE_ENDS, type LinearPattern, linearPattern } from '../utils/linear-pattern.js'
-import { aliasedPath, commandRunsKeychainSecret, keychainNames, keychainSecretInWords } from '../utils/secret-fallback.mjs'
+import { CONTAINER_TOOLS, aliasedPath, commandRunsKeychainSecret, keychainNames, keychainSecretInWords } from '../utils/secret-fallback.mjs'
 import { POWERSHELL_MAX_LENGTH, listsEnvironment, powerShellFinding, powerShellParts } from './powershell-names.js'
 
 /** The guard's own deadline: it denies before the harness's hook timeout would let the call through. */
@@ -98,6 +98,24 @@ function secretReason(rel: string, cls: string, bash: boolean): string {
     (bash ? ` The only commands on a secret file are the workflow's name-only searches, exactly: ${SANCTIONED.join(' ; ')}` : '')
   )
 }
+
+/** Whether a command's text names a program that runs containers. */
+const namesContainerTool = (command: string): boolean => command.split(/[\s"'`()]+/).some((w) => CONTAINER_TOOLS.has(path.basename(w)))
+
+/** The refusal of a shell command that names a secret file, with the way on when the command runs a container. */
+const denyBashSecret = (found: { rel: string; cls: string }, command: string): GuardDecision => {
+  const hint = nearMiss(command)
+  return deny(
+    secretReason(found.rel, found.cls, true) + (hint ? ` This is close to one of those searches, but: ${hint}.` : '') +
+    (namesContainerTool(command)
+      ? ' A container given this file can print it: do not copy, rename or link the file instead. Give the operator the command to run, or start the app with dummy values.'
+      : ''),
+  )
+}
+
+/** The refusal of a shell command that reaches a root, with the way on when the command runs a container. */
+const denyRoot = (root: ShellRoot, command: string): GuardDecision =>
+  deny(root.reason + (!root.readable && namesContainerTool(command) ? ' Mount only the narrower folder the container needs, or give the operator the command to run.' : ''))
 
 const uncheckedReason = (what: string, why: string) =>
   `${what} could not be checked for secret files (${why}), so it is not opened. Narrow the path, or list file names only.`
@@ -1583,10 +1601,7 @@ function decideBash(command: string, cwd: string, j: Judge, home: string, depth 
     if (!words || base === null) {
       // Not readable without a shell, or run from a folder the guard cannot tell: judged by its text.
       const named = textualSecret(segment)
-      if (named) {
-        const hint = nearMiss(segment)
-        return deny(secretReason(named.rel, named.cls, true) + (hint ? ` This is close to one of those searches, but: ${hint}.` : ''))
-      }
+      if (named) return denyBashSecret(named, segment)
       continue
     }
     // Command lines a command runs inside it (a shell's `-c` script anywhere in it, an `env -S` string)
@@ -1611,10 +1626,7 @@ function decideBash(command: string, cwd: string, j: Judge, home: string, depth 
         v = judgeSegment(words, b, fedReader, j, last)
         if (v.secret) break
       }
-      if (v.secret) {
-        const hint = nearMiss(segment)
-        return deny(secretReason(v.rel, v.cls, true) + (hint ? ` This is close to one of those searches, but: ${hint}.` : ''))
-      }
+      if (v.secret) return denyBashSecret(v, segment)
     } catch (e) {
       // What cannot be checked (a folder or a glob past the bound or the deadline, a file that cannot
       // be scanned) is not run, as for a read.
@@ -1745,6 +1757,27 @@ function linkTargetsOf(ln: string[], base: string, anchors: readonly string[], l
   return [...out]
 }
 
+/**
+ * What a container command mounts from this machine: what stands before the first `:` of a `-v` or `--volume` value, and
+ * the `source=` or `src=` of a `--mount` or `--secret` one. Whole paths, or a volume's name. Read from the first `run`,
+ * `create` or `build` on: in `docker exec web grep -v x` the `-v` is grep's.
+ */
+function mountSources(words: readonly string[]): string[] {
+  const tool = words.findIndex((w) => CONTAINER_TOOLS.has(path.basename(w)))
+  const at = tool < 0 ? -1 : words.findIndex((w, i) => i > tool && (w === 'run' || w === 'create' || w === 'build'))
+  if (at < 0) return []
+  const out: string[] = []
+  for (let i = at + 1; i < words.length; i++) {
+    const m = /^(?:(--volume|--mount|--secret)(?:=([^]*))?|-[diqtPT]*v=?([^]*))$/.exec(words[i]!)
+    if (!m) continue
+    const value = (m[2] ?? m[3]) || words[i + 1] || ''
+    if (m[1] === '--mount' || m[1] === '--secret') {
+      for (const field of value.split(',')) if (/^(?:source|src)=/.test(field)) out.push(field.slice(field.indexOf('=') + 1))
+    } else if (value.includes(':')) out.push(value.slice(0, value.indexOf(':')))
+  }
+  return [...new Set(out)].filter(Boolean)
+}
+
 /** The first secret file one simple command reaches, from `base`. */
 function judgeSegment(words: string[], base: string, fedReader: boolean, j: Judge, last = false): FileVerdict {
   // echo and printf print their words and read no file, unless what they print feeds a reader (xargs).
@@ -1769,6 +1802,14 @@ function judgeSegment(words: string[], base: string, fedReader: boolean, j: Judg
       : isXargs
         ? xargsCommand(words).slice(1).map((w) => w.replaceAll('{}', '*'))
         : words.slice(1)
+  // What a container mounts: a named file is judged; a folder is not searched, whatever the line does with the output.
+  for (const w of mountSources(words)) {
+    for (const p of wordPaths(w)) for (const f of expand(p, base, j)) {
+      if (isDirectory(f)) continue
+      const v = judgeFile(f, j)
+      if (v.secret) return v
+    }
+  }
   for (const w of operands) {
     for (const p of wordPaths(w)) {
       for (const f of expand(p, base, j)) {
@@ -1867,7 +1908,7 @@ function decideSecretAccessOnce(raw: RawEvent, g: SecretGuardEnv, search: keyof 
       } catch (e) {
         return deny(uncheckedReason(`\`${reading.slice(0, 120)}\``, e instanceof Unchecked ? e.message : 'its words could not be placed'))
       }
-      if (reached) return deny(reached.reason)
+      if (reached) return denyRoot(reached, reading)
       // Wherever it runs, project or not.
       if (printsKeychainSecret(reading)) return deny(KEYCHAIN_REASON)
       let gitKey: string | null
@@ -1884,7 +1925,7 @@ function decideSecretAccessOnce(raw: RawEvent, g: SecretGuardEnv, search: keyof 
         // A project that cannot be placed: judged by its text. Any other fault is not run.
         if (!(e instanceof Unchecked)) return deny(uncheckedReason(`\`${reading.slice(0, 120)}\``, 'an internal error'))
         const named = textualSecret(reading)
-        d = named ? deny(secretReason(named.rel, named.cls, true)) : ALLOW
+        d = named ? denyBashSecret(named, reading) : ALLOW
       }
       if (d.deny) return d
     }
@@ -2004,7 +2045,7 @@ function decideOpenCodeAccessOnce(raw: RawEvent, g: SecretGuardEnv): GuardDecisi
       } catch (e) {
         return deny(uncheckedReason(`\`${reading.slice(0, 120)}\``, e instanceof Unchecked ? e.message : 'its words could not be placed'))
       }
-      if (hit) return deny(hit.reason)
+      if (hit) return denyRoot(hit, reading)
     }
     return as('Bash', { command }, cwd)
   }
@@ -2813,7 +2854,16 @@ export function reachedRoot(command: string, cwd: string, home: string, fold: (p
    */
   const textual = (segment: string, base: string | null, earlier: readonly string[], unsure: boolean): ShellRoot | null => {
     const decoded = segment.replace(/\$'((?:[^'\\]|\\[\s\S])*)'/g, (_m, body: string) => ansiC(body))
-    for (const token of decoded.replace(/["'\\]/g, '').split(/[\s;|&<>]+/)) {
+    const tokens = decoded.replace(/["'\\]/g, '').split(/[\s;|&<>]+/)
+    // What a container command mounts, as for a segment read word by word; one the shell builds is judged by its text.
+    for (const token of mountSources(tokens)) for (const word of braceWords(token, decision?.braces !== false)) {
+      // The current folder by its variable or by `pwd` is the one the guard holds, unless it lost it.
+      const source = word.replace(/^(?:\$PWD(?![A-Za-z0-9_])|\$\{PWD\}|\$\(pwd\)|`pwd`)/, '.')
+      const bases = source === word ? [base, ...earlier, cwd, ...(unsure ? [null] : [])] : [lost ? null : base]
+      const hit = /[$`()]/.test(source) ? namesRoot(source, true) : judge(source, bases, false, true, true)
+      if (hit) return hit
+    }
+    for (const token of tokens) {
       for (const t of braceWords(token, decision?.braces !== false)) {
         // A word the shell builds cannot be placed: what it names is judged by its text. In a line that feeds one part
         // to another, a folder it names may be read through.
@@ -2980,6 +3030,11 @@ export function reachedRoot(command: string, cwd: string, home: string, fold: (p
           (strong && (lost || /^~(?:-\d*|\d+)(?=\/|$)/.test(piece)) ? lostPiece(piece) : null)
         if (hit) return hit
       }
+    }
+    // What a container command mounts; a root that may be read is passed.
+    for (const source of mountSources(raw)) for (const piece of wordPaths(source)) {
+      const hit = judge(piece, bases, false, true, strong)
+      if (hit) return hit
     }
     // A link's target, from where the link is made: each a whole path, never read in pieces. A climb may end above the
     // home folder (a project elsewhere), so what it names is read from each of the home folder's ancestors too.
@@ -3207,7 +3262,7 @@ function decideCodexAccessOnce(raw: RawEvent, g: SecretGuardEnv): GuardDecision 
     } catch (e) {
       return deny(uncheckedReason(`\`${reading.slice(0, 120)}\``, e instanceof Unchecked ? e.message : 'its words could not be placed'))
     }
-    if (hit) return deny(hit.reason)
+    if (hit) return denyRoot(hit, reading)
   }
   return decideSecretAccess(rawEventFrom(JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd })), g)
 }

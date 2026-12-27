@@ -12,6 +12,7 @@ import path from 'node:path'
 import { rawEventFrom } from '../config-guard.js'
 import { decideCodexAccess, decideOpenCodeAccess, decideSecretAccess, type SecretGuardEnv } from '../secret-guard.js'
 import { commandNamesGuarded, guardedHomes } from '../../utils/secret-fallback.mjs'
+import { timed } from '../../test-setup/crafted-input.js'
 
 /** A value only a secret file holds: it must never appear in anything the guard says. */
 const CANARY = 'test-canary-5b21e0'
@@ -254,12 +255,128 @@ describe('the reads a read-only root lets through', () => {
   })
 })
 
+/**
+ * A container reads what it is given: mounting a secret file, a sign-in or a folder above one is refused. A folder of the
+ * project may be mounted, and is not searched.
+ */
+describe('what a container command mounts', () => {
+  beforeEach(() => {
+    for (const f of ['.env', 'deploy/prod.env', 'certs/server.key']) {
+      mkdirSync(path.dirname(path.join(project, f)), { recursive: true })
+      writeFileSync(path.join(project, f), CANARY)
+    }
+  })
+
+  it.each([
+    'docker run --rm -v ./.env:/run/cfg alpine cat /run/cfg',
+    'docker run -v .env:/x:ro app',
+    'docker run -v./.env:/x app',
+    'docker run -v=./.env:/x app',
+    'docker run -itv ./.env:/x app',
+    'docker run --volume ./.env:/x app',
+    'docker run --volume=./.env:/x app',
+    'docker run -v "$PWD/.env:/x" app',
+    'docker run -v ./.env:/x -w "$PWD" app',
+    'docker run -v ./src:/src -v ./deploy/prod.env:/x app',
+    'docker run -v ./certs/server.key:/x:ro app',
+    'docker run -v ./certs/*.key:/x app',
+    'docker run -v ./{.env,README.md}:/x app',
+    'docker run --mount type=bind,source=./.env,target=/x app',
+    'docker run --mount type=bind,target=/x,src=./.env,readonly app',
+    'docker run --mount=type=bind,source=./.env,target=/x app',
+    'docker container run -v ./.env:/x app',
+    'docker create -v ./.env:/x app',
+    'docker service create --mount type=bind,source=./.env,target=/x app',
+    'docker compose run --rm -v ./.env:/x app',
+    'docker-compose run -v ./.env:/x app',
+    'podman-compose run -v ./.env:/x app',
+    'docker build --secret src=.env,id=e .',
+    'docker buildx build --secret type=file,src=.env,id=e .',
+    'podman run -v ./.env:/x:Z app',
+    'nerdctl run -v ./.env:/x app',
+    'sudo /usr/local/bin/docker --context dev run -v ./.env:/x app',
+    'cd deploy && docker run -v ./prod.env:/x app',
+    "bash -c 'docker run -v ./.env:/x app'",
+    // The option of the program in the container reads as a mount.
+    'docker run app -v ./.env:/x',
+  ])('refuses a secret file: %s', (command) => refusedEverywhere(command))
+
+  it.each([
+    '-v ~/.dethernety:/s', '-v "$HOME/.dethernety:/s"', '-v ~/{.dethernety,x}:/s', '--mount type=bind,source=$HOME/.dethernety,target=/s',
+    '-v=~/.dethernety:/s', '-v $X/.dethernety:/s',
+    '-v ~/.codex/auth.json:/s', '-v ~/.claude:/c', '-v ~/.codex:/c', '-v ~/.local/share:/c', '-v ~:/h', '-v /:/host',
+  ])('refuses a sign-in or a folder above one, whatever else the command holds: %s', (mount) => {
+    for (const more of ['', '-w "$PWD" ', '-u $(id -u):$(id -g) ', '-e T=$T ']) refusedEverywhere(`docker run --rm ${mount} ${more}app`)
+  })
+
+  it.each([
+    '-v "$PWD:/h"', '-v "${PWD}:/h"', '-v "$(pwd)":/h', '-v `pwd`:/h', '--mount type=bind,source="$PWD",target=/h',
+  ])('reads the current folder as the one the command runs in: %s', (mount) => {
+    mkdirSync(path.join(home, 'work', 'app'), { recursive: true })
+    const run = `docker run --rm ${mount} app`
+    refusedEverywhere(run, env(), home)
+    for (const folder of ['~', '~/.claude']) refusedEverywhere(`cd ${folder} && ${run}`)
+    for (const before of ['', 'cd src && ', 'cd "$X" && ']) allowedEverywhere(before + run)
+    // From a session in the home folder: the project is mounted, not the folder the session started in.
+    allowedEverywhere(`cd ~/work/app && ${run}`, env(), home)
+  })
+
+  it('judges a link in the project by where it leads', () => {
+    mkdirSync(path.join(tmp, 'shared'))
+    symlinkSync(path.join(tmp, 'shared'), path.join(project, 'shared'))
+    symlinkSync(path.join(home, '.codex'), path.join(project, 'signin'))
+    symlinkSync(home, path.join(project, 'top'))
+    for (const more of ['', '-w "$PWD" ']) {
+      allowedEverywhere(`docker run -v ./shared:/x ${more}app`)
+      for (const link of ['signin', 'top']) refusedEverywhere(`docker run -v ./${link}:/x ${more}app`)
+    }
+  })
+
+  it.each([
+    'docker run -v .:/app -w /app app npm test',
+    'docker run -v ./deploy:/deploy app ls /deploy',
+    'docker run -v "$PWD:/app" -w /app app npm test',
+    'docker run -v "$(pwd)":/app -u "$(id -u):$(id -g)" app npm ci',
+    'docker run --mount type=bind,source="$PWD",target=/app app',
+    'cd "$X" && docker run -v .:/app app',
+    'docker run -v pgdata:/var/lib/data -p 5432:5432 app',
+    'docker run -v ~/.cache/pip:/c -e T=$T app',
+    // What a command may read, on Codex too.
+    'docker run -v ~/.gitconfig:/g:ro app', 'docker run -v ~/.gitconfig:/g:ro -w "$PWD" app',
+    'docker run -v ./.git:/g:ro app', 'docker run -v ./.git:/g:ro -w "$PWD" app',
+    // A mounted folder is not searched, whatever reads the output.
+    'docker run --rm -v .:/app app npx eslint --format unix src | xargs grep foo',
+    'docker run --rm -v ./deploy:/deploy app ls /deploy | xargs cat',
+    // The `-v` of a program run in the container, and the commands whose `-v` takes no value.
+    'docker exec web grep -v ".env: skipped" /var/log/app.log',
+    'docker compose exec app grep -rv "server.key: ok" /var/log',
+    'docker rm -v web', 'docker compose down -v', 'docker run -v', 'docker run --mount',
+    'npm run lint -- -v ".env: skipped"',
+    // Text that only mentions a mount.
+    'echo docker -v ./.env:/x', 'git commit -m "docker run -v ./.env:/x"',
+  ])('allows %s', (command) => allowedEverywhere(command))
+
+  it('says what to do instead, for a container command only', () => {
+    const file = /Give the operator the command to run, or start the app with dummy values\.$/
+    const folder = /Mount only the narrower folder the container needs, or give the operator the command to run\.$/
+    const reasons = (command: string) => Object.values(decisions(command)).map((r) => [command, r])
+    for (const command of ['docker run -v ./.env:/x app', 'docker run -v ./.env:/x -w "$PWD" app']) {
+      for (const r of reasons(command)) expect(r).toEqual([command, expect.stringMatching(file)])
+    }
+    for (const command of ['docker run -v ~/.claude:/c app', 'docker run -v ~/.dethernety:/c -w "$PWD" app']) {
+      for (const r of reasons(command)) expect(r).toEqual([command, expect.stringMatching(folder)])
+    }
+    for (const command of ['cat .env', 'cp -r ~/.claude /tmp/x']) {
+      for (const r of reasons(command)) expect(r).toEqual([command, expect.not.stringMatching(/the operator the command/)])
+    }
+  })
+})
+
 describe('the macOS keychain', () => {
   it('reads a long run of stars in time, and still refuses the line', () => {
     for (const n of [36, 4000]) {
-      const started = performance.now()
-      const d = decideSecretAccess(bash(`cat .env; ${'*'.repeat(n)}x`), env())
-      expect([n, d.deny, performance.now() - started < 50]).toEqual([n, true, true])
+      const judged = () => decideSecretAccess(bash(`cat .env; ${'*'.repeat(n)}x`), env())
+      expect([n, judged().deny, timed(judged) < 50]).toEqual([n, true, true])
     }
   })
 

@@ -629,6 +629,9 @@ function braced(text) {
  */
 const COMMAND_MAX_LENGTH = 32 * 1024
 
+/** The programs that mount a file of this machine into a container. */
+const CONTAINER_TOOLS = new Set(['docker', 'docker-compose', 'podman', 'podman-compose', 'nerdctl'])
+
 /**
  * Whether a shell command names a secret file or guarded configuration in any of its words, as written and with the
  * homes' variables (`vars`, from `guardedHomes`) written as their values; or prints a secret from the macOS keychain.
@@ -638,7 +641,10 @@ function commandNamesGuarded(command, codexHome, claudeConfig, vars) {
   if (typeof command === 'string' && command.length > COMMAND_MAX_LENGTH) return true
   if (commandRunsKeychainSecret(command, vars)) return true
   const readings = [command, ...(typeof command === 'string' ? expansions(command, vars) : [])].map(commandWords)
-  return readings.flat().some((w) => namesSecret(w) || namesGuardedConfig(w, codexHome, claudeConfig))
+  const words = readings.flat()
+  // A container's mount names a file before a `:` or among `,` (`./.env:/run/x`, `source=./.env,target=/x`).
+  const mounted = words.some((w) => CONTAINER_TOOLS.has(w.replace(/^.*\//, ''))) ? words.flatMap((w) => w.split(/[:,]/)).map((w) => w.slice(w.lastIndexOf('=') + 1)) : []
+  return [...words, ...mounted].some((w) => namesSecret(w) || namesGuardedConfig(w, codexHome, claudeConfig))
 }
 
 /**
@@ -687,7 +693,7 @@ function patchTouchesGuarded(text, codexHome, claudeConfig) {
   return paths.some((p) => !p || namesSecret(p) || namesGuardedConfig(p, codexHome, claudeConfig))
 }
 
-return { SECRET_SUFFIXES, SECRET_PATHS, SECRET_EXCEPTIONS, GUARDED_CONFIG, GUARDED_DIRS, globMatches, pathGlobMatches, withoutTrailingSlashes, namesSecret, guardedHomes, namesGuardedConfig, aliasedPath, commandWords, securityPrintsSecret, namesSecurity, keychainNames, keychainSecretInWords, buildsSubcommand, COMMAND_PREFIXES, COMMAND_MAX_LENGTH, commandNamesGuarded, commandRunsKeychainSecret, patchPaths, patchTouchesGuarded }
+return { SECRET_SUFFIXES, SECRET_PATHS, SECRET_EXCEPTIONS, GUARDED_CONFIG, GUARDED_DIRS, globMatches, pathGlobMatches, withoutTrailingSlashes, namesSecret, guardedHomes, namesGuardedConfig, aliasedPath, commandWords, securityPrintsSecret, namesSecurity, keychainNames, keychainSecretInWords, buildsSubcommand, COMMAND_PREFIXES, COMMAND_MAX_LENGTH, CONTAINER_TOOLS, commandNamesGuarded, commandRunsKeychainSecret, patchPaths, patchTouchesGuarded }
 })()
 
 // dethereal-opencode-plugin: the installer recognises this file by this line.

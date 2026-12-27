@@ -31,10 +31,14 @@ export function* allJoined(pieces: readonly string[], length: number, prefix = '
   if (length > 0) for (const p of pieces) yield* allJoined(pieces, length - 1, prefix + p)
 }
 
-/** How long `run` takes, in milliseconds, after one call to warm it up. */
+/**
+ * The processor time `run` uses, in milliseconds, after one call to warm it up: other work on the machine does not
+ * count, as it would on the clock. Not for a test of waiting, which uses none.
+ */
 export function timed(run: () => unknown): number {
   run()
-  const started = performance.now()
+  const before = process.cpuUsage()
   run()
-  return performance.now() - started
+  const { user, system } = process.cpuUsage(before)
+  return (user + system) / 1000
 }

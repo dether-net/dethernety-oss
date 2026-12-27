@@ -10,7 +10,7 @@ import { rawEventFrom, type RawEvent } from '../config-guard.js'
 import { runCli } from '../index.js'
 import { POWERSHELL_MAX_LENGTH, powerShellFinding, powerShellParts } from '../powershell-names.js'
 import { decideSecretAccess, type SecretGuardEnv } from '../secret-guard.js'
-import { crafted } from '../../test-setup/crafted-input.js'
+import { crafted, timed } from '../../test-setup/crafted-input.js'
 
 const HOME = '/home/dev'
 // No project root, and a folder that does not exist: the text alone decides.
@@ -120,19 +120,10 @@ describe('a PowerShell call the guard cannot judge is refused', () => {
 })
 
 describe('a PowerShell command is judged in time linear in its length', () => {
-  // The processor time this process uses, in milliseconds, after one call to warm up: other work on the machine does not
-  // count, as it would on the clock.
-  const used = (run: () => unknown) => {
-    run()
-    const before = process.cpuUsage()
-    run()
-    const { user, system } = process.cpuUsage(before)
-    return (user + system) / 1000
-  }
   // Growth over a fourfold length, not a bound on the time: linear gives 4, quadratic 16. Small times are floored, so
   // noise does not read as growth.
   const grows = (unit: string, head = '') => {
-    const best = (length: number) => Math.min(...[0, 1, 2].map(() => used(() => powershell(crafted(length, unit, head)))))
+    const best = (length: number) => Math.min(...[0, 1, 2].map(() => timed(() => powershell(crafted(length, unit, head)))))
     return best(64 * 1024) / Math.max(best(16 * 1024), 5)
   }
 
