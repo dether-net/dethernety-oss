@@ -146,7 +146,7 @@ vi.mock('@/components/DataFlow/DataFlowBackground.vue', async () => {
     default: {
       name: 'DataFlowBackground',
       props: ['openSettings', 'modelId', 'modelName', 'freshlyCreatedId', 'requestedTab', 'requestedTabElement', 'requestedData', 'backDismissed'],
-      emits: ['open-flow', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'update:open-settings', 'open-model', 'edit-model', 'open-holdings', 'update:snackBar'],
+      emits: ['open-flow', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'update:open-settings', 'open-model', 'edit-model', 'open-holdings', 'open-zoning', 'update:snackBar'],
       setup: () => ({ rail }),
       template: `<div class="background-stub">
         <div v-if="modelId" aria-label="${BACK_FOCUS.modelSettingsLabel}" role="button" tabindex="0" />
@@ -798,6 +798,20 @@ describe('DataFlow — Data holdings, from a link, from the rail and back', () =
     expect(backBar(w).exists()).toBe(false)
     await background(w).vm.$emit('requested-tab-applied')
     await background(w).vm.$emit('open-flow', 'gone')
+    await flushPromises()
+    expect(background(w).props('requestedTab')).toBeNull()
+    expect(shared(w).text()).toContain('The linked element is not in this model.')
+  })
+
+  it('opens a boundary named in the Zoning overview on its Zoning tab, and says when it is gone', async () => {
+    const w = await open({})
+    await background(w).vm.$emit('open-zoning', 'dmz')
+    await flushPromises()
+    expect(store.selectedItem).toMatchObject({ id: 'dmz' })
+    expect(background(w).props()).toMatchObject({ openSettings: true, requestedTab: 'zoning', requestedTabElement: 'dmz' })
+    expect(live(w).text()).toBe('Opened dmz’s Zoning tab.')
+    await background(w).vm.$emit('requested-tab-applied')
+    await background(w).vm.$emit('open-zoning', 'gone')
     await flushPromises()
     expect(background(w).props('requestedTab')).toBeNull()
     expect(shared(w).text()).toContain('The linked element is not in this model.')

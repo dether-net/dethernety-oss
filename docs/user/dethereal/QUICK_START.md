@@ -171,7 +171,7 @@ You can pause at the end of any part and go on later with `/dethereal:interview 
 
 Open the platform in your browser (`http://127.0.0.1:3000`, or your platform URL) and find the model. From a repository, it's there once you answered `push`. From an interview, it's there once a save went through; if you chose to keep the model on this computer, ask the interview for a save first. Run the Threat Report on an interview model once you have signed it off: until then its description says `in progress: an interview not yet signed off`, so nobody analyses a half-built model by mistake.
 
-Open the model, then run the **Threat Report**: click **Analyses** (the sparkle icon), **New Analysis**, **Threat Report**, **Run**, then **View results**.
+Open the model, then run the **Threat Report**: click **Analyses** (the sparkle icon), **New analysis**, **Threat Report**, **Run**, then **View results**.
 
 For the details, see the platform [Quick Start — Run the Threat Report](../QUICK_START.md#run-the-threat-report) and [Reading the Report](../threat-report/READING_THE_REPORT.md).
 

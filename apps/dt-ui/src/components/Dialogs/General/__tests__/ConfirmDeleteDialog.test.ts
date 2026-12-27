@@ -10,6 +10,8 @@ import exposureDialogSource from '@/components/Dialogs/DataFlow/ExposureDialog.v
 import controlDialogSource from '@/components/Dialogs/Control/ControlDialog.vue?raw'
 import counterMeasureDialogSource from '@/components/Dialogs/Control/CounterMeasureDialog.vue?raw'
 import settingsWindowSource from '@/components/DataFlow/SettingsWindow.vue?raw'
+import attributesDialogSource from '@/components/DataFlow/AttributesDialog.vue?raw'
+import modelDialogSource from '@/components/Dialogs/Model/ModelDialog.vue?raw'
 
 /** The shared confirm: a question with one confirming answer, and a way to cancel it. */
 
@@ -55,20 +57,18 @@ describe('the confirm dialog', () => {
   })
 })
 
-describe('the discard question, wherever it is asked', () => {
-  // Its answers are static attributes of each template, so the templates themselves are read.
-  const discardQuestions = (source: string): string[] =>
-    [...source.matchAll(/<ConfirmDeleteDialog\b[^>]*?\/>/g)]
-      .map(match => match[0])
-      .filter(tag => tag.includes('title="Discard unsaved changes?"'))
-
-  it('offers Discard and Keep Editing by name, in each of the five dialogs that ask it', () => {
-    const sources = [dataDialogSource, exposureDialogSource, controlDialogSource, counterMeasureDialogSource, settingsWindowSource]
-    const questions = sources.flatMap(discardQuestions)
-    expect(questions).toHaveLength(5)
-    for (const tag of questions) {
-      expect(tag).toMatch(/\bconfirm-label="Discard"/)
-      expect(tag).toMatch(/\bcancel-label="Keep Editing"/)
+describe('the question about unsaved changes, wherever it is asked', () => {
+  // The templates themselves are read.
+  it('is the shared prompt, which offers to save too, and never this confirm', () => {
+    const sources = [
+      dataDialogSource, exposureDialogSource, controlDialogSource, counterMeasureDialogSource, settingsWindowSource,
+      modelDialogSource, attributesDialogSource,
+    ]
+    for (const source of sources) {
+      const prompts = [...source.matchAll(/<UnsavedChangesPrompt\b[\s\S]*?\/>/g)].map(match => match[0])
+      expect(prompts).toHaveLength(1)
+      for (const answer of ['@discard=', '@keep-editing=', '@save-and-close=']) expect(prompts[0]).toContain(answer)
+      expect(source).not.toContain('Discard unsaved changes?')
     }
   })
 })

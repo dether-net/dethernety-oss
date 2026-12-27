@@ -13,7 +13,7 @@ tags: ['data-items', 'data-tab', 'attach', 'how-to']
 
 Every element's settings window has a **Data** tab. It lists the model's data items and shows, with a tick, which of them this element handles. From there you create new data items and attach existing ones.
 
-![The Data tab of the store Customer database. Along the top are a search field, the switch with All selected beside Related and Own, and a round plus button. The table below has Name, Description and Class columns. Customer records is ticked; Payment card data, Session tokens and Order history are not. The Class column shows a "Customer & Perso…" chip, "No class", and an "Authentication T…" chip. The pager at the bottom reads Items per page 5 and 1–5 of 9.](../images/data-items/data-tab.webp)
+![The Data tab of the store Customer database. Along the top are a search field, the switch with All selected beside Related and Own, a "1 not recorded" button, and a New data item button. The table below has Name, Description, Class and Encryption at rest columns. Customer records and Order history are ticked; Payment card data and Session tokens are not. Encryption at rest reads Storage for Customer records and Not recorded, outlined, for Order history. The pager at the bottom reads Items per page 5 and 1–4 of 4.](../images/data-items/data-tab.webp)
 
 ## When to use it
 
@@ -27,15 +27,15 @@ Open the element's settings: double-click a component, a boundary or a data flow
 
 ## Add a new data item
 
-1. On the **Data** tab, click the round **+** button (**New data item**) at the right of the toolbar.
-2. The **Create New Data Entity** dialog opens on its **General** tab. Enter a **Name** (required) and, optionally, a **Description**.
+1. On the **Data** tab, click **New data item** at the right of the toolbar. In a narrow window the button reads **New**.
+2. The **New data item** dialog opens on its **General** tab. Enter a **Name** (required) and, optionally, a **Description**.
 
-   ![The Create New Data Entity dialog on its General tab. Name reads Shipping addresses and Description reads "Delivery addresses entered at checkout." Below them, Sensitivity and Origin read Unclassified, Credential reads Unknown, Regulatory flags is empty, and Must stay secret for and Secret until read Not recorded. A Class search field is on the right, with no class picked. At the bottom right are Revert and Save.](../images/data-items/new-data-item.webp)
+   ![The New data item dialog on its General tab. Name reads Shipping addresses and Description reads "Delivery addresses entered at checkout." Below them, Sensitivity and Origin read Unclassified, Credential reads Unknown, Regulatory flags is empty, and Must stay secret for and Secret until read Not recorded. The Class box on the right has a search field with a list of classes under it, and no class picked. At the bottom right are Revert, Cancel and Create.](../images/data-items/new-data-item.webp)
 
 3. Optionally, classify it now: **Sensitivity**, **Regulatory flags**, **Origin** and **Credential** (see [Classifying Data Items](../COMPONENT_CONFIGURATION_GUIDE.md#classifying-data-items)). Then pick its class in the **Class** field on the right (see [Edit, classify and delete a data item](./EDITING_DATA_ITEMS.md#pick-or-change-the-class)).
-4. Click **Save**, the disk button at the bottom right.
+4. Click **Create** at the bottom right.
 
-The new data item is attached to the element you created it from. The dialog stays open, now for editing, and gains a **Controls** tab.
+The new data item is attached to the element you created it from. The dialog stays open, now for editing, and gains a **Controls** tab. When the item has a class, you can answer its questions from the **Attributes** tab.
 
 ## Attach a data item to an element
 
@@ -57,7 +57,7 @@ To narrow a long list, type in **Search**. It matches the item's name, descripti
 1. Clear the item's box.
 2. A confirmation asks first, for example *Remove data item 'Session tokens' from this element?* The box stays ticked while it asks.
 
-   ![The Remove data item confirmation over the Data tab of the process Web server, asking "Remove data item 'Session tokens' from this element?", with Cancel and Remove. Behind it, Session tokens is still ticked.](../images/data-items/detach-confirm.webp)
+   ![The Remove data item confirmation, asking "Remove data item 'Session tokens' from this element?", with Cancel and Remove.](../images/data-items/detach-confirm.webp)
 
 3. Click **Remove**. The box clears. The data item stays in the model; it is no longer attached to this element.
 
@@ -81,7 +81,7 @@ To narrow a long list, type in **Search**. It matches the item's name, descripti
 | A data item you know exists is not in the list | The **Related** or **Own** view hides items this element and its neighbours do not hold, or the search filters it out | Switch to **All**, and clear **Search** |
 | A ticked item is not on the first page | The list pages five items at a time by default | Use the pager's arrows, or choose a larger **Items per page** |
 | The detach confirmation says *Holding details could not be checked; removing it may delete recorded values* | The platform could not be asked what is recorded for this holding | Click **Try again** in the confirmation. If it still fails, cancel, or remove it with **Remove and delete values**, knowing that any recorded details go with it |
-| **Save** does nothing in the Create New Data Entity dialog | The name is empty | Enter a name |
+| **Create** is disabled in the **New data item** dialog | The hint beside it says why: the name is empty (*Give it a name to save it*), or **Secret until** is not a year from 2000 to 2100 (*Correct the year to save it*) | Enter a name, or correct or empty the year |
 | A new data item does not appear on another element | Creating an item attaches it only to the element you created it from | Open the other element's **Data** tab and tick the item |
 
 ## Related

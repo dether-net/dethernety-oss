@@ -491,7 +491,7 @@ singleton-dialog pattern backs data item classification.
 `<ClassifyDataItemDialog>` (`components/Dialogs/DataFlow/ClassifyDataItemDialog.vue`)
 mounted once in `layouts/default.vue`. The dialog is the platform's own: the same
 class picker the Data dialog uses, with similarity suggestions from the item's name
-and description and a **Browse all classes** sheet. It binds the class the person
+and description and a dialog that browses all the classes. It binds the class the person
 picks.
 
 ```typescript

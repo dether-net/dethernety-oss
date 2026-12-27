@@ -236,7 +236,7 @@ describe('a data item delete', () => {
       link('S1', 'd2', { [LEVEL]: 'high' }),
     ])
     const w = await mountDialog({ mode: 'delete', itemIds: ['d1'] })
-    expect(w.find('.unlink-question').text()).toBe('Are you sure you want to delete this Data Item: Card?')
+    expect(w.find('.unlink-question').text()).toBe('Delete Card from the model? This cannot be undone.')
     expect(w.find('.unlink-summary').text()).toBe('4 recorded values on 3 elements')
     // The root first, then the editor's order, as the store lists holdings.
     expect(w.findAll('.unlink-holder').map(group => group.find('span').text())).toEqual(['Root', 'Payments', 'Ledger'])

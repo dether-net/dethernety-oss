@@ -24,9 +24,9 @@ Security analysis in Dethernety is provided entirely by modules. The core platfo
 
 **One analysis type: Threat Report.** It comes from the `dethernety-threat-report` module and is a read-only posture snapshot over an existing model — a set of graph queries, not an AI run. It asks no questions, streams no reasoning, and adds nothing to your model. Its output is the interactive report documented in [Threat Report](threat-report/README.md).
 
-**The `dethernety-general` module contributes no analysis type at all.** Its Rego policies do evaluate your model — that is what derives exposures and countermeasures — but they run against an element's attributes as you configure them, continuously, and surface on the element's **Exposures** tab. That is a different mechanism from an analysis run, and it never appears in the **New Analysis** menu. See [Understanding Security Exposures](COMPONENT_CONFIGURATION_GUIDE.md#understanding-security-exposures).
+**The `dethernety-general` module contributes no analysis type at all.** Its Rego policies do evaluate your model — that is what derives exposures and countermeasures — but they run against an element's attributes as you configure them, continuously, and surface on the element's **Exposures** tab. That is a different mechanism from an analysis run, and it never appears in the **New analysis** menu. See [Understanding Security Exposures](COMPONENT_CONFIGURATION_GUIDE.md#understanding-security-exposures).
 
-So on a stock OSS install, the **New Analysis** menu offers exactly one entry. Additional modules add specialized analysis types — compliance checks, framework-specific assessments, AI-assisted evaluation — and everything below that describes AI behaviour applies only when such a module is installed.
+So on a stock OSS install, the **New analysis** menu offers exactly one entry. Additional modules add specialized analysis types — compliance checks, framework-specific assessments, AI-assisted evaluation — and everything below that describes AI behaviour applies only when such a module is installed.
 
 **What analysis gives you:**
 - Find security issues you might miss in manual review
@@ -39,15 +39,17 @@ So on a stock OSS install, the **New Analysis** menu offers exactly one entry. A
 ### Creating an analysis
 
 1. **Open your model** in the data flow editor (click its tile in the Browser).
-2. **Click the sparkle button** on the canvas toolbar — its tooltip reads **Analyses**. The Analyses dialog opens, listing this model's analyses. (The same list is the **Analysis** tab of the Model dialog.)
-3. **Click "New Analysis"**. This button *is* the type menu — it opens a list with **one entry per analysis type** your installed modules provide.
+2. **Click the sparkle button** on the canvas toolbar — its tooltip reads **Analyses**. A dialog titled **Analyses of** and the model's name opens, listing this model's analyses.
+3. **Click "New analysis"**. This button *is* the type menu — it opens a list with **one entry per analysis type** your installed modules provide.
 4. **Click the type you want.** The analysis is created immediately and appears as a new row.
 5. **Click "Run"** in that row to start it.
 
+![The "Analyses of E-commerce Platform" dialog. The New analysis button is at the top right. The table has one row, a Threat Report, with when it was created and updated, the status Done, the View results button, and the overflow menu.](images/analysis/analyses-dialog.webp)
+
 **You are never asked for a name or a description.** The new analysis takes the analysis type's own name for both — a Threat Report analysis is called *Threat Report*. Renaming is a separate, later step:
 
-- Click the **Name** cell in the row and type over it; press Enter or click away to save.
-- Or open the row's **overflow menu** (⋮) and choose **Rename** or **Edit description**.
+1. Open the row's **overflow menu** (⋮) and choose **Rename** or **Edit description**.
+2. Type the new text. Click away to save it, or press Esc to cancel. For a name, Enter saves too.
 
 Do it early. Give the run a name that says what it was for — *Pre-release review, March* — before you accumulate five rows all called *Threat Report*.
 
@@ -59,11 +61,11 @@ Each row shows a **phase**, not a raw status, and the row's single primary butto
 |-------|---------------|----------------|
 | **Ready** | Created, never run — or run, with no result stored | **Run** |
 | **Working** | A run is in progress | **View progress** |
-| **Paused** | The run has stopped and is waiting on you | **Answer** (badged) |
+| **Paused** | The run has stopped and is waiting on you | **Answer** (with a dot) |
 | **Done** | A run finished and produced a result | **View results** |
 | **Failed** | The run errored — hover the status for the reason | **Retry** |
 
-**Done, not "idle".** A finished analysis reads **Done** and offers **View results**; a never-run one reads **Ready**. Beside the primary button, a **trash** button deletes the analysis — it is hidden while a run is in flight (Working or Paused). The overflow menu adds **Re-run** once an analysis has run at least once.
+**Done, not "idle".** A finished analysis reads **Done** and offers **View results**; a never-run one reads **Ready**. The overflow menu (⋮) holds the rest: **Re-run** once a run is Done or Failed, and **Delete**, which asks first and is hidden while a run is in flight (Working or Paused).
 
 **Progress and questions are module capabilities.** Clicking **View progress** opens the **Analysis Flow** dialog, which lists the messages the running module streams back, newest first — for an AI module that is its reasoning trail; for a module that streams nothing, it says *Waiting for analysis responses...*. If a module pauses a run to ask you something, the row goes to **Paused** and a question dialog is offered; answering it resumes the run.
 
@@ -71,7 +73,7 @@ Neither surface does anything for the OSS **Threat Report** analysis, which runs
 
 ### What modules can offer
 
-What appears in the **New Analysis** menu depends entirely on which modules are installed. A module might provide one analysis type or several:
+What appears in the **New analysis** menu depends entirely on which modules are installed. A module might provide one analysis type or several:
 
 - Quick vulnerability scans based on component configuration
 - AI-assisted threat evaluation with interactive Q&A

@@ -1,9 +1,8 @@
 // main.ts - Updated for composable approach
-import { createApp, h, provide } from 'vue'
+import { createApp, h } from 'vue'
 import App from './App.vue'
 import { registerPlugins } from '@/plugins'
-import { DefaultApolloClient } from '@/plugins/apolloComposable'
-import apolloClient, { initializeApolloClient } from '@/plugins/apolloClient'
+import { initializeApolloClient } from '@/plugins/apolloClient'
 import * as VueRuntime from 'vue'
 import { ModuleLoader } from './services/ModuleLoader'
 import { useAuthStore } from '@/stores/authStore'
@@ -14,12 +13,7 @@ import { isConfigUnavailable, mountConfigUnavailable } from '@/plugins/configUna
 import '@xyflow/vue/style.css'
 import '@/styles/main.scss'
 
-const app = createApp({
-  setup () {
-    provide(DefaultApolloClient, apolloClient)
-  },
-  render: () => h(App),
-})
+const app = createApp({ render: () => h(App) })
 
 // The page the person opened, before the router's first navigation can move the address: a retry after a failed start
 // returns here.

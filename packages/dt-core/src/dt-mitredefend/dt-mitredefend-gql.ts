@@ -48,9 +48,24 @@ export const GET_MITRE_DEFEND_TECHNIQUE = gql`
     mitreDefendTechniques(
       where: {d3fendId: { eq: $d3fendId}})
     {
+      id
       name
       description
       uri
+      d3fendId
+      tactics {
+        name
+      }
+      parentTechnique {
+        id
+        name
+        d3fendId
+      }
+      subTechniques {
+        id
+        name
+        d3fendId
+      }
     }
   }
 `

@@ -47,8 +47,8 @@ Before you can generate a useful report, you need:
 The Threat Report appears as an analysis class named **Threat Report** in any model's **Analyses** dialog. Creating it follows the same flow as any other analysis, with one extra step: you **run** it to compute the snapshot.
 
 1. **Open your model.** Click the model in the Browser to open it in the Data Flow Editor.
-2. **Open the Analyses dialog.** On the canvas rail down the left of the editor, click the **Analyses** button (the sparkle icon). A dialog titled `Analysis: <your model's name>` opens, listing this model's analyses.
-3. **Create the report.** From the **New Analysis** menu, choose **Threat Report**. A row appears in the analyses table with the status **Ready** and a single **Run** button. That row is a standing report instance attached to your model — it holds no snapshot yet.
+2. **Open the Analyses dialog.** On the canvas rail down the left of the editor, click the **Analyses** button (the sparkle icon). A dialog titled `Analyses of <your model's name>` opens, listing this model's analyses.
+3. **Create the report.** From the **New analysis** menu, choose **Threat Report**. A row appears in the analyses table with the status **Ready** and a single **Run** button. That row is a standing report instance attached to your model — it holds no snapshot yet.
 4. **Generate the snapshot.** Click **Run**. The button shows a spinner while the report reads your model and stores a point-in-time snapshot.
 5. **Open the report.** The table refreshes every few seconds; when the snapshot lands the row's status turns **Done** and its button becomes **View results**. Click it to open the report.
 
@@ -56,7 +56,7 @@ The Threat Report appears as an analysis class named **Threat Report** in any mo
 
 When the report opens, the banner reads `Reflects the model as of <date and time>` with a green **Fresh** marker, and a summary line such as `12 components · 4 boundaries` sits above the tabs. That's your confirmation the report generated successfully.
 
-> **Note:** Generating reads the model but never modifies it. If generation fails, any previous snapshot is left untouched: the row goes to **Failed** (hover its status chip for the reason) and offers **Retry**. If you recreate from inside the report, the report says `Snapshot generation failed. The previous snapshot is unchanged.`
+> **Note:** Generating reads the model but never modifies it. If generation fails, any previous snapshot is left untouched: the row goes to **Failed** (hover its status for the reason) and offers **Retry**. If you recreate from inside the report, the report says `Snapshot generation failed. The previous snapshot is unchanged.`
 
 ### If the model is too large for the report
 

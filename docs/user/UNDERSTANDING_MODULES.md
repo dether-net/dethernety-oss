@@ -68,7 +68,7 @@ Severity, status, owner and due date are on every issue, whatever its class. See
 
 Modules can provide analysis types that appear in a model's **Analyses** dialog, opened from the canvas toolbar in the data flow editor. These define the analysis workflow, including what questions to ask, what data to evaluate, and how to structure results.
 
-Analysis is entirely module-supplied — a deployment with no analysis-providing module installed has an empty **New Analysis** menu. The OSS distribution ships exactly one: the [Dethernety Threat Report](#dethernety-threat-report).
+Analysis is entirely module-supplied — a deployment with no analysis-providing module installed has an empty **New analysis** menu. The OSS distribution ships exactly one: the [Dethernety Threat Report](#dethernety-threat-report).
 
 ## Where the Classes You Can Pick Come From
 
@@ -84,10 +84,10 @@ The picker never shows you the whole catalogue at once. It narrows by:
 
 - **The element you are classifying**: a component picker offers component classes, a boundary picker offers boundary classes, a data flow picker offers data flow classes, and the Data dialog offers data classes
 - **The component's type**: every component class is written for exactly one of **Process**, **Store**, or **External Entity**, and is never offered to a component of another type
-- **What you type**: the picker searches the catalogue by name, and on a deployment with an embedding backend also matches semantically against the element's name and description
-- **The facets you choose**: the **Browse classes** drawer has **Category** and **Module** chips you can use to narrow the catalogue yourself
+- **What you type**: the picker searches the catalogue by name, and on a deployment with an embedding backend also by meaning. Before you type, it suggests classes from the element's name and description
+- **The filters you choose**: the **Choose a class** dialog, which **Browse all classes** opens, has **Category** and **Module** filters you can use to narrow the catalogue yourself
 
-The dropdown also offers **Recently used in this model**. That list is a convenience kept in your own browser — it is not a property of the model and it does not restrict what else you can pick.
+The picker also offers **Recently used in this model**. That list is a convenience kept in your own browser — it is not a property of the model and it does not restrict what else you can pick.
 
 The full picker workflow is in [How an Element Gets Its Class](COMPONENT_CONFIGURATION_GUIDE.md#how-an-element-gets-its-class).
 
@@ -175,9 +175,9 @@ The OSS distribution ships with six modules. Dethernety General provides the cla
 | **Dethernety Hidden Edges** | `dethernety-hidden-edges` | Proposed inferred attack paths for review, and the four **Hidden Edge** data flow classes an accepted one is recorded with |
 | **Dethernety Graph Tools** | `dethernety-graph-tools` | Read-only graph queries over a model — reach, shortest routes and choke points — for API clients and other modules |
 
-The **identifier** is the name the platform uses, and the name to quote when asking an operator whether something is installed. A module that provides classes also appears under it on the **Module** facet chips in the **Browse classes** drawer.
+The **identifier** is the name the platform uses, and the name to quote when asking an operator whether something is installed. A module that provides classes also appears under it in the **Module** filter of the **Choose a class** dialog.
 
-MITRE Frameworks is the odd one out: it is a **data pack** rather than a running module. It loads the ATT&CK, ATLAS and D3FEND content into the graph, provides no classes and no logic of its own, and so never appears as a facet chip — but everything that maps a finding or a countermeasure to a framework depends on it having been loaded.
+MITRE Frameworks is the odd one out: it is a **data pack** rather than a running module. It loads the ATT&CK, ATLAS and D3FEND content into the graph, provides no classes and no logic of its own, and so never appears in that filter — but everything that maps a finding or a countermeasure to a framework depends on it having been loaded.
 
 ### Dethernety General
 The default class-providing module:
@@ -193,10 +193,10 @@ Provides pre-loaded MITRE ATT&CK, ATLAS and D3FEND data:
 - Attack technique definitions
 - Defensive technique mappings
 - Framework relationship data used by analysis and countermeasure generation
-- MITRE ATLAS techniques, tactics, mitigations and case studies for attacks on AI-enabled systems, linked to the ATT&CK techniques they cite. ATLAS is loaded but not yet offered in the technique picker.
+- MITRE ATLAS techniques, tactics, mitigations and case studies for attacks on AI-enabled systems, linked to the ATT&CK techniques they cite. You can pick ATLAS techniques for an exposure of your own, and ATLAS techniques and mitigations for a countermeasure of your own.
 
 ### Dethernety Threat Report
-Contributes **one analysis type — "Threat Report"** — and the report it renders. It is the only analysis type the OSS distribution ships, and therefore the only entry in a stock deployment's **New Analysis** menu.
+Contributes **one analysis type — "Threat Report"** — and the report it renders. It is the only analysis type the OSS distribution ships, and therefore the only entry in a stock deployment's **New analysis** menu.
 
 - It provides **no classes and no policies**. Nothing it does changes what you can classify an element with.
 - It runs **no AI**: running it computes a point-in-time **snapshot** of the model with graph queries, asks no questions, and streams no reasoning.
@@ -246,7 +246,7 @@ These are decisions about the deployment rather than about one model, so they ar
 ### Working with a Large Catalogue
 - **Install only what is needed**: every installed module adds to the one catalogue every model searches, so unused modules make the picker noisier for everyone on the deployment
 - **Focus on your technology stack**: prefer modules that match your actual systems
-- **Filter rather than scroll**: use the **Category** and **Module** facets in the **Browse classes** drawer to cut a large catalogue down to what you are looking for
+- **Filter rather than scroll**: use the **Category** and **Module** filters in the **Choose a class** dialog to cut a large catalogue down to what you are looking for
 - **Review what is installed periodically**: as your architecture evolves, ask for modules that cover it — and for ones you no longer model against to be removed
 
 ## Module Impact on Analysis

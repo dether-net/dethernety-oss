@@ -25,6 +25,8 @@ Open the **Residual Risk** tab. At the top you'll see a summary line such as:
 37 findings · 28 open · 9 dispositioned · 2 stale
 ```
 
+![The Residual Risk tab. Filter chips for bands, finding source, review state, and element type are at the top. Below, findings are grouped by element, each row showing a band, score, finding name, MITRE technique chips, vector, source, and the Affirm, Dispose, Customize, and Issue actions.](../images/first-model/threat-report-residual-risk.webp)
+
 Two parts of that line are conditional. Before you record your first decision it spells the situation out — `28 open · 0 dispositioned — none dispositioned yet` — and the `· N stale` segment appears only when at least one recorded decision has gone stale.
 
 Below it, findings are organized **per element**. Each element with at least one finding gets its own group, headed by the element's name (a dotted link — click it to open the **Component Profile**), its type, and a per-element count such as `5 open · 2 dispositioned`. Elements with open findings are sorted to the top, worst score band first, so the work that needs attention rises.

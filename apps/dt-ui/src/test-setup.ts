@@ -16,10 +16,15 @@
  * onUserConsoleLog was pending", with every test green.
  *
  * Every other Vue warning is still printed, formatted as Vue formats it.
+ *
+ * THE DIALOG FRAME IS ALWAYS RENDERED, in a shallow mount too: the banner, the body box and the foot hold a dialog's own
+ * content and buttons in their slots, which a stub would drop.
  */
 import { config } from '@vue/test-utils'
 
-const UNRESOLVED = 'Failed to resolve component:'
+config.global.stubs = { ...config.global.stubs, DialogBanner: false, DialogBody: false, DialogFoot: false }
+
+const UNRESOLVED ='Failed to resolve component:'
 
 config.global.config.warnHandler = (msg, _instance, trace) => {
   if (msg.startsWith(UNRESOLVED)) return

@@ -138,16 +138,16 @@ describe('the dialog', () => {
   it('holds on while dirty, and marks its title, the mark named for a screen reader', async () => {
     await mountDialog()
     expect(dialog().find('[role="dialog"]').attributes('persistent')).toBe('false')
-    expect(dialog().find('.holdings-dirty').exists()).toBe(false)
+    expect(dialog().find('.dialog-banner-dirty').exists()).toBe(false)
     await dirty()
     expect(dialog().find('[role="dialog"]').attributes('persistent')).toBe('true')
-    expect(dialog().find('.holdings-dirty').attributes('aria-label')).toBe('Unsaved changes')
+    expect(dialog().find('.dialog-banner-dirty').attributes('aria-label')).toBe('Unsaved changes')
   })
 
   it('cuts a long title on one line, with its whole text as a tooltip', async () => {
     dialogProps = { modelName: 'A model with a very long name indeed' }
     await mountDialog()
-    const title = dialog().find('.holdings-title')
+    const title = dialog().find('.dialog-banner-title')
     expect(title.classes()).toContain('text-truncate')
     expect(title.attributes('title')).toBe('Data holdings · A model with a very long name indeed')
   })
@@ -174,7 +174,7 @@ describe('the list of what a save writes', () => {
     await editLink('S1', 'd1', 'high')
     await wrapper!.find('.mlv-save').trigger('click')
     await flushPromises()
-    expect(wrapper!.find('.lvr-title').text()).toBe('Save 3 holdings (3 changes)?')
+    expect(wrapper!.find('[id^="lvr-title"]').text()).toBe('Save 3 holdings (3 changes)?')
     expect(wrapper!.findAll('.lvr-group-toggle').map(g => g.text())).toEqual([
       'Level: Not recorded → High · 2 holdings',
       'Level: Recorded differently: Low, High → High · 1 holding',
@@ -201,7 +201,7 @@ describe('the list of what a save writes', () => {
     await wrapper!.find('.lvr-group-toggle').trigger('click')
     await wrapper!.findAll('.lvr-keep')[0].trigger('click')
     await flushPromises()
-    expect(wrapper!.find('.lvr-title').text()).toBe('Save 1 holding (1 change)?')
+    expect(wrapper!.find('[id^="lvr-title"]').text()).toBe('Save 1 holding (1 change)?')
   })
 
   it('sends one setLinkValues call with only the changed keys', async () => {
@@ -250,7 +250,7 @@ describe('every way out while holding details are unsaved', () => {
       }
       await wrapper!.find('.ifl-open').trigger('click')
     }, () => dialog().emitted('open-flow')?.length === 1 && closed()],
-    ['the close button', () => dialog().find('.holdings-close').trigger('click'), closed],
+    ['the close button', () => dialog().find('.dialog-banner-close').trigger('click'), closed],
     ['an outside click', async () => dialog().findComponent({ name: 'VDialog' }).vm.$emit('click:outside'), closed],
     ['Esc', () => dialog().find('[role="dialog"]').trigger('keydown', { key: 'Escape' }), closed],
     ['the overlay closing itself', async () => dialog().findComponent({ name: 'VDialog' }).vm.$emit('update:modelValue', false), closed],
@@ -308,7 +308,7 @@ describe('every way out while holding details are unsaved', () => {
   })
 
   it.each([
-    ['Close', {}, () => dialog().find('.holdings-close').trigger('click'), closed],
+    ['Close', {}, () => dialog().find('.dialog-banner-close').trigger('click'), closed],
     ['Back', { back: BACK }, () => dialog().find('.holdings-back').trigger('click'), () => router.currentRoute.value.path === '/elsewhere'],
     ['Open holder', {}, () => wrapper!.findAll('.mlv-holder-link')[0].trigger('click'), () => !!dialog().emitted('open-holder')],
   ] as const)('says %s was not done when a link was refused, and does nothing', async (name, props, act, ran) => {
@@ -328,7 +328,7 @@ describe('every way out while holding details are unsaved', () => {
   it('runs nothing after the list’s Back', async () => {
     await mountDialog()
     await dirty()
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     await button(wrapper!, 'Review and save…')!.trigger('click')
     await wrapper!.find('.lvr-back').trigger('click')
@@ -339,7 +339,7 @@ describe('every way out while holding details are unsaved', () => {
   it('judges every link written from the write, even when the read after it fails', async () => {
     await mountDialog()
     await dirty()
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     m.getLinkValues.mockRejectedValueOnce(new Error('offline'))
@@ -353,7 +353,7 @@ describe('every way out while holding details are unsaved', () => {
     await mountDialog()
     await dirty()
     await editLink('P1', 'd1', 'high')
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     expect(button(wrapper!, 'Review and save…')).toBeDefined()
     expect(wrapper!.find('.unsaved-detail').text()).toBe('2 holdings, 2 changes not saved')
@@ -367,7 +367,7 @@ describe('every way out while holding details are unsaved', () => {
     await wrapper!.find('.mlv-save').trigger('click')
     await wrapper!.find('.lvr-save').trigger('click')
     await flushPromises()
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     expect(prompted()).toBe(false)
     expect(closed()).toBe(false)
@@ -384,7 +384,7 @@ describe('every way out while holding details are unsaved', () => {
     await flushPromises()
     expect(wrapper!.find('.mlv-save').attributes('disabled')).toBeDefined()
     expect(wrapper!.find('.mlv-revert').attributes('disabled')).toBeDefined()
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     expect(button(wrapper!, 'Review and save…')!.attributes('disabled')).toBeDefined()
     expect(wrapper!.find('.unsaved-save-reason').text()).toBe('Holding details could not be read')
@@ -404,7 +404,7 @@ describe('a text and its code in the list of what a save writes', () => {
     await type(wrapper!, RICH_REASON, 'Handled upstream')
     await wrapper!.find('.mlv-save').trigger('click')
     await flushPromises()
-    expect(wrapper!.find('.lvr-title').text()).toBe('Save 1 holding (2 changes)?')
+    expect(wrapper!.find('[id^="lvr-title"]').text()).toBe('Save 1 holding (2 changes)?')
     expect(wrapper!.findAll('.lvr-group-toggle').map(g => g.text())).toEqual([
       'State: Not recorded → Skipped · 1 holding',
       'Reason: Not recorded → Handled upstream · 1 holding',
@@ -412,7 +412,7 @@ describe('a text and its code in the list of what a save writes', () => {
     await wrapper!.findAll('.lvr-group-toggle')[1].trigger('click')
     await wrapper!.find('.lvr-keep').trigger('click')
     await flushPromises()
-    expect(wrapper!.find('.lvr-title').text()).toBe('Save 1 holding (1 change)?')
+    expect(wrapper!.find('[id^="lvr-title"]').text()).toBe('Save 1 holding (1 change)?')
   })
 })
 
@@ -449,7 +449,7 @@ describe('counting changes', () => {
     await flushPromises()
     await pick(wrapper!, RICH_STATE, 'Skip')
     await type(wrapper!, RICH_REASON, 'Handled upstream')
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     expect(wrapper!.find('.unsaved-detail').text()).toBe('1 holding, 2 changes not saved')
   })
@@ -519,7 +519,7 @@ describe('Back to the editor, the Save line, focus in the list, and Try again', 
   it('runs the pending action when Keep current leaves nothing to save', async () => {
     await mountDialog()
     await dirty()
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     await button(wrapper!, 'Review and save…')!.trigger('click')
     await flushPromises()
@@ -568,7 +568,7 @@ describe('opened from a link', () => {
     expect(back.attributes('prepend-icon')).toBe('mdi-arrow-left')
     expect(back.element.closest('[data-tooltip]')?.getAttribute('data-tooltip')).toBe('Leave the editor')
     const buttons = dialog().findAll('button').map(b => b.element)
-    expect(buttons.indexOf(back.element as HTMLButtonElement)).toBeLessThan(buttons.indexOf(dialog().find('.holdings-close').element as HTMLButtonElement))
+    expect(buttons.indexOf(back.element as HTMLButtonElement)).toBeLessThan(buttons.indexOf(dialog().find('.dialog-banner-close').element as HTMLButtonElement))
   })
 
   it('takes one Back press for one step', async () => {
@@ -742,7 +742,7 @@ describe('a data item\'s own fields', () => {
     expect(year('d1').attributes('aria-invalid')).toBe('true')
     expect(wrapper!.find('.mlv-save').attributes('disabled')).toBeDefined()
     expect(wrapper!.find('.mlv-blocked').text()).toBe('Secret until of Card must be a whole number from 2000 to 2100.')
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     expect(wrapper!.text()).toContain('Secret until of Card must be a whole number from 2000 to 2100.')
     expect(button(wrapper!, 'Review and save…')!.attributes('disabled')).toBeDefined()
@@ -756,7 +756,7 @@ describe('a data item\'s own fields', () => {
     await flushPromises()
     await wrapper!.find('.mlv-save').trigger('click')
     await flushPromises()
-    expect(wrapper!.find('.lvr-title').text()).toBe('Save 2 items (2 changes)?')
+    expect(wrapper!.find('[id^="lvr-title"]').text()).toBe('Save 2 items (2 changes)?')
     // In the order the item's fields are listed.
     expect(wrapper!.findAll('.lvr-group-toggle').map(g => g.text())).toEqual([
       'Kept secret for: Not set → Over a year · 1 item',
@@ -765,7 +765,7 @@ describe('a data item\'s own fields', () => {
     await wrapper!.findAll('.lvr-group-toggle')[1].trigger('click')
     await wrapper!.find('.lvr-keep').trigger('click')
     await flushPromises()
-    expect(wrapper!.find('.lvr-title').text()).toBe('Save 1 item (1 change)?')
+    expect(wrapper!.find('[id^="lvr-title"]').text()).toBe('Save 1 item (1 change)?')
     expect((year('d1').element as HTMLInputElement).value).toBe('2040')
   })
 
@@ -789,12 +789,12 @@ describe('a data item\'s own fields', () => {
     await byItem()
     await setYear('d1', '2050')
     await dirty()
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     expect(wrapper!.find('.mlv-error').text()).toBe('')
     await button(wrapper!, 'Review and save…')!.trigger('click')
     await flushPromises()
-    expect(wrapper!.find('.lvr-title').text()).toBe('Save 1 holding and 1 item (2 changes)?')
+    expect(wrapper!.find('[id^="lvr-title"]').text()).toBe('Save 1 holding and 1 item (2 changes)?')
     const order: string[] = []
     m.setInstantiationAttributesWithStaleCount.mockImplementation(async () => { order.push('item'); return { success: true, staleFlippedCount: 0 } })
     m.setLinkValues.mockImplementation(async (_model: string, links: any[]) => { order.push('links'); return { written: links.length, refused: [], unsent: [] } })
@@ -812,7 +812,7 @@ describe('a data item\'s own fields', () => {
     await byItem()
     await setYear('d1', '2050')
     await dirty()
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     await button(wrapper!, 'Review and save…')!.trigger('click')
     await flushPromises()
@@ -1119,7 +1119,7 @@ describe('a data item\'s own fields: a failed read, errors and edge values', () 
     await flushPromises()
     expect(year('d1').attributes('aria-invalid')).toBe('true')
     expect(wrapper!.find('.mlv-save').attributes('disabled')).toBeDefined()
-    await dialog().find('.holdings-close').trigger('click')
+    await dialog().find('.dialog-banner-close').trigger('click')
     await flushPromises()
     await button(wrapper!, 'Discard')!.trigger('click')
     await flushPromises()

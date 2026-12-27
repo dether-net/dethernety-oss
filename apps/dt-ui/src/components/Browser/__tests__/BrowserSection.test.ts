@@ -75,7 +75,7 @@ describe('BrowserTile', () => {
       },
       global: { stubs: { ...stubs, 'v-tooltip': { template: '<div class="tip"><slot /></div>' } } },
     })
-    expect(w.findAll('.tile-fact').map(f => f.text().replace(/\s+/g, ' '))).toEqual(['2 issues (1 critical)', '1 risk'])
+    expect(w.findAll('.fact').map(f => f.text().replace(/\s+/g, ' '))).toEqual(['2 issues (1 critical)', '1 risk'])
     expect(w.findAll('.tip > div').map(d => d.text())).toEqual(['Shop', 'The web shop', '2 unfinished issues (1 critical)', '1 open risk'])
   })
 

@@ -1,181 +1,228 @@
 <script setup lang="ts">
+  // Moves a folder, a model or a control: Home and the folders in one list, the place it is in now marked and not
+  // offered. It only says where to; the host moves it.
+  import { computed, onMounted, ref, useId } from 'vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
   import { useFolderStore } from '@/stores/folderStore'
-  import type { Folder } from '@dethernety/dt-core'
+  import { folderHolding, folderTreeRows } from '@/utils/folderTree'
 
-  interface Props {
+  const props = withDefaults(defineProps<{
     show: boolean
-    currentFolderId?: string
-  }
+    kind: 'folder' | 'model' | 'control'
+    itemId: string
+    itemName: string
+    /** The host has unsaved edits, which the move saves too. */
+    savesEdits?: boolean
+    /** The move is running. */
+    moving?: boolean
+  }>(), { savesEdits: false, moving: false })
+  /** `root` for Home. */
+  const emit = defineEmits<{ close: [], move: [folderId: string] }>()
 
-  interface TreeItem {
-    id: string
-    title: string
-    children?: TreeItem[]
-    folder: Folder
-  }
-
-  const props = defineProps<Props>()
-  const showDialog = ref(props.show)
+  const HOME = 'root'
+  const titleId = `move-title-${useId()}`
   const folderStore = useFolderStore()
-  const emit = defineEmits<{(e: 'close'): void, (e: 'error', error: any): void, (e: 'move', folderId: string): void}>()
 
-  const cancelDialog = () => {
-    emit('close')
-  }
+  // Read again on opening: the list also says which folder a model or a control is in.
+  onMounted(() => { void folderStore.fetchFolders({ quiet: folderStore.folders.length > 0 }) })
 
-  const moveToFolder = (folderId: string) => {
-    emit('move', folderId)
-  }
-
-  const buildFolderTree = (folders: Folder[], excludeFolderId?: string): TreeItem[] => {
-    const folderMap = new Map<string, TreeItem>()
-    const rootItems: TreeItem[] = []
-
-    const filteredFolders = folders.filter(folder => {
-      if (folder.id === excludeFolderId) return false
-      if (excludeFolderId && isDescendantOf(folder, excludeFolderId, folders)) return false
-      return true
-    })
-
-    filteredFolders.forEach(folder => {
-      if (folder.id) {
-        folderMap.set(folder.id, {
-          id: folder.id,
-          title: folder.name as string,
-          children: [],
-          folder,
-        })
-      }
-    })
-
-    filteredFolders.forEach(folder => {
-      if (folder.id) {
-        const treeItem = folderMap.get(folder.id)
-        if (treeItem) {
-          if (folder.parentFolder?.id) {
-            const parent = folderMap.get(folder.parentFolder.id)
-            if (parent) {
-              parent.children = parent.children || []
-              parent.children.push(treeItem)
-            }
-          } else {
-            rootItems.push(treeItem)
-          }
-        }
-      }
-    })
-
-    return rootItems
-  }
-
-  const isDescendantOf = (folder: Folder, ancestorId: string, allFolders: Folder[]): boolean => {
-    let current = folder
-    while (current.parentFolder?.id) {
-      if (current.parentFolder.id === ancestorId) return true
-      current = allFolders.find(f => f.id === current.parentFolder?.id) || current
-      if (!current.parentFolder) break
-    }
-    return false
-  }
-
-  const treeData = computed(() => buildFolderTree(folderStore.folders, props.currentFolderId))
-
-  watch(() => props.show, newVal => {
-    showDialog.value = newVal
+  const hereNow = computed(() => {
+    const id = props.kind === 'folder'
+      ? folderStore.folders.find(folder => folder.id === props.itemId)?.parentFolder?.id
+      : folderHolding(props.kind, props.itemId, folderStore.folders)
+    return id ?? HOME
   })
 
-  onMounted(async () => {
-    if (folderStore.folders.length === 0) {
-      await folderStore.fetchFolders()
-    }
+  // A folder cannot go into itself, nor into a folder inside it.
+  const rows = computed(() => folderTreeRows(folderStore.folders, props.kind === 'folder' ? props.itemId : undefined))
+  const closed = ref<string[]>([])
+  const toggle = (id: string) => {
+    closed.value = closed.value.includes(id) ? closed.value.filter(other => other !== id) : [...closed.value, id]
+  }
+  const shown = computed(() => rows.value.filter(row => !row.within.some(id => closed.value.includes(id))))
+
+  const picked = ref<string | null>(null)
+  // Null too when a new read took the folder away, or showed that the item is there already.
+  const target = computed(() => {
+    if (picked.value === null || picked.value === hereNow.value) return null
+    if (picked.value === HOME) return { id: HOME, path: 'Home' }
+    return rows.value.find(row => row.id === picked.value) ?? null
   })
+
+  const hint = computed(() => {
+    // The store shows a folder in its new place at once, while the move runs: then there is nothing left to pick.
+    if (props.moving) return ''
+    if (target.value) return `To ${target.value.path}`
+    return rows.value.length === 0 && hereNow.value === HOME ? '' : 'Pick where it goes'
+  })
+
+  const close = () => {
+    if (!props.moving) emit('close')
+  }
+  const move = () => {
+    if (target.value && !props.moving) emit('move', target.value.id)
+  }
 </script>
 
 <template>
   <v-dialog
-    v-model="showDialog"
-    max-width="700"
-    @keydown.esc="cancelDialog"
-    @update:model-value="$emit('close')"
+    :aria-labelledby="titleId"
+    max-width="600"
+    :model-value="show"
+    :persistent="moving"
+    @update:model-value="(open: boolean) => { if (!open) close() }"
   >
-    <v-card class="pa-0 ma-0 rounded-lg">
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-          <div>
-            <v-icon color="foreground" size="small">mdi-folder-move</v-icon>
-            <span class="ml-2 text-body-large">Select Destination Folder</span>
-          </div>
-          <v-btn
-            color="foreground"
-            icon="mdi-close"
-            size="medium"
-            variant="text"
-            @click="cancelDialog"
-          />
-        </v-sheet>
-      </v-card-title>
-
-      <v-card-text class="pa-0 px-5 pt-5 ma-2">
-        <div class="mb-4">
-          <v-btn
-            color="secondary"
-            prepend-icon="mdi-home"
-            variant="plain"
-            @click="moveToFolder('root')"
+    <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+      <DialogBanner
+        :close-disabled="moving"
+        icon="mdi-folder-arrow-right-outline"
+        :title="`Move ${kind}: ${itemName}`"
+        :title-id="titleId"
+        @close="close"
+      />
+      <DialogBody flush>
+        <ul aria-label="Where to" class="move-list">
+          <li :class="['move-row', { 'move-row--picked': target?.id === HOME }]">
+            <span class="move-toggle" />
+            <button
+              :aria-pressed="target?.id === HOME"
+              class="move-pick"
+              :disabled="moving || hereNow === HOME"
+              type="button"
+              @click="picked = HOME"
+            >
+              <v-icon color="tertiary" icon="mdi-home-outline" size="20" />
+              <span class="move-name">Home</span>
+              <span v-if="hereNow === HOME" class="move-here">Here now</span>
+              <v-icon v-else-if="target?.id === HOME" color="secondary" icon="mdi-check" size="20" />
+            </button>
+          </li>
+          <li
+            v-for="row in shown"
+            :key="row.id"
+            :class="['move-row', { 'move-row--picked': target?.id === row.id }]"
+            :style="{ paddingInlineStart: `${row.level * 26}px` }"
           >
-            Move to Root
-          </v-btn>
-        </div>
-
-        <v-divider class="mb-4" />
-
-        <div v-if="treeData.length > 0" class="folder-tree">
-          <v-treeview
-            density="compact"
-            item-children="children"
-            item-key="id"
-            item-title="title"
-            :items="treeData"
-            open-strategy="multiple"
-          >
-            <template #prepend>
-              <v-icon color="secondary">mdi-folder-outline</v-icon>
-            </template>
-
-            <template #append="{ item }">
-              <v-icon
-                color="secondary"
-                size="small"
-                variant="plain"
-                @click="moveToFolder(item.id)"
+            <span class="move-toggle">
+              <button
+                v-if="row.hasChildren"
+                :aria-expanded="!closed.includes(row.id)"
+                :aria-label="`Folders in ${row.name}`"
+                class="move-toggle-button"
+                type="button"
+                @click="toggle(row.id)"
               >
-                mdi-arrow-right-bold-circle-outline
-              </v-icon>
-              <v-btn
-                color="secondary"
-                size="small"
-                variant="plain"
-                @click="moveToFolder(item.id)"
-              >
-                Move Here
-              </v-btn>
-            </template>
-          </v-treeview>
-        </div>
-
-        <div v-else class="text-center py-4">
-          <v-icon color="grey" size="48">mdi-folder-outline</v-icon>
-          <p class="text-grey mt-2">No folders available</p>
-        </div>
-      </v-card-text>
-
+                <v-icon :icon="closed.includes(row.id) ? 'mdi-chevron-right' : 'mdi-chevron-down'" size="20" />
+              </button>
+            </span>
+            <button
+              :aria-pressed="target?.id === row.id"
+              class="move-pick"
+              :disabled="moving || hereNow === row.id"
+              :title="row.path"
+              type="button"
+              @click="picked = row.id"
+            >
+              <v-icon color="tertiary" icon="mdi-folder-outline" size="20" />
+              <span class="move-name">{{ row.name }}</span>
+              <span v-if="hereNow === row.id" class="move-here">Here now</span>
+              <v-icon v-else-if="target?.id === row.id" color="secondary" icon="mdi-check" size="20" />
+            </button>
+          </li>
+          <li v-if="rows.length === 0" class="move-none">
+            <template v-if="folderStore.isLoading">Loading the folders…</template>
+            <span v-else-if="folderStore.fetchFoldersError" class="text-error" role="alert">{{ folderStore.fetchFoldersError }}</span>
+            <template v-else>There is no other folder to move it to.</template>
+          </li>
+        </ul>
+      </DialogBody>
+      <DialogFoot
+        :hint="hint"
+        :main-disabled="!target"
+        main-icon="mdi-folder-arrow-right-outline"
+        :main-label="savesEdits ? 'Save and move here' : 'Move here'"
+        :saving="moving"
+        @cancel="close"
+        @main="move"
+      />
     </v-card>
   </v-dialog>
 </template>
 
 <style scoped>
-.folder-tree {
-  height: 300px;
-  overflow-y: auto;
-}
+  .move-list {
+    height: min(300px, 45vh);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+  .move-row {
+    display: flex;
+    align-items: stretch;
+    border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-left: 3px solid transparent;
+  }
+  .move-row--picked {
+    background: rgba(var(--v-theme-secondary), 0.16);
+    border-left-color: rgb(var(--v-theme-secondary));
+  }
+  .move-toggle {
+    flex: 0 0 34px;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .move-toggle-button {
+    width: 28px;
+    cursor: pointer;
+  }
+  .move-pick {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 41px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 14px 5px 6px;
+    text-align: left;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .move-pick:disabled {
+    cursor: default;
+  }
+  .move-pick:disabled .move-name {
+    opacity: 0.7;
+  }
+  .move-row:not(.move-row--picked):has(.move-pick:enabled:hover) {
+    background: rgba(var(--v-theme-on-surface), 0.06);
+  }
+  .move-pick:focus-visible,
+  .move-toggle-button:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-on-surface));
+    outline-offset: -2px;
+  }
+  .move-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .move-here {
+    flex: none;
+    padding: 0 9px;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    line-height: 20px;
+    background: rgba(var(--v-theme-on-surface), 0.16);
+  }
+  .move-none {
+    padding: 28px 16px;
+    text-align: center;
+    font-size: 0.875rem;
+    color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  }
 </style>

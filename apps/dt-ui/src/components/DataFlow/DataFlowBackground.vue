@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { Background } from '@xyflow/vue'
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
@@ -28,11 +28,12 @@
   }
 
   const itemName = ref('Select an item')
+  const settingsDirty = ref(false)
   const flowStore = useFlowStore()
   const showZoningOverview = ref(false)
   const showAnalyses = ref(false)
   const props = defineProps<Props>()
-  const emits = defineEmits(['update:openSettings', 'update:snackBar', 'update:analysisResults', 'openModel', 'editModel', 'delete:node', 'delete:edge', 'clear-freshly-created', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-search', 'open-holdings', 'open-flow'])
+  const emits = defineEmits(['update:openSettings', 'update:snackBar', 'update:analysisResults', 'openModel', 'editModel', 'delete:node', 'delete:edge', 'clear-freshly-created', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-search', 'open-holdings', 'open-flow', 'open-zoning'])
   // The shortcut is DataFlow.vue's (it owns the search); the tooltip names the one this platform uses.
   const searchTooltip = `Search the canvas (${typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'}F)`
   const openSettings = ref(props.openSettings)
@@ -134,12 +135,26 @@
   /** Data holdings on one holding, from an item's holders list in the settings' Data tab. */
   const openHoldingsOn = (view: unknown) => emits('open-holdings', view)
 
+  // THE ZONING OVERVIEW, off its rail button, which takes focus back when it closes.
+  const zoningButton = ref<HTMLElement | null>(null)
+  const onZoningClosed = async () => {
+    showZoningOverview.value = false
+    await nextTick()
+    zoningButton.value?.focus()
+  }
+  /** A boundary's name in it: the overview closes, and the editor opens the boundary's Zoning tab. */
+  const onZonedBoundary = (boundaryId: string) => {
+    showZoningOverview.value = false
+    emits('open-zoning', boundaryId)
+  }
+
   // The rail's model-scoped buttons follow the canvas when it switches models.
   // Only modelName was tracked before; the id stayed pinned to whatever model
   // mounted first, which the analysis badge reads as its scope.
   watch(() => props.modelId, newVal => {
     modelId.value = newVal
     showAnalyses.value = false
+    showZoningOverview.value = false
     pollAnalyses()
   })
 
@@ -186,7 +201,7 @@
         variant="popout"
       >
         <v-expansion-panel
-          class="opacity-90 border-thin rounded-lg elevation-3"
+          class="border-thin rounded-lg elevation-3"
         >
           <!-- Header with dynamic class binding -->
           <v-expansion-panel-title
@@ -217,7 +232,7 @@
     <v-container class="settings-container nokey">
       <v-expansion-panels v-model="open">
         <v-expansion-panel
-          class="opacity-90 border-thin rounded-lg elevation-3"
+          class="border-thin rounded-lg elevation-3"
         >
           <!-- Header with dynamic class binding -->
           <v-expansion-panel-title
@@ -232,7 +247,7 @@
               size="small"
               variant="outlined"
             />
-            {{ itemName }}
+            {{ itemName }}<span v-if="settingsDirty" aria-label="Unsaved changes" class="settings-dirty ml-1" role="img">●</span>
             <template #actions="{ expanded }">
               <v-icon :icon="expanded ? 'mdi-unfold-less-horizontal' : 'mdi-unfold-more-horizontal'" size="small" />
             </template>
@@ -258,6 +273,7 @@
                 @open-model="openModel"
                 @requested-data-applied="emits('requested-data-applied')"
                 @requested-tab-applied="emits('requested-tab-applied')"
+                @update:dirty="settingsDirty = $event"
                 @update:open-settings="emits('update:openSettings', $event)"
                 @update:snackBar="emits('update:snackBar', $event)"
               />
@@ -369,6 +385,7 @@
         <template #activator="{ props: tip }">
           <div
             v-bind="tip"
+            ref="zoningButton"
             aria-label="Open zoning overview"
             class="rail-btn pa-1 px-2 border-md rounded-lg border-opacity-25 elevation-2"
             role="button"
@@ -438,7 +455,7 @@
       </v-tooltip>
     </div>
 
-    <BoundaryZoningOverview v-model="showZoningOverview" />
+    <BoundaryZoningOverview v-if="showZoningOverview" @close="onZoningClosed" @open-boundary="onZonedBoundary" />
 
     <ModelAnalysisDialog
       v-if="showAnalyses && props.modelId"
@@ -472,7 +489,8 @@
 /* Right of the canvas tool buttons (the rail: 80px from the left, 40px wide), and 20px short of the page's right edge. */
 .settings-container {
   position: fixed;
-  bottom: 30px;
+  /* The container's own padding adds 16px: the window ends 12px over the page's foot. */
+  bottom: -4px;
   left: 136px;
   z-index: 1000;
   width: min(900pt, calc(100vw - 156px));
@@ -482,12 +500,19 @@
    tabs and form take theirs from it, through --settings-tab-height, so one number sets them all. Nothing in it
    scrolls sideways. */
 .settings-panel-content {
-  --settings-panel-height: 330px;
-  --settings-tab-height: calc(var(--settings-panel-height) - 30px);
+  /* The 60px are the foot, the frame's margins and its border. */
+  --settings-panel-height: 360px;
+  --settings-tab-height: calc(var(--settings-panel-height) - 60px);
   height: var(--settings-panel-height);
   width: 100%;
   overflow-x: hidden;
   overflow-y: auto;
+}
+.settings-panel-content :deep(.v-expansion-panel-text__wrapper) {
+  padding: 0;
+}
+.settings-dirty {
+  color: rgb(var(--v-theme-warning));
 }
 
 .model-name-container {
@@ -525,7 +550,6 @@
 .rail-btn {
   cursor: pointer;
   background-color: rgb(var(--v-theme-surface));
-  opacity: 0.9;
   /* The buttons are content-sized; a column stretches its items by default, so
      without this the widest one (the badged icon) would set the whole rail. */
   align-self: flex-start;

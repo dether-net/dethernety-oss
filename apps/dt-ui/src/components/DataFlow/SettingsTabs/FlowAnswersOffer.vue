@@ -129,7 +129,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    /* Many flows not filled scroll here, so the form below keeps its room. */
+    /* Many flows not filled scroll here, so the table below keeps its room. */
     max-height: 96px;
     overflow-y: auto;
     padding: 6px 12px;

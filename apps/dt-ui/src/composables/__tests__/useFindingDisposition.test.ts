@@ -134,9 +134,9 @@ describe('lifecycleBadgeFor', () => {
     expect(b?.color).not.toBe('success')
   })
 
-  it('countermeasure confirmed → "In place", filled, green', () => {
+  it('countermeasure confirmed → "In place", filled, without colour', () => {
     expect(lifecycleBadgeFor(affirmed(), 'COUNTERMEASURE')).toMatchObject({
-      kind: 'confirmed', text: 'In place', color: 'success', variant: 'flat',
+      kind: 'confirmed', text: 'In place', color: '', variant: 'tonal',
     })
   })
 

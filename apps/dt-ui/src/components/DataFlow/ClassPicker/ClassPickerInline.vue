@@ -1,31 +1,31 @@
 <script setup lang="ts">
-  import { ref, computed, toRef, watch, onBeforeUnmount } from 'vue'
+  // The search for an element's class, inside the class box: a search field with the list always under it. Before
+  // anything is typed it lists what suits the element, from its name and description, and what was used in the model
+  // lately. A click on a row, or Enter in the search, picks.
+  import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from 'vue'
+  import FilterSearch from '@/components/ListPage/FilterSearch.vue'
+  import { useRecentClasses } from '@/composables/useRecentClasses'
   import { useClassSuggestionsStore, type ClassCandidate } from '@/stores/classSuggestionsStore'
-  import { useRecentClasses, type ClassRecord } from '@/composables/useRecentClasses'
-  import ClassPickerResults from './ClassPickerResults.vue'
 
   interface Props {
-    modelValue: string | null
     classLabel: 'COMPONENT' | 'DATA_FLOW' | 'DATA' | 'SECURITY_BOUNDARY' | 'CONTROL'
     componentType?: 'PROCESS' | 'STORE' | 'EXTERNAL_ENTITY' | null
+    /** The class the element has now, marked in the list. */
+    currentClassId?: string | null
     elementName: string
     elementDescription: string
     modelId: string | undefined
     disabled?: boolean
-    label?: string
   }
-  const props = withDefaults(defineProps<Props>(), {
-    componentType: null,
-    disabled: false,
-    label: 'Class',
-  })
-
+  const props = withDefaults(defineProps<Props>(), { componentType: null, currentClassId: null, disabled: false })
   const emit = defineEmits<{
     'commit-request': [{ classId: string }]
     'picker:focus': []
     'picker:blur': []
-    'picker:sheet-open': [{ search: string }]
+    /** Esc in an empty search. */
+    'leave': [event: KeyboardEvent]
   }>()
+  const search = defineModel<string>('search', { default: '' })
 
   const store = useClassSuggestionsStore()
   const { recent } = useRecentClasses(
@@ -33,295 +33,243 @@
     toRef(props, 'classLabel'),
     toRef(props, 'componentType'),
   )
-
-  const FOOTER_SENTINEL = Symbol('browse-all-footer')
-  type FocusableItem = ClassCandidate | ClassRecord | typeof FOOTER_SENTINEL
-
-  // Ref to the wrapper div — v-menu uses it as the positioning anchor (`target`).
-  // We deliberately do NOT use `activator="parent"` here: that wires the parent
-  // div's click to a toggle, which fights with our explicit `menuOpen` control
-  // in onFocus (single click would briefly open then immediately close the menu).
-  const rootEl = ref<HTMLElement | null>(null)
-  // `searchQuery` allows null because Vuetify's `clearable` X emits null, not ''.
-  const searchQuery = ref<string | null>('')
-  const menuOpen = ref(false)
-  const currentResults = ref<ClassCandidate[]>([])
-  const focusedIndex = ref<number | null>(null)
-  const clickInsideMenu = ref(false)
-  let hasFocusedOnce = false
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null
-  let blurTimer: ReturnType<typeof setTimeout> | null = null
-
   const stateKey = computed(() => `${props.classLabel}:${props.componentType ?? '_'}`)
-  const loadingKey = computed(() => `match:${stateKey.value}`)
-  const isLoading = computed(() => Boolean(store.isLoading[loadingKey.value]))
-  const hasError = computed(() => Boolean(store.matchError))
 
-  // When no search query, "Suggested for this element" is only meaningful
-  // when the element has enough signal (name >= 3 chars or any description).
-  const hasSuggestionSignal = computed(
-    () => props.elementName.length >= 3 || props.elementDescription !== '',
-  )
-
-  // Pure type_match tier renders under "All classes of this type"
-  // (ClassPickerResults' own header). The picker's "Suggested for this element"
-  // header would double up — suppress it in that case.
-  const isPureTypeMatch = computed(
-    () =>
-      currentResults.value.length > 0 &&
-      currentResults.value.every(c => c.matchType === 'type_match'),
-  )
-
-  const flattened = computed<FocusableItem[]>(() => {
-    const candidates = searchQuery.value
-      ? [...currentResults.value]
-      : [...recent.value, ...currentResults.value]
-    return [...candidates, FOOTER_SENTINEL]
-  })
-
-  const isFooterFocused = computed(() => {
-    if (focusedIndex.value === null) return false
-    return flattened.value[focusedIndex.value] === FOOTER_SENTINEL
-  })
-
-  const showVectorUnavailableCaption = computed(
-    () =>
-      !isLoading.value &&
-      !hasError.value &&
-      store.vectorAvailable === false &&
-      props.elementDescription !== '',
-  )
-  const showDescriptionEmptyCaption = computed(
-    () =>
-      !isLoading.value &&
-      !hasError.value &&
-      store.vectorAvailable === true &&
-      props.elementDescription === '',
-  )
-
-  async function fetchForCurrentInput() {
-    const name = searchQuery.value || props.elementName
-    if (!name) {
-      currentResults.value = []
+  // READING. Without a search, only an element that says something about itself has suggestions. The answer to an
+  // earlier question is dropped, and what was listed stays until the new one is there.
+  const results = ref<ClassCandidate[]>([])
+  const loading = ref(false)
+  const failed = ref(false)
+  const activeIndex = ref<number | null>(null)
+  const query = computed(() => search.value.trim())
+  const byName = (item: ClassCandidate) => item.matchType === 'exact_name' || item.matchType === 'fuzzy_name'
+  let asked = 0
+  const read = async () => {
+    const request = ++asked
+    const typed = query.value
+    failed.value = false
+    activeIndex.value = null
+    if (!typed && props.elementName.length < 3 && !props.elementDescription) {
+      results.value = []
+      loading.value = false
       return
     }
-    // Skip suggestion fetch when the element has insufficient signal.
-    if (!searchQuery.value && !hasSuggestionSignal.value) {
-      currentResults.value = []
-      return
-    }
-    const topN = searchQuery.value ? 8 : 6
+    loading.value = true
     await store.matchClasses({
-      elements: [{ name, description: props.elementDescription }],
+      // What is typed is searched for by itself: next to the element's description it would hardly count.
+      elements: [{ name: typed || props.elementName, description: typed || props.elementDescription }],
       classLabel: props.classLabel,
       ...(props.componentType ? { componentType: props.componentType } : {}),
-      topN,
+      topN: typed ? 8 : 6,
       fields: ['description', 'category', 'type'],
     })
-    currentResults.value = [...(store.matchResults.get(stateKey.value) ?? [])]
-    // Auto-focus only for high-signal name-based tiers: an exact-name top hit
-    // (vector hits may follow it), or a list made only of name matches.
-    // A vector_similarity top hit must NOT auto-focus (avoid biasing the user
-    // toward low-confidence picks). type_match falls through to null too — the
-    // child renders an alphabetical browse list there.
-    const shouldAutoFocus =
-      currentResults.value.length > 0 &&
-      (currentResults.value[0].matchType === 'exact_name' ||
-        currentResults.value.every(
-          c => c.matchType === 'exact_name' || c.matchType === 'fuzzy_name',
-        ))
-    focusedIndex.value = shouldAutoFocus ? 0 : null
+    if (request !== asked) return
+    loading.value = false
+    failed.value = Boolean(store.matchError)
+    results.value = failed.value ? [] : [...(store.matchResults.get(stateKey.value) ?? [])] as ClassCandidate[]
+    // Enter picks the first one only when it was found by its name: one alike in meaning is the person's to choose.
+    const first = results.value[0]
+    if (first && (first.matchType === 'exact_name' || results.value.every(item => byName(item)))) activeIndex.value = 0
   }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const readIn = (ms: number) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => { void read() }, ms)
+  }
+  void read()
+  watch(query, () => readIn(300))
+  watch(() => [props.elementName, props.elementDescription], () => { if (!query.value) readIn(800) })
 
-  watch(searchQuery, () => {
-    if (debounceTimer) clearTimeout(debounceTimer)
-    debounceTimer = setTimeout(() => {
-      fetchForCurrentInput()
-    }, 300)
+  // THE LIST
+  interface Row { classId: string, name: string, line: string }
+  const rowOf = (item: { classId: string, className: string, classCategory?: string | null, moduleName?: string }): Row => ({
+    classId: item.classId, name: item.className, line: [item.classCategory, item.moduleName].filter(Boolean).join(' · '),
+  })
+  const groups = computed<{ heading: string, rows: Row[] }[]>(() => {
+    // `type_match` is not a match: it is any class of the type, when there is no other.
+    const anyOfType = results.value.filter(item => item.matchType === 'type_match')
+      .toSorted((a, b) => a.className.localeCompare(b.className))
+    const matched = results.value.filter(item => item.matchType !== 'type_match')
+    const listed = new Set(results.value.map(item => item.classId))
+    const found = query.value
+      ? [
+        { heading: '', items: matched.filter(item => item.matchType !== 'vector_similarity') },
+        { heading: 'Similar', items: matched.filter(item => item.matchType === 'vector_similarity') },
+        { heading: 'Classes of this type', items: anyOfType },
+      ]
+      : [
+        { heading: 'Suggested for this element', items: matched },
+        { heading: 'Recently used in this model', items: recent.value.filter(item => !listed.has(item.classId)) },
+        { heading: 'Classes of this type', items: anyOfType },
+      ]
+    return found.filter(group => group.items.length > 0).map(({ heading, items }) => ({ heading, rows: items.map(item => rowOf(item)) }))
+  })
+  const rows = computed(() => groups.value.flatMap(group => group.rows))
+  const note = computed(() => {
+    if (loading.value || failed.value) return ''
+    if (store.vectorAvailable === false && (query.value || props.elementDescription)) {
+      return 'Semantic search is unavailable on this deployment — showing name-based matches.'
+    }
+    if (store.vectorAvailable === true && !query.value && !props.elementDescription) {
+      return 'Add a description to get better suggestions.'
+    }
+    return ''
   })
 
-  watch(
-    () => [props.elementName, props.elementDescription],
-    () => {
-      hasFocusedOnce = false
-    },
-  )
-
-  function onFocus() {
+  // THE SEARCH FIELD: the arrows and Enter work on the list from it, so the row they are on shows only while it has focus.
+  const root = ref<HTMLElement | null>(null)
+  const focused = ref(false)
+  const focus = () => root.value?.querySelector<HTMLElement>('input')?.focus()
+  const onFocus = () => {
+    focused.value = true
     emit('picker:focus')
-    menuOpen.value = true
-    if (!hasFocusedOnce) {
-      hasFocusedOnce = true
-      fetchForCurrentInput()
-    }
+  }
+  const onBlur = () => {
+    if (!focused.value) return
+    focused.value = false
+    emit('picker:blur')
+  }
+  const activeId = computed(() => (focused.value && activeIndex.value !== null ? rows.value[activeIndex.value]?.classId : undefined))
+  const move = async (by: 1 | -1) => {
+    const { length } = rows.value
+    if (length === 0) return
+    activeIndex.value = activeIndex.value === null ? (by === 1 ? 0 : length - 1) : (activeIndex.value + by + length) % length
+    await nextTick()
+    root.value?.querySelector('.md-row--active')?.scrollIntoView({ block: 'nearest' })
+  }
+  const pick = (classId: string) => {
+    if (!props.disabled) emit('commit-request', { classId })
+  }
+  const onEnter = () => {
+    if (activeId.value) pick(activeId.value)
   }
 
-  function onBlur() {
-    // Reentrancy guard: fast blur→focus→blur (<150ms) would otherwise queue
-    // two pending timeouts, both firing 'picker:blur' once the window passes.
-    if (blurTimer) clearTimeout(blurTimer)
-    blurTimer = setTimeout(() => {
-      if (!clickInsideMenu.value) {
-        menuOpen.value = false
-        emit('picker:blur')
-      }
-      clickInsideMenu.value = false
-    }, 150)
-  }
-
-  function onMenuMousedown() {
-    clickInsideMenu.value = true
-  }
-
-  function onSelectCandidate(candidate: ClassCandidate | ClassRecord) {
-    emit('commit-request', { classId: candidate.classId })
-    menuOpen.value = false
-    searchQuery.value = ''
-    currentResults.value = []
-    focusedIndex.value = null
-    hasFocusedOnce = false
-  }
-
-  function onFooterActivate() {
-    emit('picker:sheet-open', { search: searchQuery.value ?? '' })
-    menuOpen.value = false
-  }
-
-  function onKeydown(e: KeyboardEvent) {
-    const len = flattened.value.length
-    if (!menuOpen.value || len === 0) return
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      focusedIndex.value = focusedIndex.value === null ? 0 : (focusedIndex.value + 1) % len
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      focusedIndex.value = focusedIndex.value === null ? len - 1 : (focusedIndex.value - 1 + len) % len
-    } else if (e.key === 'Enter' && focusedIndex.value !== null) {
-      e.preventDefault()
-      const item = flattened.value[focusedIndex.value]
-      if (item === FOOTER_SENTINEL) {
-        onFooterActivate()
-      } else {
-        onSelectCandidate(item as ClassCandidate | ClassRecord)
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      menuOpen.value = false
-    }
-  }
-
-  function retry() {
-    fetchForCurrentInput()
-  }
+  defineExpose({ focus })
 
   onBeforeUnmount(() => {
-    if (debounceTimer) clearTimeout(debounceTimer)
-    if (blurTimer) clearTimeout(blurTimer)
+    clearTimeout(timer)
+    asked++
+    // A field that goes while it has focus does not always say so.
+    onBlur()
   })
 </script>
 
 <template>
-  <div ref="rootEl" class="class-picker-inline">
-    <v-text-field
-      v-model="searchQuery"
-      density="compact"
-      :disabled="disabled"
-      hide-details
-      :label="label"
-      placeholder="Type to search the catalogue"
-      prepend-inner-icon="mdi-magnify"
-      @blur="onBlur"
-      @focus="onFocus"
-      @keydown="onKeydown"
-    />
-    <v-menu
-      v-model="menuOpen"
-      :close-on-content-click="false"
-      location="bottom start"
-      :target="rootEl ?? undefined"
-    >
-      <v-list class="class-picker-menu" density="compact" @mousedown="onMenuMousedown">
-        <template v-if="isLoading">
-          <v-skeleton-loader v-for="i in 3" :key="`sk-${i}`" type="list-item" />
-        </template>
-        <template v-else-if="hasError">
-          <v-list-item class="error-row">
-            <v-list-item-title class="text-disabled">Couldn't load suggestions.</v-list-item-title>
-            <!-- The surface's text colour: the default `primary` is a header colour and nearly vanishes on
-                 the list, and `secondary` is no better in the light theme. -->
-            <template #append>
-              <v-btn
-                class="retry-btn"
-                color="rgb(var(--v-theme-on-surface))"
-                size="small"
-                variant="outlined"
-                @click="retry"
-              >Retry</v-btn>
-            </template>
-          </v-list-item>
-        </template>
-        <template v-else>
-          <template v-if="!searchQuery">
-            <template v-if="recent.length">
-              <div class="text-body-small text-disabled px-4 py-2 recent-header">
-                Recently used in this model
-              </div>
-              <v-list-item
-                v-for="(rec, idx) in recent"
-                :key="rec.classId"
-                :class="{ 'v-list-item--active': focusedIndex === idx }"
-                @click="onSelectCandidate(rec)"
-              >
-                <v-list-item-title>{{ rec.className }}</v-list-item-title>
-                <v-list-item-subtitle v-if="rec.classCategory || rec.moduleName">
-                  {{ [rec.classCategory, rec.moduleName].filter(Boolean).join(' · ') }}
-                </v-list-item-subtitle>
-              </v-list-item>
-            </template>
-            <template v-if="currentResults.length">
-              <div
-                v-if="!isPureTypeMatch"
-                class="text-body-small text-disabled px-4 py-2 suggested-header"
-              >
-                Suggested for this element
-              </div>
-              <ClassPickerResults :candidates="currentResults" @select="onSelectCandidate" />
-            </template>
-            <div
-              v-if="!recent.length && !currentResults.length"
-              class="text-body-small text-disabled px-4 py-2 empty-prompt"
-            >
-              Type to search, or browse all classes.
-            </div>
-          </template>
-          <template v-else>
-            <ClassPickerResults :candidates="currentResults" @select="onSelectCandidate" />
-          </template>
-        </template>
-        <div
-          v-if="showVectorUnavailableCaption"
-          class="text-body-small text-disabled px-4 py-2 vector-unavailable-caption"
+  <div ref="root" class="class-search">
+    <!-- Esc is seen before the field, which clears itself on it. -->
+    <div class="class-search-box" @keydown.esc.capture="search === '' && emit('leave', $event)">
+      <v-icon class="class-search-icon" icon="mdi-magnify" size="18" />
+      <FilterSearch
+        v-model="search"
+        class="class-search-field"
+        :disabled="disabled"
+        label="Search classes"
+        @blur="onBlur"
+        @focus="onFocus"
+        @keydown.down.prevent="move(1)"
+        @keydown.enter.prevent="onEnter"
+        @keydown.up.prevent="move(-1)"
+      />
+    </div>
+    <!-- A press on a row leaves focus where it is: a field left by it would save on its own, beside the pick. -->
+    <div :aria-busy="loading" class="class-search-list" @mousedown.prevent>
+      <p v-if="failed" class="class-search-note" role="alert">
+        <span class="text-error">Could not read the suggestions.</span>
+        <v-btn class="class-search-retry ml-2" color="secondary" size="small" variant="text" @click="read">Try again</v-btn>
+      </p>
+      <p v-else-if="rows.length === 0" class="class-search-note md-faint" role="status">
+        {{ loading ? 'Loading…' : query ? 'Nothing matches.' : 'Type to search, or browse all classes.' }}
+      </p>
+      <template v-for="group in groups" :key="group.heading">
+        <h4 v-if="group.heading" class="class-search-heading md-heading">{{ group.heading }}</h4>
+        <button
+          v-for="row in group.rows"
+          :key="row.classId"
+          :aria-current="row.classId === activeId ? 'true' : undefined"
+          :class="['class-search-row', 'md-row', { 'md-row--active': row.classId === activeId }]"
+          :disabled="disabled"
+          type="button"
+          @click="pick(row.classId)"
         >
-          Semantic search is unavailable on this deployment — showing name-based matches.
-        </div>
-        <div
-          v-if="showDescriptionEmptyCaption"
-          class="text-body-small text-disabled px-4 py-2 description-empty-caption"
-        >
-          Add a description above to get semantic suggestions.
-        </div>
-        <v-divider />
-        <v-list-item
-          class="browse-all-footer"
-          :class="{ 'v-list-item--active': isFooterFocused }"
-          @click="onFooterActivate"
-        >
-          <template #prepend>
-            <v-icon icon="mdi-format-list-bulleted" size="small" />
-          </template>
-          <v-list-item-title>Browse all classes →</v-list-item-title>
-        </v-list-item>
-      </v-list>
-    </v-menu>
+          <span class="class-search-top">
+            <span class="md-row-name">{{ row.name }}</span>
+            <span v-if="row.classId === currentClassId" class="class-search-badge">Current</span>
+          </span>
+          <span v-if="row.line" class="class-search-line md-faint">{{ row.line }}</span>
+        </button>
+      </template>
+      <p v-if="note" class="class-search-note class-search-hint md-faint">{{ note }}</p>
+    </div>
   </div>
 </template>
+
+<style scoped src="../masterDetail.css"></style>
+
+<style scoped>
+  .class-search {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .class-search-box {
+    flex: none;
+    position: relative;
+    display: flex;
+    padding: 8px;
+  }
+  .class-search-icon {
+    position: absolute;
+    top: 15px;
+    left: 16px;
+    opacity: 0.7;
+    pointer-events: none;
+  }
+  .class-search-box .class-search-field {
+    min-width: 0;
+    max-width: none;
+    height: 32px;
+    padding-left: 32px;
+  }
+  .class-search-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  .class-search-heading {
+    margin: 0;
+    padding: 8px 12px 4px;
+  }
+  .class-search-row {
+    gap: 0;
+    padding: 5px 12px 5px 9px;
+    line-height: 17px;
+  }
+  .class-search-row:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .class-search-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .class-search-line {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .class-search-badge {
+    flex: none;
+    padding: 0 8px;
+    border-radius: 9px;
+    font-size: 0.6875rem;
+    line-height: 16px;
+    background: rgba(var(--v-theme-on-surface), 0.16);
+  }
+  .class-search-note {
+    margin: 0;
+    padding: 10px 12px;
+  }
+</style>

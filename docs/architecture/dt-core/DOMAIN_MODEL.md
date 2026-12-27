@@ -517,8 +517,9 @@ interface MitreAttackTechnique extends Element {
   stix_spec_version?: string
   stix_type?: string
   subTechniques?: MitreAttackTechnique[]
-  parentTechniques?: MitreAttackTechnique[]
+  parentTechnique?: MitreAttackTechnique[]  // The technique it is a sub-technique of: none or one, as a list
   tactics?: MitreAttackTactic[]
+  mitigations?: MitreAttackMitigation[]
 }
 ```
 
@@ -555,6 +556,10 @@ interface MitreAtlasTechnique extends Element {
   atlas_id: string                // e.g., "AML.T0051", "AML.T0051.000"
   ref_url?: string
   tactics?: MitreAtlasTactic[]
+  subTechniques?: MitreAtlasTechnique[]
+  parentTechnique?: MitreAtlasTechnique[]    // The technique it is a sub-technique of: none or one, as a list
+  mitigations?: MitreAtlasMitigation[]
+  attackTechniques?: MitreAttackTechnique[]  // The ATT&CK techniques it cites
 }
 
 interface MitreAtlasMitigation {
@@ -563,6 +568,7 @@ interface MitreAtlasMitigation {
   description?: string
   atlas_id: string                // e.g., "AML.M0015"
   ref_url?: string
+  techniquesMitigated?: MitreAtlasTechnique[]
 }
 ```
 
@@ -590,7 +596,8 @@ interface MitreDefendTechnique extends Element {
   uri: string                    // D3FEND URI
   d3fendId: string
   subTechniques?: MitreDefendTechnique[]
-  parentTechnique?: MitreDefendTechnique
+  parentTechnique?: MitreDefendTechnique[]  // The technique it is a sub-technique of, as a list
+  tactics?: MitreDefendTactic[]
   countermeasures?: Countermeasure[]
 }
 ```
@@ -707,6 +714,7 @@ interface Countermeasure extends Element {
   mitigations?: MitreAttackMitigation[]
   defendedTechniques?: MitreDefendTechnique[]
   mitigationsAtlas?: MitreAtlasMitigation[]  // ATLAS mitigations (same RESPONDS_WITH edge type)
+  actsOn?: CountermeasureAct[]    // The techniques it acts on: read only when asked for (see Technique links)
   control?: Control
   createdBy?: string | null       // Provenance: 'USER' | 'SYSTEM' | null. Same semantics as Exposure.createdBy.
   authoredBy?: string | null      // Same semantics as Exposure.authoredBy.
@@ -751,6 +759,24 @@ type CountermeasureTechniqueLinks = Partial<Record<CountermeasureTechniqueLinkFi
 interface ExposureTechniqueLinks {
   exploitedBy: TechniqueLink[]       // ATT&CK
   exploitedByAtlas: TechniqueLink[]  // ATLAS
+}
+```
+
+`Countermeasure.actsOn` holds the links of the sixteen verb fields as one list, one item for each technique and verb:
+
+```typescript
+const COUNTERMEASURE_ACTIONS = [
+  'mitigates', 'protectsAgainst', 'isolates', 'detects',
+  'deceives', 'evicts', 'restores', 'respondsTo',
+] as const
+
+type CountermeasureAction = (typeof COUNTERMEASURE_ACTIONS)[number]
+
+interface CountermeasureAct {
+  action: CountermeasureAction
+  framework: 'ATTACK' | 'ATLAS'
+  technique: { id: string, mitreId: string, name: string, description?: string | null }  // mitreId: T1190, AML.T0051
+  justification?: string | null   // the reason recorded on the link, if any
 }
 ```
 

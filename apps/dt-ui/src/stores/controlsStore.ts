@@ -188,20 +188,7 @@ export const useControlsStore = defineStore('controls', () => {
   // Request-generation token: folder-switch fires overlapping fetches (widened by the
   // up-to-1s retryOperation delay); only the latest may publish to `controls`.
   let fetchControlsGen = 0
-  const fetchControls = async ({ folderId, ephemeral }: { folderId?: string | undefined, ephemeral?: boolean } = {}): Promise<Control[]> => {
-    // Ephemeral callers (ContentSelectDialog) only want the array back — they must not touch
-    // shared grid state (controls/error/loading) nor bump the publish generation, or they'd
-    // supersede an in-flight grid fetch and blank the grid on a successful load.
-    if (ephemeral) {
-      try {
-        return (await retryOperation(() =>
-          dtControl.getControls({ folderId: folderId || undefined })
-        )) as Control[]
-      } catch {
-        return []
-      }
-    }
-
+  const fetchControls = async ({ folderId }: { folderId?: string | undefined } = {}): Promise<Control[]> => {
     const operation = 'fetchingControls'
     const gen = ++fetchControlsGen
 
@@ -437,13 +424,13 @@ export const useControlsStore = defineStore('controls', () => {
   const getCountermeasuresFromControl = async (
     { controlId }: { controlId: string }
   ): Promise<Countermeasure[] | null> => {
-    return dtCountermeasure.getCountermeasuresFromControl({ controlId })
+    return dtCountermeasure.getCountermeasuresFromControl({ controlId, withActs: true })
   }
 
   const getCountermeasure = async (
     { countermeasureId }: { countermeasureId: string }
   ): Promise<Countermeasure | null> => {
-    return dtCountermeasure.getCountermeasure({ countermeasureId })
+    return dtCountermeasure.getCountermeasure({ countermeasureId, withActs: true })
   }
 
   const createCountermeasure = async (

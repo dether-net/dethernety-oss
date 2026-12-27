@@ -1,491 +1,452 @@
 <script setup lang="ts">
-  import { ref, computed, watch } from 'vue'
+  // Every boundary of the model in one table, nested as on the canvas: its trust zone, where that zone comes from, its
+  // role and its approved channels. All but "Set by" is edited here, one by one or a zone on all the ticked rows;
+  // nothing is stored before Save, and every way out asks first while there are unsaved changes.
+  import { computed, nextTick, ref } from 'vue'
+  import type { Conduit, Zone } from '@dethernety/dt-core'
+  import { useLinkLeaveCheck } from '@/composables/useLinkLeaveGuard'
+  import { useZoningEdits } from '@/composables/useZoningEdits'
   import { useFlowStore } from '@/stores/flowStore'
-  import {
-    ZONE_LABEL,
-    ZONE_PILL_WORD,
-    ZONE_SELECT_ITEMS,
-    ROLE_LABEL,
-    planesToRole,
-  } from '@/utils/zoneColor'
   import { buildBoundaryTree, type BoundaryTreeNode } from '@/utils/boundaryTree'
-  import type { Zone } from '@dethernety/dt-core'
   import type { EffectiveZone } from '@/utils/effectiveZone'
+  import { ROLE_LABEL, ROLE_ORDER, ZONE_CHOICES, ZONE_LABEL, zoneOfChoice, type Role, type ZoneChoice } from '@/utils/zoneColor'
+  import ChannelDialog from '@/components/DataFlow/BoundaryPicker/ChannelDialog.vue'
+  import ZoneSelect from '@/components/DataFlow/BoundaryZoning/ZoneSelect.vue'
+  import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
+  import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
+  import FilterSearch from '@/components/ListPage/FilterSearch.vue'
+  import StateBlock from '@/components/ListPage/StateBlock.vue'
 
-  // Model-level bulk companion to the per-boundary Zoning tab: list every boundary with its
-  // RESOLVED zone (declared vs inherited vs default), inline-edit one zone, or set a zone on many at once.
-  // Frontend-only — store getters/actions only, no gql. Immediate-persist (the tab stays the buffered surface).
-  const props = defineProps<{ modelValue: boolean }>()
-  const emit = defineEmits<{ 'update:modelValue': [open: boolean] }>()
-
-  const open = computed({
-    get: () => props.modelValue,
-    set: (v: boolean) => emit('update:modelValue', v),
-  })
+  // open-boundary: a boundary's name was followed, for its Zoning tab; the dialog closes after it.
+  const emit = defineEmits<{ close: [], 'open-boundary': [boundaryId: string] }>()
 
   const flowStore = useFlowStore()
+  const {
+    zoneOf, roleOf, effectiveZone, conduitsOf, setZone, setRole, addChannels, removeChannel,
+    changed, count, dirty, revert, saving, save,
+  } = useZoningEdits()
 
+  const plural = (n: number) => `${n} ${n === 1 ? 'boundary' : 'boundaries'}`
+
+  // THE ROWS.
   interface Row {
     id: string
     name: string
-    declared: Zone | null
-    ez: EffectiveZone
-    role: string
+    /** The boundary's own zone; null when it has none. */
+    own: Zone | null
+    zone: EffectiveZone
+    role: Role
     channels: number
+    /** No zone of its own, and none to inherit. */
+    unset: boolean
   }
-
-  const rows = computed<Row[]>(() =>
-    flowStore.allBoundaries().map((b: any) => ({
-      id: b.id,
-      name: (b.data?.label as string) || b.id,
-      declared: (b.data?.zone as Zone | null) ?? null,
-      ez: flowStore.effectiveZone(b.id),
-      role: ROLE_LABEL[planesToRole(b.data?.planes)],
-      channels: Array.isArray(b.data?.conduits) ? b.data.conduits.length : 0,
-    })),
-  )
-
-  const unclassifiedCount = computed(() => rows.value.filter(r => r.ez.source === 'default').length)
-  const rowById = computed(() => new Map(rows.value.map(r => [r.id, r])))
-
-  const onlyUnclassified = ref(false)
-  const visibleRows = computed<Row[]>(() =>
-    onlyUnclassified.value ? rows.value.filter(r => r.ez.source === 'default') : rows.value,
-  )
-
-  // ── Nesting tree — the overview grouped by parent/child containment, so the inheritance blast radius is
-  // spatial. Presentation only: the same `rows`/`effectiveZone`/write path drives it. ──
-  type TreeRow = Row & { depth: number; hasChildren: boolean; unclassifiedDescendants: number }
-
-  const forest = computed<BoundaryTreeNode[]>(() =>
-    buildBoundaryTree(flowStore.allBoundaries(), flowStore.defaultBoundaryId ?? ''),
-  )
-
-  // Per node: count of DESCENDANTS (excluding self) that resolve to `default` (unclassified). Drives the
-  // collapsed-parent roll-up badge and the smart initial expansion.
-  const unclassifiedDescendants = computed<Map<string, number>>(() => {
-    const map = new Map<string, number>()
-    const isUnclassified = (id: string) => rowById.value.get(id)?.ez.source === 'default'
-    // Returns the count of unclassified nodes in this subtree INCLUDING self.
-    const walk = (node: BoundaryTreeNode): number => {
-      let desc = 0
-      for (const c of node.children) desc += walk(c)
-      map.set(node.id, desc)
-      return (isUnclassified(node.id) ? 1 : 0) + desc
+  const rows = computed<Row[]>(() => flowStore.allBoundaries().map(boundary => {
+    const zone = effectiveZone(boundary.id)
+    return {
+      id: boundary.id,
+      name: (boundary.data?.label as string) || boundary.id,
+      own: zoneOf(boundary.id),
+      zone,
+      role: roleOf(boundary.id),
+      channels: conduitsOf(boundary.id).length,
+      unset: zone.source === 'default',
     }
-    forest.value.forEach(walk)
-    return map
-  })
+  }))
+  const unsetCount = computed(() => rows.value.filter(row => row.unset).length)
 
-  // ── Expand/collapse state ──
-  const expanded = ref<Set<string>>(new Set())
+  // THE LIST: nested, or flat while it is filtered or searched. "Not set" keeps a row until its new zone is saved, so
+  // that a row never goes away under the pointer.
+  const view = ref<'all' | 'unset'>('all')
+  const search = ref('')
+  const viewOptions = computed(() => [
+    { value: 'all', title: `All · ${rows.value.length}` },
+    { value: 'unset', title: `Not set · ${unsetCount.value}` },
+  ])
+  const flat = computed(() => view.value === 'unset' || search.value.trim() !== '')
+
+  const collapsed = ref<Set<string>>(new Set())
   const toggle = (id: string) => {
-    const next = new Set(expanded.value)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    expanded.value = next
+    const next = new Set(collapsed.value)
+    if (!next.delete(id)) next.add(id)
+    collapsed.value = next
   }
-  const expandAll = () => {
-    const next = new Set<string>()
-    const walk = (n: BoundaryTreeNode) => {
-      if (n.children.length) {
-        next.add(n.id)
-        n.children.forEach(walk)
-      }
+
+  interface ShownRow extends Row {
+    depth: number
+    parent: boolean
+    /** How many boundaries without a zone a folded row hides. */
+    unsetInside: number
+  }
+  const shownRows = computed<ShownRow[]>(() => {
+    if (flat.value) {
+      const text = search.value.trim().toLowerCase()
+      return rows.value
+        .filter(row => view.value === 'all' || row.unset || flowStore.effectiveZone(row.id).source === 'default')
+        .filter(row => row.name.toLowerCase().includes(text))
+        .map(row => ({ ...row, depth: 0, parent: false, unsetInside: 0 }))
     }
-    forest.value.forEach(walk)
-    expanded.value = next
-  }
-  const collapseAll = () => {
-    expanded.value = new Set()
-  }
-
-  // Constraint C — default-EXPANDED via smart initial expansion: on open, expand every branch that contains an
-  // unclassified descendant (keeps every unclassified row's ancestor chain visible) and fold fully-classified
-  // branches. Re-applied each open — a fresh triage session.
-  watch(
-    () => props.modelValue,
-    isOpen => {
-      if (!isOpen) return
-      const next = new Set<string>()
-      for (const [id, n] of unclassifiedDescendants.value) if (n > 0) next.add(id)
-      expanded.value = next
-    },
-    { immediate: true },
-  )
-
-  // Pre-order walk → the visible tree rows (recurse into a node's children only while it's expanded).
-  const treeRows = computed<TreeRow[]>(() => {
-    const out: TreeRow[] = []
-    const counts = unclassifiedDescendants.value
+    const byId = new Map(rows.value.map(row => [row.id, row]))
+    const unsetIn = (node: BoundaryTreeNode): number =>
+      node.children.reduce((sum, child) => sum + (byId.get(child.id)?.unset ? 1 : 0) + unsetIn(child), 0)
+    const shown: ShownRow[] = []
     const walk = (node: BoundaryTreeNode, depth: number) => {
-      const base = rowById.value.get(node.id)
-      if (!base) return
-      out.push({ ...base, depth, hasChildren: node.children.length > 0, unclassifiedDescendants: counts.get(node.id) ?? 0 })
-      if (node.children.length && expanded.value.has(node.id)) {
-        for (const c of node.children) walk(c, depth + 1)
-      }
+      const row = byId.get(node.id)
+      if (!row) return
+      const folded = collapsed.value.has(node.id)
+      shown.push({ ...row, depth, parent: node.children.length > 0, unsetInside: folded ? unsetIn(node) : 0 })
+      if (!folded) node.children.forEach(child => walk(child, depth + 1))
     }
-    forest.value.forEach(n => walk(n, 0))
-    return out
+    buildBoundaryTree(flowStore.allBoundaries(), flowStore.defaultBoundaryId ?? '').forEach(node => walk(node, 0))
+    return shown
+  })
+  const empty = computed(() => {
+    if (rows.value.length === 0) return { icon: 'mdi-select-off', title: 'This model has no boundaries yet.' }
+    if (search.value.trim() !== '') return { icon: 'mdi-magnify', title: 'No boundary matches the search.' }
+    return { icon: 'mdi-check', title: 'Every boundary has a zone, its own or an inherited one.' }
   })
 
-  // Constraint A — "show only unclassified" flattens to the proven flat list (today's `visibleRows` path,
-  // verbatim); otherwise render the nesting tree.
-  const displayRows = computed<TreeRow[]>(() =>
-    onlyUnclassified.value
-      ? visibleRows.value.map(r => ({ ...r, depth: 0, hasChildren: false, unclassifiedDescendants: 0 }))
-      : treeRows.value,
-  )
+  // A ROW'S WORDS.
+  const setBy = (row: Row): string => {
+    if (row.unset) return `Not set, read as ${ZONE_LABEL[row.zone.zone]}`
+    if (row.zone.source === 'declared') return 'This boundary'
+    return `Inherited from ${flowStore.boundaryById(row.zone.from ?? '')?.data?.label || 'the parent'}`
+  }
 
-  // Tree order is THE order — no column sorting would scramble the nesting (supersedes the sortable-zone nit).
-  const headers = [
-    { title: 'Boundary', key: 'name', sortable: false },
-    { title: 'Trust zone', key: 'zone', sortable: false, width: 280 },
-    { title: 'Role', key: 'role', sortable: false },
-    { title: 'Channels', key: 'channels', sortable: false, width: 90 },
-  ]
+  const roleChoices = ROLE_ORDER.map(role => ({ title: ROLE_LABEL[role], value: role }))
 
-  const selectedIds = ref<string[]>([])
-
-  // Selection is independent of expansion — a selected row can be collapsed out of view. Surface that in the
-  // bulk button so an immediate-persist write to off-screen boundaries is never opaque (don't silently prune
-  // the selection — that's its own surprise).
-  const visibleIds = computed(() => new Set(displayRows.value.map(r => r.id)))
-  const hiddenSelectedCount = computed(() => selectedIds.value.filter(id => !visibleIds.value.has(id)).length)
-  const bulkBtnLabel = computed(() => {
-    const hidden = hiddenSelectedCount.value
-    return `Set zone for ${selectedIds.value.length} selected${hidden ? ` (${hidden} hidden by collapse)` : ''}`
+  // THE TICKED ROWS. A ticked row stays ticked when it is folded or filtered away, and the count says so.
+  const ticked = ref<Set<string>>(new Set())
+  const tickedRows = computed(() => rows.value.filter(row => ticked.value.has(row.id)))
+  const tickedShown = computed(() => shownRows.value.filter(row => ticked.value.has(row.id)).length)
+  const tickedText = computed(() => {
+    const hidden = tickedRows.value.length - tickedShown.value
+    return `${tickedRows.value.length} selected${hidden > 0 ? ` (${hidden} not shown)` : ''}`
   })
-
-  // Twisty label folds in the roll-up so a collapsed parent announces that detail is hidden (a11y).
-  const twistyLabel = (item: TreeRow): string => {
-    const action = expanded.value.has(item.id) ? 'Collapse' : 'Expand'
-    const rollup = !expanded.value.has(item.id) && item.unclassifiedDescendants
-      ? `, ${item.unclassifiedDescendants} unclassified inside`
-      : ''
-    return `${action} ${item.name}${rollup}`
+  const allTicked = computed(() => shownRows.value.length > 0 && tickedShown.value === shownRows.value.length)
+  const tick = (ids: string[], on: boolean) => {
+    const next = new Set(ticked.value)
+    ids.forEach(id => (on ? next.add(id) : next.delete(id)))
+    ticked.value = next
   }
 
-  // Resolution caption under each row's inline select (the declared/inherited/default distinction).
-  const sourceCaption = (ez: EffectiveZone): string =>
-    ez.source === 'declared'
-      ? 'Declared'
-      : ez.source === 'inherited'
-        ? `Inherited from ${(flowStore.boundaryById(ez.from || '') as any)?.data?.label || 'a parent'}`
-        : `Unset → default ${ZONE_PILL_WORD.INTERNAL}`
+  // THE EDITS.
+  const saveError = ref('')
+  const savedText = ref('')
+  const clearSaid = () => {
+    saveError.value = ''
+    savedText.value = ''
+  }
+  const onZone = (id: string, zone: Zone | null) => {
+    clearSaid()
+    setZone([id], zone)
+  }
+  const onRole = (id: string, role: Role) => {
+    clearSaid()
+    setRole(id, role)
+  }
+  const onZoneOnTicked = (choice: ZoneChoice) => {
+    clearSaid()
+    setZone(tickedRows.value.map(row => row.id), zoneOfChoice(choice))
+    ticked.value = new Set()
+  }
+  // The boundary whose channels are open, and whether it had any then: the dialog shows those first.
+  const channelsOf = ref<{ id: string, any: boolean } | null>(null)
+  const onChannels = (row: Row) => {
+    channelsOf.value = { id: row.id, any: row.channels > 0 }
+  }
+  const onAddChannels = (channels: Conduit[]) => {
+    clearSaid()
+    if (channelsOf.value) addChannels(channelsOf.value.id, channels)
+  }
+  const onRemoveChannel = (channel: Pick<Conduit, 'peerId' | 'direction'>) => {
+    clearSaid()
+    if (channelsOf.value) removeChannel(channelsOf.value.id, channel)
+  }
+  const onRevert = () => {
+    clearSaid()
+    revert()
+  }
+  const hint = computed(() => (dirty.value ? `${plural(count.value)} changed` : savedText.value || 'No changes to save'))
 
-  const isRowSaving = (id: string) => flowStore.isOperationLoading('updateBoundary-' + id)
-
-  const snackbar = ref<{ show: boolean; text: string; color: string; undo: boolean }>(
-    { show: false, text: '', color: 'success', undo: false },
-  )
-  const notify = (text: string, color = 'success', undo = false) => {
-    snackbar.value = { show: true, text, color, undo }
+  /** True when everything was saved. A boundary that could not be saved stays changed, for another try. */
+  const onSave = async (): Promise<boolean> => {
+    if (saving.value || !dirty.value) return true
+    clearSaid()
+    const { saved, failed } = await save()
+    if (failed > 0) saveError.value = `${plural(failed)} could not be saved. Try again.`
+    else savedText.value = `${plural(saved)} saved`
+    return failed === 0
   }
 
-  // ── Writes — immediate persist via the existing per-boundary save path. The tab stays the buffered
-  // surface; here a select change / bulk action commits at once. `updateNode` never rejects: on a failed
-  // save it re-pins the row to prior server truth and returns false, so call sites just check the boolean. ──
-  const writeZone = (id: string, zone: Zone | null): Promise<boolean> =>
-    flowStore.updateNode({ nodeId: id, updates: { data: { zone } } })
-
-  const onSetZone = async (id: string, zone: Zone | null) => {
-    if (!(await writeZone(id, zone))) notify('Failed to set zone', 'error')
+  // THE WAYS OUT.
+  const pending = ref<(() => void) | null>(null)
+  let returnFocus: Element | null = null
+  const guard = (run: () => void) => {
+    if (saving.value) return
+    if (!dirty.value) return run()
+    returnFocus = document.activeElement
+    pending.value = run
   }
-
-  // Bulk set + one-click Undo. Immediate-persist has no buffer, so Undo is the safety net for a misclick or
-  // a mid-bulk failure; `prevZones` remembers each boundary's declared zone before the batch.
-  const bulkBusy = ref(false)
-  const bulkProgress = ref('')
-  let prevZones: { id: string; zone: Zone | null }[] = []
-
-  // Sequential: clean progress + no optimistic-merge interleaving (different ids are collision-free via the
-  // per-id dedup key, so correctness holds either way — this is the UX choice). `writeZone` returns false on
-  // failure (it never rejects), so one failure never aborts the rest; `finally` always releases the busy flag.
-  const runBatch = async (writes: { id: string; zone: Zone | null }[]): Promise<{ done: number; failed: number }> => {
-    let done = 0
-    let failed = 0
-    try {
-      for (const w of writes) {
-        if (await writeZone(w.id, w.zone)) done++
-        else failed++
-        bulkProgress.value = `Setting zone… ${done + failed}/${writes.length}`
-      }
-    } finally {
-      bulkBusy.value = false
-      bulkProgress.value = ''
-    }
-    return { done, failed }
+  const requestClose = () => guard(() => emit('close'))
+  const onName = (id: string) => guard(() => emit('open-boundary', id))
+  const keepEditing = async () => {
+    pending.value = null
+    await nextTick()
+    if (returnFocus instanceof HTMLElement) returnFocus.focus()
   }
-
-  const bulkSetZone = async (zone: Zone | null) => {
-    const ids = [...selectedIds.value]
-    if (!ids.length || bulkBusy.value) return
-    const byId = new Map(rows.value.map(r => [r.id, r.declared]))
-    prevZones = ids.map(id => ({ id, zone: byId.get(id) ?? null }))
-    bulkBusy.value = true
-    const { done, failed } = await runBatch(ids.map(id => ({ id, zone })))
-    const label = zone === null ? 'cleared (inherit)' : ZONE_LABEL[zone]
-    if (failed) {
-      // Keep the selection so the user can retry the failed subset rather than losing it.
-      notify(`Set ${done}/${ids.length} — ${failed} failed; selection kept`, 'warning')
-    } else {
-      notify(`Zone ${label} set on ${done} boundar${done === 1 ? 'y' : 'ies'}`, 'success', true)
-      selectedIds.value = []
-    }
+  const discardAndRun = () => {
+    const run = pending.value
+    pending.value = null
+    revert()
+    run?.()
   }
-
-  const undoBulk = async () => {
-    if (!prevZones.length || bulkBusy.value) return
-    const batch = prevZones
-    prevZones = []
-    snackbar.value = { ...snackbar.value, show: false }
-    bulkBusy.value = true
-    const { failed } = await runBatch(batch)
-    notify(failed ? `Revert incomplete — ${failed} failed` : 'Reverted', failed ? 'warning' : 'info')
+  const saveAndRun = async () => {
+    const run = pending.value
+    const all = await onSave()
+    pending.value = null
+    if (all) run?.()
   }
-
-  const onClose = () => emit('update:modelValue', false)
+  // Leaving the editor's route: the editor's guard asks here first.
+  useLinkLeaveCheck({ saving, dirty, ask: guard })
 </script>
 
 <template>
   <v-dialog
-    v-model="open"
-    class="rounded-lg"
-    height="85vh"
-    width="90vw"
     aria-labelledby="zoning-overview-title"
-    @click:outside="onClose"
-    @keydown.esc="onClose"
+    class="rounded-lg"
+    :close-on-back="false"
+    height="85vh"
+    :model-value="true"
+    :persistent="dirty || saving"
+    width="90vw"
+    @click:outside="requestClose"
+    @keydown.esc="requestClose"
+    @update:model-value="(open: boolean) => { if (!open) requestClose() }"
   >
     <v-card class="d-flex flex-column overflow-hidden pa-0 ma-0 rounded-lg boundary-zoning-overview">
-      <v-card-title class="pa-0">
-        <v-sheet
-          class="pa-2 ma-0 d-flex flex-row justify-space-between align-center"
-          color="primary"
-          variant="plain"
-        >
-          <div class="d-flex align-center">
-            <v-icon class="mr-2" color="tertiary" icon="mdi-shield-lock-outline" size="small" />
-            <span id="zoning-overview-title" class="text-body-large">Zoning overview</span>
-          </div>
-          <v-btn color="foreground" icon="mdi-close" size="medium" variant="text" @click="onClose" />
-        </v-sheet>
-      </v-card-title>
+      <DialogBanner
+        :close-disabled="saving"
+        :dirty="dirty"
+        icon="mdi-shield-lock-outline"
+        title="Zoning overview"
+        title-id="zoning-overview-title"
+        @close="requestClose"
+      />
 
-      <!-- The table sits on an elevated inner card, as in the other dialogs, and fills the height under the title.
-           Only its rows scroll: the toolbar (#top) and the column headers stay put. Every row is always shown, so
-           there is no pager. -->
-      <v-card-text class="zoning-body">
-        <v-card class="zoning-sheet border-thin elevation-3">
-          <v-data-table
-            class="zoning-table pa-4"
-            density="comfortable"
-            fixed-header
-            :headers="headers"
-            hide-default-footer
-            item-value="id"
-            :items="displayRows"
-            :items-per-page="-1"
-            :model-value="selectedIds"
-            show-select
-            @update:model-value="selectedIds = $event"
-          >
-            <!-- Toolbar: closure nudge + filter (left), bulk set-zone (right). -->
-            <template #top>
-              <div class="d-flex align-center mb-3 ga-3 flex-wrap">
-                <v-chip
-                  :color="unclassifiedCount ? 'warning' : 'success'"
-                  size="small"
-                  variant="tonal"
-                  class="unclassified-chip"
-                >
-                  {{ unclassifiedCount }} unclassified
-                </v-chip>
-                <v-switch
-                  v-model="onlyUnclassified"
-                  class="only-unclassified-switch"
-                  color="warning"
-                  density="compact"
-                  hide-details
-                  label="Show only unclassified"
-                />
-                <!-- Tree mode only: fold/unfold every branch at once (constraint C, for large models). -->
-                <div v-if="!onlyUnclassified" class="d-flex align-center ga-1 expand-controls">
-                  <v-btn
-                    class="expand-all-btn"
-                    color="secondary"
-                    prepend-icon="mdi-unfold-more-horizontal"
-                    size="small"
-                    variant="text"
-                    @click="expandAll"
-                  >
-                    Expand all
-                  </v-btn>
-                  <v-btn
-                    class="collapse-all-btn"
-                    color="secondary"
-                    prepend-icon="mdi-unfold-less-horizontal"
-                    size="small"
-                    variant="text"
-                    @click="collapseAll"
-                  >
-                    Collapse all
-                  </v-btn>
-                </div>
-                <v-spacer />
-                <v-menu v-if="selectedIds.length">
-                  <template #activator="{ props: menuProps }">
-                    <v-btn
-                      v-bind="menuProps"
-                      class="bulk-set-btn"
-                      color="secondary"
-                      :loading="bulkBusy"
-                      prepend-icon="mdi-shield-edit-outline"
-                      variant="flat"
-                    >
-                      {{ bulkBtnLabel }}
-                    </v-btn>
-                  </template>
-                  <v-list density="compact" class="bulk-zone-menu">
-                    <template v-for="item in ZONE_SELECT_ITEMS" :key="item.title">
-                      <v-list-subheader v-if="item.type === 'subheader'">{{ item.title }}</v-list-subheader>
-                      <v-list-item
-                        v-else
-                        :subtitle="item.subtitle"
-                        :title="item.title"
-                        @click="bulkSetZone(item.value as Zone)"
-                      />
-                    </template>
-                    <v-divider />
-                    <v-list-item
-                      class="bulk-clear-item"
-                      subtitle="Fall back to the inherited / default zone"
-                      title="Clear (inherit)"
-                      @click="bulkSetZone(null)"
-                    />
-                  </v-list>
-                </v-menu>
-              </div>
+      <div class="zoning-bar">
+        <SegmentedControl
+          label="Show the boundaries"
+          :model-value="view"
+          :options="viewOptions"
+          @update:model-value="view = $event as 'all' | 'unset'"
+        />
+        <FilterSearch v-model="search" label="Search boundaries" />
+        <v-spacer />
+        <template v-if="tickedRows.length > 0">
+          <span aria-live="polite" class="zoning-ticked">{{ tickedText }}</span>
+          <v-menu location="bottom end">
+            <template #activator="{ props: menuProps }">
+              <v-btn
+                v-bind="menuProps"
+                append-icon="mdi-menu-down"
+                class="zoning-set"
+                color="secondary"
+                :disabled="saving"
+                height="32"
+                variant="outlined"
+              >Set zone</v-btn>
             </template>
+            <v-list density="compact">
+              <template v-for="choice in ZONE_CHOICES" :key="choice.title">
+                <v-list-subheader v-if="choice.type === 'subheader'">{{ choice.title }}</v-list-subheader>
+                <v-list-item
+                  v-else
+                  class="zoning-set-choice"
+                  :subtitle="choice.subtitle"
+                  :title="choice.title"
+                  @click="onZoneOnTicked(choice.value!)"
+                />
+              </template>
+            </v-list>
+          </v-menu>
+        </template>
+      </div>
 
-            <!-- Trust-zone cell: inline editor (declared) + resolution caption. -->
-            <template #item.zone="{ item }">
-              <div class="zone-cell py-1">
-                <v-select
-                  class="zone-cell-select"
-                  :class="{ 'zone-ghosted': item.declared == null }"
-                  :aria-label="`Trust zone for ${item.name}`"
-                  clearable
+      <DialogBody fill flush>
+        <StateBlock v-if="shownRows.length === 0" :icon="empty.icon" :title="empty.title" />
+        <!-- Only the rows scroll: the column headers stay in view. -->
+        <v-table v-else class="zoning-table" density="compact" fixed-header>
+          <colgroup>
+            <col class="zoning-col-tick">
+            <col>
+            <col class="zoning-col-zone">
+            <col class="zoning-col-from">
+            <col class="zoning-col-role">
+            <col class="zoning-col-channels">
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">
+                <v-checkbox-btn
+                  aria-label="Select all the boundaries shown"
                   density="compact"
-                  :disabled="bulkBusy"
+                  :indeterminate="tickedShown > 0 && !allTicked"
+                  :model-value="allTicked"
+                  @update:model-value="tick(shownRows.map(row => row.id), !allTicked)"
+                />
+              </th>
+              <th scope="col">Boundary</th>
+              <th scope="col">Trust zone</th>
+              <th scope="col">Set by</th>
+              <th scope="col">Role</th>
+              <th scope="col">Channels</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in shownRows"
+              :key="row.id"
+              :class="['zoning-row', { 'zoning-row--changed': changed(row.id) }]"
+              :data-id="row.id"
+            >
+              <td>
+                <v-checkbox-btn
+                  :aria-label="`Select ${row.name}`"
+                  density="compact"
+                  :model-value="ticked.has(row.id)"
+                  @update:model-value="tick([row.id], !ticked.has(row.id))"
+                />
+              </td>
+              <td>
+                <div class="zoning-name" :style="{ paddingInlineStart: `${row.depth * 22}px` }">
+                  <button
+                    v-if="row.parent"
+                    :aria-expanded="!collapsed.has(row.id)"
+                    :aria-label="`Boundaries inside ${row.name}`"
+                    class="zoning-twisty"
+                    type="button"
+                    @click="toggle(row.id)"
+                  ><v-icon :icon="collapsed.has(row.id) ? 'mdi-chevron-right' : 'mdi-chevron-down'" size="small" /></button>
+                  <span v-else-if="!flat" class="zoning-twisty" />
+                  <button class="zoning-link text-truncate" :title="row.name" type="button" @click="onName(row.id)">{{ row.name }}</button>
+                  <span v-if="row.unsetInside > 0" class="zoning-unset zoning-unset-inside" title="Boundaries inside without a zone"><v-icon aria-hidden="true" icon="mdi-circle-outline" size="x-small" />{{ row.unsetInside }} not set<span class="zoning-sr"> inside</span></span>
+                  <span v-if="changed(row.id)" class="zoning-sr">Changed, not saved</span>
+                </div>
+              </td>
+              <td>
+                <ZoneSelect
+                  :aria-label="`Trust zone of ${row.name}`"
+                  class="zoning-field zoning-zone"
+                  density="compact"
+                  :disabled="saving"
+                  :own="row.own"
+                  variant="outlined"
+                  :zone="row.zone"
+                  @update:own="onZone(row.id, $event)"
+                />
+              </td>
+              <td>
+                <span
+                  :class="['zoning-from', 'text-truncate', { 'zoning-unset': row.unset, 'text-medium-emphasis': row.zone.source === 'inherited' }]"
+                  :title="setBy(row)"
+                ><v-icon v-if="row.unset" aria-hidden="true" icon="mdi-circle-outline" size="x-small" />{{ setBy(row) }}</span>
+              </td>
+              <td>
+                <v-select
+                  :aria-label="`Role of ${row.name}`"
+                  class="zoning-field zoning-role"
+                  density="compact"
+                  :disabled="saving"
                   hide-details
-                  :items="ZONE_SELECT_ITEMS"
-                  item-title="title"
-                  item-value="value"
-                  :loading="isRowSaving(item.id)"
-                  :model-value="item.declared"
-                  :placeholder="item.declared == null ? ZONE_LABEL[item.ez.zone] : undefined"
-                  :persistent-placeholder="item.declared == null"
-                  @update:model-value="onSetZone(item.id, $event)"
+                  :items="roleChoices"
+                  :model-value="row.role"
+                  variant="outlined"
+                  @update:model-value="onRole(row.id, $event as Role)"
                 >
-                  <template #item="{ props: itemProps, internalItem: zi }">
-                    <v-list-subheader v-if="zi.raw.type === 'subheader'">{{ zi.raw.title }}</v-list-subheader>
-                    <v-list-item v-else v-bind="itemProps" :subtitle="zi.raw.subtitle" />
+                  <template #selection="{ item }">
+                    <span :class="['text-truncate', { 'zoning-soft': row.role === 'UNDECIDED' }]">{{ item.title }}</span>
                   </template>
                 </v-select>
-                <span
-                  class="zone-source-caption text-body-small"
-                  :class="item.ez.source === 'declared' ? 'text-medium-emphasis' : 'text-disabled'"
-                >
-                  {{ sourceCaption(item.ez) }}
-                </span>
-              </div>
-            </template>
+              </td>
+              <td>
+                <button
+                  :aria-label="row.channels > 0 ? `${row.channels} approved ${row.channels === 1 ? 'channel' : 'channels'} of ${row.name}` : `Add an approved channel to ${row.name}`"
+                  class="zoning-link zoning-channels"
+                  :disabled="saving"
+                  type="button"
+                  @click="onChannels(row)"
+                >{{ row.channels || 'Add' }}</button>
+              </td>
+            </tr>
+          </tbody>
+        </v-table>
+      </DialogBody>
 
-            <!-- Role chip. -->
-            <template #item.role="{ item }">
-              <v-chip size="x-small" variant="tonal">{{ item.role }}</v-chip>
-            </template>
-
-            <!-- Name cell — the ONLY indented column (checkbox + zone/role/channels stay on a straight edge).
-                 Twisty for a parent; a collapsed parent surfaces a roll-up "⚠ N unclassified" text badge so a
-                 fold never loses the worklist (constraint A). Unclassified rows are highlighted. The WHOLE cell
-                 toggles a parent (bigger click target); the twisty `.stop`s so it doesn't double-fire. -->
-            <template #item.name="{ item }">
-              <div
-                class="name-cell d-flex align-center"
-                :class="{ 'name-cell--expandable': item.hasChildren }"
-                :style="{ paddingLeft: item.depth * 20 + 'px' }"
-                @click="item.hasChildren && toggle(item.id)"
-              >
-                <!-- No own @click: the click (mouse or keyboard Enter/Space → native click) bubbles to the
-                     cell's @click, so the twisty toggles exactly once and stays the explicit AT affordance. -->
-                <v-btn
-                  v-if="item.hasChildren"
-                  class="twisty-btn"
-                  :icon="expanded.has(item.id) ? 'mdi-chevron-down' : 'mdi-chevron-right'"
-                  size="x-small"
-                  variant="text"
-                  density="comfortable"
-                  :aria-label="twistyLabel(item)"
-                  :aria-expanded="expanded.has(item.id)"
-                />
-                <span v-else class="twisty-spacer" />
-                <span
-                  class="boundary-name"
-                  :class="{ 'unclassified-name': item.ez.source === 'default' }"
-                  :title="item.name"
-                >
-                  {{ item.name }}
-                </span>
-                <v-chip
-                  v-if="!expanded.has(item.id) && item.unclassifiedDescendants"
-                  class="rollup-unclassified ml-2"
-                  color="warning"
-                  prepend-icon="mdi-alert"
-                  size="x-small"
-                  variant="tonal"
-                >
-                  {{ item.unclassifiedDescendants }} unclassified
-                </v-chip>
-              </div>
-            </template>
-          </v-data-table>
-        </v-card>
-      </v-card-text>
+      <DialogFoot
+        :error="saveError"
+        :hint="hint"
+        :main-disabled="!dirty"
+        main-icon="mdi-content-save-outline"
+        :saving="saving"
+        @cancel="requestClose"
+        @main="onSave"
+      >
+        <template #end>
+          <v-btn
+            v-if="dirty"
+            class="zoning-revert"
+            color="secondary"
+            :disabled="saving"
+            prepend-icon="mdi-undo"
+            variant="text"
+            @click="onRevert"
+          >Revert</v-btn>
+        </template>
+      </DialogFoot>
     </v-card>
-
-    <!-- Live progress while a bulk run is in flight (single persistent snackbar, not one per item). -->
-    <v-snackbar :model-value="bulkBusy" color="info" location="bottom" :timeout="-1">
-      {{ bulkProgress }}
-    </v-snackbar>
-
-    <!-- Result toast — carries an Undo on a successful bulk (the safety net for immediate-persist). -->
-    <v-snackbar v-model="snackbar.show" :color="snackbar.color" location="bottom" :timeout="snackbar.undo ? 6000 : 2500">
-      {{ snackbar.text }}
-      <template v-if="snackbar.undo" #actions>
-        <v-btn class="undo-btn" color="foreground" variant="text" @click="undoBulk">Undo</v-btn>
-      </template>
-    </v-snackbar>
   </v-dialog>
+
+  <ChannelDialog
+    v-if="channelsOf"
+    :current-boundary-id="channelsOf.id"
+    :existing-conduits="conduitsOf(channelsOf.id)"
+    :role-of="roleOf"
+    :show-approved="channelsOf.any"
+    :zone-of="effectiveZone"
+    @add="onAddChannels"
+    @close="channelsOf = null"
+    @remove="onRemoveChannel"
+  />
+
+  <UnsavedChangesPrompt
+    changes="zoning changes"
+    :detail="`${plural(count)} changed`"
+    :saving="saving"
+    :show="pending !== null"
+    @discard="discardAndRun"
+    @keep-editing="keepEditing"
+    @save-and-close="saveAndRun"
+  />
 </template>
 
 <style scoped>
-  /* Height chain: dialog card → body → inner card → table → its scroll wrapper, so only the rows scroll. */
-  .zoning-body {
+  .zoning-bar {
     display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    min-height: 32px;
+    margin: 12px 16px 0;
   }
-  .zoning-sheet {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
+  .zoning-ticked {
+    font-size: 0.8125rem;
+    opacity: 0.7;
   }
+
   .zoning-table {
     display: flex;
     flex: 1 1 auto;
@@ -496,36 +457,129 @@
     flex: 1 1 auto;
     min-height: 0;
   }
-  .zone-cell {
+  .zoning-table :deep(table) {
+    min-width: 1140px;
+    table-layout: fixed;
+  }
+  .zoning-table :deep(th),
+  .zoning-table :deep(td) {
+    padding: 0 8px !important;
+    white-space: nowrap;
+  }
+  .zoning-table :deep(tbody td) {
+    height: 44px !important;
+  }
+  .zoning-col-tick { width: 48px; }
+  .zoning-col-zone { width: 325px; }
+  .zoning-col-from { width: 280px; }
+  .zoning-col-role { width: 305px; }
+  .zoning-col-channels { width: 96px; }
+
+  .zoning-row:hover {
+    background: rgba(var(--v-theme-on-surface), 0.04);
+  }
+  /* The bar of an unsaved row, as in Data holdings. */
+  .zoning-row--changed > :first-child {
+    box-shadow: inset 3px 0 0 rgb(var(--v-theme-warning));
+  }
+
+  .zoning-name {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .zone-cell-select {
-    max-width: 260px;
-  }
-  .zone-ghosted :deep(input::placeholder) {
-    font-style: italic;
-    opacity: 0.7;
-  }
-  .zone-source-caption {
-    line-height: 1.1;
-  }
-  .unclassified-name {
-    font-weight: 600;
-    color: rgb(var(--v-theme-warning));
-  }
-  /* Keep leaf names aligned with their twisty-bearing siblings (chevron x-small ≈ 24px wide). */
-  .twisty-spacer {
-    display: inline-block;
-    width: 24px;
-    flex: 0 0 24px;
-  }
-  .boundary-name {
+    align-items: center;
+    gap: 4px;
     min-width: 0;
   }
-  /* The whole name cell toggles a parent — signal it (the twisty stays the explicit affordance for AT). */
-  .name-cell--expandable {
+  .zoning-twisty {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+  }
+  button.zoning-twisty {
     cursor: pointer;
+  }
+  .zoning-link {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: rgb(var(--v-theme-secondary));
+    font: inherit;
+    font-weight: 500;
+    text-align: start;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .zoning-link:hover,
+  .zoning-link:focus-visible {
+    text-decoration: underline;
+  }
+  .zoning-link:focus-visible,
+  .zoning-twisty:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-on-surface));
+    outline-offset: 2px;
+  }
+  .v-theme--light .zoning-link {
+    color: rgb(var(--v-theme-on-surface));
+    text-decoration: underline;
+  }
+
+  .zoning-from {
+    display: block;
+  }
+  .zoning-unset {
+    color: rgb(var(--v-theme-warning));
+  }
+  .zoning-unset .v-icon {
+    margin-inline-end: 6px;
+  }
+  .zoning-unset-inside {
+    flex: none;
+    margin-inline-start: 8px;
+    font-size: 0.8125rem;
+  }
+
+  /* A field reads as text until its row is pointed at or it has focus. */
+  .zoning-field {
+    margin-inline-start: -9px;
+  }
+  .zoning-field :deep(.v-field) {
+    --v-field-padding-start: 8px;
+    --v-field-padding-end: 4px;
+    font-size: 0.875rem;
+  }
+  .zoning-field :deep(.v-field__input) {
+    min-height: 32px;
+    padding-block: 0;
+    font-size: inherit;
+    flex-wrap: nowrap;
+  }
+  .zoning-field :deep(.v-select__selection) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .zoning-row:not(:hover) .zoning-field:not(:focus-within) :deep(.v-field__outline),
+  .zoning-row:not(:hover) .zoning-field:not(:focus-within) :deep(.v-field__append-inner) {
+    opacity: 0;
+  }
+  .zoning-soft {
+    font-style: italic;
+    opacity: 0.8;
+  }
+
+  .zoning-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>

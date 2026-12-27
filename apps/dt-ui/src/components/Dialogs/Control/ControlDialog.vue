@@ -1,25 +1,22 @@
 <script setup lang="ts">
-  import { computed, onMounted, ref, watch } from 'vue'
+  import { computed, nextTick, onMounted, ref, watch } from 'vue'
   import { useControlsStore } from '@/stores/controlsStore'
   import { useClassSuggestionsStore } from '@/stores/classSuggestionsStore'
-  import { Class, Control, Countermeasure, type DispositionMutationResult } from '@dethernety/dt-core'
+  import type { Class, Control, Countermeasure } from '@dethernety/dt-core'
   import { unflattenProperties, withClearedAttributes, withoutEmptiedListEntries } from '@/utils/dataFlowUtils'
   import { emitBindingChangeFeedback } from '@/utils/bindingChangeFeedback'
-  import { mitreUrl } from '@/utils/mitreUrl'
   import type { UISchemaElement } from '@jsonforms/core'
-  import ClassPickerSheet from '@/components/DataFlow/ClassPicker/ClassPickerSheet.vue'
-  import DispositionDialog from '@/components/Dialogs/Exposure/DispositionDialog.vue'
+  import ClassChooserDialog from '@/components/DataFlow/ClassPicker/ClassChooserDialog.vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
+  import { snackbarColor } from '@/utils/snackbarColor'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
+  import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
   import StaleBadge from '@/components/Disposition/StaleBadge.vue'
   import PendingBadge from '@/components/Disposition/PendingBadge.vue'
-  import LifecycleBadge from '@/components/Disposition/LifecycleBadge.vue'
-  import UnresolvedReferencesBadge from '@/components/Disposition/UnresolvedReferencesBadge.vue'
-  import {
-    useFindingDisposition,
-    emptyDispositionDialogState,
-    dispositionStateFor,
-    affirmDialogStateFor,
-    type SnackBarState,
-  } from '@/composables/useFindingDisposition'
+  import ClassesTab from '@/components/Dialogs/Control/ClassesTab.vue'
+  import CountermeasuresTab from '@/components/Dialogs/Control/CountermeasuresTab.vue'
+  import { lifecycleStatus, type SnackBarState } from '@/composables/useFindingDisposition'
 
   interface Props {
     show: boolean
@@ -41,22 +38,6 @@
 
   const controlsStore = useControlsStore()
 
-  // Shared disposition surface (provenance, kind label, sort, dialog state) —
-  // see useFindingDisposition. Same helpers the Exposure tab uses.
-  const {
-    provenanceInfo,
-    isUserAuthored,
-    dispositionKindLabel,
-    lifecycleStatus,
-    isLive,
-    affirmReasonFor,
-    partitionAndSort,
-    rowClass,
-    DISPOSE_ICON,
-    AFFIRM_ICON,
-    ERROR_MESSAGES,
-  } = useFindingDisposition()
-
   const showClassControlDialog = ref(false)
   const selectedClassId = ref('')
   const currentItemClass = ref<Class | null>(null)
@@ -72,20 +53,9 @@
     (v: string) => v.length >= 3 || 'Name must be at least 3 characters',
   ]
   const showDeleteControlsDialog = ref(false)
-  const showCountermeasureDialog = ref(false)
-  const showDeleteCountermeasureDialog = ref(false)
-  const countermeasureAction = ref<'create' | 'update'>('create')
-  const countermeasureId = ref<string | null>(null)
-  const showDefendTechniqueDialog = ref(false)
-  const d3fendId = ref('')
 
-  const snackBar = ref<SnackBarState>({ show: false, message: '', color: 'success', action: null })
+  const snackBar = ref<Pick<SnackBarState, 'show' | 'message' | 'color'>>({ show: false, message: '', color: 'success' })
   const tab = ref('general')
-
-  // Disposition dialog state (shape from useFindingDisposition).
-  const dispositionDialog = ref(emptyDispositionDialogState())
-  const showMitigationDialog = ref(false)
-  const mitigationId = ref('')
 
   const showFolderSelectDialog = ref(false)
 
@@ -98,22 +68,6 @@
   const attributesLoading = ref(false)
   const attributesTemplateWarning = ref(false)
 
-  const itemsPerPage = [
-    { value: 5, title: '5' },
-    { value: 10, title: '10' },
-    { value: 25, title: '25' },
-    { value: 50, title: '50' },
-    { value: -1, title: '$vuetify.dataFooter.itemsPerPageAll' },
-  ]
-
-  const countermeasuresHeaders = [
-    { title: 'Name', key: 'name' },
-    { title: 'Description', key: 'description' },
-    { title: 'Type', key: 'type' },
-    { title: 'Mitigations & Techniques', key: 'mitigations' },
-    { title: '', key: 'actions' },
-  ]
-
   // Initialize selected class IDs
   const selectedClassIds = ref<string[]>([])
 
@@ -124,14 +78,8 @@
   // toggles). Maintained in sync by onAttributesSave.
   const classesWithAttributes = ref<Set<string>>(new Set())
   const showClassRemovalConfirmDialog = ref(false)
-  const pendingClassSelection = ref<string[]>([])
   const pendingRemovedClassIds = ref<string[]>([])
-  // Bumped on cancel-removal so v-data-table fully re-mounts and reads
-  // :model-value cleanly from selectedClassIds (which still reflects the
-  // un-clicked selection). Vuetify's table doesn't reliably revert its
-  // internal selection from a same-content prop reassign — a re-mount
-  // is the surest reset.
-  const classTableKey = ref(0)
+  const classesTab = ref<{ focusName: (id: string) => void, focusRemove: (id: string) => void } | null>(null)
 
   // --- Bound-list rendering ---
   // selectedClassIds (declared above) holds the WORKING DRAFT of bound class
@@ -156,16 +104,7 @@
   }
 
   const localClassInfo = ref<Map<string, BoundClassRow>>(new Map())
-  const showAddSheet = ref(false)
-  const boundSearch = ref('')
-
-  const boundHeaders = [
-    { title: 'Name',        key: 'name' },
-    { title: 'Description', key: 'description' },
-    { title: 'Category',    key: 'category' },
-    { title: 'Module',      key: 'module.name' },
-    { title: '',            key: 'actions', sortable: false, width: '120px' },
-  ]
+  const addingClasses = ref(false)
 
   const boundClasses = computed<BoundClassRow[]>(() =>
     // selectedClassIds is the reactivity trigger; localClassInfo is just a lookup.
@@ -175,15 +114,6 @@
       return info ? [info] : []
     })
   )
-
-  const filteredBoundClasses = computed<BoundClassRow[]>(() => {
-    const q = boundSearch.value.trim().toLowerCase()
-    if (!q) return boundClasses.value
-    return boundClasses.value.filter(c =>
-      c.name.toLowerCase().includes(q)
-      || (c.description?.toLowerCase().includes(q) ?? false)
-    )
-  })
 
   function seedLocalClassInfoFromControl(): void {
     for (const c of control.value?.controlClasses ?? []) {
@@ -199,14 +129,12 @@
 
   function onAddClass({ classId }: { classId: string }): void {
     if (selectedClassIds.value.includes(classId)) return  // no-op for double-pick
-    // Sheet renders rows from listResults/matchResults; a sheet-emitted id is
-    // guaranteed to be in one of those maps at the moment of commit. If lookup
+    // The dialog's rows come from listResults; an id it emits is in there at the
+    // moment of commit. If lookup
     // somehow misses (torn store, race), warn and skip rather than render a
     // half-formed row — getControlClassById doesn't return module info, so a
     // fallback fetch can't fully populate the row anyway.
-    const matched =
-      classStore.matchResults.get(CONTROL_STATE_KEY)?.find(c => c.classId === classId)
-      ?? classStore.listResults.get(CONTROL_STATE_KEY)?.items.find(c => c.classId === classId)
+    const matched = classStore.listResults.get(CONTROL_STATE_KEY)?.items.find(c => c.classId === classId)
     if (!matched) {
       console.warn('[ControlDialog] onAddClass: classId not in suggestions store', classId)
       snackBar.value = {
@@ -226,8 +154,7 @@
     // selectedClassIds mutation is the reactivity trigger for boundClasses.
     // Replace (don't mutate) so v-data-table notices.
     selectedClassIds.value = [...selectedClassIds.value, classId]
-    // Sheet stays open: parent does NOT flip showAddSheet here. The user closes
-    // it via the sheet's Cancel button when done with the multi-pick session.
+    // The dialog stays open for the next one, until the user is done.
   }
 
   function onRemoveClass(classId: string): void {
@@ -276,6 +203,13 @@
     showDiscardChangesDialog.value = false
   }
 
+  /** Back to where the removal was asked for: the dialog that adds classes, or the class's button in the tab. */
+  const classChooser = ref<InstanceType<typeof ClassChooserDialog> | null>(null)
+  const focusKept = (id: string) => {
+    if (addingClasses.value) classChooser.value?.focusSearch()
+    else classesTab.value?.focusRemove(id)
+  }
+
   const onClassSelectionChange = (newSelection: string[]) => {
     const oldSelection = selectedClassIds.value
     const removed = oldSelection.filter(id => !newSelection.includes(id))
@@ -286,15 +220,14 @@
       return
     }
 
-    pendingClassSelection.value = newSelection
     pendingRemovedClassIds.value = removedWithAttrs
     showClassRemovalConfirmDialog.value = true
   }
 
   const onClassRemovalConfirmed = () => {
-    const newClassIds = pendingClassSelection.value
     const removedIds = pendingRemovedClassIds.value
-    pendingClassSelection.value = []
+    // The saved classes without the removed one: other changes to the list, not saved yet, wait for Save.
+    const newClassIds = initialState.value.classIds.filter(id => !removedIds.includes(id))
     pendingRemovedClassIds.value = []
     showClassRemovalConfirmDialog.value = false
 
@@ -311,7 +244,7 @@
     }).then(ret => {
       const ok = ret.residualOk && !ret.bindingResult?.errorCode
       if (ok) {
-        selectedClassIds.value = newClassIds
+        selectedClassIds.value = selectedClassIds.value.filter(id => !removedIds.includes(id))
         removedIds.forEach(id => classesWithAttributes.value.delete(id))
         initialState.value = {
           name: initialState.value.name,
@@ -322,18 +255,15 @@
         fetchCountermeasures()
       } else {
         snackBar.value = { show: true, message: 'Failed to remove class', color: 'error' }
-        // Restore the table's checkbox to match the unchanged
-        // selectedClassIds — re-mount via key bump (same reason as
-        // onClassRemovalCanceled).
-        classTableKey.value++
+        focusKept(removedIds[0])
       }
     }).catch(() => {
       snackBar.value = { show: true, message: 'Failed to remove class', color: 'error' }
-      classTableKey.value++
+      focusKept(removedIds[0])
     })
   }
 
-  const onClassRemovalCanceled = () => {
+  const onClassRemovalCanceled = async () => {
     // ConfirmDeleteDialog double-fires delete:canceled (once from its
     // showDialog watcher, once from cancelDelete itself) — and ALSO
     // fires it as a side effect of confirm (showDialog flips to false
@@ -341,29 +271,25 @@
     // makes this handler idempotent: only the first invocation does
     // work; subsequent firings short-circuit on the already-false flag.
     if (!showClassRemovalConfirmDialog.value) return
-    pendingClassSelection.value = []
+    const [kept] = pendingRemovedClassIds.value
     pendingRemovedClassIds.value = []
     showClassRemovalConfirmDialog.value = false
-    // Force v-data-table to fully re-mount so the checkbox re-syncs to
-    // selectedClassIds (which still reflects the un-clicked state).
-    // Reassigning the array with the same content was insufficient —
-    // Vuetify's selection logic doesn't reliably revert from a prop
-    // change when the content compares equal.
-    classTableKey.value++
+    await nextTick()
+    focusKept(kept)
   }
 
   const countermeasures = ref<Countermeasure[]>([])
+  const countermeasuresFailed = ref(false)
   const fetchCountermeasures = () => {
     controlsStore.getCountermeasuresFromControl({ controlId: props.id }).then(cm => {
       if (cm) {
         countermeasures.value = cm
       }
+      countermeasuresFailed.value = !cm
+    }).catch(() => {
+      countermeasuresFailed.value = true
     })
   }
-
-  // Active first, disposed at bottom. Applied to the RENDERED
-  // rows so it doesn't fight the Control parent's source ordering.
-  const sortedCountermeasures = computed(() => partitionAndSort(countermeasures.value))
 
   // Stale count surfaced as the Countermeasures v-tab badge.
   const countermeasureStaleCount = computed(
@@ -389,6 +315,8 @@
       }
       const classIds = control.value?.controlClasses?.map(cls => cls.id) || []
       if (classIds.length > 0) {
+        // Until a class is read, and when its read fails, it counts as one with answers: removing it asks first.
+        classesWithAttributes.value = new Set(classIds)
         // N+1: one `getAttributesFromClassRelationship` call per bound class.
         // Tolerable at typical control sizes (≤10 classes); revisit with a
         // batched resolver if a control's bound-list grows large enough to
@@ -400,7 +328,7 @@
               componentId: props.id,
             })
               .then(attrs => ({ classId, hasAttrs: Object.keys(attrs ?? {}).length > 0 }))
-              .catch(() => ({ classId, hasAttrs: false }))
+              .catch(() => ({ classId, hasAttrs: true }))
           )
         )
         classesWithAttributes.value = new Set(
@@ -416,196 +344,6 @@
     getControl()
     fetchCountermeasures()
   })
-
-  const onCountermeasureUpdated = () => {
-    fetchCountermeasures()
-    snackBar.value = { show: true, message: 'Countermeasure updated', color: 'success' }
-    countermeasureId.value = null
-    showCountermeasureDialog.value = false
-  }
-
-  const onCountermeasureCreated = () => {
-    fetchCountermeasures()
-    snackBar.value = { show: true, message: 'Countermeasure created', color: 'success' }
-    countermeasureId.value = null
-    showCountermeasureDialog.value = false
-  }
-
-  const onCountermeasureFailed = () => {
-    // Keep the countermeasure dialog mounted so the user's input survives a transient
-    // save failure. The child (CounterMeasureDialog) shows its own create/update-correct
-    // error snackbar, so the parent must not close the dialog or fire a second (wrong-worded) toast.
-  }
-
-  const onCountermeasureDelete = () => {
-    // Pass the name so dt-core fires the USER-copy-delete
-    // companion that flips dispositionStale on any SUPERSEDED countermeasure
-    // whose reason references this USER copy.
-    const deletedName = countermeasures.value.find(cm => cm.id === countermeasureId.value)?.name
-    controlsStore.deleteCountermeasure({ countermeasureId: countermeasureId.value || '', countermeasureName: deletedName })
-      .then(ret => {
-        if (ret) {
-          fetchCountermeasures()
-          snackBar.value = { show: true, message: 'Countermeasure deleted', color: 'success' }
-        }
-      })
-      .catch(() => {
-        snackBar.value = { show: true, message: 'Failed to delete countermeasure', color: 'error' }
-      })
-      .finally(() => {
-        showDeleteCountermeasureDialog.value = false
-        countermeasureId.value = null
-      })
-  }
-
-  // Dispose / re-affirm a SYSTEM countermeasure.
-  const openDisposition = (item: Countermeasure) => {
-    dispositionDialog.value = dispositionStateFor(item)
-  }
-
-  // One-click affirm a pending countermeasure as "in place". Awaits the mutation and
-  // refreshes only on success, so a `success:false` leaves it pending (never a false
-  // "in place"). Undo clears back to pending; "Add note…" is the affirm-edit dialog on
-  // the now-confirmed row.
-  const onAffirmCountermeasure = async (item: Countermeasure) => {
-    const result = await controlsStore.disposeCountermeasure({
-      countermeasureId: item.id,
-      kind: 'AFFIRMED',
-      reason: affirmReasonFor('COUNTERMEASURE'),
-    })
-    if (!result.success) {
-      const reason = ERROR_MESSAGES[result.errorCode ?? ''] ?? 'an unexpected error'
-      snackBar.value = {
-        show: true, color: 'error',
-        message: `Couldn't affirm "${item.name}" (${reason}).`,
-        action: null,
-      }
-      return
-    }
-    fetchCountermeasures()
-    snackBar.value = {
-      show: true,
-      color: 'success',
-      message: `Affirmed "${item.name}" as in place.`,
-      timeout: 6000,
-      action: {
-        label: 'Undo',
-        handler: async () => {
-          const undo = await controlsStore.clearCountermeasureDisposition({ countermeasureId: item.id })
-          if (undo.success) {
-            fetchCountermeasures()
-          } else {
-            const reason = ERROR_MESSAGES[undo.errorCode ?? ''] ?? 'an unexpected error'
-            snackBar.value = {
-              show: true, color: 'error',
-              message: `Couldn't undo — "${item.name}" is still affirmed (${reason}).`,
-              action: null,
-            }
-          }
-        },
-      },
-    }
-  }
-
-  // Affirm-edit (re-affirm / "Add note…") — opens the dialog locked to AFFIRMED.
-  const onAffirmEditCountermeasure = (item: Countermeasure) => {
-    dispositionDialog.value = affirmDialogStateFor(item)
-  }
-
-  // A stale live row's Review re-affirms via the affirm-edit dialog when confirmed,
-  // or the normal dispose dialog when it's a (stale) disposition.
-  const onReviewCountermeasure = (item: Countermeasure) => {
-    if (lifecycleStatus(item) === 'confirmed') onAffirmEditCountermeasure(item)
-    else openDisposition(item)
-  }
-
-  const onDispositionSaved = (_result: DispositionMutationResult) => {
-    dispositionDialog.value.show = false
-    fetchCountermeasures()
-  }
-
-  const onDispositionCleared = (_result: DispositionMutationResult) => {
-    dispositionDialog.value.show = false
-    fetchCountermeasures()
-  }
-
-  const onDispositionDialogClose = () => {
-    dispositionDialog.value.show = false
-  }
-
-  // Supersede a SYSTEM countermeasure — create a USER
-  // copy on this Control and dispose the original as SUPERSEDED. Mirrors the
-  // exposure-side onSupersede (SettingsExposuresTab) with the partial-failure
-  // Retry snackbar.
-  const onSupersedeCountermeasure = async (item: Countermeasure) => {
-    try {
-      const { userCopy, systemDispositionResult } = await controlsStore.supersedeCountermeasure({
-        countermeasureId: item.id,
-        controlId: props.id,
-        countermeasure: item,
-      })
-      if (!systemDispositionResult.success) {
-        const reason = ERROR_MESSAGES[systemDispositionResult.errorCode ?? ''] ?? 'an unexpected error'
-        snackBar.value = {
-          show: true,
-          color: 'warning',
-          message: `Your editable copy was created, but marking the original as superseded failed (${reason}).`,
-          action: {
-            label: 'Retry',
-            handler: async () => {
-              const retry = await controlsStore.disposeCountermeasure({
-                countermeasureId: item.id,
-                kind: 'SUPERSEDED',
-                reason: `Superseded by user-authored countermeasure '${userCopy.name}'`,
-              })
-              if (!retry.success) {
-                snackBar.value = {
-                  show: true, color: 'error',
-                  message: "Couldn't mark the original as superseded. You can dispose it manually from the actions column.",
-                  action: null,
-                }
-              } else {
-                snackBar.value = {
-                  show: true, color: 'success',
-                  message: `Marked the original "${item.name}" as superseded.`,
-                  action: null,
-                }
-                fetchCountermeasures()
-              }
-            },
-          },
-        }
-      } else {
-        snackBar.value = {
-          show: true, color: 'success',
-          message: `Created your editable copy of "${item.name}". Edit it from this list.`,
-          action: null,
-        }
-      }
-      fetchCountermeasures()
-    } catch (err) {
-      snackBar.value = {
-        show: true, color: 'error',
-        message: `Supersede failed: ${err instanceof Error ? err.message : 'unknown error'}`,
-        action: null,
-      }
-    }
-  }
-
-  const showMitigation = (attackId: string) => {
-    mitigationId.value = attackId
-    showMitigationDialog.value = true
-  }
-
-  const showDefendTechnique = (d3fId: string) => {
-    d3fendId.value = d3fId
-    showDefendTechniqueDialog.value = true
-  }
-
-  const showDeleteCountermeasure = (id: string) => {
-    countermeasureId.value = id
-    showDeleteCountermeasureDialog.value = true
-  }
 
   // Each class load counts; a slower, earlier load that returns after a later one changes nothing.
   let classLoadRequest = 0
@@ -723,13 +461,27 @@
     })
   }
 
-  const onAttributesSave = (pending: object) => {
-    saveAttributes(pending)
+  // The attributes dialog has no activator: when it closes, focus goes back to the class's name.
+  watch(showClassControlDialog, async open => {
+    if (open) return
+    await nextTick()
+    classesTab.value?.focusName(selectedClassId.value)
+  })
+
+  /** The attributes dialog's saves still running, for its Save button. */
+  const attributesSaves = ref(0)
+  const onAttributesSave = async (pending: object): Promise<boolean> => {
+    attributesSaves.value += 1
+    try {
+      return await saveAttributes(pending)
+    } finally {
+      attributesSaves.value -= 1
+    }
   }
 
   const onAttributesSaveAndClose = async (pending: object) => {
     const forLoad = classLoadRequest
-    const success = await saveAttributes(pending)
+    const success = await onAttributesSave(pending)
     // Closes the form it saved, not one opened since.
     if (success && classLoadRequest === forLoad) showClassControlDialog.value = false
   }
@@ -737,12 +489,6 @@
   const showDelete = (id: string) => {
     controlsToDelete.value = id
     showDeleteControlsDialog.value = true
-  }
-
-  const showCountermeasure = (id: string | null) => {
-    countermeasureAction.value = id ? 'update' : 'create'
-    showCountermeasureDialog.value = true
-    countermeasureId.value = id
   }
 
   const onControlDelete = () => {
@@ -756,15 +502,25 @@
     showDeleteControlsDialog.value = false
   }
 
+  const saving = ref(false)
   const onSubmit = async () => {
     if (!form.value) return
     const { valid } = await form.value.validate()
-    if (!valid) return
-    controlsStore.updateControl({
+    if (saving.value) return
+    if (!valid) {
+      // The field may be on a tab that is not open.
+      tab.value = 'general'
+      snackBar.value = { show: true, message: 'Please fix the highlighted fields before saving.', color: 'warning' }
+      return
+    }
+    saving.value = true
+    // What this save sends: an edit made while it runs stays unsaved.
+    const sent = { name: newName.value, description: newDescription.value, classIds: [...selectedClassIds.value] }
+    await controlsStore.updateControl({
       controlId: control.value?.id || '',
-      name: newName.value,
-      description: newDescription.value,
-      controlClasses: selectedClassIds.value,
+      name: sent.name,
+      description: sent.description,
+      controlClasses: sent.classIds,
       folderId: control.value?.folder?.id || undefined,
     }).then(ret => {
       const bindingFailed = ret.bindingResult?.errorCode != null
@@ -779,14 +535,10 @@
 
       const bindingToast = emitBindingChangeFeedback(ret.bindingResult, { kind: 'countermeasures' })
       if (ret.residualOk) {
-        initialState.value = {
-          name: newName.value,
-          description: newDescription.value,
-          classIds: [...selectedClassIds.value],
-        }
-        if (bindingToast) {
-          // Binding had real deltas (or returned the identity-short-circuit
-          // "No changes to apply." neutral) — surface as the primary toast.
+        initialState.value = sent
+        if (bindingToast?.kind === 'delta') {
+          // What the changed classes did to the countermeasures. Unchanged classes say nothing: the name or the
+          // description was saved.
           snackBar.value = { show: true, message: bindingToast.message, color: bindingToast.color }
         } else {
           snackBar.value = { show: true, message: 'Control updated', color: 'success' }
@@ -800,6 +552,7 @@
         // binding receipt before the user could see it. Branch on the
         // structural `kind` discriminator rather than substring-matching
         // the rendered copy so the logic survives copy or locale changes.
+        initialState.value = { ...initialState.value, classIds: sent.classIds }
         const bindingFragment = bindingToast && bindingToast.kind === 'delta'
           ? `${bindingToast.message} `
           : ''
@@ -814,9 +567,18 @@
       snackBar.value = { show: true, message: 'Failed to update control', color: 'error' }
       emits('control:saved', false)
     })
+    saving.value = false
+  }
+  // Closes only once everything is saved; a save that fails says why and leaves the dialog open.
+  const onSaveAndClose = async () => {
+    showDiscardChangesDialog.value = false
+    await onSubmit()
+    if (!isDirty.value) emits('control:closed')
   }
 
+  const moving = ref(false)
   const moveToFolder = (folderId: string) => {
+    moving.value = true
     controlsStore.updateControl({
       controlId: props.id,
       name: newName.value,
@@ -826,19 +588,23 @@
     }).then(ret => {
       const ok = ret.residualOk && !ret.bindingResult?.errorCode
       if (ok) {
+        showFolderSelectDialog.value = false
         snackBar.value = { show: true, message: 'Control moved to folder', color: 'success' }
         emits('control:moved', folderId)
       } else {
         snackBar.value = { show: true, message: 'Failed to move control to folder', color: 'error' }
       }
-      showFolderSelectDialog.value = false
+    }).catch(() => {
+      snackBar.value = { show: true, message: 'Failed to move control to folder', color: 'error' }
+    }).finally(() => {
+      // A failed move leaves the dialog open, to try again.
+      moving.value = false
     })
   }
 
-  // Test seam — expose the countermeasure/attributes lifecycle internals asserted by
-  // ControlDialog.test.ts (dialog-open guards, attribute-reset-before-load, the save payload).
+  // Test seam — expose the attributes lifecycle internals asserted by ControlDialog.test.ts
+  // (dialog-open guards, attribute-reset-before-load, the save payload).
   defineExpose({
-    onCountermeasureFailed, onCountermeasureCreated, showCountermeasureDialog,
     showClassControl, showClassControlDialog,
     lastLoadedAttributes, storedAttributeKeys, attributesSchema, attributesUiSchema, attributesLoading, attributesTemplateWarning,
     saveAttributes, onAttributesSaveAndClose, initialState,
@@ -858,49 +624,45 @@
     @click:outside="onAttemptClose"
     @keydown.esc="onAttemptClose"
   >
-    <v-card
-      class="pa-0 ma-0 rounded-lg"
-    >
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-          <div>
-            <!-- A control opened from the Browser's search need not be in the store's folder list: then the name it
-                 was last saved with. -->
-            <v-icon color="tertiary" size="small">mdi-shield-sword-outline</v-icon>
-            <span class="ml-2 text-body-large">Control: {{ controlsStore.controls.find(control => control.id === id)?.name ?? initialState.name }}</span>
-          </div>
-          <v-btn
-            color="foreground"
-            icon="mdi-close"
-            size="medium"
-            variant="text"
-            @click="onAttemptClose"
-          />
-        </v-sheet>
-      </v-card-title>
-      <v-card-text>
-        <v-form ref="form" @submit.prevent="onSubmit">
-          <v-card class="model-card border-thin elevation-3 mb-4">
-            <v-container class="pa-5 px-10" fluid>
-              <!-- Tabs -->
-              <v-row>
-                <v-tabs v-model="tab" color="secondary">
-                  <v-tab prepend-icon="mdi-cog-outline" value="general">General</v-tab>
-                  <v-tab prepend-icon="mdi-shield-sword-outline" value="classes">Control Classes</v-tab>
-                  <v-tab prepend-icon="mdi-shield-check-outline" value="countermeasures">
-                    Countermeasures<StaleBadge :count="countermeasureStaleCount" /><PendingBadge :count="countermeasurePendingCount" />
-                  </v-tab>
-                </v-tabs>
-              </v-row>
-
-              <!-- Tab Contents -->
-              <v-row>
+    <v-form ref="form" @submit.prevent="onSubmit">
+      <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+        <!-- A control opened from the Browser's search need not be in the store's folder list: then the name it was last
+             saved with. -->
+        <DialogBanner
+          :dirty="isDirty"
+          icon="mdi-shield-sword-outline"
+          :title="`Control: ${controlsStore.controls.find(control => control.id === id)?.name ?? initialState.name}`"
+          @close="onAttemptClose"
+        >
+          <template v-if="showFileActions" #actions>
+            <v-btn
+              class="mr-2"
+              color="foreground"
+              prepend-icon="mdi-file-move-outline"
+              size="small"
+              variant="text"
+              @click="showFolderSelectDialog = true"
+            >Move</v-btn>
+          </template>
+        </DialogBanner>
+        <DialogBody>
+          <template #side>
+            <v-tabs v-model="tab" color="secondary" direction="vertical">
+              <v-tab prepend-icon="mdi-cog-outline" value="general">General</v-tab>
+              <v-tab prepend-icon="mdi-shape-outline" value="classes">Classes</v-tab>
+              <v-tab prepend-icon="mdi-shield-check-outline" value="countermeasures">
+                Countermeasures<StaleBadge :count="countermeasureStaleCount" /><PendingBadge :count="countermeasurePendingCount" />
+              </v-tab>
+            </v-tabs>
+          </template>
                 <v-tabs-window v-model="tab" class="model-tab w-100">
                   <!-- General Tab -->
                   <v-tabs-window-item value="general">
-                    <v-container fluid>
+                    <v-container class="pa-2" fluid>
                       <v-row>
-                        <v-text-field v-model="newName" class="pt-6 px-3" label="Name" required :rules="nameRules" />
+                        <v-col cols="12">
+                          <v-text-field v-model="newName" label="Name" required :rules="nameRules" />
+                        </v-col>
                       </v-row>
                       <v-row>
                         <!-- <v-col cols="5">
@@ -914,295 +676,46 @@
                     </v-container>
                   </v-tabs-window-item>
 
-                  <!-- Controls Tab -->
-                  <!-- Bound-classes tab — bound-list table + picker-sheet add flow -->
-                  <v-tabs-window-item class="pt-1" value="classes">
-                    <div class="bound-classes-toolbar d-flex align-center justify-space-between mb-3">
-                      <v-text-field
-                        v-model="boundSearch"
-                        append-inner-icon="mdi-magnify"
-                        class="bound-search"
-                        density="compact"
-                        hide-details
-                        label="Search bound classes"
-                      />
-                      <v-btn
-                        class="ml-3"
-                        color="secondary"
-                        icon="mdi-plus"
-                        variant="outlined"
-                        size="x-large"
-                        @click="showAddSheet = true"
-                      />
-                    </div>
-                    <v-data-table
-                      :key="classTableKey"
-                      class="control-classes"
-                      :headers="boundHeaders"
-                      item-key="id"
-                      :items="filteredBoundClasses"
-                      items-per-page="5"
-                      :items-per-page-options="itemsPerPage"
-                    >
-                      <template #item.actions="{ item }">
-                        <v-btn
-                          class="mr-2"
-                          color="secondary"
-                          icon="mdi-tune"
-                          variant="plain"
-                          @click="showClassControl(item.id)"
-                        />
-                        <v-btn
-                          color="error"
-                          icon="mdi-trash-can-outline"
-                          variant="plain"
-                          @click="onRemoveClass(item.id)"
-                        />
-                      </template>
-                    </v-data-table>
+                  <!-- Classes Tab -->
+                  <v-tabs-window-item value="classes">
+                    <ClassesTab
+                      ref="classesTab"
+                      :classes="boundClasses"
+                      :saved-ids="initialState.classIds"
+                      @add="addingClasses = true"
+                      @open="showClassControl"
+                      @remove="onRemoveClass"
+                    />
                   </v-tabs-window-item>
 
-                  <!-- Countermeasures Tab -->
-                  <v-tabs-window-item value="countermeasures">
-                    <v-data-table
-                      :headers="countermeasuresHeaders"
-                      :items="sortedCountermeasures"
-                      :row-props="({ item }) => ({ class: rowClass(item) })"
-                    >
-                      <template #top>
-                        <v-btn
-                          class="ma-3"
-                          color="secondary"
-                          icon="mdi-plus"
-                          size="large"
-                          variant="outlined"
-                          @click="showCountermeasure(null)"
-                        />
-                      </template>
-                      <template #item.name="{ item }">
-                        <div class="d-flex flex-column py-1">
-                          <div class="d-flex align-center">
-                            <v-tooltip
-                              v-if="provenanceInfo(item).kind !== 'none'"
-                              :text="provenanceInfo(item).tooltip"
-                              location="top"
-                            >
-                              <template #activator="{ props: tooltipProps }">
-                                <v-icon
-                                  v-bind="tooltipProps"
-                                  :color="provenanceInfo(item).iconColor"
-                                  size="18"
-                                  class="mr-2"
-                                  :icon="provenanceInfo(item).iconName"
-                                />
-                              </template>
-                            </v-tooltip>
-                            <span>{{ item.name }}</span>
-                          </div>
-                          <LifecycleBadge :item="item" finding-type="COUNTERMEASURE" />
-                        </div>
-                      </template>
-                      <template #item.mitigations="{ item }">
-                        <v-chip
-                          v-for="mitigation in item.mitigations"
-                          :key="mitigation.id"
-                          class="ma-1"
-                          color="blue"
-                          @click="showMitigation(mitigation.attack_id)"
-                        >
-                          {{ mitigation.name }} ({{ mitigation.attack_id }})
-                        </v-chip>
-                        <v-chip
-                          v-for="technique in item.defendedTechniques"
-                          :key="technique.id"
-                          class="ma-1"
-                          color="green"
-                          @click="showDefendTechnique(technique.d3fendId)"
-                        >
-                          {{ technique.name }} ({{ technique.d3fendId }})
-                        </v-chip>
-                        <!-- ATLAS mitigations: shown with a link to atlas.mitre.org; there is no in-app ATLAS detail view. -->
-                        <v-chip
-                          v-for="mitigation in item.mitigationsAtlas || []"
-                          :key="mitigation.id"
-                          class="ma-1"
-                          :href="mitreUrl(mitigation.atlas_id) ?? undefined"
-                          rel="noopener noreferrer"
-                          target="_blank"
-                          variant="outlined"
-                        >
-                          {{ mitigation.name }} ({{ mitigation.atlas_id }})
-                        </v-chip>
-                        <UnresolvedReferencesBadge :references="item.unresolvedReferences" />
-                      </template>
-                      <template #item.actions="{ item }">
-                        <!-- Compact 2-col grid (mirrors the exposures tab): the triage
-                             pair leads, then structural. Pending → [Affirm Dispose] /
-                             [Supersede]; fewer-action states degrade cleanly. -->
-                        <div class="actions-grid">
-                          <!-- USER: edit + delete (forked copies are freely editable) -->
-                          <template v-if="isUserAuthored(item)">
-                            <v-tooltip text="Edit countermeasure" location="top">
-                              <template #activator="{ props: tProps }">
-                                <v-btn
-                                  v-bind="tProps"
-                                  aria-label="Edit countermeasure"
-                                  icon="mdi-pencil"
-                                  variant="plain"
-                                  @click="showCountermeasure(item.id)"
-                                />
-                              </template>
-                            </v-tooltip>
-                            <v-tooltip text="Delete countermeasure" location="top">
-                              <template #activator="{ props: tProps }">
-                                <v-btn
-                                  v-bind="tProps"
-                                  aria-label="Delete countermeasure"
-                                  color="error"
-                                  icon="mdi-trash-can"
-                                  variant="plain"
-                                  @click="showDeleteCountermeasure(item.id)"
-                                />
-                              </template>
-                            </v-tooltip>
-                          </template>
-                          <!-- SYSTEM: lifecycle (leads) then supersede -->
-                          <template v-else>
-                            <!-- Lifecycle — Review (stale) | Affirm + Dispose (pending) |
-                                 Add note (confirmed) | Edit disposition (disposed). -->
-                            <v-tooltip
-                              v-if="item.dispositionStale"
-                              text="Model changed — review and re-affirm this disposition"
-                              location="top"
-                            >
-                              <template #activator="{ props: tProps }">
-                                <v-btn
-                                  v-bind="tProps"
-                                  aria-label="Review and re-affirm disposition"
-                                  color="warning"
-                                  variant="text"
-                                  prepend-icon="mdi-refresh"
-                                  @click="onReviewCountermeasure(item)"
-                                >Review</v-btn>
-                              </template>
-                            </v-tooltip>
-                            <template v-else-if="lifecycleStatus(item) === 'pending'">
-                              <v-tooltip text="Affirm — confirm this countermeasure is in place" location="top">
-                                <template #activator="{ props: tProps }">
-                                  <v-btn
-                                    v-bind="tProps"
-                                    aria-label="Affirm countermeasure"
-                                    :icon="AFFIRM_ICON"
-                                    color="info"
-                                    variant="plain"
-                                    @click="onAffirmCountermeasure(item)"
-                                  />
-                                </template>
-                              </v-tooltip>
-                              <v-tooltip text="Dispose" location="top">
-                                <template #activator="{ props: tProps }">
-                                  <v-btn
-                                    v-bind="tProps"
-                                    aria-label="Dispose"
-                                    :icon="DISPOSE_ICON"
-                                    color="secondary"
-                                    variant="plain"
-                                    @click="openDisposition(item)"
-                                  />
-                                </template>
-                              </v-tooltip>
-                            </template>
-                            <v-tooltip
-                              v-else-if="lifecycleStatus(item) === 'confirmed'"
-                              text="Add a note to this confirmation"
-                              location="top"
-                            >
-                              <template #activator="{ props: tProps }">
-                                <v-btn
-                                  v-bind="tProps"
-                                  aria-label="Add a note to this confirmation"
-                                  icon="mdi-note-edit-outline"
-                                  color="tertiary"
-                                  variant="plain"
-                                  @click="onAffirmEditCountermeasure(item)"
-                                />
-                              </template>
-                            </v-tooltip>
-                            <v-tooltip
-                              v-else
-                              :text="`Edit disposition (${dispositionKindLabel(item.dispositionKind)})`"
-                              location="top"
-                            >
-                              <template #activator="{ props: tProps }">
-                                <v-btn
-                                  v-bind="tProps"
-                                  aria-label="Edit disposition"
-                                  :icon="DISPOSE_ICON"
-                                  color="tertiary"
-                                  variant="plain"
-                                  @click="openDisposition(item)"
-                                />
-                              </template>
-                            </v-tooltip>
-                            <!-- Structural: customise — live rows only. -->
-                            <v-tooltip v-if="isLive(item)" text="Customize as an editable copy" location="top">
-                              <template #activator="{ props: tProps }">
-                                <v-btn
-                                  v-bind="tProps"
-                                  aria-label="Customize as an editable copy"
-                                  color="secondary"
-                                  icon="mdi-content-duplicate"
-                                  variant="plain"
-                                  @click="onSupersedeCountermeasure(item)"
-                                />
-                              </template>
-                            </v-tooltip>
-                          </template>
-                        </div>
-                      </template>
-                    </v-data-table>
+                  <!-- Countermeasures Tab. Eager: it stays while another tab is shown, so the Undo in its message still
+                       reads the list again. -->
+                  <v-tabs-window-item eager value="countermeasures">
+                    <CountermeasuresTab
+                      :control-id="props.id"
+                      :control-name="controlsStore.controls.find(control => control.id === id)?.name ?? initialState.name"
+                      :countermeasures="countermeasures"
+                      :failed="countermeasuresFailed"
+                      @changed="fetchCountermeasures"
+                    />
                   </v-tabs-window-item>
                 </v-tabs-window>
-              </v-row>
-            </v-container>
-            <v-card-actions>
-              <v-btn
-                class="ma-3"
-                color="success"
-                :disabled="!isDirty"
-                icon="mdi-content-save-outline"
-                size="x-large"
-                type="submit"
-                variant="outlined"
-              />
-              <template v-if="showFileActions">
-                <v-btn
-                  class="ma-3"
-                  color="secondary"
-                  icon="mdi-file-move-outline"
-                  size="x-large"
-                  variant="outlined"
-                  @click="showFolderSelectDialog = true"
-                />
-                <v-btn
-                  class="mr-2"
-                  color="error"
-                  icon="mdi-trash-can-outline"
-                  size="x-large"
-                  variant="outlined"
-                  @click="showDelete(props.id)"
-                />
-              </template>
-            </v-card-actions>
-          </v-card>
-        </v-form>
-
-        <!-- Snackbar (optional Retry action on supersede partial-failure) -->
-        <v-snackbar v-model="snackBar.show" :color="snackBar.color" :timeout="snackBar.timeout ?? (snackBar.action ? -1 : 5000)" top>
-          <span>{{ snackBar.message }}</span>
-          <template v-if="snackBar.action" #actions>
-            <v-btn color="foreground" variant="text" @click="snackBar.action?.handler()">{{ snackBar.action.label }}</v-btn>
+        </DialogBody>
+        <DialogFoot
+          :hint="isDirty ? '' : 'No changes to save'"
+          :main-disabled="!isDirty"
+          main-icon="mdi-content-save-outline"
+          main-type="submit"
+          :saving="saving"
+          @cancel="onAttemptClose"
+        >
+          <template v-if="showFileActions" #start>
+            <v-btn color="error" prepend-icon="mdi-trash-can-outline" variant="text" @click="showDelete(props.id)">Delete</v-btn>
           </template>
+        </DialogFoot>
+
+        <v-snackbar v-model="snackBar.show" :color="snackbarColor(snackBar.color)" :timeout="8000" top>
+          <span>{{ snackBar.message }}</span>
         </v-snackbar>
         <AttributesDialog
           v-if="showClassControlDialog"
@@ -1211,142 +724,72 @@
           :attributes-schema="attributesSchema"
           :attributes-template-warning="attributesTemplateWarning"
           :attributes-ui-schema="attributesUiSchema"
-          buffered-mode
           :item-class="currentItemClass"
           :item-id="props.id ?? null"
           :item-name="controlsStore.controls.find(control => control.id === id)?.name ?? (initialState.name || null)"
+          :saving="attributesSaves > 0"
           :show="showClassControlDialog"
           @attributes:save="onAttributesSave"
           @attributes:save-and-close="onAttributesSaveAndClose"
           @close="showClassControlDialog = false"
         />
-        <ClassPickerSheet
-          :bound-class-ids="selectedClassIds"
+        <ClassChooserDialog
+          v-if="addingClasses"
+          ref="classChooser"
+          :added-ids="selectedClassIds"
           class-label="CONTROL"
-          :current-class-id="null"
-          :initial-search="''"
-          :model-value="showAddSheet"
+          multiple
+          :title="newName ? `Add classes: ${newName}` : 'Add classes'"
+          @close="addingClasses = false"
           @commit-request="onAddClass"
-          @update:model-value="showAddSheet = $event"
+          @remove-request="onRemoveClass"
         />
         <ConfirmDeleteDialog
           v-if="showDeleteControlsDialog"
-          :message="`Are you sure you want to delete this Control: ${control?.name ?? ''}?`"
+          :message="`Delete ${control?.name || 'this control'}? This cannot be undone.`"
           :show="showDeleteControlsDialog"
+          title="Delete control"
           @delete:canceled="showDeleteControlsDialog = false"
           @delete:confirmed="onControlDelete"
         />
-        <AttackMitigationDialog
-          v-if="showMitigationDialog"
-          :attackId="mitigationId"
-          :show="showMitigationDialog"
-          @close="showMitigationDialog = false"
-        />
-        <DefendTechniqueDialog
-          v-if="showDefendTechniqueDialog"
-          :d3fendId="d3fendId"
-          :show="showDefendTechniqueDialog"
-          @close="showDefendTechniqueDialog = false"
-        />
-        <CounterMeasureDialog
-          v-if="showCountermeasureDialog"
-          :action="countermeasureAction"
-          :controlId="props.id"
-          :countermeasureId="countermeasureId"
-          :showDialog="showCountermeasureDialog"
-          @close="showCountermeasureDialog = false"
-          @countermeasure:created="onCountermeasureCreated"
-          @countermeasure:failed="onCountermeasureFailed"
-          @countermeasure:updated="onCountermeasureUpdated"
-        />
-        <DispositionDialog
-          v-if="dispositionDialog.show"
-          :show-dialog="dispositionDialog.show"
-          finding-type="COUNTERMEASURE"
-          :finding-id="dispositionDialog.findingId"
-          :finding-name="dispositionDialog.findingName"
-          :initial-kind="dispositionDialog.initialKind"
-          :initial-reason="dispositionDialog.initialReason"
-          :is-stale="dispositionDialog.isStale"
-          :lock-kind="dispositionDialog.lockKind"
-          :initial-dispositioned-by="dispositionDialog.initialDispositionedBy"
-          :initial-dispositioned-at="dispositionDialog.initialDispositionedAt"
-          @close="onDispositionDialogClose"
-          @saved="onDispositionSaved"
-          @cleared="onDispositionCleared"
-        />
-        <ConfirmDeleteDialog
-          v-if="showDeleteCountermeasureDialog"
-          :message="`Are you sure you want to delete this Countermeasure: ${countermeasures.find(cm => cm.id === countermeasureId)?.name ?? ''}?`"
-          :show="showDeleteCountermeasureDialog"
-          @delete:canceled="showDeleteCountermeasureDialog = false"
-          @delete:confirmed="onCountermeasureDelete"
-        />
         <FolderSelectDialog
           v-if="showFolderSelectDialog"
+          :item-id="id"
+          :item-name="initialState.name"
+          kind="control"
+          :moving="moving"
+          :saves-edits="isDirty"
           :show="showFolderSelectDialog"
           @close="showFolderSelectDialog = false"
           @move="moveToFolder"
         />
-        <ConfirmDeleteDialog
-          v-if="showDiscardChangesDialog"
-          cancel-label="Keep Editing"
-          confirm-label="Discard"
-          confirmColor="warning"
-          confirmIcon="mdi-close-circle-outline"
-          icon="mdi-pencil-off-outline"
-          message="You have unsaved changes. Are you sure you want to discard them?"
+        <UnsavedChangesPrompt
+          changes="changes to this control"
           :show="showDiscardChangesDialog"
-          title="Discard unsaved changes?"
-          @delete:canceled="onDiscardCanceled"
-          @delete:confirmed="onDiscardConfirmed"
+          @discard="onDiscardConfirmed"
+          @keep-editing="onDiscardCanceled"
+          @save-and-close="onSaveAndClose"
         />
         <ConfirmDeleteDialog
           v-if="showClassRemovalConfirmDialog"
-          confirmColor="warning"
-          confirmIcon="mdi-check-circle-outline"
+          confirmIcon="mdi-trash-can-outline"
+          confirmLabel="Remove"
           icon="mdi-shield-off-outline"
-          :message="`Removing the following class${pendingRemovedClassIds.length > 1 ? 'es' : ''} will delete their stored attributes when you save: ${pendingRemovedClassIds.map(id => localClassInfo.get(id)?.name ?? id).join(', ')}. Continue?`"
+          :message="`Remove ${pendingRemovedClassIds.map(id => localClassInfo.get(id)?.name ?? id).join(', ')}? This happens at once, without Save, and deletes any answers stored for the class${pendingRemovedClassIds.length > 1 ? 'es' : ''}. It cannot be undone.`"
           :show="showClassRemovalConfirmDialog"
-          title="Remove class with stored attributes?"
+          title="Remove class"
           @delete:canceled="onClassRemovalCanceled"
           @delete:confirmed="onClassRemovalConfirmed"
         />
-      </v-card-text>
-    </v-card>
+      </v-card>
+    </v-form>
   </v-dialog>
 </template>
 
 <style scoped>
-  .moduleSelector {
-    max-width: 300px;
-  }
-
+  /* The Classes and Countermeasures tabs are laid out to this height, and scroll their own rows. */
   .model-tab {
-    /* Bumped from 380px to absorb the toolbar above the bound-list table
-       (search + Add class), which was moved out of the table's #top slot
-       in the ControlDialog redesign. Old budget = toolbar-in-slot; new
-       budget = toolbar-outside + natural table. */
     height: 460px;
     overflow-y: auto;
-  }
-
-  /* .control-classes — no explicit height. The table is paginated at 5
-     rows so its natural height is bounded; the .model-tab wrapper above
-     handles any overflow without nesting a second scrollbar. */
-
-  /* Yellow left border for stale dispositioned countermeasure
-     rows — mirrors the exposure-side .row-stale treatment. */
-  :deep(.row-stale) {
-    border-left: 4px solid rgb(var(--v-theme-warning));
-  }
-  /* Row actions as a compact, right-aligned 2-column grid — mirrors the exposures
-     tab. Pending → [Affirm Dispose] / [Supersede]; fewer actions degrade cleanly. */
-  .actions-grid {
-    display: inline-grid;
-    grid-template-columns: repeat(2, min-content);
-    align-items: center;
-    justify-items: center;
-    float: right;
   }
 </style>

@@ -1,12 +1,17 @@
 <script setup lang="ts">
-  import { onMounted, ref, watch } from 'vue'
+  import { computed, onMounted, ref, useId, watch } from 'vue'
   import { useIssuesStore } from '@/stores/issuesStore'
   import { useModelsStore } from '@/stores/modelsStore'
   import { useRouter } from 'vue-router'
   import { Control, Model, ModelScopeLocal, RECOMMENDED_COMPLIANCE_DRIVERS, platformScopeToLocal } from '@dethernety/dt-core'
   import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
-  import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
+  import { snackbarColor } from '@/utils/snackbarColor'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
+  import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
+  import SettingsControlsTab from '@/components/DataFlow/SettingsTabs/SettingsControlsTab.vue'
 
   // The model's settings: General and Controls. Its data holdings have a view of their own, off the editor's rail.
   interface Props {
@@ -22,6 +27,7 @@
   }
 
   const props = defineProps<Props>()
+  const titleId = `model-title-${useId()}`
   const showModelDialog = ref(props.show)
   const modelId = ref(props.id)
 
@@ -34,10 +40,7 @@
   const showFolderSelectDialog = ref(false)
   const deleteModelDialog = ref(false)
   const exportModelDialog = ref(false)
-  const showControlDialog = ref<boolean>(false)
-  const selectedControlId = ref<string | null>(null)
   const snackBar = ref<SnackBar>({ show: false, message: '', color: '' })
-  const showContentSelectDialog = ref(false)
   const newName = ref(model.value?.name || '')
   const newDescription = ref(model.value?.description || '')
   const controls = ref<Control[]>([])
@@ -75,25 +78,7 @@
     compliance_drivers: complianceDrivers.value,
   })
 
-  const headers = [
-    { title: 'Name', key: 'name' },
-    { title: 'Description', key: 'description' },
-    { title: 'Classes', key: 'controlClasses' },
-    { title: '', key: 'actions' },
-  ]
-  const itemsPerPage = [
-    { value: 5, title: '5' },
-    { value: 10, title: '10' },
-    { value: 25, title: '25' },
-    { value: 50, title: '50' },
-    { value: -1, title: '$vuetify.dataFooter.itemsPerPageAll' },
-  ]
-
   const selectedControlIds = ref<string[]>([])
-
-  const addControl = () => {
-    showContentSelectDialog.value = true
-  }
 
   // WHAT THIS DIALOG LOADED. A save sends the difference against this, never the whole of it: everything
   // here is a snapshot taken when the dialog opened, and asserting it back would revert whatever anybody
@@ -268,10 +253,11 @@
     }
   }
 
-  const onSelectControl = (selectedModels: Model[], selectedControls: Control[]) => {
-    const newControls = selectedControls.filter(control => !controls.value.some(c => c.id === control.id))
+  // Saved at once, with any other edit still pending. A control unticked before stays unticked, unless it is chosen again.
+  const onAddControls = (added: Control[]) => {
+    const newControls = added.filter(control => !controls.value.some(c => c.id === control.id))
     controls.value = [...controls.value, ...newControls]
-    selectedControlIds.value = controls.value.map(control => control.id || '')
+    selectedControlIds.value = [...new Set([...selectedControlIds.value, ...added.map(control => control.id || '')])]
     saveModel().then(success => {
       if (success) emits('model:saved', true)
       else reportFailedSave()
@@ -292,61 +278,105 @@
     closing = true
     emits('model:closed')
   }
+
+  // Unsaved edits are asked about first.
+  const isDirty = computed(() => model.value !== null && Object.keys(changedFields()).length > 0)
+  const askUnsaved = ref(false)
+  const attemptClose = () => {
+    if (isDirty.value) askUnsaved.value = true
+    else close()
+  }
   const onModelValue = (open: boolean) => {
-    if (!open) close()
+    if (!open) attemptClose()
+  }
+  const discard = () => {
+    askUnsaved.value = false
+    close()
+  }
+  const saveAndClose = async () => {
+    askUnsaved.value = false
+    if (await saveModel()) {
+      emits('model:saved', true, undefined)
+      close()
+    } else {
+      reportFailedSave()
+    }
+  }
+  const revert = () => {
+    newName.value = seed.value.name
+    newDescription.value = seed.value.description
+    complianceDrivers.value = [...seed.value.complianceDrivers]
+    selectedControlIds.value = [...seed.value.controls]
+    controls.value = model.value?.controls ?? []
   }
 </script>
 
 <template>
   <!-- eslint-disable vue/attribute-hyphenation -->
   <v-dialog
+    :aria-labelledby="titleId"
     attach="body"
     class="pa-0 ma-0"
-    max-width="75vw"
+    max-width="1100px"
     :model-value="showModelDialog"
-    @click:outside="close"
-    @keydown.esc="close"
+    :persistent="isDirty"
+    @click:outside="attemptClose"
+    @keydown.esc="attemptClose"
     @update:model-value="onModelValue"
   >
-    <v-card
-      class="pa-0 ma-0 rounded-lg"
-    >
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-          <div>
-            <v-icon color="tertiary" size="small">mdi-vector-polyline</v-icon>
-            <span class="ml-2 text-body-large">Model: {{ modelName }}</span>
-          </div>
-          <v-btn
-            aria-label="Close"
-            class="model-close"
-            color="foreground"
-            icon="mdi-close"
-            size="medium"
-            variant="text"
-            @click="close"
-          />
-        </v-sheet>
-      </v-card-title>
-      <v-card-text>
-        <v-form @submit.prevent="onSubmit">
-          <v-card class="model-card elevation-3 mb-4 border-thin rounded-lg">
-            <v-container class="w-100">
-              <!-- Tabs -->
-              <v-row>
-                <v-tabs v-model="tab" color="secondary">
-                  <v-tab prepend-icon="mdi-cog-outline" value="general">General</v-tab>
-                  <v-tab prepend-icon="mdi-shield-sword-outline" value="controls">Controls</v-tab>
-                </v-tabs>
-              </v-row>
-
-              <!-- Tab Contents -->
-              <v-row>
+    <v-form @submit.prevent="onSubmit">
+      <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+        <DialogBanner
+          :dirty="isDirty"
+          icon="mdi-vector-polyline"
+          :title="`Model: ${modelName}`"
+          :title-id="titleId"
+          @close="attemptClose"
+        >
+          <!-- What is done with the model as a whole, from the Browser and Home. Export and Open write unsaved edits
+               first, and say so. -->
+          <template v-if="showFileActions" #actions>
+            <v-btn
+              class="model-open"
+              color="foreground"
+              :disabled="saving"
+              prepend-icon="mdi-vector-polyline-edit"
+              size="small"
+              variant="text"
+              @click="modelId && openModel(modelId)"
+            >{{ isDirty ? 'Save and open' : 'Open' }}</v-btn>
+            <v-btn
+              class="model-export"
+              color="foreground"
+              :disabled="saving"
+              prepend-icon="mdi-download-outline"
+              size="small"
+              variant="text"
+              @click="exportModel"
+            >{{ isDirty ? 'Save and export' : 'Export' }}</v-btn>
+            <v-btn
+              class="model-move mr-2"
+              color="foreground"
+              :disabled="saving"
+              prepend-icon="mdi-file-move-outline"
+              size="small"
+              variant="text"
+              @click="showFolderSelectDialog = true"
+            >Move</v-btn>
+          </template>
+        </DialogBanner>
+        <DialogBody>
+          <template #side>
+            <v-tabs v-model="tab" color="secondary" direction="vertical">
+              <v-tab prepend-icon="mdi-cog-outline" value="general">General</v-tab>
+              <v-tab prepend-icon="mdi-shield-sword-outline" value="controls">Controls</v-tab>
+            </v-tabs>
+          </template>
                 <v-tabs-window v-model="tab" class="model-tab w-100">
                   <!-- General Tab -->
                   <v-tabs-window-item class="model-general-item" value="general">
-                    <v-container>
-                      <v-row>
+                    <v-container class="pa-2" fluid>
+                      <v-row density="compact">
                         <v-col cols="12">
                           <v-text-field
                             v-model="newName"
@@ -356,12 +386,12 @@
                           />
                         </v-col>
                       </v-row>
-                      <v-row>
+                      <v-row density="compact">
                         <v-col cols="12">
                           <v-textarea v-model="newDescription" label="Description" rows="6" />
                         </v-col>
                       </v-row>
-                      <v-row>
+                      <v-row density="compact">
                         <v-col cols="12">
                           <v-combobox
                             v-model="complianceDrivers"
@@ -385,158 +415,59 @@
                   </v-tabs-window-item>
 
                   <!-- Controls Tab -->
-                  <v-tabs-window-item class="pt-1" value="controls">
-                    <v-data-table
-                      v-model="selectedControlIds"
-                      :headers="headers"
-                      item-key="id"
-                      :items="controls"
-                      items-per-page="5"
-                      :items-per-page-options="itemsPerPage"
-                      show-select
-                    >
-                      <!-- Search Bar -->
-                      <template #top>
-                        <div class="d-flex justify-end mb-6">
-                          <v-btn
-                            class="mx-3 my-0"
-                            color="secondary"
-                            icon="mdi-shield-plus-outline"
-                            size="x-large"
-                            variant="outlined"
-                            @click="addControl"
-                          />
-                        </div>
-                      </template>
-
-                      <!-- Classes Column with Chips -->
-                      <template #item.controlClasses="{ item }">
-                        <div>
-                          <v-chip
-                            v-for="cls in item.controlClasses || []"
-                            :key="cls.id"
-                            class="ma-1"
-                            size="small"
-                          >
-                            {{ cls.name }}
-                          </v-chip>
-                        </div>
-                      </template>
-                      <template #item.actions="{ item }">
-                        <v-btn
-                          class="ma-1"
-                          color="secondary"
-                          icon="mdi-pencil"
-                          variant="plain"
-                          @click="selectedControlId = item.id || null; showControlDialog = true"
-                        />
-                      </template>
-                    </v-data-table>
+                  <v-tabs-window-item value="controls">
+                    <SettingsControlsTab
+                      class="model-controls"
+                      :controls="controls"
+                      :selectedControlIds="selectedControlIds"
+                      :selectedItem="{ id: modelId }"
+                      @update:addControls="onAddControls"
+                      @update:selectedControlIds="ids => { selectedControlIds = ids }"
+                    />
                   </v-tabs-window-item>
                 </v-tabs-window>
-              </v-row>
-            </v-container>
-            <v-card-actions class="ma-0 pa-0 d-flex flex-row justify-space-between">
-              <div class="d-flex flex-row align-center justify-space-between">
-                <v-card class="ma-0 pa-0 elevation-0 border-e-thin">
-                  <v-card-title class="d-flex flex-row align-center justify-center">
-                    <span class="ml-2 text-body-large">Add Issue</span>
-                  </v-card-title>
-                  <v-card-text class="d-flex flex-row align-center justify-center">
-                    <AddIssueButton
-                      v-if="modelId"
-                      look="icon"
-                      :subject="{ finding: null, element: { id: modelId, name: modelName }, modelId, place: 'model' }"
-                    />
-                  </v-card-text>
-                </v-card>
-                <v-card class="ma-0 pa-0 elevation-0 border-e-thin">
-                  <v-card-title class="d-flex flex-row align-center justify-center">
-                    <span class="ml-2 text-body-large">{{ RISK_COPY.addRiskCard }}</span>
-                  </v-card-title>
-                  <v-card-text class="d-flex flex-row align-center justify-center">
-                    <AddRiskButton
-                      v-if="modelId"
-                      look="icon"
-                      :subject="{ kind: 'model', modelId, modelName: modelName || undefined }"
-                    />
-                  </v-card-text>
-                </v-card>
-                <v-card class="ma-0 pa-0 elevation-0 border-e-thin">
-                  <v-card-title>
-                    <span class="ml-2 text-body-large" />
-                  </v-card-title>
-                  <v-card-text>
-                    <!-- Every control that can start a write is disabled while one is in flight. Two
-                         overlapping saves from this dialog neither serialise nor join, and each would
-                         emit the same control connect — leaving a parallel edge nothing surfaces. -->
-                    <v-btn
-                      aria-label="Save"
-                      class="ma-3 model-save"
-                      color="secondary"
-                      :disabled="saving"
-                      icon="mdi-content-save-outline"
-                      :loading="saving"
-                      size="x-large"
-                      type="submit"
-                      variant="outlined"
-                    />
-                    <template v-if="showFileActions">
-                      <v-btn
-                        aria-label="Export"
-                        class="ma-3 model-export"
-                        color="secondary"
-                        :disabled="saving"
-                        icon="mdi-download-outline"
-                        size="x-large"
-                        variant="outlined"
-                        @click="exportModel"
-                      />
-                      <v-btn
-                        aria-label="Move"
-                        class="ma-3 model-move"
-                        color="secondary"
-                        :disabled="saving"
-                        icon="mdi-file-move-outline"
-                        size="x-large"
-                        variant="outlined"
-                        @click="showFolderSelectDialog = true"
-                      />
-                      <v-btn
-                        aria-label="Delete"
-                        class="ma-3 model-delete"
-                        color="error"
-                        :disabled="saving"
-                        icon="mdi-trash-can-outline"
-                        size="x-large"
-                        variant="outlined"
-                        @click="deleteModelDialog = true"
-                      />
-                    </template>
-                  </v-card-text>
-                </v-card>
-              </div>
-              <v-card class="ma-0 pa-0 elevation-0">
-                <v-card-title>
-                  <span class="ml-2 text-body-large" />
-                </v-card-title>
-                <v-card-text>
-                  <v-btn
-                    v-if="showFileActions"
-                    aria-label="Open model"
-                    class="ma-3 model-open"
-                    color="secondary"
-                    :disabled="saving"
-                    icon="mdi-vector-polyline-edit"
-                    size="x-large"
-                    variant="outlined"
-                    @click="modelId && openModel(modelId)"
-                  />
-                </v-card-text>
-              </v-card>
-            </v-card-actions>
-          </v-card>
-        </v-form>
+        </DialogBody>
+        <!-- Every control that can start a write is disabled while one is in flight. Two overlapping saves from this
+             dialog neither serialise nor join, and each would emit the same control connect — leaving a parallel edge
+             nothing surfaces. -->
+        <DialogFoot
+          :hint="isDirty ? '' : 'No changes to save'"
+          :main-disabled="!isDirty"
+          main-icon="mdi-content-save-outline"
+          main-type="submit"
+          :saving="saving"
+          @cancel="attemptClose"
+        >
+          <template #start>
+            <template v-if="showFileActions">
+              <v-btn
+                class="model-delete"
+                color="error"
+                :disabled="saving"
+                prepend-icon="mdi-trash-can-outline"
+                variant="text"
+                @click="deleteModelDialog = true"
+              >Delete</v-btn>
+            </template>
+            <AddIssueButton
+              v-if="modelId"
+              :subject="{ finding: null, element: { id: modelId, name: modelName }, modelId, place: 'model' }"
+            />
+            <AddRiskButton v-if="modelId" :subject="{ kind: 'model', modelId, modelName: modelName || undefined }" />
+          </template>
+          <template #end>
+            <v-btn v-if="isDirty" color="secondary" :disabled="saving" prepend-icon="mdi-undo" variant="text" @click="revert">Revert</v-btn>
+          </template>
+        </DialogFoot>
+
+        <UnsavedChangesPrompt
+          changes="changes to this model"
+          :saving="saving"
+          :show="askUnsaved"
+          @discard="discard"
+          @keep-editing="askUnsaved = false"
+          @save-and-close="saveAndClose"
+        />
 
         <ConfirmDeleteModelDialog
           v-if="deleteModelDialog"
@@ -556,35 +487,21 @@
 
         <FolderSelectDialog
           v-if="showFolderSelectDialog"
+          :item-id="modelId || ''"
+          :item-name="modelName"
+          kind="model"
+          :moving="saving"
+          :saves-edits="isDirty"
           :show="showFolderSelectDialog"
           @close="showFolderSelectDialog = false"
           @move="moveToFolder"
         />
 
-        <ControlDialog
-          v-if="showControlDialog && selectedControlId !== null"
-          :id="selectedControlId ?? ''"
-          :show="showControlDialog && selectedControlId !== null"
-          :show-file-actions="false"
-          @control:closed="showControlDialog = false; selectedControlId = null"
-        />
-
-        <ContentSelectDialog
-          v-if="showContentSelectDialog"
-          content-type="Control"
-          enable-create
-          select-type="multiple"
-          :show="showContentSelectDialog"
-          @close="showContentSelectDialog = false"
-          @select="onSelectControl"
-        />
-
-        <v-snackbar v-model="snackBar.show" :color="snackBar.color" timeout="5000" top>
+        <v-snackbar v-model="snackBar.show" :color="snackbarColor(snackBar.color)" timeout="8000" top>
           {{ snackBar.message }}
         </v-snackbar>
-
-      </v-card-text>
-    </v-card>
+      </v-card>
+    </v-form>
   </v-dialog>
 
 </template>
@@ -593,5 +510,9 @@
 .model-tab {
   height: 400px;
   overflow-y: auto;
+}
+/* The Controls tab fills it, and scrolls its own rows. */
+.model-controls {
+  --settings-tab-height: 400px;
 }
 </style>

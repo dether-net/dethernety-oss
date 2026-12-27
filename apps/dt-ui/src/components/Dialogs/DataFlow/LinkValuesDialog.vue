@@ -658,19 +658,21 @@
           <v-btn
             v-if="dirty"
             class="lv-revert"
-            color="warning"
+            color="secondary"
             :disabled="saving || !ready"
             prepend-icon="mdi-undo"
             variant="text"
             @click="revert"
           >Revert</v-btn>
+          <span v-else-if="ready" class="lv-clean">No changes to save</span>
+          <v-btn class="lv-cancel" color="secondary" :disabled="saving" variant="text" @click="attemptClose">Cancel</v-btn>
           <v-btn
             class="lv-save"
-            color="success"
+            color="secondary"
             :disabled="!dirty || saving || !ready"
             :loading="saving"
             prepend-icon="mdi-content-save-outline"
-            variant="outlined"
+            variant="flat"
             @click="onSave"
           >Save</v-btn>
         </div>
@@ -716,6 +718,11 @@
   .lv-foot {
     flex: 0 0 auto;
   }
+  /* Why Save is off, as every dialog's foot says it. */
+  .lv-clean {
+    font-size: 0.8125rem;
+    opacity: 0.7;
+  }
   .lv-grow {
     flex: 1 1 auto;
   }
@@ -724,7 +731,7 @@
     flex: 1 1 auto;
     display: flex;
     min-height: 0;
-    margin: 12px 16px 0;
+    margin: 12px 16px;
     border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
     border-radius: 8px;
     overflow: hidden;
@@ -800,6 +807,10 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
+  }
+  .lv-title-dirty,
+  .lv-mark-dirty {
+    color: rgb(var(--v-theme-warning));
   }
   .lv-marks {
     display: flex;

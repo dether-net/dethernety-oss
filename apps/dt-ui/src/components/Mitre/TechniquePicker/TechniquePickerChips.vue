@@ -1,16 +1,14 @@
 <script setup lang="ts">
-  import { ref } from 'vue'
+  import { nextTick, ref } from 'vue'
   import type { MitreKind } from '@dethernety/dt-core'
-  import AttackTechniqueDialog from '@/components/Dialogs/Mitre/AttackTechniqueDialog.vue'
-  import DefendTechniqueDialog from '@/components/Dialogs/Mitre/DefendTechniqueDialog.vue'
-  import AttackMitigationDialog from '@/components/Dialogs/Mitre/AttackMitigationDialog.vue'
+  import MitreDialog from '@/components/Dialogs/Mitre/MitreDialog.vue'
+  import type { MitreEntryKind } from '@/utils/mitreEntry'
 
   /**
    * Always-visible chip row for selected techniques.
    *
    * Each chip: ID (monospace) + name. X-icon removes; chip body click opens
-   * the kind-appropriate detail dialog — one of AttackTechniqueDialog,
-   * DefendTechniqueDialog, or AttackMitigationDialog.
+   * its details, in MitreDialog.
    *
    * ARIA model:
    *   - container: role="group" (not listbox — chips don't represent a
@@ -21,7 +19,7 @@
    *   - Tab cycles chips L→R then to input
    *   - Delete/Backspace on focused chip removes; focus moves to previous
    *     chip (or input if last)
-   *   - Enter on focused chip opens the kind-appropriate detail dialog
+   *   - Enter on focused chip opens its details; focus returns to it when they close
    *
    * Catalog-hydration race: chips render in ID-only skeleton state when the
    * parent passes selectedMitreIds before the catalog hydrates. The chips
@@ -45,18 +43,29 @@
     remove: [mitreId: string]
   }>()
 
-  const detailDialog = ref<{ show: boolean, mitreId: string | null }>({ show: false, mitreId: null })
+  const DIALOG_KINDS: Record<MitreKind, MitreEntryKind> = {
+    ATTACK_TECHNIQUE: 'technique',
+    ATTACK_MITIGATION: 'mitigation',
+    DEFEND_TECHNIQUE: 'defend',
+    ATLAS_TECHNIQUE: 'atlas-technique',
+    ATLAS_MITIGATION: 'atlas-mitigation',
+  }
+  const detailId = ref<string | null>(null)
+  const root = ref<HTMLElement | null>(null)
 
   function nameFor(mitreId: string): string | null {
     return props.nameById[mitreId] ?? null
   }
 
   function openDetail(mitreId: string): void {
-    detailDialog.value = { show: true, mitreId }
+    detailId.value = mitreId
   }
 
-  function closeDetail(): void {
-    detailDialog.value = { show: false, mitreId: null }
+  async function closeDetail(): Promise<void> {
+    const closed = detailId.value
+    detailId.value = null
+    await nextTick()
+    ;[...(root.value?.querySelectorAll<HTMLElement>('[data-mitre-id]') ?? [])].find(chip => chip.dataset.mitreId === closed)?.focus()
   }
 
   function onChipKey(event: KeyboardEvent, mitreId: string): void {
@@ -80,6 +89,7 @@
 <template>
   <div
     v-if="mitreIds.length"
+    ref="root"
     class="technique-picker-chips"
     role="group"
     aria-label="Selected items"
@@ -92,6 +102,7 @@
       :tabindex="disabled ? -1 : 0"
       :closable="!disabled"
       class="ma-1"
+      :data-mitre-id="mitreId"
       variant="tonal"
       @click="openDetail(mitreId)"
       @click:close="emit('remove', mitreId)"
@@ -106,27 +117,7 @@
       />
     </v-chip>
 
-    <!-- v-if includes detailDialog.show so the dialog REMOUNTS on each open —
-         the detail dialogs read their id prop once on setup; without remount,
-         clicking a second chip would show the first chip's content. -->
-    <AttackTechniqueDialog
-      v-if="kind === 'ATTACK_TECHNIQUE' && detailDialog.show && detailDialog.mitreId"
-      :show="detailDialog.show"
-      :attack-id="detailDialog.mitreId"
-      @close="closeDetail"
-    />
-    <DefendTechniqueDialog
-      v-if="kind === 'DEFEND_TECHNIQUE' && detailDialog.show && detailDialog.mitreId"
-      :show="detailDialog.show"
-      :d3fend-id="detailDialog.mitreId"
-      @close="closeDetail"
-    />
-    <AttackMitigationDialog
-      v-if="kind === 'ATTACK_MITIGATION' && detailDialog.show && detailDialog.mitreId"
-      :show="detailDialog.show"
-      :attack-id="detailDialog.mitreId"
-      @close="closeDetail"
-    />
+    <MitreDialog v-if="detailId" :kind="DIALOG_KINDS[kind]" :mitre-id="detailId" @close="closeDetail" />
   </div>
 </template>
 

@@ -22,10 +22,11 @@ describe('LifecycleBadge', () => {
     expect(chip.attributes('color')).not.toBe('success')
   })
 
-  it('confirmed countermeasure → "In place", filled, green', () => {
+  it('confirmed countermeasure → "In place", filled, without colour', () => {
     const w = mountBadge({ id: 'x', dispositionKind: 'AFFIRMED', dispositionedBy: 'auth0|x' }, 'COUNTERMEASURE')
     expect(w.text()).toContain('In place')
-    expect(w.find('.v-chip').attributes('color')).toBe('success')
+    expect(w.find('.v-chip').attributes('color')).toBeUndefined()
+    expect(w.find('.v-chip').attributes('variant')).toBe('tonal')
   })
 
   it('disposed → outlined kind-label chip', () => {

@@ -37,6 +37,14 @@ describe('the segmented control', () => {
     expect(buttons[0].classes()).toContain('opt-all')
   })
 
+  it('can show an icon with a title, and be off', () => {
+    const w = mount(SegmentedControl, {
+      props: { modelValue: 'a', label: 'Kind', disabled: true, options: [{ value: 'a', title: 'A', icon: 'mdi-shape-outline' }, { value: 'b', title: 'B' }] },
+      global: { stubs: { 'v-icon': { template: '<i />' } } },
+    })
+    expect(w.findAll('button').map(b => [b.find('i').exists(), b.attributes('disabled')])).toEqual([[true, ''], [false, '']])
+  })
+
   it('asks for the value of the button pressed', async () => {
     const w = mountControl()
     await w.findAll('button')[1].trigger('click')

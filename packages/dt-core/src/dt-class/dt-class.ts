@@ -568,7 +568,7 @@ export class DtClass {
 
   /**
    * Paginated class catalogue with server-aggregated facet counts. Powers the
-   * class-picker side-sheet's browse-all path. Cancel-on-replace keyed by
+   * dialog that browses all classes. Cancel-on-replace keyed by
    * `classLabel + componentType` so rapid filter/pagination changes within a
    * single picker discard stale results.
    *

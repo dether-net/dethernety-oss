@@ -302,7 +302,7 @@ Once a module is mounted and the platform recreated, three checks in the platfor
 | Check | How | What it proves |
 |---|---|---|
 | **The classes are there** | Add an element and pick one of the module's classes. | **Connectivity, and nothing more.** The class list comes from the public catalogue and needs no subscription. |
-| **Configuring gives the real form** | With the class picked, open the element's **Attributes** tab. | **Entitlement.** An entitled deployment renders the class's own form and guide; an unentitled one renders a short generic fallback. |
+| **Configuring gives the real form** | With the class picked, open the element's **Attributes** tab and click a category. | **Entitlement.** An entitled deployment renders the class's own form and guide; an unentitled one renders a short generic fallback. |
 | **An evaluation returns exposures** | Configure the element, then read its **Exposures** tab. | **That evaluation runs.** It returns exposures, or an explicit "not evaluated". |
 
 **An evaluation never returns "no findings" when it could not evaluate.** It refuses instead, so an empty result is never a failure in disguise.

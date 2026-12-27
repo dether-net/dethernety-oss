@@ -17,6 +17,7 @@
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { getId, getNewName, nodeTypes, useDragAndDrop } from '@/utils/dataFlowUtils'
   import { isKeyMove } from '@/utils/nodeMoves'
+  import { snackbarColor } from '@/utils/snackbarColor'
   import {
     BACK_FOCUS, resolveBackLink, resolveDataLink, resolveEditorLink, resolveHoldingsLink,
     resolveItemLink, resolveLinkedDataItem,
@@ -488,6 +489,21 @@
   const onHoldingFlow = (flowId: string) => {
     const flow = landOnFlow(flowId, () => flowRoot.value?.focus())
     if (flow) linkLive.value = `Opened ${flow}’s Attributes tab.`
+  }
+
+  // A boundary's name in the Zoning overview, which has closed: its Zoning tab.
+  const onZonedBoundary = (boundaryId: string) => {
+    const link = resolveEditorLink({ element: boundaryId }, loadedModel())
+    if (!link) {
+      sayLanding('The linked element is not in this model.')
+      flowRoot.value?.focus()
+      return
+    }
+    selectAndFrame(link)
+    requestedTabElement.value = boundaryId
+    requestedTab.value = 'zoning'
+    openSettings.value = true
+    linkLive.value = `Opened ${nameOr((link.item as Node).data?.label, 'this boundary')}’s Zoning tab.`
   }
 
   // A DATA ITEM'S DIALOG, from a link: over the model, with nothing selected. The item is one the loaded model has
@@ -1199,6 +1215,7 @@
         @open-holdings="openHoldings"
         @open-model="openModel"
         @open-search="openSearch"
+        @open-zoning="onZonedBoundary"
         @back-carried="onBackCarried"
         @link-leave="backLeaving = true"
         @link-message="onLinkMessage"
@@ -1286,14 +1303,16 @@
   <Teleport to="body">
     <ConfirmDeleteDialog
       v-if="showEdgeDeleteDialog"
-      :message="`Are you sure you want to delete the edge ${selectedLabel}?`"
+      :message="`Delete ${selectedLabel || 'this flow'} from the model? This cannot be undone.`"
+      title="Delete data flow"
       :show="showEdgeDeleteDialog"
       @delete:canceled="showEdgeDeleteDialog = false"
       @delete:confirmed="onEdgeDelete"
     />
     <ConfirmDeleteDialog
       v-if="showNodeDeleteDialog"
-      :message="`Are you sure you want to delete the node ${selectedLabel}?`"
+      :message="`Delete ${selectedLabel || 'this element'} from the model? This cannot be undone.`"
+      title="Delete element"
       :show="showNodeDeleteDialog"
       @delete:canceled="showNodeDeleteDialog = false"
       @delete:confirmed="onNodeDelete"
@@ -1345,9 +1364,9 @@
   <v-snackbar
     v-model="snackBar.show"
     class="dt-shared-snackbar"
-    :color="snackBar.color"
+    :color="snackbarColor(snackBar.color)"
     location="top"
-    :timeout="5000"
+    :timeout="8000"
   >
     {{ snackBar.message }}
   </v-snackbar>
@@ -1459,7 +1478,8 @@
   padding: 11px;
   margin: 10px;
   position: fixed;
-  bottom: 35px;
+  /* With the margin, its foot is level with the settings window's. */
+  bottom: 2px;
   right: 25px;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
 }

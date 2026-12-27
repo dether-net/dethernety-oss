@@ -4,8 +4,10 @@ import { MitreAtlasMitigation, MitreAtlasTactic, MitreAtlasTechnique } from '../
 import { sortByMatrixOrder, warnUnplacedTactics } from '../dt-utils/matrix-order.js'
 import {
   FIND_MITRE_ATLAS_TECHNIQUES,
+  GET_MITRE_ATLAS_MITIGATION,
   GET_MITRE_ATLAS_MITIGATIONS,
   GET_MITRE_ATLAS_TACTICS,
+  GET_MITRE_ATLAS_TECHNIQUE,
 } from './dt-mitreatlas-gql.js'
 
 /**
@@ -31,6 +33,31 @@ export class DtMitreAtlas {
       ...technique,
       tactics: technique.tactics ? sortByMatrixOrder(technique.tactics, tactic => tactic.atlas_id) : technique.tactics,
     }))
+  }
+
+  /** One ATLAS technique by its ATLAS id, with its related entries and its tactics in matrix order; null when the data has none. */
+  getMitreAtlasTechnique = async ({ atlasId }: { atlasId: string }): Promise<MitreAtlasTechnique | null> => {
+    const response = await this.dtUtils.performQuery<{ mitreAtlasTechniques: MitreAtlasTechnique[] }>({
+      query: GET_MITRE_ATLAS_TECHNIQUE,
+      variables: { atlas_id: atlasId },
+      action: 'getMitreAtlasTechnique',
+      fetchPolicy: 'network-only'
+    })
+    const technique = response.mitreAtlasTechniques?.[0]
+    return technique
+      ? { ...technique, tactics: sortByMatrixOrder(technique.tactics ?? [], tactic => tactic.atlas_id) }
+      : null
+  }
+
+  /** One ATLAS mitigation by its ATLAS id, with the techniques it works against; null when the data has none. */
+  getMitreAtlasMitigation = async ({ atlasId }: { atlasId: string }): Promise<MitreAtlasMitigation | null> => {
+    const response = await this.dtUtils.performQuery<{ mitreAtlasMitigations: MitreAtlasMitigation[] }>({
+      query: GET_MITRE_ATLAS_MITIGATION,
+      variables: { atlas_id: atlasId },
+      action: 'getMitreAtlasMitigation',
+      fetchPolicy: 'network-only'
+    })
+    return response.mitreAtlasMitigations?.[0] ?? null
   }
 
   /** Every ATLAS mitigation. */

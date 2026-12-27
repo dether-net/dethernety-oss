@@ -46,7 +46,7 @@
     font-size: 0.875rem;
   }
   .data-holders:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-primary));
+    outline: 2px solid rgb(var(--v-theme-on-surface));
     outline-offset: 2px;
   }
   .data-holders-label {

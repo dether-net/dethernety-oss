@@ -4,6 +4,7 @@
   import { useAnalysisStore } from '@/stores/analysisStore'
   import { Analysis } from '@dethernety/dt-core'
   import UserQuestionDialog from '@/components/Dialogs/Analysis/UserQuestionDialog.vue'
+  import { snackbarColor } from '@/utils/snackbarColor'
 
   interface Props {
     analysisId: string | undefined
@@ -287,7 +288,7 @@
       </v-card-text>
     </v-card>
   </v-dialog>
-  <v-snackbar v-model="snackBar.show" :color="snackBar.color" timeout="5000" top>
+  <v-snackbar v-model="snackBar.show" :color="snackbarColor(snackBar.color)" timeout="8000" top>
     {{ snackBar.message }}
   </v-snackbar>
   <UserQuestionDialog

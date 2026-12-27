@@ -12,6 +12,8 @@ import { createPinia, setActivePinia } from 'pinia'
 const updateModelMock = vi.fn()
 
 vi.mock('@dethernety/dt-core', () => ({
+  DtExportSplit: class {},
+  DtImportSplit: class {},
   DtModel: class { updateModel = updateModelMock },
   DtModule: class {},
 }))

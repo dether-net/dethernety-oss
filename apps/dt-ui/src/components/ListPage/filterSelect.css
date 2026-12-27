@@ -1,0 +1,43 @@
+/*
+ * The compact select of a filter bar, which FilterMultiSelect and FolderFilter include as a scoped style: as wide as its
+ * value needs, from a floor, so "All" never stretches across the bar.
+ */
+.filter-select {
+  flex: 0 1 auto;
+  min-width: 150px;
+  max-width: 240px;
+}
+.filter-select--block {
+  min-width: 0;
+  max-width: none;
+}
+.filter-count {
+  margin-inline-start: 12px;
+  font-size: 0.8125rem;
+  opacity: 0.7;
+}
+.filter-select :deep(.v-field) {
+  --v-input-control-height: 30px;
+  font-size: 0.8125rem;
+}
+.filter-select :deep(.v-field__input) {
+  min-height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+  flex-wrap: nowrap;
+}
+/* A select's input, which holds the "All" placeholder, is positioned absolutely at the top of the field (Vuetify's
+   select CSS), where the autocomplete's sits in the flow, centred: centring it lines the placeholders up. */
+.filter-select :deep(.v-field__input > input) {
+  align-self: center;
+}
+.filter-select :deep(.v-field__append-inner) {
+  padding-top: 0;
+  align-items: center;
+}
+.filter-more {
+  margin-inline-start: 4px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  opacity: 0.7;
+}

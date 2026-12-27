@@ -32,7 +32,7 @@
     'commit-request': [{ mitreId: string; name?: string; tactic?: string | null }]
     'picker:focus': []
     'picker:blur': []
-    'picker:sheet-open': [{ search: string }]
+    'picker:browse-open': [{ search: string }]
   }>()
 
   const store = useTechniqueSuggestionsStore()
@@ -196,7 +196,18 @@
     }
   })
 
+  // Focus coming back from the dialog that browses them all does not open the list again: typing, a click or the down
+  // arrow does.
+  const field = ref<{ focus: () => void } | null>(null)
+  let returning = false
+  function takeFocusBack(): void {
+    returning = true
+    field.value?.focus()
+    returning = false
+  }
+
   function onFocus(): void {
+    if (returning) return
     emit('picker:focus')
     menuOpen.value = true
     // Hydrate catalog lazily on first focus (idempotent — store no-ops if ready).
@@ -228,12 +239,36 @@
   }
 
   function onFooterActivate(): void {
-    emit('picker:sheet-open', { search: searchQuery.value ?? '' })
+    // Not a description put in by "Suggest matches": what is similar to it is listed here already, and the dialog is for
+    // the rest.
+    const search = searchQuery.value ?? ''
+    emit('picker:browse-open', { search: search === seeded ? '' : search })
     menuOpen.value = false
   }
 
+  /** Picks the highlighted entry or, with none highlighted, the one whose whole ID was typed. */
+  function pickOnEnter(): void {
+    const typed = (searchQuery.value ?? '').trim().toLowerCase()
+    const item = focusedIndex.value === null
+      ? localResults.value.find(entry => entry.mitreId.toLowerCase() === typed)
+      : flattened.value[focusedIndex.value]
+    if (item === FOOTER_SENTINEL) onFooterActivate()
+    else if (item) onSelectCandidate(item as CatalogEntry | MitreCandidate | TechniqueRecord)
+  }
+
   function onKeydown(e: KeyboardEvent): void {
+    // Enter belongs to the search, never to the form around it, which it would save.
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      if (menuOpen.value) pickOnEnter()
+      return
+    }
     const len = flattened.value.length
+    if (!menuOpen.value && e.key === 'ArrowDown') {
+      e.preventDefault()
+      onFocus()
+      return
+    }
     if (!menuOpen.value || len === 0) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -241,14 +276,6 @@
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       focusedIndex.value = focusedIndex.value === null ? len - 1 : (focusedIndex.value - 1 + len) % len
-    } else if (e.key === 'Enter' && focusedIndex.value !== null) {
-      e.preventDefault()
-      const item = flattened.value[focusedIndex.value]
-      if (item === FOOTER_SENTINEL) {
-        onFooterActivate()
-      } else {
-        onSelectCandidate(item as CatalogEntry | MitreCandidate | TechniqueRecord)
-      }
     } else if (e.key === 'Escape') {
       e.preventDefault()
       menuOpen.value = false
@@ -265,10 +292,12 @@
   // typed input is bypassing the watcher's 300ms debounce so the user's
   // explicit click is instant, and forcing idempotent re-clicks to re-fetch
   // (Vue's watcher would otherwise no-op on identical re-assignment).
+  let seeded: string | null = null
   async function seedSearch(text: string): Promise<void> {
     if (props.disabled) return
     const q = (text || '').trim()
     if (!q) return
+    seeded = q
     searchQuery.value = q
     menuOpen.value = true
     await store.hydrateCatalog(props.kind)
@@ -286,7 +315,7 @@
 
   // fetchVectorTier/vectorResults/searchQuery are exposed as a test seam for the
   // stale-write-back guard regression test (TechniquePickerInline.test.ts).
-  defineExpose({ seedSearch, fetchVectorTier, vectorResults, searchQuery })
+  defineExpose({ seedSearch, takeFocusBack, fetchVectorTier, vectorResults, searchQuery })
 
   onBeforeUnmount(() => {
     if (debounceTimer) clearTimeout(debounceTimer)
@@ -297,6 +326,7 @@
 <template>
   <div ref="rootEl" class="technique-picker-inline">
     <v-text-field
+      ref="field"
       v-model="searchQuery"
       density="compact"
       :disabled="disabled"
@@ -311,8 +341,10 @@
       :aria-expanded="menuOpen"
       :aria-activedescendant="activeDescendantId"
       @blur="onBlur"
+      @click="menuOpen || onFocus()"
       @focus="onFocus"
       @keydown="onKeydown"
+      @update:model-value="menuOpen = true"
     />
     <v-menu
       v-model="menuOpen"
@@ -415,7 +447,6 @@
           {{ vectorDisabledCaption }}
         </div>
 
-        <v-divider />
         <v-list-item
           :id="`tp-opt-${flattened.length - 1}`"
           class="browse-all-footer"
@@ -441,7 +472,17 @@
   .technique-picker-menu {
     min-width: 480px;
     max-width: 640px;
-    max-height: 420px;
+    /* Low enough to stay clear of the field: longer, the list would lie over what is typed. */
+    max-height: min(420px, 50vh);
     overflow-y: auto;
+    padding-bottom: 0;
+  }
+  /* In view however long the list is. */
+  .browse-all-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: rgb(var(--v-theme-surface));
+    border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
   }
 </style>

@@ -728,7 +728,7 @@ client-side mutex is a latency hedge, not a distributed coordination primitive.
 
 **Cancel-on-replace.** `matchClasses` and `listClasses` route through `dtUtils.withCancellableLatest`
 keyed by `matchClasses:<classLabel>:<componentType>` / `listClasses:<classLabel>:<componentType>`, so
-keystrokes from one picker supersede each other while differently-scoped pickers proceed in parallel —
+a newer call for one kind of class supersedes an earlier one while calls for other kinds proceed in parallel —
 the same pattern [`DtMitre.matchTechniques`](#dtmitre) uses.
 
 ### Special Handling
@@ -890,8 +890,8 @@ Manages organizational folders.
 > `ContentIndex` (`{ models, controls }`, both `ContentIndexEntry[]`), where each entry is
 > `{ id, name, folderId? }`: `name` is an empty string when the item has none, and `folderId` is
 > absent for an item at the root (Home), whose folder relation (a list of at most one) is empty. A failed
-> query throws; the dt-ui caller
-> ([Browser search](../frontend/FRONTEND_ARCHITECTURE.md#browser-search)) catches it.
+> query throws; dt-ui's `folderStore.fetchContentIndex` catches it, for the
+> [Browser search](../frontend/FRONTEND_ARCHITECTURE.md#browser-search) and its other readers.
 
 ---
 
@@ -1056,6 +1056,8 @@ matrix ordered by `matrix_order` as ATT&CK's is.
 | Method | Description | Parameters | Returns |
 |--------|-------------|------------|---------|
 | `findMitreAtlasTechniques` | Search techniques with a raw `MitreAtlasTechniqueWhere` filter object; each technique's `tactics` come back in matrix order | `{ query: object }` | `Promise<MitreAtlasTechnique[]>` |
+| `getMitreAtlasTechnique` | Get one technique by its ATLAS id, with its related entries (parent, sub-techniques, mitigations, cited ATT&CK techniques) and its `tactics` in matrix order | `{ atlasId }` | `Promise<MitreAtlasTechnique \| null>` |
+| `getMitreAtlasMitigation` | Get one mitigation by its ATLAS id, with the techniques it works against | `{ atlasId }` | `Promise<MitreAtlasMitigation \| null>` |
 | `getMitreAtlasMitigations` | Get all ATLAS mitigations | `none` | `Promise<MitreAtlasMitigation[]>` |
 | `getMitreAtlasTactics` | Get all ATLAS tactics, in ATLAS matrix order (a tactic without a position sorts last) | `none` | `Promise<MitreAtlasTactic[]>` |
 
@@ -1152,16 +1154,18 @@ Manages countermeasures attached to Controls, plus their disposition lifecycle. 
 
 | Method | Description | Parameters | Returns |
 |--------|-------------|------------|---------|
-| `getCountermeasuresFromControl` | Get countermeasures for a Control | `{ controlId }` | `Promise<Countermeasure[] \| null>` |
-| `getCountermeasure` | Get countermeasure by ID | `{ countermeasureId }` | `Promise<Countermeasure \| null>` |
+| `getCountermeasuresFromControl` | Get countermeasures for a Control; `withActs: true` also reads the techniques each acts on, as `actsOn` | `{ controlId, withActs? }` | `Promise<Countermeasure[] \| null>` |
+| `getCountermeasure` | Get countermeasure by ID; `withActs` as above | `{ countermeasureId, withActs? }` | `Promise<Countermeasure \| null>` |
 | `getCountermeasureTechniqueLinks` | Every MITRE link of a countermeasure with each edge's `justification`, by field (all of `COUNTERMEASURE_TECHNIQUE_LINK_FIELDS`) | `{ countermeasureId }` | `Promise<CountermeasureTechniqueLinks \| null>` |
-| `createCountermeasure` | Create countermeasure on a Control. A field given in `techniqueLinks` replaces the countermeasure's own `mitigations` / `defendedTechniques` / `mitigationsAtlas` list | `{ controlId, countermeasure, techniqueLinks? }` | `Promise<Countermeasure \| null>` |
-| `updateCountermeasure` | Update countermeasure properties + framework links (`mitigations`, `defendedTechniques`, `mitigationsAtlas`; written as a delta, see below) | `{ countermeasureId, countermeasure }` | `Promise<Countermeasure \| null>` |
+| `createCountermeasure` | Create countermeasure on a Control. A field given in `techniqueLinks` replaces the countermeasure's own list for it (`mitigations`, `defendedTechniques`, `mitigationsAtlas`, or its part of `actsOn`) | `{ controlId, countermeasure, techniqueLinks? }` | `Promise<Countermeasure \| null>` |
+| `updateCountermeasure` | Update countermeasure properties + framework links (`mitigations`, `defendedTechniques`, `mitigationsAtlas`, `actsOn`; written as a delta, see below) | `{ countermeasureId, countermeasure }` | `Promise<Countermeasure \| null>` |
 | `deleteCountermeasure` | Delete countermeasure; fires the SUPERSEDED-staleness companion when `countermeasureName` is supplied | `{ countermeasureId, countermeasureName? }` | `Promise<boolean>` |
 | `disposeCountermeasure` | Author or replace a disposition | `{ countermeasureId, kind, reason }` | `Promise<DispositionMutationResult>` |
 | `clearCountermeasureDisposition` | Clear a disposition (idempotent) | `{ countermeasureId }` | `Promise<DispositionMutationResult>` |
 
-> **Technique links.** `COUNTERMEASURE_TECHNIQUE_LINK_FIELDS` names the 19 relationship fields from a countermeasure to MITRE nodes: `mitigations`, `defendedTechniques`, the eight ATT&CK verbs (`mitigates` … `respondsTo`), and their ATLAS siblings, named with an `Atlas` suffix (`mitigationsAtlas`, `mitigatesAtlas` … `respondsToAtlas`). `getCountermeasureTechniqueLinks`, `createCountermeasure({ techniqueLinks })` and the countermeasure supersede iterate this list, so they carry the ATLAS links too. `updateCountermeasure` writes `mitigations`, `defendedTechniques` and `mitigationsAtlas` as a delta against the current links, as `updateExposure` does: a kept link keeps its edge and justification, and a list the caller leaves undefined is not written. It throws when the countermeasure does not exist.
+> **Technique links.** `COUNTERMEASURE_TECHNIQUE_LINK_FIELDS` names the 19 relationship fields from a countermeasure to MITRE nodes: `mitigations`, `defendedTechniques`, the eight ATT&CK verbs (`mitigates` … `respondsTo`), and their ATLAS siblings, named with an `Atlas` suffix (`mitigationsAtlas`, `mitigatesAtlas` … `respondsToAtlas`). `getCountermeasureTechniqueLinks`, `createCountermeasure({ techniqueLinks })` and the countermeasure supersede iterate this list, so they carry the ATLAS links too. `updateCountermeasure` writes `mitigations`, `defendedTechniques`, `mitigationsAtlas` and `actsOn` as a delta against the current links, as `updateExposure` does: a kept link keeps its edge and justification, and a list the caller leaves undefined is not written. It throws when the countermeasure does not exist.
+
+> **Techniques acted on.** [`actsOn`](./DOMAIN_MODEL.md#technique-links) gathers the sixteen verb fields into one list. Without `withActs` it is absent, not empty, because the read is large. `createCountermeasure` writes each item with its `justification`. In `updateCountermeasure` it is the whole list: a link it leaves out is removed, and an added link gets no justification.
 
 > **Shared result envelope.** `disposeCountermeasure` / `clearCountermeasureDisposition` resolve the same [`DispositionMutationResult`](#disposition-operations) type as the exposure side. Its `exposureId` field carries the **countermeasure** id on this path (the field is reused unchanged across both finding types). Same domain-error-vs-throw contract as `DtExposure`.
 
@@ -1182,7 +1186,7 @@ FLIP_SUPERSEDED_COUNTERMEASURE_STALE  // updateCountermeasures companion (stalen
 GET_COUNTERMEASURE_TECHNIQUE_LINKS    // every MITRE link field's connection with edge justification
 ```
 
-The `GET_*`, `CREATE_COUNTERMEASURE` and `UPDATE_COUNTERMEASURE` selections read `mitigations` (ATT&CK), `defendedTechniques` (D3FEND) and `mitigationsAtlas` (ATLAS, `atlas_id`).
+The `GET_*`, `CREATE_COUNTERMEASURE` and `UPDATE_COUNTERMEASURE` selections read `mitigations` (ATT&CK), `defendedTechniques` (D3FEND) and `mitigationsAtlas` (ATLAS, `atlas_id`). `GET_COUNTERMEASURE` and `GET_COUNTERMEASURES_FROM_CONTROL` also read the verb fields' connections when `$withActs` is true.
 
 ---
 

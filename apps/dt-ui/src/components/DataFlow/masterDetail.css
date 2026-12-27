@@ -1,0 +1,125 @@
+/*
+ * The list-and-details layout of an element's expanded views (AttributesDialog, and FindingsView, for exposures and
+ * countermeasures), each including it as a scoped style: under the title a bordered box, with a list at its side that keeps its
+ * head in view, and the details of the selected row beside it: a name, a line under it, and a box of two panes, the
+ * main one and an aside with what explains it. The list and each pane scroll on their own.
+ */
+.md-body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+  margin: 12px 16px;
+  border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;
+  overflow: hidden;
+}
+.md-whole {
+  flex: 1 1 auto;
+}
+.md-master {
+  flex: 0 0 300px;
+  min-width: 0;
+  overflow-y: auto;
+  border-right: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.md-master-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgb(var(--v-theme-surface));
+  border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.md-faint {
+  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+.md-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 12px 8px 15px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-left: 3px solid transparent;
+  border-bottom: thin solid rgba(var(--v-border-color), 0.12);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.md-row:hover {
+  background: rgba(var(--v-theme-on-surface), 0.06);
+}
+.md-row.md-row--active {
+  border-left-color: rgb(var(--v-theme-secondary));
+  background: rgba(var(--v-theme-secondary), 0.12);
+}
+.md-row:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-on-surface));
+  outline-offset: -2px;
+}
+.md-row-name {
+  font-size: 0.84375rem;
+  overflow-wrap: anywhere;
+}
+.md-row-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+/* What still needs the person: an open question, an undecided finding. */
+.md-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: rgb(var(--v-theme-warning));
+}
+.md-pane {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.md-name {
+  font-weight: 400;
+}
+.md-section {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 0;
+  border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;
+  overflow: clip;
+}
+.md-main {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 14px;
+}
+.md-aside {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 10px 14px;
+  border-left: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  background: rgba(var(--v-theme-on-surface), 0.025);
+  color: rgba(var(--v-theme-on-surface), 0.8);
+  font-size: 0.78125rem;
+  line-height: 1.45;
+}
+.md-heading {
+  margin: 0 0 4px;
+  font-size: 0.71875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(var(--v-theme-tertiary, 233, 196, 106));
+}

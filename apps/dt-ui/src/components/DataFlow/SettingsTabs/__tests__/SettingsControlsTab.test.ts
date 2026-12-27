@@ -9,7 +9,7 @@ import { VDataTableStub, vuetifyStubs } from '@/components/DataFlow/__tests__/li
  */
 
 vi.mock('@/components/Dialogs/Control/ControlDialog.vue', () => ({ default: { name: 'ControlDialog', props: ['id', 'show'], render: () => null } }))
-vi.mock('@/components/Dialogs/Browser/ContentSelectDialog.vue', () => ({ default: { name: 'ContentSelectDialog', render: () => null } }))
+vi.mock('@/components/Dialogs/Browser/ContentChooserDialog.vue', () => ({ default: { name: 'ContentChooserDialog', emits: ['add', 'close', 'remove-request'], render: () => null } }))
 
 import SettingsControlsTab from '../SettingsControlsTab.vue'
 
@@ -185,19 +185,31 @@ describe('the Controls tab', () => {
       expect(w.find('.table-pager-range').text()).toBe('1–3 of 3')
     })
 
-    it('has its add button in a toolbar above the table, as the Data tab\'s: 40px, outlined, secondary, named', async () => {
+    it('has its add button in a toolbar above the table, as the Data tab\'s: outlined, secondary, labelled', async () => {
       const w = await mountTab()
       const add = w.find('.st-toolbar .controls-add')
       expect(add.attributes()).toMatchObject({
-        'aria-label': 'Add controls',
-        icon: 'mdi-shield-plus-outline',
-        size: '40',
+        'prepend-icon': 'mdi-shield-plus-outline',
         variant: 'outlined',
         color: 'secondary',
       })
+      expect(add.text()).toBe('Add control')
       expect(w.find('.stub-table .controls-add').exists()).toBe(false)
       await add.trigger('click')
-      expect(w.findComponent({ name: 'ContentSelectDialog' }).exists()).toBe(true)
+      expect(w.findComponent({ name: 'ContentChooserDialog' }).exists()).toBe(true)
+    })
+
+    it('hands on the controls added in the dialog, and takes one out as an untick does', async () => {
+      const w = await mountTab()
+      await w.find('.st-toolbar .controls-add').trigger('click')
+      const chooser = w.findComponent({ name: 'ContentChooserDialog' })
+      chooser.vm.$emit('add', [CONTROLS[2]])
+      expect(w.emitted('update:addControls')).toEqual([[[CONTROLS[2]]]])
+      chooser.vm.$emit('remove-request', 'c1')
+      expect(w.emitted('update:selectedControlIds')).toEqual([[[]]])
+      chooser.vm.$emit('close')
+      await flushPromises()
+      expect(w.findComponent({ name: 'ContentChooserDialog' }).exists()).toBe(false)
     })
   })
 })

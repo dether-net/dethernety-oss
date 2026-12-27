@@ -395,28 +395,36 @@ const updateItem = async (params: UpdateParams): Promise<SomeType> => {
 
 ## Shared Surface Patterns
 
-When two venues render the same domain surface, the shared behaviour is lifted into a composable so the venues cannot drift. The disposition surface — rendered identically by the exposures tab and the Control dialog's countermeasures sub-table — is the reference example.
+When two venues render the same domain surface, the shared behaviour is lifted into a composable, and the shared parts into components, so the venues cannot drift. The disposition surface, which the exposures and the Control dialog's countermeasures share, is the reference example.
 
 ### 1. Composable for Shared View Logic
 
 `useFindingDisposition` ([`src/composables/useFindingDisposition.ts`](../../../../../apps/dt-ui/src/composables/useFindingDisposition.ts)) holds the pure / mostly-pure pieces both finding venues need: provenance icon matrix, kind label, active-before-disposed sort, stale row class, and the dialog-state shape and opener. It deliberately does **not** own the mutation dispatch — the stores and Supersede orchestrators differ between exposures and countermeasures — so each host wires its own store calls but renders through the shared helpers.
 
 ```typescript
-// In a venue component (SettingsExposuresTab / ControlDialog)
+// In a venue component (ExposuresPanel / CountermeasuresTab)
+const {
+  lifecycleStatus,     // (finding) → 'pending' | 'confirmed' | 'disposed'
+  affirmReasonFor,     // (findingType) → the reason a one-click affirm records
+  partitionAndSort,    // active (undisposed or affirmed) findings first, disposed at the bottom
+  rowClass,            // stale rows → 'row-stale' class
+  ERROR_MESSAGES,      // errorCode → user-language snackbar copy
+} = useFindingDisposition()
+
+// In the shared full view (FindingsView)
 const {
   provenanceInfo,      // (finding) → { kind, tooltip, iconName, iconColor }
   isUserAuthored,      // (finding) → boolean  — drives asymmetric SYSTEM/USER actions
   dispositionKindLabel,// (kind) → human label, incl. WAIVED
-  partitionAndSort,    // active (undisposed) findings first, disposed at the bottom
-  rowClass,            // stale rows → 'row-stale' class
-  DISPOSE_ICON,        // shared mdi glyph
-  ERROR_MESSAGES,      // errorCode → user-language snackbar copy
+  lifecycleStatus,
+  DISPOSE_ICON,        // shared mdi glyphs
+  AFFIRM_ICON,
 } = useFindingDisposition()
 ```
 
-Helpers exported standalone (not behind the `useFindingDisposition()` factory) are the pure ones a host needs at module scope: `emptyDispositionDialogState()`, `dispositionStateFor(finding)`, and the `DispositionDialogState` / `SnackBarState` / `FindingType` types. The factory is used only where reactive state (the auth store for self-attribution) is needed.
+Helpers exported standalone (not behind the `useFindingDisposition()` factory) are the pure ones a host needs at module scope: `emptyDispositionDialogState()`, `dispositionStateFor(finding)`, `affirmDialogStateFor(finding)`, and the `DispositionDialogState` / `SnackBarState` / `FindingType` types. The factory is used only where reactive state (the auth store for self-attribution) is needed.
 
-**Why a composable, not a base component.** The two venues are structurally different (a settings tab vs. a sub-table inside a dialog). Sharing the *logic* rather than the *layout* lets each venue keep its own table chrome while guaranteeing the provenance icons, sort order, and stale styling stay byte-identical.
+**Shared parts, not a base component.** What a person sees is shared as components: `FindingsView.vue` (the full view's list, details and foot), `FindingNameCell.vue` and `TechniquesCell.vue` (the tables' cells), all under `src/components/Disposition/`. They take a finding of either type through props and slots, and write nothing: every action is an event. What differs stays in the venue: its table's columns, its store calls and its own buttons.
 
 ### 2. Shared Dialog Parameterised by Type
 
@@ -442,7 +450,7 @@ The dialog branches on `result.success` (the [`DispositionMutationResult`](../..
 
 ### 3. Store Passthrough
 
-Disposition and Supersede store actions are thin passthroughs: the UI calls the store, the store forwards to dt-core, and the result envelope flows back unchanged. There is no optimistic update or local cache mutation here — the venue refetches (`emit('updateForm')` / `fetchCountermeasures()`) after a successful write because disposition state can change derived ordering and badge counts.
+Disposition and Supersede store actions are thin passthroughs: the UI calls the store, the store forwards to dt-core, and the result envelope flows back unchanged. There is no optimistic update or local cache mutation here — the venue asks its host to read the list again (`emit('updateForm')` for exposures, `emit('changed')` for countermeasures) after a successful write because disposition state can change derived ordering and badge counts.
 
 ```typescript
 // flowStore.ts
@@ -472,7 +480,7 @@ if (!systemDispositionResult.success) {
   const reason = ERROR_MESSAGES[systemDispositionResult.errorCode ?? ''] ?? 'an unexpected error'
   snackBar.value = {
     show: true, color: 'warning',
-    message: `Your custom copy was created, but marking the original as superseded failed (${reason}).`,
+    message: `Your editable copy was created, but marking the original as superseded failed (${reason}).`,
     action: {
       label: 'Retry',
       handler: async () => {
@@ -482,7 +490,7 @@ if (!systemDispositionResult.success) {
           // single-quote wrap is the companion match anchor — must match the orchestrator byte-for-byte
           reason: `Superseded by user-authored exposure '${userCopy.name}'`,
         })
-        // ... success → green snackbar + refetch; failure → error snackbar with manual-dispose hint
+        // ... success → snackbar + refetch; failure → error snackbar with manual-dispose hint
       },
     },
   }
@@ -689,8 +697,10 @@ if (toast) {
 
 **Branching order** inside `emitBindingChangeFeedback`:
 1. `errorCode` set → error toast with sanitised `errorMessage`, falling back to `FRIENDLY_ERROR_MESSAGES[code]` for each of the 8 `ElementBindingErrorCode` values.
-2. All-zero deltas (identity short-circuit on the server) → return `null`, suppressing the snackbar entirely. The user's no-op round-trip is silent.
+2. All-zero deltas → a success toast without counts. A `transition` that changed the binding says what it did ("Class removed.", "Model link removed. …", "This element is now linked to the … model."); any other is the server's identity short-circuit, "No changes to apply." (`kind: 'identity'`).
 3. Otherwise → success toast with delta-receipt copy ("N auto-generated exposures replaced, M of yours preserved").
+
+It returns `null` only when there is no result at all, and the caller then writes its own message.
 
 **Why a `kind` discriminator on the payload.** Composite-warning rendering (e.g. amber-coloured "warning" variant when `preservedCustom*` is non-zero) branches on `payload.kind === 'delta'` rather than substring-matching the rendered copy. This makes the UI survive copy edits and future localisation without behavioural regression. Calling components MUST NOT inspect `payload.message` to make rendering decisions.
 
@@ -926,49 +936,65 @@ const itemStats = computed(() => ({
 }))
 ```
 
-### 4. Boundary zoning — buffered tab vs. immediate-persist overview
+### 4. Boundary zoning — two buffered surfaces
 
-Boundary zoning has two write surfaces over the same data, each picking a different commit strategy,
-plus a shared read-side built from pure utilities. All three lean on the store's
+Boundary zoning has two write surfaces over the same data: a buffer for one boundary and a buffer of
+changes over the whole model. Neither stores anything before Save. They share a read-side built from pure utilities. All three lean on the store's
 [zoning getters](../../FRONTEND_ARCHITECTURE.md#boundary-zoning) and the never-reject `updateNode`
 contract documented in [Flow Store — Error Handling & Rollback](../FLOW_STORE.md#error-handling--rollback).
 
-**Buffered authoring (the Zoning tab).** `SettingsZoningTab.vue` holds **no form state of its own**. The
+**One boundary (the Zoning tab).** `SettingsZoningTab.vue` holds **no form state of its own**. The
 parent settings window owns a buffer object (`{ zone, domains, planes, conduits }`); the tab reads
 `props.zoning.*` and re-emits the whole object on every edit through a single `patch` helper. Nothing
 persists until the user clicks the boundary's existing **Save**, which commits the buffer through
-`updateNode`. The conduit picker confirms a uni- or bi-directional channel as **one** `commit-request`
-event carrying 1–2 specs, appended in a single `patch` — emitting two events would race on the prop
-round-trip and drop the first.
+`updateNode`. The channel dialog (`ChannelDialog.vue`) stays open and hands over each change at once. A uni- or
+bi-directional channel is **one** `add` event carrying 1–2 channels, appended in a single `patch` — emitting two
+events would race on the prop round-trip and drop the first. `remove` names one direction to one peer.
 
 ```typescript
 // SettingsZoningTab.vue — buffer up, never persist directly
-const patch = (delta: Partial<ZoningBuffer>) =>
-  emit('update:zoning', { ...props.zoning, ...delta })
+const patch = (change: Partial<ZoningBuffer>) =>
+  emit('update:zoning', { ...props.zoning, ...change })
 
-const onRole = (value: Role) => patch({ planes: roleToPlanes(value) })
-
-// A bi-directional add arrives as ONE event with both specs, appended in one patch.
-const onAddChannel = (specs: ConduitSpec[]) =>
-  patch({ conduits: [...props.zoning.conduits, ...specs] })
+// A bi-directional add arrives as ONE event with both channels, appended in one patch.
+const onAdd = (added: Conduit[]) =>
+  patch({ conduits: [...props.zoning.conduits, ...added] })
 ```
 
-**Immediate-persist with Undo (the overview).** `BoundaryZoningOverview.vue` is the model-wide companion.
-It has no buffer — an inline zone select or a bulk set-zone commits at once through `updateNode`. Because
-there is no buffer to discard, **Undo** is the safety net: before a bulk run it snapshots each boundary's
-declared zone (`prevZones`), then re-runs the same write path in reverse if the user taps Undo. `updateNode`
-**never rejects** — on a failed save it re-pins the row to prior server truth and returns `false` — so a
-single failure inside a batch never aborts the rest, and call sites just check the boolean.
+The tab resolves zones with the buffer's own zone laid over the stored one, so a zone taken away shows at once
+what the boundary inherits.
+
+**Every boundary (the overview).** `BoundaryZoningOverview.vue` is the model-wide companion. Its edits live
+in `composables/useZoningEdits.ts`, as a map from a boundary's id to only what changed on it: a zone, a role,
+or both. An edit back to the saved value leaves the map, so `dirty` and `count` are real differences. A `null`
+zone is a change too: the boundary takes its parent's zone again.
+
+- **Zones are resolved over the edits.** The composable's `effectiveZone` runs `resolveEffectiveZone` with the
+  unsaved zones laid over the store's nodes, so a boundary that inherits shows its parent's edit at once.
+- **A channel's edit is kept once.** A second map, keyed by the channel's two ends in its direction, holds each
+  channel added or removed, with the boundary it was edited on (`on`). `conduitsOf` shows it on both its
+  boundaries, and both count as changed; only `on` saves it, over what is saved by then.
+- **The channel dialog** gets the unsaved zones and roles through `zoneOf` and `roleOf`, and opens on the approved
+  peers (`showApproved`) when the boundary has a channel.
+- **Save** writes the changed boundaries one after another through `updateNode`. `updateNode` **never rejects**
+  — on a failed save it re-pins the node to prior server truth and returns `false` — so one failure does not
+  stop the rest. A boundary that failed keeps its edit, for another try.
+- **Every way out** (Close, Cancel, Esc, a click outside, a boundary's name, leaving the editor's route) asks
+  first while there are edits, through `UnsavedChangesPrompt`.
 
 ```typescript
-// BoundaryZoningOverview.vue — write immediately; updateNode returns false (never throws) on failure
-const writeZone = (id: string, zone: Zone | null): Promise<boolean> =>
-  flowStore.updateNode({ nodeId: id, updates: { data: { zone } } })
-
-const bulkSetZone = async (zone: Zone | null) => {
-  prevZones = selectedIds.value.map(id => ({ id, zone: declaredById.get(id) ?? null })) // Undo snapshot
-  const { done, failed } = await runBatch(selectedIds.value.map(id => ({ id, zone })))
-  // failed never aborts the rest — each writeZone resolves false rather than rejecting
+// useZoningEdits.ts — save only what changed; updateNode returns false (never throws) on failure
+for (const nodeId of new Set([...edits.value.keys(), ...boundariesWithChannelEdits])) {
+  const edit = edits.value.get(nodeId)
+  const channels = [...channelEdits.value].filter(([, { on }]) => on === nodeId)
+  const data = {
+    ...(edit?.zone !== undefined && { zone: edit.zone }),
+    ...(edit?.role !== undefined && { planes: roleToPlanes(edit.role) }),
+    ...(channels.length > 0 && { conduits: savedWith(nodeId, channels) }),
+  }
+  if (await flowStore.updateNode({ nodeId, updates: { data } })) {
+    // the boundary's edits leave both maps
+  }
 }
 ```
 
@@ -978,24 +1004,19 @@ re-tracks (the reason `allBoundaries` is a function, not a computed; see
 [Flow Store](../FLOW_STORE.md#boundary-zoning-getters)):
 
 ```typescript
-// effectiveZone drives the per-row resolution caption (declared / inherited / default)
-const rows = computed(() =>
-  flowStore.allBoundaries().map(b => ({
-    id: b.id,
-    declared: (b.data?.zone as Zone | null) ?? null,
-    ez: flowStore.effectiveZone(b.id),          // { zone, source, from? }
-  })),
-)
+// BoundaryZoningOverview.vue — effectiveZone, over the edits, gives a row its zone and its Set by text
+const rows = computed<Row[]>(() => flowStore.allBoundaries().map(boundary => {
+  const zone = effectiveZone(boundary.id)       // { zone, source, from? }
+  return { id: boundary.id, own: zoneOf(boundary.id), zone, unset: zone.source === 'default' /* … */ }
+}))
 
-// buildBoundaryTree turns the flat boundary list into the nesting forest the overview renders,
-// and the same builder + flattenBoundaryTree backs the picker's indented browse list.
-const forest = computed(() =>
-  buildBoundaryTree(flowStore.allBoundaries(), flowStore.defaultBoundaryId ?? ''),
-)
+// buildBoundaryTree turns the flat boundary list into the nesting forest the overview walks,
+// and the same builder + flattenBoundaryTree backs the channel dialog's nested list.
+buildBoundaryTree(flowStore.allBoundaries(), flowStore.defaultBoundaryId ?? '').forEach(node => walk(node, 0))
 ```
 
-The unclassified roll-up badge on a collapsed parent is a pure post-order count over `forest` of
-descendants whose `ez.source === 'default'` — no extra store state. The picker reuses
+The "not set" count on a folded parent is a pure count over that forest of the descendants whose
+`zone.source === 'default'` — no extra store state. The channel dialog reuses
 `isAncestorBoundary` (the cycle-safe containment test from `boundaryTree.ts`) to surface its
 warn-not-block nested-conduit notice.
 

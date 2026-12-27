@@ -1,11 +1,11 @@
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { mitreSummary } from '@/utils/mitreText'
   import { similarityMeterLevel } from '@/utils/similarityMeter'
   import type { MitreCandidate, MitreKind } from '@dethernety/dt-core'
 
   /**
-   * Shared row component used in TechniquePickerInline's dropdown
-   * and TechniquePickerSheet's list. Renders ID (monospace, leftmost) + name +
+   * The rows of TechniquePickerInline's dropdown. Renders ID (monospace, leftmost) + name +
    * tactic (right-aligned, muted) + one-line description.
    *
    * Mirrors ClassPickerResults shape; differences:
@@ -20,15 +20,11 @@
     kind: MitreKind
     boundMitreIds?: readonly string[]
     emptyHint?: string
-    // Inline-dropdown consumer opts in to a hover tooltip showing the full
-    // description (the dropdown has no preview pane). Sheet consumer leaves
-    // it off because the sheet already surfaces the description in its
-    // preview pane on focus.
+    // A hover tooltip showing the full description: the dropdown has no preview pane.
     descriptionTooltip?: boolean
     // Listbox option semantics (opt-in). When optionIdPrefix is set, each row
     // becomes a role="option" with a stable id (`${prefix}-${start + i}`) so a
-    // parent combobox can point aria-activedescendant at the focused row. The
-    // Sheet consumer omits these and renders plain rows.
+    // parent combobox can point aria-activedescendant at the focused row.
     optionIdPrefix?: string
     optionStartIndex?: number
     activeOptionIndex?: number | null
@@ -59,7 +55,7 @@
         v-for="(candidate, i) in candidates"
         :key="candidate.mitreId"
         :disabled="!descriptionTooltip || !candidate.description"
-        :text="candidate.description ?? ''"
+        :text="mitreSummary(candidate.description)"
         location="start"
         :open-delay="400"
         max-width="420"
@@ -82,7 +78,6 @@
               <v-chip
                 v-if="props.boundMitreIds.includes(candidate.mitreId)"
                 class="ml-2"
-                color="success"
                 size="x-small"
                 variant="tonal"
               >Added</v-chip>
@@ -101,7 +96,7 @@
               </span>
             </v-list-item-title>
             <v-list-item-subtitle v-if="candidate.description" class="description-line">
-              {{ candidate.description }}
+              {{ mitreSummary(candidate.description) }}
             </v-list-item-subtitle>
             <template #append>
               <!-- ATTACK_MITIGATION has no tactic; render an invisible spacer so the

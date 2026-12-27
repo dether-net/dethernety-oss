@@ -1,5 +1,7 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
 
   const emits = defineEmits(['confirm', 'cancel'])
 
@@ -31,27 +33,15 @@
       persistent
       @keydown.esc="onCancel"
     >
-      <v-card class="pa-0 ma-0 rounded-lg">
-        <v-card-title class="pa-0">
-          <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-            <div>
-              <v-icon color="tertiary" size="small">mdi-vector-polyline-edit</v-icon>
-              <span class="ml-2 text-body-large">
-                Reroute &ldquo;{{ oldSourceName }} &rarr; {{ oldTargetName }}&rdquo;
-                to &ldquo;{{ newSourceName }} &rarr; {{ newTargetName }}&rdquo;?
-              </span>
-            </div>
-            <v-btn
-              color="foreground"
-              icon="mdi-close"
-              size="medium"
-              variant="text"
-              @click="onCancel"
-            />
-          </v-sheet>
-        </v-card-title>
-        <v-card-text>
-          <v-container>
+      <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+        <DialogBanner
+          close-label="Cancel"
+          icon="mdi-vector-polyline-edit"
+          :title="edgeLabel ? `Reroute the flow: ${edgeLabel}` : 'Reroute the flow'"
+          @close="onCancel"
+        />
+        <v-card-text class="px-4 py-3 text-body-large">
+          <v-container class="pa-0">
             <v-row density="compact">
               <v-col class="text-medium-emphasis" cols="2">Source:</v-col>
               <v-col cols="10">
@@ -74,20 +64,13 @@
                 </template>
               </v-col>
             </v-row>
-            <v-row class="mt-3">
-              <v-col cols="12">
-                <v-alert density="compact" type="info" variant="tonal">
-                  The flow&rsquo;s class, data items, and controls will be preserved.
-                  Threats and exposures will be recomputed on the next analysis run.
-                </v-alert>
-              </v-col>
-            </v-row>
           </v-container>
+          <p class="mt-3 mb-0 text-body-medium text-medium-emphasis">
+            The flow&rsquo;s class, data items, and controls will be preserved.
+            Threats and exposures will be recomputed on the next analysis run.
+          </p>
         </v-card-text>
-        <v-card-actions class="py-4 mx-6 d-flex justify-end">
-          <v-btn color="grey" variant="text" @click="onCancel">Cancel</v-btn>
-          <v-btn color="secondary" variant="outlined" @click="onConfirm">Reroute</v-btn>
-        </v-card-actions>
+        <DialogFoot main-label="Reroute" @cancel="onCancel" @main="onConfirm" />
       </v-card>
     </v-dialog>
   </div>

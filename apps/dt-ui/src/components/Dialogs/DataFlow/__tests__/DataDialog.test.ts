@@ -11,7 +11,7 @@
  * Harness mirrors ControlDialog.test.ts: no Pinia, stores mocked directly, shallowMount
  * auto-stubs children, internals reached via DataDialog's defineExpose seam.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
 import { shallowMount, flushPromises } from '@vue/test-utils'
 
 const DATA_ITEM = {
@@ -45,8 +45,11 @@ vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => mocks.flow }))
 vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], ControlWrapper: {}, useVuetifyControl: () => ({}) }))
 
 import DataDialog from '../DataDialog.vue'
+import AttributesDialog from '@/components/DataFlow/AttributesDialog.vue'
+import SettingsAttributesTab from '@/components/DataFlow/SettingsTabs/SettingsAttributesTab.vue'
 import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
 import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
+import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
 import dataDialogSource from '../DataDialog.vue?raw'
 
 interface Exposed {
@@ -291,6 +294,70 @@ describe('DataDialog — origin and credential', () => {
   })
 })
 
+describe('DataDialog — the Attributes tab', () => {
+  const attributesTab = (w: ReturnType<typeof mountDialog>) => w.findComponent(SettingsAttributesTab)
+  const dialog = (w: ReturnType<typeof mountDialog>) => w.findComponent(AttributesDialog)
+
+  it('opens the attributes dialog at a row’s category, or where it opens by itself', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    expect(attributesTab(w).props('notice')).toBe('')
+    attributesTab(w).vm.$emit('open', 2)
+    await flushPromises()
+    expect(dialog(w).props()).toMatchObject({ show: true, start: { category: 2 }, itemId: 'd1' })
+    dialog(w).vm.$emit('close')
+    await flushPromises()
+    expect(dialog(w).exists()).toBe(false)
+    attributesTab(w).vm.$emit('open')
+    await flushPromises()
+    expect(dialog(w).props('start')).toBeNull()
+  })
+
+  it('gives focus back to what opened the dialog', async () => {
+    const table = document.createElement('div')
+    table.className = 'attributes-overview'
+    const opener = document.createElement('button')
+    table.append(opener)
+    document.body.append(table)
+    const w = mountDialog()
+    await flushPromises()
+    opener.focus()
+    attributesTab(w).vm.$emit('open', 0)
+    await flushPromises()
+    opener.blur()
+    dialog(w).vm.$emit('close')
+    await flushPromises()
+    expect(document.activeElement).toBe(opener)
+    table.remove()
+  })
+
+  it('says when the answers could not be read, saves nothing over them, and reads them again on Try again', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => {
+      said.mockRestore()
+      mocks.flow.getDataClass.mockResolvedValue(null)
+    })
+    mocks.flow.getDataClass.mockResolvedValue({ id: 'c1', template: { schema: {}, uischema: {} } })
+    mocks.flow.getAttributesFromClassRelationship.mockRejectedValueOnce(new Error('down'))
+    const w = mountDialog()
+    await vi.waitFor(() => expect(w.find('.attributes-error').exists()).toBe(true))
+    expect(attributesTab(w).exists()).toBe(false)
+    vm(w).onAttributesChanged({ encrypted: true })
+    await vm(w).saveAttributes()
+    expect(mocks.flow.setInstantiationAttributesWithStaleCount).not.toHaveBeenCalled()
+    await w.find('.attributes-error v-btn-stub, .attributes-error v-btn').trigger('click')
+    await flushPromises()
+    expect(w.find('.attributes-error').exists()).toBe(false)
+    expect(attributesTab(w).exists()).toBe(true)
+  })
+
+  it('asks to save a new item first', async () => {
+    const w = shallowMount(DataDialog, { props: { show: true, action: 'create', id: null }, global: { stubs } })
+    await flushPromises()
+    expect(attributesTab(w as ReturnType<typeof mountDialog>).props('notice')).toBe('Save the data item first. Its attributes can be answered after that.')
+  })
+})
+
 describe('DataDialog — saving attributes', () => {
   const prepare = async (result: object) => {
     mocks.flow.setInstantiationAttributesWithStaleCount.mockResolvedValue(result)
@@ -402,17 +469,18 @@ describe('DataDialog — the item’s holders', () => {
     expect(rule).toMatch(/\boverflow-y:\s*auto;/)
   })
 
-  it('asks the discard question with labelled answers: Discard and Keep Editing', async () => {
+  it('asks with the shared prompt, and says why a nameless item cannot be saved', async () => {
     const w = mountWith({ action: 'edit', id: 'd1', holdingLinks: true })
     await flushPromises()
     ;(w.vm as unknown as Exposed).name = 'Renamed'
     await flushPromises()
     await holders(w).vm.$emit('open', 'S1')
     await flushPromises()
-    // The confirm dialog is resolved at build time, so here it is an element: its props are its attributes.
-    const question = w.find('[title="Discard unsaved changes?"]')
-    expect(question.exists()).toBe(true)
-    expect(question.attributes()).toMatchObject({ 'confirm-label': 'Discard', 'cancel-label': 'Keep Editing' })
+    const question = w.findComponent(UnsavedChangesPrompt)
+    expect(question.props()).toMatchObject({ show: true, changes: 'changes to this data item', saveBlockedReason: undefined })
+    ;(w.vm as unknown as Exposed).name = ''
+    await flushPromises()
+    expect(question.props('saveBlockedReason')).toBe('It needs a name before it can be saved.')
   })
 
   it('lists none for an item being created', async () => {
@@ -466,10 +534,8 @@ describe('DataDialog — issue and risk controls', () => {
     const risk = w.findComponent(AddRiskButton)
     expect(risk.exists()).toBe(true)
     expect(risk.props('subject')).toEqual({ kind: 'element', modelId: 'm1', elementId: 'd1', elementLabel: 'N' })
-    expect(risk.props('look')).toBe('icon')
     const issue = w.findComponent(AddIssueButton)
     expect(issue.props('subject')).toEqual({ finding: null, element: { id: 'd1', name: 'N' }, modelId: 'm1' })
-    expect(issue.props('look')).toBe('icon')
     // Issue first, then risk.
     expect(issue.element.compareDocumentPosition(risk.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })

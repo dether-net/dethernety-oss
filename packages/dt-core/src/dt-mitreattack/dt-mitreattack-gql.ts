@@ -91,11 +91,27 @@ export const GET_MITRE_ATTACK_TECHNIQUE = gql`
     mitreAttackTechniques(
       where: {attack_id: { eq: $attack_id}})
     {
+      id
       name
       description
       attack_id
       tactics {
         name
+      }
+      parentTechnique {
+        id
+        name
+        attack_id
+      }
+      subTechniques {
+        id
+        name
+        attack_id
+      }
+      mitigations {
+        id
+        name
+        attack_id
       }
     }
   }
@@ -105,8 +121,15 @@ export const GET_MITRE_ATTACK_MITIGATION = gql`
     mitreAttackMitigations(
       where: {attack_id: { eq: $attack_id}})
     {
+      id
       name
       description
+      attack_id
+      attackTechniqueMitigated {
+        id
+        name
+        attack_id
+      }
     }
   }
 `

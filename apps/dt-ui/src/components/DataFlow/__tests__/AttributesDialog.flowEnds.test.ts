@@ -18,7 +18,7 @@ import type { FlowEnd } from '@/utils/guide'
 
 const AttributesForm = defineComponent({
   name: 'AttributesForm',
-  emits: ['form:panel-opened', 'form:info-clicked', 'form:panel-closed', 'attributes:changed'],
+  emits: ['attributes:changed'],
   setup: () => () => h('div'),
 })
 // A row draws its text only once it was opened, as the real panel does.
@@ -58,22 +58,25 @@ const SOURCE: FlowEnd = {
   end: 'source', elementId: 'P1', name: 'Edge cache', className: 'Example Cache', guide: OUTBOUND, failed: false,
 }
 
+const KEYS = ['min_version', 'key_exchange']
+
 async function open (flowEnds?: FlowEnd[], guide: { option_name: string }[] = [own('min_version'), own('key_exchange')]) {
   const wrapper = mount(AttributesDialog, {
     props: {
       show: true, itemId: 'F1', itemName: 'Visits', flowEnds,
       itemClass: { id: 'c1', name: 'Class', guide } as never,
-      attributesSchema: { type: 'object', properties: {} },
-      attributesUiSchema: { type: 'VerticalLayout', elements: [] } as never,
+      attributesSchema: { type: 'object', properties: Object.fromEntries(KEYS.map(key => [key, { type: 'string' }])) },
+      attributesUiSchema: {
+        type: 'VerticalLayout', elements: KEYS.map(key => ({ type: 'Control', scope: `#/properties/${key}` })),
+      } as never,
     },
     global: { components: { AttributesForm, VExpansionPanel: Row, VExpansionPanelText: RowText } },
   })
-  wrapper.findComponent(AttributesForm).vm.$emit('form:panel-opened', { variableKeys: ['min_version', 'key_exchange'] })
   await flushPromises()
   return wrapper
 }
 type Wrapper = Awaited<ReturnType<typeof open>>
-const bands = (w: Wrapper) => w.findAll('.guide-band').map(band => band.text())
+const bands = (w: Wrapper) => w.findAll('.ad-guide-band').map(band => band.text())
 const rows = (w: Wrapper) => w.findAll('[data-flow-end]')
 const lines = (w: Wrapper) => rows(w).map(row => row.findAll('[data-flow-end-line]').map(line => line.text()))
 
@@ -95,7 +98,6 @@ describe('the help of the classes at a flow\'s ends', () => {
     const w = await open([TARGET])
     await rows(w)[0].trigger('click')
     for (const part of ['For the flow from a client', 'List the listeners', 'balancer list', 'One line each']) expect(w.text()).toContain(part)
-    expect(w.text()).not.toContain('Try the port')
   })
 
   it('has a row for each end, told apart by direction, with one class at both ends too', async () => {
@@ -156,12 +158,8 @@ describe('the help of the classes at a flow\'s ends', () => {
   })
 })
 
-it('keeps two general steps of one kind apart', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const w = await open()
-  await w.findAll('.row')[1].trigger('click')
-  expect(w.text()).toContain('probe two')
-  expect(w.text()).not.toContain('probe one')
-  expect(warn.mock.calls.filter(([said]) => String(said).includes('Duplicate keys'))).toEqual([])
-  warn.mockRestore()
+it('lists two general steps of one kind apart, under one heading', async () => {
+  const w = await open(undefined, [own('min_version')])
+  expect(w.findAll('.ad-guide-entry li').map(step => step.text())).toEqual(['Try the port probe one', 'Try it again probe two'])
+  expect(w.text().split('Network test')).toHaveLength(2)
 })

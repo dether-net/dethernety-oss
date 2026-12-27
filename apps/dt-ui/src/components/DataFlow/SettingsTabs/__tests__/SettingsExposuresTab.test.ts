@@ -14,11 +14,11 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), currentRoute: 
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => ({}) }))
 vi.mock('@/stores/authStore', () => ({ useAuthStore: () => ({ user: null }) }))
 const { stub } = vi.hoisted(() => ({
-  stub: (name: string) => ({ default: { name, props: ['id', 'show', 'attackId'], render: () => null } }),
+  stub: (name: string) => ({ default: { name, props: ['id', 'show', 'kind', 'mitreId'], render: () => null } }),
 }))
 vi.mock('@/components/Dialogs/DataFlow/ExposureDialog.vue', () => stub('ExposureDialog'))
 vi.mock('@/components/Dialogs/Exposure/DispositionDialog.vue', () => stub('DispositionDialog'))
-vi.mock('@/components/Dialogs/Mitre/AttackTechniqueDialog.vue', () => stub('AttackTechniqueDialog'))
+vi.mock('@/components/Dialogs/Mitre/MitreDialog.vue', () => stub('MitreDialog'))
 vi.mock('@/components/Dialogs/General/ConfirmDeleteDialog.vue', () => stub('ConfirmDeleteDialog'))
 vi.mock('@/components/Issues/AddIssueButton.vue', () => stub('AddIssueButton'))
 
@@ -108,13 +108,13 @@ describe('the compact table', () => {
     const w = await mountTab()
     const button = nameButton(w, 'e1')
     expect(button.attributes('type')).toBe('button')
-    expect(button.attributes('aria-label')).toBe('Open sql injection')
+    expect(button.attributes('aria-label')).toBe('Open Sql injection')
     expect(button.classes()).toContain('text-truncate')
-    const line = cell(w, 'e1', 'name').find('.exposure-name-line')
+    const line = cell(w, 'e1', 'name').find('.finding-name-line')
     expect(line.find('button.name-link').exists()).toBe(true)
     // The badge inline, without the top margin it takes when stacked, so it sits on the line.
-    expect(line.find('.exposure-badge').findComponent({ name: 'LifecycleBadge' }).props('inline')).toBe(true)
-    expect(cell(w, 'e1', 'name').find('.stub-tooltip').attributes('data-tooltip')).toBe('sql injection')
+    expect(line.find('.finding-badge').findComponent({ name: 'LifecycleBadge' }).props('inline')).toBe(true)
+    expect(cell(w, 'e1', 'name').find('.stub-tooltip').attributes('data-tooltip')).toBe('Sql injection')
   })
 
   it('cuts the description to one line with its whole text in a tooltip', async () => {
@@ -179,10 +179,10 @@ describe('the compact table', () => {
     await more(w, 'e1').trigger('click')
     await menuItems(w, 'e1')[2].trigger('click')
     await flushPromises()
-    expect(w.findComponent({ name: 'AttackTechniqueDialog' }).props('attackId')).toBe('T1078')
+    expect(w.findComponent({ name: 'MitreDialog' }).props('mitreId')).toBe('T1078')
   })
 
-  it('links an ATLAS technique in the list out to its page, in a new tab', async () => {
+  it('opens an ATLAS technique in the list in the same dialog', async () => {
     const mixed = EXPOSURES.map(e => (e.id === 'e1' ? { ...e, exploitedByAtlas: [{ id: 'a9', atlas_id: 'AML.T0043', name: 'Craft Adversarial Data' }] } : e))
     wrapper = mount(SettingsExposuresTab, {
       props: { selectedItem: HOST as any, exposures: mixed as any },
@@ -193,21 +193,26 @@ describe('the compact table', () => {
     await more(wrapper, 'e1').trigger('click')
     const atlas = menuItems(wrapper, 'e1')[3]
     expect(atlas.text()).toContain('AML.T0043 Craft Adversarial Data')
-    expect(atlas.attributes('href')).toContain('AML.T0043')
-    expect(atlas.attributes()).toMatchObject({ target: '_blank', rel: 'noopener noreferrer' })
+    await atlas.trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'MitreDialog' }).props()).toMatchObject({ kind: 'atlas-technique', mitreId: 'AML.T0043' })
   })
 
-  it('makes the first ATT&CK id a native button that opens its dialog, and the first ATLAS id a link out', async () => {
+  it('makes the first id a native button that opens its dialog, of ATT&CK and of ATLAS', async () => {
     const w = await mountTab()
     const first = techCell(w, 'e1').find('.tech-line > .tech-link')
     expect(first.element.tagName).toBe('BUTTON')
     expect(first.attributes('type')).toBe('button')
     await first.trigger('click')
     await flushPromises()
-    expect(w.findComponent({ name: 'AttackTechniqueDialog' }).props('attackId')).toBe('T1190')
-    const atlas = techCell(w, 'e2').find('a.tech-link[href]')
-    expect(atlas.text()).toBe('AML.T0051')
-    expect(atlas.attributes()).toMatchObject({ 'aria-label': 'AML.T0051, LLM Prompt Injection', target: '_blank', rel: 'noopener noreferrer' })
+    expect(w.findComponent({ name: 'MitreDialog' }).props('mitreId')).toBe('T1190')
+    w.findComponent({ name: 'MitreDialog' }).vm.$emit('close')
+    await flushPromises()
+    const atlas = techCell(w, 'e2').find('button.tech-link')
+    expect(atlas.attributes('aria-label')).toBe('AML.T0051, LLM Prompt Injection')
+    await atlas.trigger('click')
+    await flushPromises()
+    expect(w.findComponent({ name: 'MitreDialog' }).props()).toMatchObject({ kind: 'atlas-technique', mitreId: 'AML.T0051' })
   })
 
   it('keeps every technique with its name in the line\'s tooltip, one a line', async () => {
@@ -243,9 +248,9 @@ describe('the compact table', () => {
     const w = await mountTab()
     await techCell(w, 'e1').find('.tech-line > .tech-link').trigger('click')
     await flushPromises()
-    w.findComponent({ name: 'AttackTechniqueDialog' }).vm.$emit('close')
+    w.findComponent({ name: 'MitreDialog' }).vm.$emit('close')
     await flushPromises()
-    expect(w.findComponent({ name: 'AttackTechniqueDialog' }).exists()).toBe(false)
+    expect(w.findComponent({ name: 'MitreDialog' }).exists()).toBe(false)
     expect(document.activeElement).toBe(techCell(w, 'e1').find('.tech-line > .tech-link').element)
   })
 
@@ -254,8 +259,8 @@ describe('the compact table', () => {
     await more(w, 'e1').trigger('click')
     await menuItems(w, 'e1')[1].trigger('click')
     await flushPromises()
-    expect(w.findComponent({ name: 'AttackTechniqueDialog' }).props('attackId')).toBe('T1059')
-    w.findComponent({ name: 'AttackTechniqueDialog' }).vm.$emit('close')
+    expect(w.findComponent({ name: 'MitreDialog' }).props('mitreId')).toBe('T1059')
+    w.findComponent({ name: 'MitreDialog' }).vm.$emit('close')
     await flushPromises()
     expect(document.activeElement).toBe(more(w, 'e1').element)
   })
@@ -271,7 +276,7 @@ describe('the compact table', () => {
     // Vuetify's list closes on a click on its content; the stub's is closed as it would be.
     techCell(w, 'e1').findComponent({ name: 'VMenu' }).vm.$emit('update:modelValue', false)
     await flushPromises()
-    w.findComponent({ name: 'AttackTechniqueDialog' }).vm.$emit('close')
+    w.findComponent({ name: 'MitreDialog' }).vm.$emit('close')
     await flushPromises()
     expect(document.activeElement).toBe(more(w, 'e1').element)
     await more(w, 'e1').trigger('focusin')
@@ -364,11 +369,12 @@ describe('the compact table', () => {
       expect(w.find('.table-pager-range').text()).toBe('6–7 of 7')
     })
 
-    it('has + first, in a toolbar above the table, then Maximize in a column of its own, both 40px', async () => {
+    it('has New exposure first, in a toolbar above the table, then Maximize in a column of its own', async () => {
       const w = await mountTab()
       const add = w.find('.st-tab > .st-main > .st-toolbar .exposures-add')
       const maximize = w.find('.st-tab > .st-aside .exposures-maximize')
-      expect(add.attributes()).toMatchObject({ 'aria-label': 'New exposure', icon: 'mdi-plus', size: '40', variant: 'outlined', color: 'secondary' })
+      expect(add.attributes()).toMatchObject({ 'prepend-icon': 'mdi-plus', variant: 'outlined', color: 'secondary' })
+      expect(add.text()).toBe('New exposure')
       expect(maximize.attributes()).toMatchObject({ 'aria-label': 'Open expanded view', icon: 'mdi-window-maximize', size: '40', variant: 'text', color: 'secondary' })
       expect(add.element.compareDocumentPosition(maximize.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(w.find('.stub-table .exposures-add').exists()).toBe(false)
@@ -389,13 +395,13 @@ describe('the compact table', () => {
 })
 
 describe('the expanded view, from a name or Maximize', () => {
-  const listItem = (w: VueWrapper, id: string) => w.find(`.exposures-list [data-exposure-id="${id}"]`)
+  const listItem = (w: VueWrapper, id: string) => w.find(`.findings-list [data-finding-id="${id}"]`)
 
   it('opens on the exposure whose name was followed, with focus on it, and focus back on the name when it closes', async () => {
     const w = await mountTab()
     await nameButton(w, 'e2').trigger('click')
     await flushPromises()
-    expect(listItem(w, 'e2').attributes('data-active')).toBe('true')
+    expect(listItem(w, 'e2').attributes('aria-current')).toBe('true')
     expect(document.activeElement).toBe(listItem(w, 'e2').element)
     await w.find('.stub-dialog [icon="mdi-close"]').trigger('click')
     await flushPromises()
@@ -417,7 +423,7 @@ describe('the expanded view, from a name or Maximize', () => {
     const w = await mountTab()
     await w.find('[aria-label="Open expanded view"]').trigger('click')
     await flushPromises()
-    expect(listItem(w, 'e1').attributes('data-active')).toBe('true')
+    expect(listItem(w, 'e1').attributes('aria-current')).toBe('true')
     await w.find('.stub-dialog [icon="mdi-close"]').trigger('click')
     await flushPromises()
     expect(document.activeElement).toBe(w.find('[aria-label="Open expanded view"]').element)
@@ -430,6 +436,6 @@ describe('the expanded view, from a name or Maximize', () => {
       attachTo: document.body,
     })
     await flushPromises()
-    expect(listItem(wrapper, 'e1').attributes('data-active')).toBe('true')
+    expect(listItem(wrapper, 'e1').attributes('aria-current')).toBe('true')
   })
 })

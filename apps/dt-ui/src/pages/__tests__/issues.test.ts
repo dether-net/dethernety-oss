@@ -820,6 +820,16 @@ describe('the Issues page: deep links', () => {
     await flushPromises()
     expect(names(w)).toEqual(['Beta'])
   })
+
+  it('filters by ?model=: the unfinished issues on it', async () => {
+    nav.route.query = { model: 'm-1' }
+    const w = await mountPage()
+    expect(names(w)).toEqual(['Alpha', 'Gamma'])
+    expect(nav.router.replace).toHaveBeenCalledWith({ query: {} })
+    nav.route.query = { model: 'm-1', severity: 'low' }
+    await flushPromises()
+    expect(names(w)).toEqual(['Gamma'])
+  })
 })
 
 describe('the Issues page: text typed and not saved', () => {

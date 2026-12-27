@@ -15,7 +15,7 @@ export const ZONE_PILL_WORD: Record<Zone, string> = {
   VENDOR: 'Vendor',
 }
 
-// Full select label — the plain-language name shown in the Zoning tab's zone dropdown and the
+// Full select label — the plain-language name shown in the zone field and the
 // pill tooltip. Defined here so the label source is one file.
 export const ZONE_LABEL: Record<Zone, string> = {
   PUBLIC: 'Internet-facing',
@@ -41,7 +41,7 @@ export const ZONE_COLOR: Record<Zone, string> = {
 /**
  * The diagram-pill display decision (pure, so BoundaryNode stays a thin consumer):
  * - `default` (no zone declared anywhere in the chain) → **null**: render nothing, rather than clutter
- *   every untouched boundary with an "Internal" pill. The ghosted default is a tab convenience only.
+ *   every untouched boundary with an "Internal" pill. Only the zone field shows the default.
  * - `declared` → solid pill.
  * - `inherited` → dimmed pill (the consumer applies the opacity).
  */
@@ -75,6 +75,13 @@ export const ROLE_LABEL: Record<Role, string> = {
   BOTH: 'Workload + Management',
 }
 
+export const ROLE_HINT: Record<Role, string> = {
+  UNDECIDED: 'Not decided yet',
+  WORKLOAD: 'Runs the applications; the usual choice',
+  MANAGEMENT: 'Runs admin or control infrastructure',
+  BOTH: 'Runs both; worth a second look',
+}
+
 export const ROLE_ORDER: Role[] = ['UNDECIDED', 'WORKLOAD', 'MANAGEMENT', 'BOTH']
 
 export function roleToPlanes(r: Role): Plane[] {
@@ -95,14 +102,18 @@ export function planesToRole(planes: Plane[] | null | undefined): Role {
 }
 
 // Grouped zone `v-select` items — "Your tiers" (exposure depth, outermost first) then "Outside" externals,
-// each with its "reachable by" hint as the subtitle. One source shared by the Zoning tab and the bulk
-// overview (both render a `#item` slot: subheaders → <v-list-subheader>, options → <v-list-item :subtitle>).
-export type ZoneItem = { type?: 'subheader'; title: string; value?: Zone; subtitle?: string }
+// each with its "reachable by" hint as the subtitle. "Inherit" stands for no zone of its own, so that a field always
+// has a value to show. Shared by the zone field and the overview's Set zone menu.
+export const INHERIT = 'INHERIT'
+export type ZoneChoice = Zone | typeof INHERIT
+export const zoneOfChoice = (choice: ZoneChoice): Zone | null => (choice === INHERIT ? null : choice)
 const ZONE_TIERS: Zone[] = ['PUBLIC', 'EXPOSED', 'INTERNAL', 'RESTRICTED']
 const ZONE_OUTSIDE: Zone[] = ['UNTRUSTED', 'VENDOR']
-export const ZONE_SELECT_ITEMS: ZoneItem[] = [
+export const ZONE_CHOICES: { type?: 'subheader'; title: string; value?: ZoneChoice; subtitle?: string }[] = [
   { type: 'subheader', title: 'Your tiers' },
   ...ZONE_ORDER.filter(z => ZONE_TIERS.includes(z)).map(z => ({ title: ZONE_LABEL[z], value: z, subtitle: ZONE_HINT[z] })),
   { type: 'subheader', title: 'Outside' },
   ...ZONE_ORDER.filter(z => ZONE_OUTSIDE.includes(z)).map(z => ({ title: ZONE_LABEL[z], value: z, subtitle: ZONE_HINT[z] })),
+  { type: 'subheader', title: 'No zone of its own' },
+  { title: 'Inherit from the parent', value: INHERIT, subtitle: 'Takes the zone of the boundary around it' },
 ]

@@ -6,7 +6,7 @@
   import type { ChangeElementBindingResult, Zone, Plane, Conduit } from '@dethernety/dt-core'
   import { flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
   import { emitBindingChangeFeedback } from '@/utils/bindingChangeFeedback'
-  import { FOCUSABLE_CONTROL } from '@/utils/focusable'
+  import { focusOpener } from '@/utils/focusable'
   import { isSettingsTabShown, type SettingsTab } from '@/utils/editorLink'
   import type { BackLink, DataLink, DataLinkRequest, HoldingsView, HoldingTarget } from '@/utils/editorLink'
   import type { DataTabRequest } from '@/components/DataFlow/SettingsTabs/SettingsDataTab.vue'
@@ -16,13 +16,16 @@
   import { notAssessedOf } from '@/utils/notAssessed'
   import SettingsGeneralTab from '@/components/DataFlow/SettingsTabs/SettingsGeneralTab.vue'
   import SettingsZoningTab from '@/components/DataFlow/SettingsTabs/SettingsZoningTab.vue'
-  // import SettingsAttributesTab from '@/components/DataFlow/SettingsTabs/SettingsAttributesTab.vue'
+  import SettingsAttributesTab from '@/components/DataFlow/SettingsTabs/SettingsAttributesTab.vue'
   import SettingsDataTab from '@/components/DataFlow/SettingsTabs/SettingsDataTab.vue'
   import SettingsControlsTab from '@/components/DataFlow/SettingsTabs/SettingsControlsTab.vue'
   import SettingsExposuresTab from '@/components/DataFlow/SettingsTabs/SettingsExposuresTab.vue'
   import StaleBadge from '@/components/Disposition/StaleBadge.vue'
   import PendingBadge from '@/components/Disposition/PendingBadge.vue'
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
+  import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
+  import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
   import ConfirmUnlinkDataDialog from '@/components/Dialogs/DataFlow/ConfirmUnlinkDataDialog.vue'
   import LinkGapCount from '@/components/DataFlow/SettingsTabs/LinkGapCount.vue'
   import { holderTypeOf, useLinkValuesStore, type LinkValuesRequest } from '@/stores/linkValuesStore'
@@ -76,14 +79,27 @@
     if (holderId !== selectedItem.value?.id) return
     onOpenLinkValues({ itemId, key, opener: { kind: 'expand' } })
   }
-  // A finding about the element's own answers: its Attributes tab, on the question the finding names. Unsaved answers
-  // stay. The form ends the ask once it has opened the question; another element selected, or another tab, ends it too.
-  // Focus goes to the tab first, for a form that has no question to give it to.
-  const question = ref<{ key: string } | null>(null)
+  // THE ATTRIBUTES DIALOG, where the element's questions are answered: at a category, from its row in the tab, or at a
+  // question. Unsaved answers stay. Closed, focus goes back to what opened it, else to the tab.
+  const showAttributesDialog = ref(false)
+  const attributesStart = ref<{ category?: number, key?: string } | null>(null)
+  let attributesOpener: Element | null = null
+  const openAttributes = (start: { category?: number, key?: string } | null) => {
+    attributesOpener = attributesRoot.value?.contains(document.activeElement) ? document.activeElement : null
+    attributesStart.value = start
+    showAttributesDialog.value = true
+  }
+  const closeAttributes = () => {
+    showAttributesDialog.value = false
+    if (attributesOpener?.isConnected) void focusOpener(attributesOpener)
+    else void focusTab('attributes')
+  }
+  // A finding about the element's own answers: the question it names. Not over answers that were never read: the tab
+  // says so instead.
   const onOpenAnswers = (key: string) => {
-    question.value = { key }
     tab.value = 'attributes'
-    void focusTab('attributes')
+    if (attributesFailed.value) void focusTab('attributes')
+    else openAttributes({ key })
   }
   // Focus goes back to the control that opened the expanded view, found again by what it is (a re-render may have
   // replaced the element); else to the maximise; else to the Data tab. From a finding, the Data tab is not the one shown:
@@ -116,9 +132,6 @@
   const itemClass = ref<Class | null>(null)
   const representedModel = ref<Model | null>(null)
   const tab = ref<SettingsTab>('general')
-  watch(() => [selectedItem.value?.id, tab.value === 'attributes'] as const, ([id, shown], [before]) => {
-    if (id !== before || !shown) question.value = null
-  })
   const controls = ref<Control[]>([])
   const exposures = ref<Exposure[]>([])
   // Stale-disposition count emitted by SettingsExposuresTab; drives the
@@ -148,12 +161,11 @@
   // Dialogs
   const showNodeDeleteDialog = ref(false)
   const showEdgeDeleteDialog = ref(false)
-  const showAttributesDialog = ref(false)
 
   // Form data — pendingFormData is the UI buffer; commits apply it to the store via saveItem.
   const pendingFormData = ref<FormData>({ name: '', class: '', model: '', modelName: '', description: '', category: '' })
 
-  // Pending attributes buffer — what AttributesForm / AttributesDialog bind to; commits flow back into lastLoadedAttributes via saveAttributes.
+  // Pending attributes buffer — what the Attributes tab and dialog show; commits flow back into lastLoadedAttributes via saveAttributes.
   const pendingAttributes = ref<object>({})
 
   // Dirty tab tracking — the toolbar Save / Revert buttons key off isDirty; tab labels show a marker per tab id.
@@ -180,7 +192,9 @@
     // The way back was dismissed: a view opened later shows none.
     backDismissed?: boolean,
   }>()
-  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-holdings', 'open-flow'])
+  const emit = defineEmits(['openModel', 'update:open-settings', 'delete:node', 'delete:edge', 'clear-freshly-created', 'update:snackBar', 'requested-tab-applied', 'requested-data-applied', 'back-carried', 'link-leave', 'link-message', 'open-holdings', 'open-flow', 'update:dirty'])
+  // The title bar, which the host draws, marks unsaved changes.
+  watch(isDirty, dirty => emit('update:dirty', dirty))
 
   // Snackbar messages flow up to the canvas-level v-snackbar via update:snackBar — no local snackbar in this component.
   const showSnackbar = (message: string, color: 'success' | 'error' | 'warning' | 'info') => {
@@ -307,6 +321,41 @@
     }
   }
 
+  /** The tab's channels with what changed in the stored ones; a channel the tab has edited stays as it is there. */
+  const withStoredChannels = (mine: Conduit[], before: Conduit[], now: Conduit[]): Conduit[] => {
+    const find = (list: Conduit[], { peerId, direction }: Conduit) => list.find(c => c.peerId === peerId && c.direction === direction)
+    const why = (channel?: Conduit) => channel?.justification ?? ''
+    return [
+      ...mine.flatMap(channel => {
+        const was = find(before, channel)
+        if (!was || why(was) !== why(channel)) return [channel]
+        return find(now, channel) ?? []
+      }),
+      ...now.filter(channel => !find(before, channel) && !find(mine, channel)),
+    ]
+  }
+
+  // The boundary's stored zoning changed under the tab. With nothing unsaved the tab takes all of it; else only the
+  // zone, the role and the channels it has not edited, so that a later save does not write the ones before back. Not
+  // during the tab's own save: that shows the tab's edits as stored, and takes them back when it fails.
+  let savingZoning = false
+  const takeStoredZoning = (before: Node | Edge) => {
+    if (savingZoning || !isNode(before) || !isNode(selectedItem.value)) return
+    if (!dirtyTabs.value.has('zoning')) {
+      seedZoningFromSelected()
+      return
+    }
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+    const { zone, planes, conduits } = pendingZoning.value
+    const now = selectedItem.value.data
+    const next = {
+      zone: same(zone, before.data?.zone ?? null) ? (now?.zone as Zone | null) ?? null : zone,
+      planes: same(planes, before.data?.planes ?? []) ? [...(now?.planes ?? [])] : planes,
+      conduits: withStoredChannels(conduits, before.data?.conduits ?? [], now?.conduits ?? []),
+    }
+    if (!same(next, { zone, planes, conduits })) pendingZoning.value = { ...pendingZoning.value, ...next }
+  }
+
   const onPendingZoningUpdate = (v: ZoningBuffer) => {
     pendingZoning.value = v
     markDirty('zoning')
@@ -344,6 +393,7 @@
     // don't claim outright success for it.
     const deferred = flowStore.isPendingNode(selectedItem.value.id)
     const sentZoning = pendingZoning.value
+    savingZoning = true
     const res = await flowStore.updateNode({
       nodeId: selectedItem.value.id,
       updates: {
@@ -355,6 +405,9 @@
         },
       },
     })
+    // The store's last change of the boundary reaches the window a tick later.
+    await nextTick()
+    savingZoning = false
     if (res) {
       // A zoning edit made while this save was in flight replaced the buffer; it stays, and stays dirty.
       if (pendingZoning.value === sentZoning) {
@@ -411,7 +464,7 @@
   let attributesRequest = 0
   // The element's stored answers could not be read: the tab says so in place of its form, and nothing of it is saved.
   const attributesFailed = ref(false)
-  // Try again: once the answers are read, focus goes to the form's first control; when they fail again, back to Try
+  // Try again: once the answers are read, focus goes to the tab's first button; when they fail again, back to Try
   // again. Neither when another element or read has come since: focus may be elsewhere by then.
   const attributesRoot = ref<HTMLElement | null>(null)
   const retryAttributes = async () => {
@@ -423,7 +476,7 @@
     await nextTick()
     const target = attributesFailed.value
       ? attributesRoot.value?.querySelector<HTMLElement>('.attributes-error button')
-      : attributesRoot.value?.querySelector<HTMLElement>(`.attributes-form :is(${FOCUSABLE_CONTROL})`)
+      : attributesRoot.value?.querySelector<HTMLElement>('.attributes-overview button')
     target?.focus()
   }
   // An expanded view open when a read fails would show an empty form to type over the unread answers: it closes.
@@ -560,6 +613,22 @@
   const onAttributesChanged = (data: object) => {
     pendingAttributes.value = data
     markDirty('attributes')
+  }
+
+  // The expanded view's Save: the answers alone. A save that fails leaves them unsaved here, and the dialog open.
+  const attributesSaving = ref(false)
+  const onAttributesDialogSave = async (data: object): Promise<boolean> => {
+    if (attributesSaving.value) return false
+    attributesSaving.value = true
+    try {
+      onAttributesChanged(data)
+      return await saveAttributes()
+    } finally {
+      attributesSaving.value = false
+    }
+  }
+  const onAttributesDialogSaveAndClose = async (data: object) => {
+    if (await onAttributesDialogSave(data)) closeAttributes()
   }
 
   // A new element: its class loads first, and until it does the previous element's form, model and exposures must
@@ -903,15 +972,39 @@
   }
 
   // Event handlers
-  // The form's submit and the General tab's blur-save pass event arguments, which must not reach saveAll's options.
-  const onSubmit = () => { void saveAll() }
+  // Asked for with Save or Enter, or by leaving a field on the General tab, which says nothing about an invalid one: the
+  // field itself does, and the user may be on the way to another tab.
+  // Kept while it runs: leaving a field for another element saves it and moves the selection in one click.
+  let runningSave: Promise<boolean> | null = null
+  const onSubmit = ({ asked = false }: { asked?: boolean } = {}) => {
+    const save = saveAll({ showInvalid: asked }).finally(() => {
+      if (runningSave === save) runningSave = null
+    })
+    runningSave = save
+  }
+  // Whether something is unsaved once the save that is running has ended.
+  const dirtyAfterRunningSave = async () => {
+    try {
+      await runningSave
+    } catch {
+      // Whatever it did not save is still dirty.
+    }
+    return isDirty.value
+  }
 
   // Saves every dirty tab. `reload: false` is for a caller that reloads the form itself afterwards.
   // Returns whether every save it ran succeeded.
-  const saveAll = async ({ reload = true }: { reload?: boolean } = {}): Promise<boolean> => {
+  // `showInvalid` is for a save the user asked for: the field that stops it may be on a tab that is not open.
+  const saveAll = async ({ reload = true, showInvalid = false }: { reload?: boolean, showInvalid?: boolean } = {}): Promise<boolean> => {
     if (!form.value) return false
     const { valid: isValid } = await form.value.validate()
-    if (!isValid) return false
+    if (!isValid) {
+      if (showInvalid) {
+        tab.value = 'general'
+        showSnackbar('Please fix the highlighted fields before saving.', 'warning')
+      }
+      return false
+    }
 
     // Commit cheaper General first, then Attributes — independent calls; partial success leaves the cheaper edit in place.
     // Fresh drafts always commit General even with no user edits — that's the path that emits
@@ -969,11 +1062,12 @@
   }
 
   // What a class or model change applies, and to which element: the pick, whether the element is to follow a class
-  // or a model, and the class it was bound to when picked.
+  // or a model, and the class and the model it was bound to when picked.
   type ClassChangeTarget = Pick<FormData, 'class' | 'model' | 'modelName'> & {
     fromClass: boolean
     elementId?: string
     boundClassId?: string
+    boundModelId?: string
   }
   const currentClassChangeTarget = (): ClassChangeTarget => ({
     class: pendingFormData.value.class,
@@ -982,6 +1076,7 @@
     fromClass: isFromClass.value,
     elementId: selectedItem.value?.id,
     boundClassId: itemClass.value?.id,
+    boundModelId: representedModel.value?.id,
   })
   // Whether the selection is still the element the target was taken for. A node created moments ago may have
   // swapped its temporary id for its real one meanwhile; that is still the same element.
@@ -1081,6 +1176,23 @@
         showSnackbar(toast?.message ?? 'Failed to update represented model', 'error')
       }
       updateForm()
+    } else if (
+      !target.model &&
+      target.boundModelId &&
+      !target.fromClass &&
+      selectedItem.value &&
+      isNode(selectedItem.value)
+    ) {
+      // Model removal. As for a class: only Remove clears formData.model while a model is still bound, and the store's
+      // NONE rebind takes away either.
+      res = await flowStore.updateNodeClass({ nodeId: selectedItem.value.id, classId: null })
+      const toast = emitBindingChangeFeedback(res, { kind: 'exposures', transition: 'model-removed' })
+      if (res?.success) {
+        if (toast) showSnackbar(toast.message, toast.color)
+      } else {
+        showSnackbar(toast?.message ?? 'Failed to remove the model', 'error')
+      }
+      updateForm()
     } else {
       console.warn('Invalid class or model')
       showSnackbar('Nothing to change: no class or model was picked.', 'warning')
@@ -1145,6 +1257,8 @@
   const pendingSelectionTarget = ref<Node | Edge | null>(null)
   // True while we're forcing selection back to the prior element so the watcher's re-fire is a no-op.
   let snappingBack = false
+  // Counts the ways out asked for, so that only the last one is taken.
+  let leaveRequest = 0
 
   watch(selectedItem, async (newValue, oldValue) => {
     if (newValue === oldValue) return
@@ -1155,31 +1269,52 @@
     // The store re-refs selectedItem to a fresh object after our own save (same id, new ref).
     // That's not a navigation, so don't gate it — and don't re-run updateForm either, since
     // the save that caused it reloads the form when the form needs it (saveItem, saveAll after all of its saves, or
-    // the class change).
-    if (newValue && oldValue && newValue.id === oldValue.id) return
-    if (isDirty.value && oldValue !== null) {
-      pendingSelectionTarget.value = newValue
-      showDiscardChangesDialog.value = true
-      snappingBack = true
-      flowStore.setSelectedItem({ item: oldValue })
+    // the class change). Only its zoning is taken: the Zoning overview saves that without this window.
+    if (newValue && oldValue && newValue.id === oldValue.id) {
+      takeStoredZoning(oldValue)
       return
     }
+    if (isDirty.value && oldValue !== null) {
+      pendingSelectionTarget.value = newValue
+      snappingBack = true
+      flowStore.setSelectedItem({ item: oldValue })
+      const waiting = ++leaveRequest
+      const dirty = runningSave ? await dirtyAfterRunningSave() : true
+      // Another element was picked while waiting: that pick asks for itself.
+      if (waiting !== leaveRequest) return
+      if (dirty) showDiscardChangesDialog.value = true
+      else goToPending()
+      return
+    }
+    // This element was picked last: an earlier pick that still waits for a save is dropped.
+    leaveRequest++
+    pendingSelectionTarget.value = null
     loadNewSelection()
   })
 
   // Data holdings on one holding, asked from an item's holders list: with unsaved changes, the same question first.
   const pendingHoldings = ref<HoldingsView | null>(null)
-  const onOpenHoldings = (view: HoldingsView) => {
+  const onOpenHoldings = async (view: HoldingsView) => {
     if (isDirty.value) {
-      pendingHoldings.value = view
-      showDiscardChangesDialog.value = true
-      return
+      const waiting = ++leaveRequest
+      const dirty = runningSave ? await dirtyAfterRunningSave() : true
+      if (waiting !== leaveRequest) return
+      if (dirty) {
+        pendingHoldings.value = view
+        showDiscardChangesDialog.value = true
+        return
+      }
     }
     emit('open-holdings', view)
   }
 
   const onDiscardConfirmed = () => {
     showDiscardChangesDialog.value = false
+    goToPending()
+  }
+
+  // Where the user was going, with whatever is unsaved dropped.
+  const goToPending = () => {
     const holdings = pendingHoldings.value
     if (holdings) {
       pendingHoldings.value = null
@@ -1194,6 +1329,20 @@
     clearAllDirty()
     flowStore.setSelectedItem({ item: target })
     // The watcher fires on the new selection; isDirty is now false so it falls through to loadNewSelection().
+  }
+
+  // Saved first, then the same way on. A save that fails says why, and the element stays with its edits.
+  const leaveSaving = ref(false)
+  const onSaveAndLeave = async () => {
+    leaveSaving.value = true
+    let saved = false
+    try {
+      saved = await saveAll({ reload: false, showInvalid: true })
+    } finally {
+      leaveSaving.value = false
+    }
+    if (saved && !isDirty.value) onDiscardConfirmed()
+    else onDiscardCanceled()
   }
 
   const onDiscardCanceled = () => {
@@ -1336,8 +1485,6 @@
     discardFreshlyCreated()
   }
   onMounted(() => window.addEventListener('keydown', onWindowKeydown))
-  
-  // The expanded view shows the tab's own answers, unsaved ones included: opening it reads nothing.
   onUnmounted(() => {
     window.removeEventListener('keydown', onWindowKeydown)
   })
@@ -1360,11 +1507,11 @@
     tabindex="-1"
     @keydown.esc="emit('update:open-settings', false)"
   >
-    <v-form ref="form" v-model="valid" @submit.prevent="onSubmit">
-      <v-row no-gutters>
-        <!-- Vertical Tabs: as wide as the widest, never narrower than their two twelfths; the tab content takes the rest. -->
-        <v-col class="settings-tabs-col" cols="auto">
-          <v-tabs v-model="tab" direction="vertical">
+    <v-form ref="form" v-model="valid" @submit.prevent="onSubmit({ asked: true })">
+      <DialogBody class="settings-body" flush>
+        <!-- Vertical tabs, as wide as the widest; the tab content takes the rest. -->
+        <template #side>
+          <v-tabs v-model="tab" color="secondary" direction="vertical">
             <v-tab prepend-icon="mdi-cog-outline" value="general">
               General<span v-if="dirtyTabs.has('general')" class="dirty-dot" aria-label="Unsaved changes">●</span>
             </v-tab>
@@ -1384,15 +1531,13 @@
               Exposures<StaleBadge :count="exposureStaleCount" /><PendingBadge :count="exposurePendingCount" /><span v-if="dirtyTabs.has('exposures')" class="dirty-dot" aria-label="Unsaved changes">●</span>
             </v-tab>
           </v-tabs>
-        </v-col>
+        </template>
 
-        <!-- Tabs Content -->
-        <v-col class="settings-content-col">
           <div v-if="classFailed" class="class-error d-flex align-center ga-2 pa-3 text-body-small" role="alert">
             <span class="text-error">Could not read the class of this element</span>
             <v-btn color="secondary" :loading="classLoading" size="small" variant="text" @click="retryClass">Try again</v-btn>
           </div>
-          <v-tabs-window v-model="tab" class="settings-window elevation-3 mb-4">
+          <v-tabs-window v-model="tab" class="settings-window">
             <v-tabs-window-item value="general">
               <div class="settings-general">
                 <SettingsGeneralTab
@@ -1407,7 +1552,7 @@
                   @class-change-commit="onClassChangeCommit"
                   @class-change-discard="onClassChangeDiscard"
                   @openModel="onOpenModel"
-                  @saveItem="onSubmit"
+                  @saveItem="onSubmit()"
                   @update:formData="onPendingFormDataUpdate"
                   @update:isFromClass="isFromClass = $event"
                   @update:crownJewel="onCrownJewelToggle"
@@ -1436,41 +1581,18 @@
                   :notify="showSnackbar"
                   @dismissed="focusTab('attributes')"
                 />
-                <div class="attributes-row">
-                  <v-sheet class="pa-4 attributes-form">
-                    <!-- Not over answers that were never read: the line above says so instead. -->
-                    <AttributesForm
-                      v-if="!attributesFailed"
-                      :item-class="itemClass"
-                      :item-id="selectedItem?.id ?? null"
-                      :attributes-data="pendingAttributes"
-                      :schema="attributesSchema"
-                      :uischema="attributesUiSchema"
-                      :is-loading="attributesFormLoading"
-                      :question="question"
-                      :template-warning="attributesTemplateWarning"
-                      @attributes:changed="onAttributesChanged"
-                      @form:updated="() => {}"
-                      @question:opened="question = null"
-                    />
-                  </v-sheet>
-                  <!-- The expanded view, as the Exposures tab opens its own: beside the panels, so it can't cover them. -->
-                  <div class="attributes-expand pt-3 pr-2">
-                    <v-tooltip text="Open expanded view" location="top">
-                      <template #activator="{ props: tProps }">
-                        <v-btn
-                          v-bind="tProps"
-                          aria-label="Open expanded view"
-                          color="secondary"
-                          :disabled="attributesFailed"
-                          icon="mdi-window-maximize"
-                          variant="text"
-                          @click="showAttributesDialog = true"
-                        />
-                      </template>
-                    </v-tooltip>
-                  </div>
-                </div>
+                <!-- Not over answers that were never read: the line above says so instead. -->
+                <SettingsAttributesTab
+                  v-if="!attributesFailed"
+                  :answers="pendingAttributes"
+                  :itemClass="itemClass"
+                  :loading="attributesFormLoading"
+                  :notice="selectedItem ? '' : 'Select an element on the canvas to see its settings.'"
+                  :schema="attributesSchema"
+                  :templateWarning="attributesTemplateWarning"
+                  :uischema="attributesUiSchema"
+                  @open="(category?: number) => openAttributes(category === undefined ? null : { category })"
+                />
               </div>
             </v-tabs-window-item>
 
@@ -1522,76 +1644,57 @@
               </div>
             </v-tabs-window-item>
           </v-tabs-window>
-
-        </v-col>
-        <v-col class="settings-actions d-flex flex-column justify-start mt-2" cols="1" no-gutters>
+      </DialogBody>
+      <DialogFoot
+        cancel-label=""
+        :hint="isDirty || isFreshlyCreated ? '' : 'No changes to save'"
+        :main-disabled="(!isDirty && !isFreshlyCreated) || isBoundarySaving"
+        main-icon="mdi-content-save-outline"
+        main-type="submit"
+      >
+        <template #start>
           <v-btn
-            class="my-3"
-            color="secondary"
-            :disabled="(!isDirty && !isFreshlyCreated) || isBoundarySaving"
-            icon="mdi-content-save-outline"
-            size="x-large"
-            type="submit"
-            variant="outlined"
-          />
-          <div class="d-flex flex-column align-center">
-            <v-btn
-              v-if="isDirty"
-              class="my-2"
-              color="warning"
-              size="small"
-              variant="text"
-              @click="revertPending"
-            >
-              Revert
-            </v-btn>
-            <v-btn
-              v-if="isFreshlyCreated"
-              class="my-3"
-              color="warning"
-              icon="mdi-close-circle-outline"
-              size="x-large"
-              variant="outlined"
-              @click="discardFreshlyCreated"
-            />
-            <v-btn
-              v-else
-              class="my-3"
-              :color="flowStore.selectedItem === flowStore.defaultBoundary ? 'grey' : 'error'"
-              icon="mdi-trash-can-outline"
-              :readonly="flowStore.selectedItem === flowStore.defaultBoundary"
-              size="x-large"
-              variant="outlined"
-              @click="deleteNode"
-            />
-          </div>
-          <v-divider class="settings-actions-divider my-1" />
-          <!-- Issue, then risk: no visible label (their hidden text and tooltips name them); not offered before the
-               element is saved. -->
-          <AddIssueButton v-if="issueSubject" class="my-3" look="icon" :subject="issueSubject" />
-          <AddRiskButton v-if="riskSubject" class="my-3" look="icon" :subject="riskSubject" />
-        </v-col>
-      </v-row>
+            v-if="isFreshlyCreated"
+            class="settings-discard"
+            color="error"
+            prepend-icon="mdi-close-circle-outline"
+            variant="text"
+            @click="discardFreshlyCreated"
+          >Discard</v-btn>
+          <!-- The model's own boundary holds everything else and is never deleted. -->
+          <v-btn
+            v-else-if="flowStore.selectedItem && flowStore.selectedItem !== flowStore.defaultBoundary"
+            class="settings-delete"
+            color="error"
+            prepend-icon="mdi-trash-can-outline"
+            variant="text"
+            @click="deleteNode"
+          >Delete</v-btn>
+          <!-- Not offered before the element is saved. -->
+          <AddIssueButton v-if="issueSubject" :subject="issueSubject" />
+          <AddRiskButton v-if="riskSubject" :subject="riskSubject" />
+        </template>
+        <template #end>
+          <v-btn v-if="isDirty" class="settings-revert" color="secondary" prepend-icon="mdi-undo" variant="text" @click="revertPending">Revert</v-btn>
+        </template>
+      </DialogFoot>
     </v-form>
   </v-card>
 
-  <ConfirmDeleteDialog
-    v-if="showDiscardChangesDialog"
-    cancel-label="Keep Editing"
-    confirm-color="warning"
-    confirm-icon="mdi-close-circle-outline"
-    confirm-label="Discard"
-    icon="mdi-pencil-off-outline"
-    message="Discard unsaved changes on the current element?"
+  <UnsavedChangesPrompt
+    :changes="`changes to ${elementName(selectedItem) || 'this element'}`"
+    save-label="Save & Continue"
+    :saving="leaveSaving"
     :show="showDiscardChangesDialog"
-    title="Discard unsaved changes?"
-    @delete:canceled="onDiscardCanceled"
-    @delete:confirmed="onDiscardConfirmed"
+    @discard="onDiscardConfirmed"
+    @keep-editing="onDiscardCanceled"
+    @save-and-close="onSaveAndLeave"
   />
   <ConfirmDeleteDialog
     v-if="showRemoveControlDialog"
-    confirm-color="warning"
+    confirm-color="secondary"
     confirm-icon="mdi-link-variant-off"
+    confirm-label="Unlink"
     icon="mdi-shield-remove-outline"
     :message="removeControlMessage"
     :show="showRemoveControlDialog"
@@ -1610,14 +1713,16 @@
   />
   <ConfirmDeleteDialog
     v-if="showEdgeDeleteDialog"
-    :message="`Are you sure you want to delete this Edge: ${(selectedItem as Edge | null)?.label ?? ''}?`"
+    :message="`Delete ${elementName(selectedItem) || 'this flow'} from the model? This cannot be undone.`"
+    title="Delete data flow"
     :show="showEdgeDeleteDialog"
     @delete:canceled="showEdgeDeleteDialog = false"
     @delete:confirmed="onEdgeDelete"
   />
   <ConfirmDeleteDialog
     v-if="showNodeDeleteDialog"
-    :message="`Are you sure you want to delete this Node: ${selectedItem?.type ?? ''}?`"
+    :message="`Delete ${elementName(selectedItem) || 'this element'} from the model? This cannot be undone.`"
+    title="Delete element"
     :show="showNodeDeleteDialog"
     @delete:canceled="showNodeDeleteDialog = false"
     @delete:confirmed="onNodeDelete"
@@ -1634,9 +1739,12 @@
     :attributes-loading="attributesFormLoading"
     :attributes-template-warning="attributesTemplateWarning"
     :flow-ends="flowEnds"
-    @update:exposures="loadExposures"
-    @close="showAttributesDialog = false"
-    @attributes:changed="onAttributesChanged"
+    :saving="attributesSaving"
+    :start="attributesStart"
+    :unsaved="dirtyTabs.has('attributes')"
+    @attributes:save="onAttributesDialogSave"
+    @attributes:save-and-close="onAttributesDialogSaveAndClose"
+    @close="closeAttributes"
   />
   <LinkValuesDialog
     v-if="linkValuesRequest && linkValuesHolder"
@@ -1670,61 +1778,25 @@
     overflow-y: auto;
   }
 
-  /* The panels and, beside them, the button that opens the expanded view; over them, when there is one, the offer to a
-     server's other flows, which takes its height from the panels: they scroll, so nothing is cut off. */
+  /* The table and, over it, when there is one, the offer to a server's other flows, which takes its height from the
+     table: its rows scroll, so nothing is cut off. */
   .attributes-tab {
     display: flex;
     flex-direction: column;
-    height: calc(var(--settings-tab-height, 300px) - 10px);
+    height: var(--settings-tab-height, 300px);
   }
-
-  /* The tabs take the width of the widest, with its counts, never less than their two twelfths; the tab content takes
-     what the tabs and the buttons leave. A fixed 2/12 cut the labels in a narrow window. */
-  .settings-tabs-col {
-    min-width: calc(100% * 2 / 12);
-  }
-  .settings-content-col {
-    min-width: 0;
-  }
-
-  /* The save, delete, issue and risk buttons: centred in their column, with no side margins, which made the column
-     wider than its share and the whole window scroll sideways. */
-  .settings-actions {
-    align-items: center;
-  }
-  /* The rule between delete and the issue and risk controls: as wide as a button, not the column. */
-  .settings-actions-divider {
-    width: 32px;
-  }
-
-  .attributes-row {
-    display: flex;
+  .attributes-tab :deep(.attributes-overview) {
     flex: 1 1 auto;
+    height: auto;
     min-height: 0;
   }
-  .attributes-form {
-    flex: 1 1 auto;
-    min-width: 0;
-    height: 100% !important;
-    overflow-y: auto;
-  }
-  .attributes-expand {
-    flex: 0 0 auto;
-  }
 
-  .attributes-form :deep(.json-forms) {
-    max-height: calc(var(--settings-tab-height, 300px) - 50px) !important;
-    overflow-y: auto;
+  /* Closer to the title and the foot than in a dialog: the window's height is the canvas's loss. */
+  .settings-body {
+    margin: 8px 16px;
   }
-
-  .attributes-form :deep(.v-col) {
-    max-height: calc(var(--settings-tab-height, 300px) - 60px) !important;
-    overflow-y: auto;
-  }
-
-  .attributes-form :deep(.v-container) {
-    max-height: calc(var(--settings-tab-height, 300px) - 50px) !important;
-    overflow-y: hidden;
+  .settings-window :deep(.st-tab) {
+    padding-left: 8px;
   }
 
   .dirty-dot {

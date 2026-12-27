@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, onMounted, onUnmounted, ref } from 'vue'
   import { useRouter } from 'vue-router'
-  import type { ContentIndex, Control, Model } from '@dethernety/dt-core'
+  import type { ContentIndex } from '@dethernety/dt-core'
   import { useFolderStore } from '@/stores/folderStore'
   import { useIssuesStore } from '@/stores/issuesStore'
   import { useModelsStore } from '@/stores/modelsStore'
@@ -49,11 +49,10 @@
   })
 
   // Open model: the model picker, then the editor.
-  const showContentSelectDialog = ref(false)
-  const onSelectContent = (selectedModels: Model[], _selectedControls: Control[]) => {
-    showContentSelectDialog.value = false
-    const id = selectedModels[0]?.id
-    if (id) router.push({ path: '/dataflow', query: { id } })
+  const choosingModel = ref(false)
+  const openModel = ({ id }: { id: string }) => {
+    choosingModel.value = false
+    router.push({ path: '/dataflow', query: { id } })
   }
 
   // New model: created at the root folder, then the model dialog opens on it, with the same actions as in the
@@ -105,19 +104,12 @@
     closeNewModel()
   }
 
-  // Import (offered on an empty workspace): the dialog shows its own result and warnings, so the imported model
-  // opens in the editor once the user closes it.
+  // Import (offered on an empty workspace): the dialog shows its own result and warnings, and offers to open the
+  // model.
   const showImportModelDialog = ref(false)
-  const importedModelId = ref<string | null>(null)
-  const onImported = (modelId?: string) => {
-    importedModelId.value = modelId ?? null
-  }
   const onImportClosed = () => {
     showImportModelDialog.value = false
-    const id = importedModelId.value
-    importedModelId.value = null
-    if (id) router.push({ path: '/dataflow', query: { id } })
-    else loadIndex()
+    loadIndex()
   }
 </script>
 
@@ -142,7 +134,7 @@
           <v-btn color="secondary" :loading="isCreating" prepend-icon="mdi-plus" variant="flat" @click="createModel">
             New model
           </v-btn>
-          <v-btn color="secondary" prepend-icon="mdi-folder-open-outline" variant="outlined" @click="showContentSelectDialog = true">
+          <v-btn color="secondary" prepend-icon="mdi-folder-open-outline" variant="outlined" @click="choosingModel = true">
             Open model
           </v-btn>
           <v-btn color="secondary" prepend-icon="mdi-file-tree-outline" to="/browser" variant="outlined">
@@ -188,7 +180,7 @@
             :failed="indexFailed"
             :loading="indexLoading"
             :recent="recent"
-            @open-model="showContentSelectDialog = true"
+            @open-model="choosingModel = true"
             @retry="loadIndex"
           />
         </v-col>
@@ -199,13 +191,14 @@
     </template>
   </v-container>
 
-  <ContentSelectDialog
-    v-if="showContentSelectDialog"
-    content-type="Model"
-    select-type="single"
-    :show="showContentSelectDialog"
-    @close="showContentSelectDialog = false"
-    @select="onSelectContent"
+  <ContentChooserDialog
+    v-if="choosingModel"
+    kind="model"
+    link-facts
+    main-label="Open"
+    title="Open a model"
+    @close="choosingModel = false"
+    @select="openModel"
   />
 
   <ModelDialog
@@ -222,7 +215,7 @@
   <ImportModelDialog
     v-if="showImportModelDialog"
     :show="showImportModelDialog"
-    @import:success="onImported"
+    @open="id => openModel({ id })"
     @update:show="onImportClosed"
   />
 

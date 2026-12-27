@@ -1,13 +1,14 @@
 <script setup lang="ts">
-  import { computed, nextTick, onMounted, ref, watch } from 'vue'
+  import { computed, onMounted, ref, watch } from 'vue'
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
   import { Class, Model } from '@dethernety/dt-core'
 
   import ClassPicker from '@/components/DataFlow/ClassPicker/ClassPicker.vue'
-  import ModelPreview from '@/components/DataFlow/ClassPicker/ModelPreview.vue'
+  import DefinitionBox from '@/components/DataFlow/ClassPicker/DefinitionBox.vue'
+  import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
   import ConfirmClassOrModelChangeDialog from '@/components/Dialogs/DataFlow/ConfirmClassOrModelChangeDialog.vue'
-  import ContentSelectDialog from '@/components/Dialogs/Browser/ContentSelectDialog.vue'
+  import ContentChooserDialog from '@/components/Dialogs/Browser/ContentChooserDialog.vue'
 
   // Interfaces
   interface FormData {
@@ -27,8 +28,8 @@
     itemClass: Class | null;
     representedModel: Model | null;
     hasDirtyEdits?: boolean;
-    // The element's class is still loading, so whether it has a class or a model is not known yet: the class
-    // picker, the class-or-model switch and the model search wait for it.
+    // The element's class is still loading, so whether it has a class or a model is not known yet: the box
+    // stays empty and the Class and Model buttons are off until it is.
     classLoading?: boolean;
   }
 
@@ -50,9 +51,7 @@
   }>()
 
   // Dialog states
-  const showClassOrModelChangeDialog = ref(false)
-  const showContentSelectDialog = ref(false)
-  const contentSelectType = ref<'model' | 'control'>('model')
+  const choosingModel = ref(false)
 
   const nameRules = [
     (v: string) => !!v || 'Name is required',
@@ -66,17 +65,6 @@
 
   // Computed
   const selectedItem = ref<Node | Edge | null>(null)
-  const displayType = ref('')
-
-  const updateDisplayType = () => {
-    selectedItem.value = flowStore.selectedItem
-    const item = selectedItem.value
-    if (item && typeof item === 'object' && 'type' in item && 'position' in item) {
-      displayType.value = item.type === 'BOUNDARY' ? 'Boundary' : 'Component'
-    } else {
-      displayType.value = 'Data Flow'
-    }
-  }
 
   // Type guards
   const isNode = (item: Node | Edge | null): item is Node => {
@@ -103,13 +91,11 @@
   })
 
   // Watchers
-  watch(() => flowStore.selectedItem, () => {
-    updateDisplayType()
-  })
-
-  onMounted(() => {
-    updateDisplayType()
-  })
+  const followSelection = () => {
+    selectedItem.value = flowStore.selectedItem
+  }
+  watch(() => flowStore.selectedItem, followSelection)
+  onMounted(followSelection)
 
   const updateFormData = (field: keyof FormData, value: any) => {
     emit('update:formData', { ...props.formData, [field]: value })
@@ -123,71 +109,56 @@
     emit('update:crownJewel', value)
   }
 
-  // Staged class-commit pattern. We hold the pending classId until the confirm
-  // dialog resolves; only then do we mutate formData.class. This avoids the old
-  // v-autocomplete behaviour of writing the new class up-front and leaving
-  // formData dirty on cancel.
-  const pendingClassId = ref<string | null>(null)
-  // Staged unassign: the "Remove class" action routes through the same confirm
-  // dialog (in 'remove' mode) and the same three resolution events.
-  const pendingUnassign = ref(false)
+  // What was asked for, held until it is confirmed: only then does it go into formData, so a cancel leaves nothing
+  // behind. What takes nothing away from the element needs no confirmation.
+  type Pending =
+    | { kind: 'class', classId: string }
+    | { kind: 'model', model: { id: string, name: string } }
+    | { kind: 'remove-class' }
+    | { kind: 'remove-model' }
+  const pending = ref<Pending | null>(null)
+  const CONFIRM_MODE = { class: 'change', model: 'link-model', 'remove-class': 'remove', 'remove-model': 'remove-model' } as const
   // Remember last picked class so toggling isFromClass off-then-on restores it.
   const lastPickedClass = ref<string>(props.formData.class || '')
 
-  const onPickerCommitRequest = ({ classId }: { classId: string }) => {
-    pendingClassId.value = classId
-    if (props.itemClass || props.representedModel || props.classLoading) {
-      showClassOrModelChangeDialog.value = true
+  const ask = (change: Pending) => {
+    pending.value = change
+    if (props.itemClass || props.representedModel || props.classLoading) return
+    applyPending()
+    emit('class-change-commit')
+  }
+  const onPickerCommitRequest = ({ classId }: { classId: string }) => ask({ kind: 'class', classId })
+
+  // An empty class or model, while the element has one, is the parent's signal to take it away.
+  const applyPending = () => {
+    const change = pending.value
+    if (!change) return
+    pending.value = null
+    // The parent's class-change-commit / class-change-discard handler owns the resulting save, so what the picker
+    // held back is not saved a second time.
+    blurredFields.value.clear()
+    if (change.kind === 'class' || change.kind === 'remove-class') {
+      const classId = change.kind === 'class' ? change.classId : ''
+      updateFormData('class', classId)
+      lastPickedClass.value = classId
     } else {
-      applyPendingClass()
-      emit('class-change-commit')
-    }
-  }
-
-  const onRemoveClassRequest = () => {
-    // Only reachable when a class is bound (button visibility gates on itemClass),
-    // so this is always a destructive unassign — always confirm.
-    pendingUnassign.value = true
-    showClassOrModelChangeDialog.value = true
-  }
-
-  const applyPendingClass = () => {
-    if (pendingUnassign.value) {
-      // Empty class + bound itemClass is the parent's unassign signal.
-      updateFormData('class', '')
-      lastPickedClass.value = ''
-      pendingUnassign.value = false
-      blurredFields.value.clear()
-      return
-    }
-    if (pendingClassId.value !== null) {
-      updateFormData('class', pendingClassId.value)
-      lastPickedClass.value = pendingClassId.value
-      pendingClassId.value = null
-      // The parent's class-change-commit / class-change-discard handler owns
-      // the resulting save via its own `if (isDirty) await saveAll(...)` branch.
-      // Clearing the queue here prevents the pickerActive watcher from firing
-      // a second, redundant saveItem when the dialog closes.
-      blurredFields.value.clear()
+      const model = change.kind === 'model' ? change.model : null
+      emit('update:formData', { ...props.formData, model: model?.id ?? '', modelName: model?.name ?? '' })
     }
   }
 
   const onClassChangeCommit = () => {
-    showClassOrModelChangeDialog.value = false
-    applyPendingClass()
+    applyPending()
     emit('class-change-commit')
   }
 
   const onClassChangeDiscard = () => {
-    showClassOrModelChangeDialog.value = false
-    applyPendingClass()
+    applyPending()
     emit('class-change-discard')
   }
 
   const onClassChangeCancel = () => {
-    showClassOrModelChangeDialog.value = false
-    pendingClassId.value = null
-    pendingUnassign.value = false
+    pending.value = null
     emit('class-change-cancel')
   }
 
@@ -214,17 +185,17 @@
     lastPickedClass.value = props.isFromClass ? (props.formData.class || '') : ''
   })
 
-  // Save-on-blur suppression. While the picker has focus or the sheet
+  // Save-on-blur suppression. While the picker has focus or its dialog
   // is open, we hold back saves and coalesce them into a single fire when
   // focus returns to the form.
   const pickerFocused = ref(false)
-  const sheetOpen = ref(false)
+  const browsing = ref(false)
   const blurredFields = ref<Set<'name' | 'description'>>(new Set())
 
   // Treat the confirm dialog as part of the picker session — a dialog open
   // means a commit is being decided; saves must not race that decision.
   const pickerActive = computed(() =>
-    pickerFocused.value || sheetOpen.value || showClassOrModelChangeDialog.value,
+    pickerFocused.value || browsing.value || pending.value !== null,
   )
 
   watch(pickerActive, active => {
@@ -234,23 +205,19 @@
     }
   })
 
-  const findModel = () => {
-    showContentSelectDialog.value = true
-    contentSelectType.value = 'model'
-  }
-
   const openModel = () => {
-    emit('openModel', props.formData.model)
+    if (props.representedModel) emit('openModel', props.representedModel.id)
   }
 
-  const onSelectContent = async (selectedModels: Model[]) => {
-    if (selectedModels && selectedModels.length > 0) {
-      updateFormData('model', selectedModels[0].id)
-      await nextTick()
-      updateFormData('modelName', selectedModels[0].name || '')
-      showClassOrModelChangeDialog.value = true
-    }
+  const onModelChosen = (model: { id: string, name: string }) => {
+    choosingModel.value = false
+    ask({ kind: 'model', model })
   }
+
+  const DEFINED_BY = [
+    { value: 'class', title: 'Class', icon: 'mdi-shape-outline' },
+    { value: 'model', title: 'Model', icon: 'mdi-vector-polyline' },
+  ]
 
   const saveItem = (field?: 'name' | 'description') => {
     if (!selectedItem.value) return
@@ -265,9 +232,9 @@
 
 <template>
   <v-card v-if="selectedItem" flat>
-    <v-container>
-      <v-row>
-        <v-col cols="7">
+    <v-container class="general">
+      <v-row class="general-row">
+        <v-col class="general-fields" cols="7">
           <v-text-field
             label="Name"
             :model-value="formData.name"
@@ -277,142 +244,153 @@
             @update:model-value="updateFormData('name', $event)"
           />
           <v-textarea
+            class="general-description"
+            hide-details="auto"
             label="Description"
             :model-value="formData.description"
             :rules="descriptionRules"
             @blur="saveItem('description')"
             @update:model-value="updateFormData('description', $event)"
           />
-          <div class="d-flex justify-space-between align-center">
-            <div class="d-flex align-center ga-4">
+          <v-tooltip v-if="componentType !== null" location="top" :text="crownJewel ? 'Click to unmark it' : 'Mark as an asset an attacker would most want to reach'">
+            <template #activator="{ props: tProps }">
               <v-btn
-                v-if="componentType !== null"
-                :icon="crownJewel ? 'mdi-crown' : 'mdi-crown-outline'"
-                :variant="crownJewel ? 'tonal' : 'outlined'"
+                v-bind="tProps"
+                :aria-pressed="crownJewel === true"
+                :class="['general-crown', { 'general-crown--on': crownJewel }]"
                 color="crownjewel"
-                size="x-large"
+                :prepend-icon="crownJewel ? 'mdi-crown' : 'mdi-crown-outline'"
+                size="small"
+                variant="outlined"
                 @click="updateCrownJewel(!crownJewel)"
-              />
-              <v-switch
-                v-if="selectedItem && selectedItem.type && 'position' in selectedItem"
-                :hide-details="componentType !== null"
-                :disabled="classLoading"
-                :label="isFromClass ? 'Inherited from a Class' : 'Represents a Model'"
-                :model-value="isFromClass"
-                @update:model-value="val => updateIsFromClass(val === true)"
-              />
-            </div>
-            <v-btn
-              v-if="!isFromClass && formData.model"
-              class="mx-3 my-0"
-              color="secondary"
-              icon="mdi-arrow-right-bold-outline"
-              size="x-large"
-              variant="outlined"
-              @click="openModel"
-            />
-            <!-- Unassign — icon-only mirror of the open-model button above; the
-                 two are mutually exclusive via the class/model switch. -->
-            <v-btn
-              v-if="isFromClass && itemClass"
-              aria-label="Remove class"
-              class="mx-3 my-0"
-              color="warning"
-              icon="mdi-link-variant-off"
-              size="x-large"
-              variant="outlined"
-              @click="onRemoveClassRequest"
-            />
-          </div>
+              >Crown jewel</v-btn>
+            </template>
+          </v-tooltip>
         </v-col>
-        <v-col cols="5">
+        <v-col class="general-definition" cols="5">
+          <SegmentedControl
+            v-if="isNode(selectedItem)"
+            class="general-kind"
+            :disabled="classLoading"
+            label="What defines this element"
+            :model-value="isFromClass ? 'class' : 'model'"
+            :options="DEFINED_BY"
+            @update:model-value="value => updateIsFromClass(value === 'class')"
+          />
+          <!-- Keyed: what was typed for one element does not stay for the next. It shows the class the element has, not
+               the one asked for, which is not saved yet. -->
           <ClassPicker
             v-if="isFromClass"
-            :model-value="formData.class || null"
+            :key="selectedItem?.id"
             :class-label="classLabel"
             :component-type="componentType"
-            :current-class-name="itemClass?.name ?? null"
             :current-class-category="itemClass?.category ?? null"
             :current-class-description="itemClass?.description ?? null"
             :current-class-module-name="itemClass?.module?.name ?? null"
-            :disabled="classLoading"
+            :current-class-name="itemClass?.name ?? null"
             :element-description="formData.description"
             :element-name="formData.name"
-            :label="`${displayType} Class`"
+            :heading="isNode(selectedItem) ? '' : 'Class'"
+            :loading="classLoading"
             :model-id="flowStore.modelId"
+            :model-value="itemClass?.id ?? null"
+            removable
             @commit-request="onPickerCommitRequest"
             @picker:blur="pickerFocused = false"
+            @picker:browse-close="browsing = false"
+            @picker:browse-open="browsing = true"
             @picker:focus="pickerFocused = true"
-            @picker:sheet-close="sheetOpen = false"
-            @picker:sheet-open="sheetOpen = true"
+            @remove-request="ask({ kind: 'remove-class' })"
           />
-          <div
-            v-else
-            class="d-flex justify-space-between"
-          >
-            <v-text-field
-              disabled
-              label="Represented Model"
-              :model-value="formData.modelName"
-            />
-            <v-btn
-              class="mx-3 my-0"
-              color="secondary"
-              :disabled="classLoading"
-              icon="mdi-magnify"
-              size="large"
-              variant="plain"
-              @click="findModel"
-            />
-          </div>
-          <div v-if="!isFromClass && representedModel" class="current-model-preview">
-            <div class="current-model-preview__box">
-              <ModelPreview :model-item="representedModel" />
+          <DefinitionBox v-else :aria-busy="classLoading" aria-label="Model" :description="representedModel?.description" :name="representedModel?.name">
+            <div v-if="!classLoading" class="general-no-model">
+              <p class="mb-3 text-body-medium text-medium-emphasis">Another threat model can describe this element in detail.</p>
+              <v-btn class="general-choose" color="secondary" size="small" variant="outlined" @click="choosingModel = true">Choose a model</v-btn>
             </div>
-          </div>
+            <template v-if="representedModel" #foot>
+              <v-btn aria-label="Open the model" color="secondary" size="small" variant="text" @click="openModel">Open</v-btn>
+              <v-btn aria-label="Change the model" color="secondary" size="small" variant="text" @click="choosingModel = true">Change</v-btn>
+              <v-btn aria-label="Remove the model" color="secondary" size="small" variant="text" @click="ask({ kind: 'remove-model' })">Remove</v-btn>
+            </template>
+          </DefinitionBox>
         </v-col>
       </v-row>
     </v-container>
   </v-card>
-  <v-alert v-else dismissible type="info">No item selected.</v-alert>
+  <div v-else class="pa-4 text-body-medium text-medium-emphasis">Select an element on the canvas to see its settings.</div>
 
   <!-- Dialogs (moved from parent) -->
   <ConfirmClassOrModelChangeDialog
-    v-if="showClassOrModelChangeDialog"
+    v-if="pending"
     :has-dirty-edits="props.hasDirtyEdits"
-    :mode="pendingUnassign ? 'remove' : 'change'"
-    :show="showClassOrModelChangeDialog"
+    :mode="CONFIRM_MODE[pending.kind]"
+    :show="true"
     @cancel="onClassChangeCancel"
     @commit-and-change="onClassChangeCommit"
     @discard-and-change="onClassChangeDiscard"
   />
-  <ContentSelectDialog
-    v-if="showContentSelectDialog"
-    content-type="Model"
-    enable-create
-    select-type="single"
-    :show="showContentSelectDialog"
-    @close="showContentSelectDialog = false"
-    @select="onSelectContent"
+  <ContentChooserDialog
+    v-if="choosingModel"
+    :current-id="representedModel?.id"
+    kind="model"
+    :own-model-id="flowStore.modelId"
+    :title="`Choose a model: ${formData.name || 'Untitled'}`"
+    @close="choosingModel = false"
+    @select="onModelChosen"
   />
 </template>
 
 <style scoped>
-  .current-model-preview {
-    /* Outer layer: vertical breathing room. */
-    margin-top: 2px;
-    margin-bottom: 8px;
+  /* At least the tab's height, so the box on the right reaches its foot and scrolls inside itself. */
+  .general {
+    min-height: var(--settings-tab-height, 300px);
+    display: flex;
+    flex-direction: column;
   }
-  .current-model-preview__box {
-    /* Inner layer: bordered region with capped height + internal scroll.
-       Budget rationale: the model branch has an extra "Represented Model"
-       disabled text-field row above the preview (~76px), so the column
-       budget for this card is tighter than the class side. Capped at 100px
-       to keep the bottom border + bottom margin visible inside the 300px
-       overflow-hidden settings window. */
-    max-height: 200px;
-    overflow-y: auto;
-    border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
-    border-radius: 4px;
+  .general-row {
+    flex: 1 1 auto;
+  }
+  /* The description takes the height the other fields leave: all of it where there is no crown button. */
+  .general-fields {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .general-fields > .v-input {
+    flex: none;
+    width: 100%;
+  }
+  .general-fields > .general-description {
+    flex: 1 1 auto;
+  }
+  .general-description :deep(textarea) {
+    height: 100%;
+  }
+  .general-definition {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .general-kind {
+    align-self: flex-start;
+  }
+  .general-crown,
+  .general-choose {
+    height: 30px;
+  }
+  .general-crown {
+    margin-top: 14px;
+  }
+  .general-crown--on {
+    background: rgba(var(--v-theme-crownjewel), 0.16);
+  }
+  .general-no-model {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    text-align: center;
   }
 </style>

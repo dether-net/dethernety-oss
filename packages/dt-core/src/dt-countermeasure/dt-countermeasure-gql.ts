@@ -1,8 +1,31 @@
 import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
 
+// The techniques a countermeasure acts on, with each link's justification. Spread only where asked for: the read is large.
+const COUNTERMEASURE_ACTS = `
+  fragment CountermeasureActs on Countermeasure {
+    mitigatesConnection { edges { node { id name description attack_id } properties { justification } } }
+    protectsAgainstConnection { edges { node { id name description attack_id } properties { justification } } }
+    isolatesConnection { edges { node { id name description attack_id } properties { justification } } }
+    detectsConnection { edges { node { id name description attack_id } properties { justification } } }
+    deceivesConnection { edges { node { id name description attack_id } properties { justification } } }
+    evictsConnection { edges { node { id name description attack_id } properties { justification } } }
+    restoresConnection { edges { node { id name description attack_id } properties { justification } } }
+    respondsToConnection { edges { node { id name description attack_id } properties { justification } } }
+    mitigatesAtlasConnection { edges { node { id name description atlas_id } properties { justification } } }
+    protectsAgainstAtlasConnection { edges { node { id name description atlas_id } properties { justification } } }
+    isolatesAtlasConnection { edges { node { id name description atlas_id } properties { justification } } }
+    detectsAtlasConnection { edges { node { id name description atlas_id } properties { justification } } }
+    deceivesAtlasConnection { edges { node { id name description atlas_id } properties { justification } } }
+    evictsAtlasConnection { edges { node { id name description atlas_id } properties { justification } } }
+    restoresAtlasConnection { edges { node { id name description atlas_id } properties { justification } } }
+    respondsToAtlasConnection { edges { node { id name description atlas_id } properties { justification } } }
+  }
+`
+
 export const GET_COUNTERMEASURE = gql`
-  query GetCountermeasure($countermeasureId: ID!) {
+  ${COUNTERMEASURE_ACTS}
+  query GetCountermeasure($countermeasureId: ID!, $withActs: Boolean = false) {
     countermeasures(where: { id: { eq: $countermeasureId } }) {
       id
       name
@@ -33,6 +56,7 @@ export const GET_COUNTERMEASURE = gql`
         uri
         d3fendId
       }
+      ...CountermeasureActs @include(if: $withActs)
       mitigationsAtlas {
         id
         name
@@ -144,7 +168,8 @@ export const DELETE_COUNTERMEASURE = gql`
 `
 
 export const GET_COUNTERMEASURES_FROM_CONTROL = gql`
-  query GetCountermeasuresFromControl($controlId: ID!) {
+  ${COUNTERMEASURE_ACTS}
+  query GetCountermeasuresFromControl($controlId: ID!, $withActs: Boolean = false) {
     controls(where: { id: { eq: $controlId } }) {
       countermeasures {
         id
@@ -177,6 +202,7 @@ export const GET_COUNTERMEASURES_FROM_CONTROL = gql`
           uri
           d3fendId
         }
+        ...CountermeasureActs @include(if: $withActs)
         mitigationsAtlas {
           id
           name
@@ -242,7 +268,7 @@ export const FLIP_SUPERSEDED_COUNTERMEASURE_STALE = gql`
   }
 `
 
-// The links updateCountermeasure writes (its delta base): only the fields it can change.
+// The delta base of an updateCountermeasure that leaves the techniques acted on alone.
 export const GET_COUNTERMEASURE_RESPONSE_LINKS = gql`
   query GetCountermeasureResponseLinks($countermeasureId: ID!) {
     countermeasures(where: { id: { eq: $countermeasureId } }) {
@@ -253,7 +279,8 @@ export const GET_COUNTERMEASURE_RESPONSE_LINKS = gql`
   }
 `
 
-// Every MITRE link of one countermeasure with its edge justification: what a supersede copies.
+// Every MITRE link of one countermeasure with its edge justification: what a supersede copies, and the delta base of an
+// updateCountermeasure that is given the techniques acted on.
 export const GET_COUNTERMEASURE_TECHNIQUE_LINKS = gql`
   query GetCountermeasureTechniqueLinks($countermeasureId: ID!) {
     countermeasures(where: { id: { eq: $countermeasureId } }) {

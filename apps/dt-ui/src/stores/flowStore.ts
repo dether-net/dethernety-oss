@@ -588,8 +588,7 @@ export const useFlowStore = defineStore('flow', () => {
         elementId: nodeId,
         target: { kind: 'REPRESENTED_MODEL', modelId },
       })
-      // The platform removes the element's class with this binding.
-      if (result.success) writeLocalClassId(nodeId, null)
+      if (result.success) writeLocalBinding(nodeId, { representedModelId: modelId })
       return result
     } catch (error) {
       const errorMessage = handleApiError(error as Error, 'update represented model')
@@ -1016,9 +1015,10 @@ export const useFlowStore = defineStore('flow', () => {
     return false
   }
 
-  const writeLocalClassId = (nodeId: string, classId: string | null): void => {
+  // An element has a class or represents a model, never both: setting either clears the other.
+  const writeLocalBinding = (nodeId: string, binding: { classId?: string | null, representedModelId?: string | null }): void => {
     const cur: Node | null | undefined = nodeId === defaultBoundaryId.value ? defaultBoundary.value : getNodeById({ nodeId })
-    if (cur) replaceNode(nodeId, mergeEdit(cur, { data: { classId } }))
+    if (cur) replaceNode(nodeId, mergeEdit(cur, { data: { classId: null, representedModelId: null, ...binding } }))
   }
 
   const updateNodeClass = async (
@@ -1054,7 +1054,7 @@ export const useFlowStore = defineStore('flow', () => {
             ? { kind: 'CLASS', classIds: [classId] }
             : { kind: 'NONE' },
         })
-        if (result.success) writeLocalClassId(targetId, classId)
+        if (result.success) writeLocalBinding(targetId, { classId })
         return result
       }
     } catch (error) {
@@ -1575,17 +1575,20 @@ export const useFlowStore = defineStore('flow', () => {
   }
 
   const createExposure = async (
-    { exposure, elementId, attackTechniqueIds }:
-    { exposure: Exposure, elementId: string, attackTechniqueIds: string[] }
+    { exposure, elementId, attackTechniqueIds, atlasTechniqueIds }:
+    { exposure: Exposure, elementId: string, attackTechniqueIds: string[], atlasTechniqueIds?: string[] }
   ): Promise<Exposure> => {
-    return dtExposure.createExposure({ exposure, elementId, attackTechniqueIds })
+    return dtExposure.createExposure({
+      exposure, elementId, attackTechniqueIds, atlasTechniqueLinks: atlasTechniqueIds?.map(id => ({ id })),
+    })
   }
 
+  /** `atlasTechniqueIds` left out: the exposure's ATLAS techniques stay as they are. */
   const updateExposure = async (
-    { exposureId, exposure, attackTechniqueIds }:
-    { exposureId: string, exposure: Exposure, attackTechniqueIds: string[] }
+    { exposureId, exposure, attackTechniqueIds, atlasTechniqueIds }:
+    { exposureId: string, exposure: Exposure, attackTechniqueIds: string[], atlasTechniqueIds?: string[] }
   ): Promise<Exposure> => {
-    return dtExposure.updateExposure({ exposureId, exposure, attackTechniqueIds })
+    return dtExposure.updateExposure({ exposureId, exposure, attackTechniqueIds, atlasTechniqueIds })
   }
 
   /**

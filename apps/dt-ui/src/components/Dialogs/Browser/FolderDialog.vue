@@ -1,94 +1,138 @@
 <script setup lang="ts">
+  // A folder's name and description: a new folder in `folder` (in Home without one), or an edit of `folder`.
+  import { computed, ref, useId } from 'vue'
+  import type { Folder } from '@dethernety/dt-core'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
+  import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
   import { useFolderStore } from '@/stores/folderStore'
-  import { Folder } from '@dethernety/dt-core'
 
-  interface Props {
+  const props = defineProps<{
     show: boolean
     type: 'create' | 'edit'
     folder?: Folder
-  }
+  }>()
+  const emit = defineEmits<{ close: [], saved: [] }>()
 
-  const props = defineProps<Props>()
   const folderStore = useFolderStore()
+  const titleId = `folder-title-${useId()}`
 
-  const folder = ref<Folder>({
-    id: props.type === 'edit' ? props.folder?.id : undefined,
-    name: props.type === 'edit' ? props.folder?.name || '' : '',
-    description: props.type === 'edit' ? props.folder?.description || '' : '',
-    parentFolder: props.type === 'edit' ? props.folder?.parentFolder || undefined : undefined,
+  // As it was on opening: the store puts another object in its place while it is saved.
+  const creating = props.type === 'create'
+  const original = creating ? undefined : props.folder
+  const parent = creating ? props.folder : props.folder?.parentFolder
+  const name = ref(original?.name ?? '')
+  const description = ref(original?.description ?? '')
+
+  const title = creating ? `New folder in ${parent?.name || 'Home'}` : `Folder: ${original?.name ?? ''}`
+  const isDirty = computed(() =>
+    name.value !== (original?.name ?? '') || description.value !== (original?.description ?? ''),
+  )
+
+  const edited = computed<Folder>(() => ({
+    id: original?.id,
+    name: name.value.trim(),
+    description: description.value,
+    parentFolder: parent || undefined,
+  }))
+  const saving = ref(false)
+  const saveError = ref('')
+  const NEEDS_NAME = 'Give it a name to save it'
+  // What stands in the way of a save. Not looked at while one runs: the store already lists the new folder by then.
+  const problems = computed(() => {
+    if (saving.value) return []
+    return edited.value.name ? folderStore.validateFolder(edited.value) : [NEEDS_NAME]
   })
+  const problem = computed(() => problems.value[0] ?? '')
+  const hint = computed(() => {
+    if (!creating && !isDirty.value) return 'No changes to save'
+    return problem.value === NEEDS_NAME ? NEEDS_NAME : ''
+  })
+  // Each under its field; a missing name is in the foot.
+  const aboutDescription = (text: string) => text.startsWith('Description')
+  const shownProblems = computed(() => (isDirty.value ? problems.value.filter(text => text !== NEEDS_NAME) : []))
+  const nameErrors = computed(() => shownProblems.value.filter(text => !aboutDescription(text)))
+  const descriptionErrors = computed(() => shownProblems.value.filter(aboutDescription))
 
-  const emit = defineEmits<{(e: 'close'): void, (e: 'saved'): void, (e: 'error', error: any): void}>()
-  const cancelDialog = () => {
-    emit('close')
-  }
-
-  const saveFolder = async () => {
+  const save = async () => {
+    if (saving.value || !isDirty.value || problem.value) return
+    saving.value = true
+    saveError.value = ''
     try {
-      if (!folder.value.name) {
-        return
-      }
-      if (props.type === 'create') {
-        if (folderStore.selectedFolder) {
-          folder.value.parentFolder = folderStore.selectedFolder
-        }
-        await folderStore.createFolder(folder.value)
-      } else {
-        await folderStore.updateFolder(folder.value)
-      }
+      await (creating ? folderStore.createFolder(edited.value) : folderStore.updateFolder(edited.value))
       emit('saved')
       emit('close')
-    } catch (error) {
-      console.error('Error saving folder:', error)
-      emit('error', error)
+    } catch {
+      // The store has logged it, and has the reason in words.
+      saveError.value = folderStore.error
+      saving.value = false
     }
   }
 
+  const askUnsaved = ref(false)
+  const attemptClose = () => {
+    if (saving.value) return
+    if (isDirty.value) askUnsaved.value = true
+    else emit('close')
+  }
+  const saveAndClose = () => {
+    askUnsaved.value = false
+    void save()
+  }
 </script>
 
 <template>
-  <!-- eslint-disable vue/v-on-event-hyphenation -->
   <v-dialog
-    max-width="500"
+    :aria-labelledby="titleId"
+    max-width="560"
     :model-value="show"
-    @keydown.esc="cancelDialog"
-    @update:model-value="$emit('close')"
+    :persistent="isDirty || saving"
+    @click:outside="attemptClose"
+    @keydown.esc="attemptClose"
+    @update:model-value="open => { if (!open) attemptClose() }"
   >
-    <v-card class="pa-0 ma-0 rounded-lg">
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-          <div>
-            <v-icon color="foreground" size="small">mdi-folder-outline</v-icon>
-            <span class="ml-2 text-body-large">{{ type === 'create' ? 'Create Folder' : 'Edit Folder' }}</span>
+    <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+      <DialogBanner
+        :close-disabled="saving"
+        :dirty="isDirty"
+        icon="mdi-folder-outline"
+        :title="title"
+        :title-id="titleId"
+        @close="attemptClose"
+      />
+      <form @submit.prevent="save">
+        <DialogBody>
+          <div class="folder-fields">
+            <v-text-field v-model="name" autofocus :error-messages="nameErrors" label="Name" />
+            <v-textarea v-model="description" :error-messages="descriptionErrors" hide-details="auto" label="Description" />
           </div>
-          <v-btn
-            color="foreground"
-            icon="mdi-close"
-            size="medium"
-            variant="text"
-            @click="cancelDialog"
-          />
-        </v-sheet>
-      </v-card-title>
-      <v-card-text class="pa-0 px-5 pt-5 ma-2">
-        <v-row>
-          <v-col cols="12">
-            <v-text-field v-model="folder.name" label="Folder Name" />
-          </v-col>
-          <v-col cols="12">
-            <v-textarea v-model="folder.description" label="Folder Description" />
-          </v-col>
-        </v-row>
-      </v-card-text>
-      <v-card-actions class="py-2 mx-5 mb-3">
-        <v-btn
-          color="secondary"
-          icon="mdi-check"
-          size="x-large"
-          variant="outlined"
-          @click="saveFolder"
+        </DialogBody>
+        <DialogFoot
+          :error="saveError"
+          :hint="hint"
+          :main-disabled="!isDirty || !!problem"
+          main-icon="mdi-content-save-outline"
+          :main-label="creating ? 'Create' : 'Save'"
+          main-type="submit"
+          :saving="saving"
+          @cancel="attemptClose"
         />
-      </v-card-actions>
+      </form>
     </v-card>
   </v-dialog>
+  <UnsavedChangesPrompt
+    changes="changes to this folder"
+    :save-blocked-reason="problem || undefined"
+    :show="askUnsaved"
+    @discard="emit('close')"
+    @keep-editing="askUnsaved = false"
+    @save-and-close="saveAndClose"
+  />
 </template>
+
+<style scoped>
+  .folder-fields {
+    padding: 6px 4px;
+  }
+</style>

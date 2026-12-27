@@ -62,6 +62,8 @@ The cells are read-only. You edit holding details in the expanded view.
 4. On the right, fill in the details. There is one section per module. A guide sits beside each field. Some fields appear only for certain values, and some text fields offer ready-made texts to start from.
 5. Click **Save**. When you changed one item, it is saved at once. When you changed more, a review lists every change first: click **Save** in it to save them all together, **Keep current** on a line to take that change back, or **Back** to go on editing. It is the same review as in [Data holdings](./DATA_HOLDINGS.md#save).
 
+   ![The Holdings of Customer database dialog. On the left, under All, with 2, and Not recorded, with 1, are All 2 items, Customer records and Order history, which is marked Not recorded. Customer records is selected. Its fields are in the middle, under Stored copy: Encryption at rest, Key protection, Key location and Backups, all filled in. The guide for Encryption at rest is on the right.](../images/data-items/holdings-of.webp)
+
 Until you save, an item you changed is marked in the list. **Revert** takes back everything not yet saved.
 
 ## Answer for all items at once
@@ -108,7 +110,7 @@ Each flow shows its name, the elements it runs between, and **here** when one of
 
 Flows with open exposures come first, the highest score on top, then flows with no connection answers, then the rest. An exposure you have disposed of is not shown.
 
-The list is read-only. To change an answer, click the flow's name: this view closes, and the flow's settings open on the **Attributes** tab. Unsaved changes are asked about first. When you came from Data holdings, **Back to Data holdings** at the top right takes you back.
+The list is read-only. To change an answer, click the flow's name: this view closes, and the flow's settings open on the **Attributes** tab, where you click a category to answer its questions. Unsaved changes are asked about first. When you came from Data holdings, **Back to Data holdings** at the top right takes you back.
 
 ## How a stored copy is encrypted
 

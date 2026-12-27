@@ -2,7 +2,10 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import apolloClient from '@/plugins/apolloClient'
-import { DtModel, DtModule, Model, Module, ModelScopeLocal } from '@dethernety/dt-core'
+import {
+  DtExportSplit, DtImportSplit, DtModel, DtModule,
+  type ImportSplitOptions, type ImportSplitResult, type Model, type Module, type ModelScopeLocal, type SplitModel,
+} from '@dethernety/dt-core'
 
 export const useModelsStore = defineStore('models', () => {
   const models = ref<Model[]>([])
@@ -19,6 +22,8 @@ export const useModelsStore = defineStore('models', () => {
 
   const dtModel = new DtModel(apolloClient)
   const dtModule = new DtModule(apolloClient)
+  const dtExportSplit = new DtExportSplit(apolloClient)
+  const dtImportSplit = new DtImportSplit(apolloClient)
 
   const handleApiError = (error: Error, action: string): string => {
     if (error.message.includes('401')) return 'Please log in again'
@@ -41,18 +46,7 @@ export const useModelsStore = defineStore('models', () => {
   // Request-generation token: folder-switch fires overlapping fetches; only the latest
   // may publish to `models`, so an older response can't clobber a newer grid.
   let fetchModelsGen = 0
-  const fetchModels = async ({ folderId, ephemeral, updateStore = true }: { folderId?: string | undefined, ephemeral?: boolean, updateStore?: boolean } = {}): Promise<Model[]> => {
-    // Non-publishing callers (ephemeral, or updateStore:false — e.g. ContentSelectDialog) only
-    // want the array back. Isolate them from shared grid state and the publish generation, or
-    // they'd supersede an in-flight grid fetch and blank the grid on a successful load.
-    if (ephemeral || !updateStore) {
-      try {
-        return (await dtModel.getModels({ folderId })) as Model[]
-      } catch {
-        return []
-      }
-    }
-
+  const fetchModels = async ({ folderId }: { folderId?: string | undefined } = {}): Promise<Model[]> => {
     const gen = ++fetchModelsGen
     try {
       isLoading.value = true
@@ -280,6 +274,19 @@ export const useModelsStore = defineStore('models', () => {
     }
   }
 
+  // EXPORT AND IMPORT. They keep nothing in the store, and a failure is thrown as it is: the dialog that asked shows
+  // its reason.
+  const exportModel = async ({ modelId }: { modelId: string }): Promise<SplitModel> =>
+    dtExportSplit.exportModelToSplit(modelId)
+
+  const importModel = async (
+    { archive, ...options }: { archive: SplitModel } & Pick<ImportSplitOptions, 'folderId' | 'onProgress'>
+  ): Promise<ImportSplitResult> => dtImportSplit.importSplitModel(archive, options)
+
+  /** The names of the models in a folder, to tell an imported one apart. The model list on screen is left alone. */
+  const readModelNames = async ({ folderId }: { folderId?: string }): Promise<string[]> =>
+    (await dtModel.getModels({ folderId })).map(model => model.name ?? '')
+
   // Request deduplication
   const activeRequests = ref(new Set<string>())
 
@@ -316,6 +323,7 @@ export const useModelsStore = defineStore('models', () => {
     
     // Actions
     resetStore, fetchModules, fetchModels, getModel, createModel, updateModel, deleteModel,
+    exportModel, importModel, readModelNames,
     
     // Utilities
     fetchWithDeduplication,

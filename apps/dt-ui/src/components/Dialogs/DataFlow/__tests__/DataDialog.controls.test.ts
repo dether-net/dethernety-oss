@@ -149,7 +149,7 @@ describe('DataDialog — the Controls tab', () => {
 
     vm(wrapper).onSelectedControlIds([])
 
-    expect(vm(wrapper).removeControlMessage).toBe('Remove 2 controls from this data entity?')
+    expect(vm(wrapper).removeControlMessage).toBe('Remove 2 controls from this data item?')
   })
 
   it('titles the confirmation Remove control for one, and Remove controls for several', async () => {
@@ -185,7 +185,7 @@ describe('DataDialog — the Controls tab', () => {
 
     vm(wrapper).onSelectedControlIds([])
     expect(vm(wrapper).showRemoveControlDialog).toBe(true)
-    expect(vm(wrapper).removeControlMessage).toBe("Remove control 'Field encryption' from this data entity?")
+    expect(vm(wrapper).removeControlMessage).toBe("Remove control 'Field encryption' from this data item?")
     expect(mocks.flow.updateDataItem).not.toHaveBeenCalled()
 
     await vm(wrapper).onRemoveControlConfirmed()

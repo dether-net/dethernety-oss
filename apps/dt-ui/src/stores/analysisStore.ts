@@ -3,10 +3,10 @@ import apolloClient from '@/plugins/apolloClient'
 import { FetchResult, Observable } from '@apollo/client'
 import {
   // Core classes
-  DtAnalysis, DtMitreAttack, DtMitreDefend,
+  DtAnalysis, DtMitreAtlas, DtMitreAttack, DtMitreDefend,
 
   // Core types
-  Analysis, AnalysisClass, MitreAttackMitigation, MitreAttackTechnique, MitreDefendTechnique,
+  Analysis, AnalysisClass, MitreAtlasMitigation, MitreAtlasTechnique, MitreAttackMitigation, MitreAttackTechnique, MitreDefendTechnique,
 } from '@dethernety/dt-core'
 
 import { ref, computed } from 'vue'
@@ -37,6 +37,7 @@ export const useAnalysisStore = defineStore('analysis', () => {
   const dtAnalysis = new DtAnalysis(apolloClient)
   const dtMitreAttack = new DtMitreAttack(apolloClient)
   const dtMitreDefend = new DtMitreDefend(apolloClient)
+  const dtMitreAtlas = new DtMitreAtlas(apolloClient)
 
   const resetStore = (): void => {
     analyses.value = []
@@ -418,6 +419,14 @@ export const useAnalysisStore = defineStore('analysis', () => {
     return dtMitreDefend.getMitreDefendTechnique({ d3fendId })
   }
 
+  const getMitreAtlasTechnique = async ({ atlasId }: { atlasId: string }): Promise<MitreAtlasTechnique | null> => {
+    return dtMitreAtlas.getMitreAtlasTechnique({ atlasId })
+  }
+
+  const getMitreAtlasMitigation = async ({ atlasId }: { atlasId: string }): Promise<MitreAtlasMitigation | null> => {
+    return dtMitreAtlas.getMitreAtlasMitigation({ atlasId })
+  }
+
   const getDocument = async ({ analysisId, filter }: { analysisId: string, filter: object }): Promise<object | null> => {
     return dtAnalysis.getDocument({ analysisId, filter })
   }
@@ -467,6 +476,8 @@ export const useAnalysisStore = defineStore('analysis', () => {
     getMitreAttackTechnique,
     getMitreAttackMitigation,
     getMitreDefendTechnique,
+    getMitreAtlasTechnique,
+    getMitreAtlasMitigation,
     setCurrentAnalysis,
     getDocument,
     setChatResults,

@@ -152,6 +152,34 @@ describe('"Commit & change" with unsaved General edits', () => {
   })
 })
 
+describe('removing the model an element represents', () => {
+  const withModel = async () => {
+    mockFlowStore.getComponentClass.mockResolvedValue(null)
+    mockFlowStore.getComponentRepresentedModel.mockResolvedValue({ id: 'm-1', name: 'Model one' })
+    const w = await mountPanel()
+    const vm = w.vm as any
+    vm.onPendingFormDataUpdate({ ...vm.pendingFormData, model: '', modelName: '' })
+    return { w, vm }
+  }
+
+  it('unlinks it, and says so', async () => {
+    const { w, vm } = await withModel()
+    await vm.onClassChangeCommit()
+    await flushPromises()
+    expect(mockFlowStore.updateNodeClass.mock.calls).toEqual([[{ nodeId: 'n-1', classId: null }]])
+    expect(mockFlowStore.updateRepresentedModel).not.toHaveBeenCalled()
+    expect(w.emitted('update:snackBar')?.flat()).toContainEqual(expect.objectContaining({ message: expect.stringContaining('Model link removed.') }))
+  })
+
+  it('says so when that fails', async () => {
+    const { w, vm } = await withModel()
+    mockFlowStore.updateNodeClass.mockResolvedValue(null)
+    await vm.onClassChangeCommit()
+    await flushPromises()
+    expect(w.emitted('update:snackBar')?.flat()).toContainEqual(expect.objectContaining({ message: 'Failed to remove the model' }))
+  })
+})
+
 /** An attribute save the test commits when it chooses; until then the server answers the old value. */
 function deferredAttributeSave() {
   const state = { committed: false }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
   // Per-row lifecycle badge for a finding (Exposure or Countermeasure). Renders
   // the derived pending/confirmed/disposed state via the shared `lifecycleBadgeFor`
-  // descriptor so the exposure tab and the ControlDialog sub-table stay identical
+  // descriptor so the exposure tab and the Countermeasures tab stay identical
   // and can't drift. Renders NOTHING for a pending row — that backlog is surfaced
   // by the per-tab PendingBadge, not a per-row chip.
   import { computed } from 'vue'

@@ -42,6 +42,8 @@ export interface CatalogEntry {
   tactic?: string | null
   /** 0-based matrix position of `tactic` (ATT&CK, ATLAS); null for D3FEND and mitigations. */
   tacticOrder?: number | null
+  /** Its place in the ontology, D3FEND only: its public page is named after it. */
+  uri?: string | null
   kind: MitreKind
 }
 
@@ -123,7 +125,7 @@ export const useTechniqueSuggestionsStore = defineStore('techniqueSuggestions', 
   /**
    * Lazily populate the local-tier catalog for a given MitreKind. Used by
    * synchronous tier-1 matching (EXACT_ID / PREFIX_ID / NAME / DESCRIPTION)
-   * and by the "Browse all" sheet.
+   * and by the "Browse all" dialog.
    *
    * Implementation notes:
    *   - ATTACK_TECHNIQUE: empty filter on the existing `mitreAttackTechniques`
@@ -207,6 +209,7 @@ export const useTechniqueSuggestionsStore = defineStore('techniqueSuggestions', 
             d3fendId: string
             name: string
             description?: string | null
+            uri?: string | null
             subTechniques?: ReadonlyArray<unknown> | null
           }>,
           tacticName: string | null,
@@ -220,6 +223,7 @@ export const useTechniqueSuggestionsStore = defineStore('techniqueSuggestions', 
               name: t.name,
               description: t.description ?? null,
               tactic: tacticName,
+              uri: t.uri ?? null,
               kind: 'DEFEND_TECHNIQUE',
             })
             const subs = t.subTechniques

@@ -3,12 +3,16 @@
   import { useFlowStore } from '@/stores/flowStore'
   import { useControlsStore } from '@/stores/controlsStore'
   import type { DispositionKind, DispositionMutationResult } from '@dethernety/dt-core'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
+  import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
   import {
     affirmDialogTitleFor,
     saveLabelFor,
     dispositionKindLabel,
     type FindingType,
   } from '@/composables/useFindingDisposition'
+  import { findingName as nameInWords } from '@/utils/findingRows'
 
   /**
    * Disposition dialog — shared by both finding types via `findingType`.
@@ -22,14 +26,12 @@
    *   - Mandatory reason textarea (2000-char limit, Vuetify counter).
    *   - Stale banner (when `isStale === true`).
    *   - Provenance read-only line when editing.
-   *   - Action row layout: Cancel / Remove disposition (two-tap, editor-only) on
-   *     the left of the spacer; Save | Re-affirm on the right. The destructive
-   *     Remove button is intentionally separated from the primary Save so a
-   *     mis-aim can't destroy disposition history.
+   *   - Foot: Remove disposition (two-tap, editor-only) at the start; Cancel and
+   *     Save | Re-affirm at the end. Remove is apart from Save so a mis-aim
+   *     can't destroy disposition history.
    *   - Autofocus on open: stale alert (when stale) → first radio (new
    *     disposition) → reason textarea (edit).
-   *   - Esc / Cancel with unsaved changes surfaces an inline discard banner
-   *     rather than silently dropping edits.
+   *   - Esc / Cancel with unsaved changes asks with the shared unsaved prompt.
    *
    * Save / Remove dispatch by `findingType`: EXPOSURE → flowStore, COUNTERMEASURE
    * → controlsStore. Re-affirm label is cosmetic — the wire call is identical to
@@ -138,7 +140,19 @@
       : `Dispose ${findingTypeLabel.value}`,
   )
   const saveLabel = computed(() => saveLabelFor(props.lockKind, props.initialKind ?? null, props.isStale))
-  const saveDisabled = computed(() => isSaving.value || !kind.value || !reason.value.trim() || reason.value.length > 2000)
+  const saveDisabled = computed(() => isSaving.value || saveBlockedReason.value !== undefined)
+  /** What is missing before it can be saved; undefined when nothing is. */
+  const saveBlockedReason = computed(() => {
+    if (!kind.value) return 'Pick a disposition before it can be saved.'
+    if (!reason.value.trim()) return 'It needs a reason before it can be saved.'
+    if (reason.value.length > 2000) return 'The reason is over 2000 characters.'
+    return undefined
+  })
+  const saveHint = computed(() => {
+    if (!kind.value) return 'Pick a disposition'
+    if (!reason.value.trim()) return 'Give a reason'
+    return reason.value.length > 2000 ? 'The reason is too long' : ''
+  })
   const hasUnsavedChanges = computed(
     () =>
       (kind.value ?? null) !== (props.initialKind ?? null) ||
@@ -217,8 +231,6 @@
       return
     }
     if (hasUnsavedChanges.value && !discardConfirmPending.value) {
-      // Two-step discard: surface an inline banner; user must confirm to drop
-      // unsaved edits.
       discardConfirmPending.value = true
       return
     }
@@ -234,6 +246,12 @@
     emit('close')
   }
 
+  // A save that works closes the dialog; one that fails says why in it.
+  function onDiscardSave(): void {
+    discardConfirmPending.value = false
+    void onSave()
+  }
+
   function formatDate(iso?: string): string {
     if (!iso) return ''
     try {
@@ -245,30 +263,17 @@
 </script>
 
 <template>
-  <v-dialog :model-value="showDialog" max-width="600" persistent @keydown.esc="onCancel">
-    <v-card class="pa-0 ma-0 rounded-lg">
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-          <span>{{ dialogTitle }}</span>
-          <span class="text-title-small text-disabled ml-2">{{ findingName }}</span>
-        </v-sheet>
-      </v-card-title>
+  <v-dialog :model-value="showDialog" max-width="600" persistent scrollable @keydown.esc="onCancel">
+    <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+      <DialogBanner
+        :close-disabled="isSaving"
+        :dirty="hasUnsavedChanges"
+        icon="mdi-check-decagram-outline"
+        :title="findingName ? `${dialogTitle}: ${nameInWords({ name: findingName })}` : dialogTitle"
+        @close="onCancel"
+      />
 
-      <v-card-text>
-        <v-alert
-          v-if="discardConfirmPending"
-          type="info"
-          variant="tonal"
-          density="compact"
-          class="mb-3"
-        >
-          You have unsaved changes.
-          <template #append>
-            <v-btn size="small" variant="text" @click="onDiscardKeep">Keep editing</v-btn>
-            <v-btn size="small" variant="flat" color="warning" @click="onDiscardConfirm">Discard</v-btn>
-          </template>
-        </v-alert>
-
+      <v-card-text class="px-4 py-3">
         <v-alert
           v-if="isStale"
           ref="staleAlertRef"
@@ -344,37 +349,37 @@
         </v-alert>
       </v-card-text>
 
-      <!--
-        Action row layout:
-          Cancel | Remove disposition  ----spacer----  Save / Re-affirm
-        The destructive "Remove disposition" sits adjacent to Cancel on the
-        LEFT, well separated from the primary Save on the right. Two-tap
-        confirmation remains as a second guard.
-      -->
-      <v-card-actions>
-        <v-btn variant="text" @click="onCancel" color="secondary">Cancel</v-btn>
-        <v-btn
-          v-if="isEdit"
-          :color="removeConfirmPending ? 'error' : 'secondary'"
-          :variant="removeConfirmPending ? 'outlined' : 'text'"
-          class="ml-2"
-          :disabled="isSaving"
-          @click="onRemove"
-        >
-          {{ removeConfirmPending ? 'Click again to confirm' : 'Remove disposition' }}
-        </v-btn>
-        <v-spacer />
-        <v-btn
-          color="secondary"
-          variant="flat"
-          :loading="isSaving"
-          :disabled="saveDisabled"
-          @click="onSave"
-        >{{ saveLabel }}</v-btn>
-      </v-card-actions>
+      <!-- Remove, at the foot's start, is apart from Save. Its two taps remain as a second guard. -->
+      <DialogFoot
+        :hint="saveHint"
+        :main-disabled="saveDisabled"
+        :main-label="saveLabel"
+        :saving="isSaving"
+        @cancel="onCancel"
+        @main="onSave"
+      >
+        <template #start>
+          <v-btn
+            v-if="isEdit"
+            color="error"
+            :disabled="isSaving"
+            prepend-icon="mdi-trash-can-outline"
+            :variant="removeConfirmPending ? 'outlined' : 'text'"
+            @click="onRemove"
+          >{{ removeConfirmPending ? 'Click again to confirm' : 'Remove disposition' }}</v-btn>
+        </template>
+      </DialogFoot>
       <span class="sr-only" role="status" aria-live="polite">{{ liveAnnouncement }}</span>
     </v-card>
   </v-dialog>
+  <UnsavedChangesPrompt
+    changes="changes to this disposition"
+    :save-blocked-reason="saveBlockedReason"
+    :show="discardConfirmPending"
+    @discard="onDiscardConfirm"
+    @keep-editing="onDiscardKeep"
+    @save-and-close="onDiscardSave"
+  />
 </template>
 
 <style scoped>

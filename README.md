@@ -1,87 +1,81 @@
 <p align="center">
-  <img src="docs/assets/DT.png" alt="Dethernety" width="120">
+  <img src="docs/assets/DT.png" alt="Dethernety" width="96">
 </p>
 
 <h1 align="center">Dethernety</h1>
 
 <p align="center">
-  Open-source, graph-native threat modeling platform
-  <br>
-  <a href="https://dether.net">Website</a> · <a href="docs/user/BUILDING_YOUR_FIRST_MODEL.md">Getting started</a> · <a href="docs/user/">Documentation</a> · <a href="https://www.youtube.com/@dether-net">Videos</a> · <a href="CONTRIBUTING.md">Contributing</a>
+  <strong>Threat modeling built to analyze at the pace of change.</strong><br>
+  Open source. See what can reach your crown jewels, and what is missing on the way.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License">
+  <a href="https://github.com/dether-net/dethernety-oss/releases"><img src="https://img.shields.io/github/v/release/dether-net/dethernety-oss?color=2a9d8f&label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-2a9d8f" alt="License: AGPL-3.0"></a>
 </p>
 
----
+<p align="center">
+  <a href="docs/user/QUICK_START.md">Quick start</a> · <a href="https://docs.dether.net">Documentation</a> · <a href="https://www.youtube.com/watch?v=0k337GVo1LU">Watch the demo</a> · <a href="https://dether.net">Website</a>
+</p>
 
-## Overview
+Draw your system, or let your coding agent draft it from your repository. Dethernety works out what is exposed, which routes lead to the assets you most need to protect, and where controls are missing, mapped to MITRE ATT&CK and D3FEND.
 
-Dethernety is a graph-native threat modeling tool. Your models are stored as actual graph structures (Neo4j or Memgraph) -- components, data flows, boundaries, and controls are nodes and relationships, not rows in a table. This is what makes attack path traversal, impact analysis, and dependency mapping across your architecture possible. You build models visually with a drag-and-drop editor, then run security analysis to surface findings mapped to MITRE ATT&CK techniques and D3FEND countermeasures.
+Rules compute the findings, not an AI: the same model and the same rules give the same result. The platform runs on your laptop, and keeps your models there.
 
-Everything domain-specific -- component types, analysis logic, security controls, issue types -- is provided by executable JavaScript modules. The platform ships with four: the Dethernety General module, which supplies every class you can pick from; a MITRE ATT&CK, ATLAS and D3FEND data pack; the Threat Report, which contributes the one analysis type in a stock deployment; and Coverage Tools, the backend module whose coverage facts that report reads. See [Module system](#module-system) for how to build your own.
+![A small shop in the editor. The customer browses a web app and sends orders to the Orders API, both inside the company network. The web app also calls the Orders API, which is the only component that talks to the orders database. The database has the gold outline of a crown jewel.](docs/assets/readme/model.webp)
 
-## Quick start
+In this small shop, every route from the customer to the orders database passes through the Orders API. Dethernety finds that for you, and lists what is exposed on the way.
 
-There are four ways to run Dethernety. Ways 1–3 install the same signed BYODt
-deployment and differ only in how you fetch and set it up. Way 4 builds the
-platform from source, for development.
+## Ask your model
 
-| Way | Use it when | Needs |
-|-----|-------------|-------|
-| [1. With npx](#1-with-npx) (recommended) | Node.js is already installed (for example, because you run [Dethereal](docs/user/dethereal/GETTING_STARTED.md)), or you are happy to install it | A container engine, what `get-byodt.sh` needs, and Node.js 18+ to run the installer only — not needed by the deployment |
-| [2. With `get-byodt.sh`](#2-with-get-byodtsh) | You would rather not have Node.js | A container engine, `sh`, `tar`, `curl` or `wget` |
-| [3. With the release tarball](#3-with-the-release-tarball) | You want to download and verify every file yourself | A container engine, `curl`, `tar`; [cosign](https://github.com/sigstore/cosign) to verify |
-| [4. From source](#4-from-source) | You are developing Dethernety | Node.js 22.12+, pnpm 9.13+, Neo4j (with APOC Core) or Memgraph, Python 3 for the MITRE loader; see [the prerequisites](#4-from-source) |
+A diagram shows what you drew. A Dethernety model is a graph, so you can ask it questions:
 
-### The BYODt deployment (ways 1–3)
+- [Which crown jewels can be reached from outside?](docs/user/threat-report/REACHABILITY.md#crown-jewel-reachability)
+- [Which component does every route pass through?](docs/user/threat-report/REACHABILITY.md#pick-two)
+- [If this one falls, what else is within reach?](docs/user/threat-report/REACHABILITY.md#blast-radius)
+- [Which of the techniques I am exposed to have no control?](docs/user/threat-report/UNDERSTANDING_COVERAGE.md)
 
-The BYODt deployment runs the whole stack from published, signed images — a graph
-database, the platform (which embeds in process), an operator console, and a front-door
-proxy. No source checkout and no build toolchain: a container engine is all you need.
+The **Threat Report**, which comes with the platform, answers all four. This is its answer to the second one, for the shop above:
 
-Prerequisites: Docker with the Compose plugin, or Podman 4.1+ with a Compose provider,
-and `sha256sum` or `shasum`. See
-[Requirements](docs/user/byodt/INSTALLATION.md#requirements) for disk, memory, and
-network access.
+![The Threat Report's routes from Customer to Orders DB. "Every modeled route passes through: Orders API." Two flow routes are found: one of 2 hops through the Orders API, and one of 3 hops through the web app and the Orders API. Red dots mark critical findings along the way.](docs/assets/readme/routes.webp)
 
-The commands below use the current release; newer releases are listed on the
-[releases page](https://github.com/dether-net/dethernety-oss/releases).
+One control on the Orders API sits on every route you drew. For the routes you did not draw, Dethernety proposes [hidden edges](docs/user/dethereal/HIDDEN_EDGES.md), such as a credential kept on one component that also opens another. If you accept one that goes around the Orders API, the report tells you.
 
-Once it is running, open **<http://127.0.0.1:3000>**. The first run generates the
-database password, pulls the images, fetches and verifies the signed modules, downloads
-the embedding model, and ingests the MITRE ATT&CK, ATLAS and D3FEND corpus, so it takes
-noticeably longer than later runs. The operator console lives at `/console/` on the
-same address.
+## How it works
 
-Full instructions, configuration reference, and day-to-day operations are in the
-[BYODt deployment guide](docs/user/byodt/README.md); the design is described in the
-[architecture set](docs/architecture/byodt/README.md).
+1. **Draw** the components, the data flows and the trust boundaries, and give each one a class, such as *Web Server* or *Relational Database*.
+2. **Answer** the questions the class brings, each with a guide on how to check it. Most protections count as missing until you confirm them.
+3. **Read** the exposures the rules raise, each with the techniques that exploit it. Affirm the real ones, and dispose of the others with a reason.
+4. **Act**: assign controls, raise issues, record risks with an owner and a treatment. Then run the Threat Report to see what is left.
 
-### 1. With npx
+![The exposures of a customer database. SQL injection is selected, with a score of 9.8, its description, and the ATT&CK technique T1190 Exploit Public-Facing Application beside it. The buttons at the bottom customize, dispose or affirm it.](docs/user/images/first-model/exposures-dialog.webp)
 
-The recommended way if Node.js 18 or later is installed, or you are happy to install
-it. Node.js runs the installer only: the deployment itself never needs it. It is the
-natural fit if you will run the Dethereal plugin (for Claude Code, Codex or OpenCode) on
-the same machine: its MCP server runs on Node.js 22.12.0 or later, so a machine set up for
-Dethereal already meets the installer's need (see
-[Getting started with Dethereal](docs/user/dethereal/GETTING_STARTED.md#prerequisites)).
-Without Node.js, use [way 2](#2-with-get-byodtsh).
+## Why Dethernety
 
-The npm package `@dether.net/byodt` carries a release's own `get-byodt.sh` and runs it,
-so it takes the same options and asks the same questions as way 2. Each package version
-is the release of the same version:
+- **You can check the result.** Every computed exposure comes from a rule, and the rules that come with the platform are open [Rego policies](modules/dethernety-general/) you can read.
+- **AI is a helper, not the judge.** It can draft a model and propose decisions for you to approve. Modeling, analysis and the report work without it.
+- **It stays with you.** The platform runs on your own machine or server and does not send your models anywhere. If you use the coding agent plugin, your agent's AI provider sees what the agent reads.
+- **It keeps up.** Models export to JSON files and import back, so they can live in Git beside the code, and a change to the architecture can be reviewed like any other change.
+- **It is the whole platform.** The editor, the analysis, the report and the coding agent plugin are open source, not a trial. Packages for specific technologies, such as AWS or Kubernetes, and some further analyses are [sold separately](https://dether.net/editions).
+
+**What it does not tell you.** There is no single risk score and no coverage percentage. A control in the model is not proof that it works in the real system. And a route shows how data can flow, not how hard an attack would be. The [Threat Report guide](docs/user/threat-report/README.md#what-it-does-not-tell-you) lists these limits in full.
+
+## Try it
+
+Not ready to install? [Watch the demo](https://www.youtube.com/watch?v=0k337GVo1LU).
+
+You need Linux, macOS or WSL, Docker with the Compose plugin or Podman 4.1+ with a Compose provider, and Node.js 18+ for the installer. On Docker Desktop or a Podman machine, give the virtual machine more than 4 GB of memory.
 
 ```bash
 npx @dether.net/byodt@0.22.0
 ```
 
-Name the version: without `@X.Y.Z`, `npx` runs the latest release. A release reaches
-npm separately from GitHub; if yours is not there yet, use `get-byodt.sh`. See
-[Installation → With npx](docs/user/byodt/INSTALLATION.md#with-npx).
+Answer the questions, and say `y` to **Start the stack now?**. The first install downloads a few GB: allow 30 minutes to an hour, most of it unattended. Then open **<http://127.0.0.1:3000>**; the first time, it can take a few minutes to answer. There is no sign-in, and only your own machine can reach it.
 
-### 2. With `get-byodt.sh`
+The [Quick Start](docs/user/QUICK_START.md) takes you from an empty canvas to your first finding in about 10 minutes. Expect a long list at first, because most unanswered questions count as a missing protection. It gets shorter as you answer.
+
+<details>
+<summary><strong>Without Node.js: the <code>get-byodt.sh</code> installer</strong></summary>
 
 Each release publishes a signed installer, `get-byodt.sh`. It downloads that release's
 bundle, checks its SHA-256 and, when cosign is installed, its signature, unpacks it into
@@ -111,7 +105,10 @@ Setup asks `Start the stack now? [y/N]`. If you answer `n`, start it later with
 Options such as `--dir` go after `sh -s --`; see
 [Installation → Install with the installer](docs/user/byodt/INSTALLATION.md#install-with-the-installer).
 
-### 3. With the release tarball
+</details>
+
+<details>
+<summary><strong>By hand: the release tarball</strong></summary>
 
 Download `byodt-0.22.0.tar.gz` from the release, extract it somewhere durable — the
 directory becomes the deployment — and start the stack:
@@ -127,9 +124,12 @@ cd "byodt-${VERSION}"
 To verify the bundle's signature with cosign before you extract it, see
 [Installation → Get the bundle](docs/user/byodt/INSTALLATION.md#get-the-bundle).
 
-### 4. From source
+</details>
 
-Prerequisites:
+<details>
+<summary><strong>From source, for development</strong></summary>
+
+You need:
 
 - Node.js 22.12+ and pnpm 9.13+; a current Node.js LTS (22, 24 or 26) is recommended, and
   running the test suite needs 22.22.2+ or 24.15+ (see
@@ -170,10 +170,12 @@ pnpm m-ingest                                # Load MITRE framework data
 
 # Compile the backend, the frontend and the packages they use; package the modules
 pnpm build --filter dt-ws --filter dt-ui --filter dethernety-general \
-  --filter dethernety-coverage-tools --filter dethernety-threat-report
+  --filter dethernety-coverage-tools --filter dethernety-threat-report \
+  --filter dethernety-hidden-edges --filter dethernety-graph-tools
 
-# Install the modules: the classes (general) and the Threat Report analysis
-for m in dethernety-general dethernety-coverage-tools dethernety-threat-report; do
+# Install the modules the release comes with
+for m in dethernety-general dethernety-coverage-tools dethernety-threat-report \
+         dethernety-hidden-edges dethernety-graph-tools; do
   ./scripts/module-manager.sh install modules/$m/dist/$m-*.tar.gz \
     --target apps/dt-ws/custom_modules \
     --state-file apps/dt-ws/custom_modules/installed-modules.json
@@ -191,77 +193,62 @@ Frontend: `http://localhost:3005` | GraphQL API: `http://localhost:3003/graphql`
 authentication (OIDC), database, policy engine, and module installation. See the
 [Configuration Guide](docs/CONFIGURATION_GUIDE.md) for the full setup.
 
-## Features
+</details>
 
-- **Visual modeling** -- Drag-and-drop data flow editor with components, boundaries, and trust zones
-- **Graph-native storage** -- Models stored as graph structures, enabling attack path traversal and impact analysis
-- **Executable module system** -- Component classes, analysis logic, controls, issue types, and analysis types are all provided by JavaScript modules loaded at runtime
-- **MITRE ATT&CK / D3FEND** -- Exposure-to-technique mapping and defensive countermeasure recommendations
-- **File-based persistence** -- Export models as JSON files you can version-control alongside your code, edit offline, and re-import
-- **Issue tracking** -- Raise issues from findings, elements and risks, linked to what they are about, with a status, an owner, a log, and closing as duplicates
-- **Dethereal — plugin for Claude Code, Codex and OpenCode** -- 15 commands, 8 specialized AI agents, 34 MCP tools, and an 11-step guided workflow for AI-assisted threat modeling. Includes a per-Control library mirrored to local files (`controls/<id>.json`) with shared-ownership safety prompts on push, an append-only control-decision audit log, and a WAL-protected ID-rebinding mechanism for crash-safe greenfield Controls. See [Dethereal Plugin docs](docs/user/dethereal/README.md).
+Requirements, configuration and daily operation are in the [deployment guide](docs/user/byodt/README.md). Newer releases are on the [releases page](https://github.com/dether-net/dethernety-oss/releases).
+
+## Stay in your coding agent
+
+**Dethereal** is a plugin that builds and reviews threat models from inside Claude Code, with Codex (experimental) and OpenCode (preview) support.
+
+```mermaid
+flowchart LR
+  Repo["Your repository"] --> D["Dethereal<br/>in your coding agent<br/>(JSON files in Git)"]
+  Talk["Or your answers<br/>in an interview"] --> D
+  D -->|"pushes the model"| P["Dethernety<br/>analysis and report"]
+  P -->|"findings to triage"| D
+```
+
+It reads your code, infrastructure files and documents, and proposes the components, boundaries and flows. With no repository, it interviews you instead. When the platform has analyzed the model, it helps you triage the findings. You confirm the structure, and nothing goes to the platform until you say so. Details it finds in your files are filled in with their source.
+
+It needs a running Dethernety platform and Node.js 22.12 or later:
+
+```bash
+npx @dether.net/dethereal install --harness claude --scope user
+```
+
+Start with the [Dethereal quick start](docs/user/dethereal/QUICK_START.md).
+
+## What you get
+
+| | |
+|---|---|
+| **Model** | A drag-and-drop editor for components, data flows, data items and boundaries, with [trust zones and approved channels](docs/user/BOUNDARY_TRUST_ZONES.md) |
+| **Analyze** | Exposures from open rules, control coverage by technique, and the [Threat Report](docs/user/threat-report/README.md), which exports as JSON or a printable page |
+| **Decide** | [Affirm findings, or dispose of them](docs/user/MANAGING_FINDINGS.md) with a reason, and see when a change makes a decision stale |
+| **Track** | [Issues](docs/user/ISSUE_MANAGEMENT_GUIDE.md) raised from findings, and a [risk register](docs/user/MANAGING_RISKS.md) across your models |
+| **Find what is not drawn** | [Hidden edges](docs/user/dethereal/HIDDEN_EDGES.md): possible attack paths that no drawn flow shows, reviewed in Dethereal |
+
+## Extend it
+
+Almost everything the platform knows arrives as a module, loaded when the server starts. A module is JavaScript or TypeScript code, so it can add classes, rules, analyses and report views of its own, or connect to another system. The [base library](packages/dt-module/) takes care of registration, schemas and lifecycle, and [Dethernety General](modules/dethernety-general/) is a working example. Start with the [development guide](docs/architecture/modules/DEVELOPMENT_GUIDE.md).
+
+Six modules come with the platform: the class library, the MITRE ATT&CK, ATLAS and D3FEND data, the Threat Report, the coverage facts it reads, hidden edges, and graph queries. See [Understanding Modules](docs/user/UNDERSTANDING_MODULES.md).
 
 ## Architecture
 
-```
-┌─────────────┐     GraphQL/WS     ┌─────────────┐    Bolt/Cypher    ┌─────────────┐
-│   dt-ui     │ <────────────────> │             │ <───────────────> │  Neo4j /    │
-│  (Vue 3)    │                    │             │                   │  Memgraph   │
-└─────────────┘                    │   dt-ws     │                   └─────────────┘
-                                   │  (NestJS)   │
-┌─────────────┐      GraphQL       │             │
-│  dethereal  │ <────────────────> │             │
-│  (plugin)   │                    └─────────────┘
-└─────────────┘                           │
-                                     Module System
-                                          │
-                                    ┌─────┴──────┐
-                                    │  Modules   │
-                                    │ (dt-module)│
-                                    └────────────┘
+```mermaid
+flowchart LR
+  UI["dt-ui<br/>editor in the browser<br/>(Vue 3)"] -->|GraphQL| WS
+  D["Dethereal<br/>coding agent plugin<br/>(MCP)"] -->|GraphQL| WS
+  WS["dt-ws<br/>backend<br/>(NestJS)"] -->|"Bolt / Cypher"| DB[("Neo4j or<br/>Memgraph")]
+  M["Modules<br/>classes, rules, analyses"] --> WS
 ```
 
-Two complementary frontends share the same GraphQL backend: `dt-ui` for visual modeling in the browser, and `dethereal` (a plugin for Claude Code, Codex and OpenCode) for AI-assisted modeling driven from your terminal or IDE. The plugin stores models as version-controlled JSON next to the code, fitting a DevSecOps shift-left workflow — threat models reviewed in PRs, evolved with the system, kept honest by the same source-control discipline that gates application code.
+The editor and the plugin use the same API and the same models. Rules are evaluated with OPA/Rego. Sign-in uses OpenID Connect, or none on a single-user machine.
 
-Built with Vue 3, NestJS, Neo4j/Memgraph, GraphQL, OPA/Rego, and TypeScript MCP. OIDC authentication end-to-end.
-
-## Documentation
-
-### User guides
-
-| Guide | Description |
-|-------|-------------|
-| [Building Your First Model](docs/user/BUILDING_YOUR_FIRST_MODEL.md) | Step-by-step tutorial for creating a threat model |
-| [Component Configuration](docs/user/COMPONENT_CONFIGURATION_GUIDE.md) | Component setup, class assignment, and attributes |
-| [Security Analysis](docs/user/SECURITY_ANALYSIS_WORKFLOW.md) | Running analysis and interpreting results |
-| [Security Controls](docs/user/WORKING_WITH_SECURITY_CONTROLS.md) | Creating, configuring, and assigning controls |
-| [Modules](docs/user/UNDERSTANDING_MODULES.md) | How the module system works |
-| [Issue Management](docs/user/ISSUE_MANAGEMENT_GUIDE.md) | Raising, finding, tracking and closing issues |
-| [Dethereal Plugin](docs/user/dethereal/README.md) | AI-assisted threat modeling with the plugin for Claude Code, Codex and OpenCode |
-
-### Architecture
-
-| Document | Description |
-|----------|-------------|
-| [Backend](docs/architecture/backend/BACKEND_ARCHITECTURE.md) | NestJS backend, GraphQL API, module registry |
-| [Frontend](docs/architecture/frontend/FRONTEND_ARCHITECTURE.md) | Vue.js frontend, stores, data flow editor |
-| [Module System](docs/architecture/modules/README.md) | Module interfaces, base classes, packaging |
-| [Data Access Layer](docs/architecture/dt-core/README.md) | Shared TypeScript interfaces and graph operations |
-| [Dethereal](docs/architecture/dethereal/README.md) | Plugin architecture for Claude Code, Codex and OpenCode — skills, agents, MCP tools, control library, sync/publish model |
-| [Architecture Decision Records](docs/architecture/decisions/) | Rationale behind major technical decisions |
-| [Configuration](docs/CONFIGURATION_GUIDE.md) | Environment variables and deployment settings |
-| [Security Model](docs/SECURITY_MODEL.md) | Security architecture and protections |
-| [Glossary](docs/GLOSSARY.md) | Domain terminology reference |
-
-## Module system
-
-Modules are executable JavaScript/TypeScript code, not static configuration or templates. A module can define component classes for threat modeling, implement analysis logic, provide security controls, create issue types, or integrate with external systems. Because they're real code, there's no hard limit on what a module can do -- anything you can write in JS is fair game.
-
-You don't have to start from scratch. The platform ships with a base class library ([dt-module](packages/dt-module/)) that handles registration, schema definition, and lifecycle management. For analysis, modules can use built-in OPA/Rego policy evaluation to write detection rules declaratively, or implement their own logic. The included [Dethernety General](modules/dethernety-general/) is a working reference implementation.
-
-See the [development guide](docs/architecture/modules/DEVELOPMENT_GUIDE.md) for building your own.
-
-## Project structure
+<details>
+<summary><strong>Project structure</strong></summary>
 
 ```
 dethernety-oss/
@@ -276,15 +263,33 @@ dethernety-oss/
 │   ├── eslint-config/             Shared ESLint configuration
 │   └── typescript-config/         Shared TypeScript configuration
 ├── modules/
-│   ├── dethernety-general/        Default threat modeling module -- the only module contributing classes
+│   ├── dethernety-general/        The class library, with the rules that raise exposures
 │   ├── mitre-frameworks/          MITRE ATT&CK, ATLAS and D3FEND data pack (no runtime code)
 │   ├── dethernety-threat-report/  The "Threat Report" analysis type and the report it renders
-│   └── dethernety-coverage-tools/ Backend-only; the coverage facts the Threat Report reads
+│   ├── dethernety-coverage-tools/ Backend-only; the coverage facts the Threat Report reads
+│   ├── dethernety-hidden-edges/   Proposes attack paths that no drawn flow shows
+│   └── dethernety-graph-tools/    Backend-only; reach, routes and choke points as API queries
 ├── docs/                          Documentation
 ├── deploy/compose/                The BYODt deployment bundle (compose + control script)
 ├── pkg/                           Shared Go packages (module verification, extraction)
 └── scripts/                       Build scripts and module-manager CLI
 ```
+
+</details>
+
+## Documentation
+
+The guides are also at [docs.dether.net](https://docs.dether.net).
+
+| Use it | Build on it |
+|---|---|
+| [Quick Start](docs/user/QUICK_START.md) | [Architecture overview](docs/architecture/README.md) |
+| [Building Your First Model](docs/user/BUILDING_YOUR_FIRST_MODEL.md) | [Module development](docs/architecture/modules/DEVELOPMENT_GUIDE.md) |
+| [Security Controls](docs/user/WORKING_WITH_SECURITY_CONTROLS.md) | [GraphQL API](docs/architecture/backend/GRAPHQL_API_REFERENCE.md) |
+| [Threat Report](docs/user/threat-report/README.md) | [Decision records](docs/architecture/decisions/README.md) |
+| [Dethereal](docs/user/dethereal/README.md) | [Configuration](docs/CONFIGURATION_GUIDE.md) |
+| [All user guides](docs/user/README.md) | [Security model](docs/SECURITY_MODEL.md) |
+| [Glossary](docs/GLOSSARY.md) | |
 
 ## Contributing
 

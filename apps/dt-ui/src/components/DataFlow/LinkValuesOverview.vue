@@ -47,6 +47,7 @@
   // edit-item: an item's name, or Edit on the item in the pane; its owner opens the item's Data dialog over the view.
   const emit = defineEmits<{
     save: [],
+    cancel: [],
     retry: [],
     'open-holder': [target: { holderId: string, itemId?: string, view: HoldingsView }],
     'edit-item': [itemId: string],
@@ -1792,20 +1793,22 @@
       <v-btn
         v-else-if="recordsValues && anyDirty"
         class="mlv-revert"
-        color="warning"
+        color="secondary"
         :disabled="anySaving || !ready"
         prepend-icon="mdi-undo"
         variant="text"
         @click="revert"
       >Revert</v-btn>
+      <span v-else-if="recordsValues && ready" class="mlv-clean">No changes to save</span>
+      <v-btn v-if="recordsValues" class="mlv-cancel" color="secondary" :disabled="anySaving" variant="text" @click="emit('cancel')">Cancel</v-btn>
       <v-btn
         v-if="recordsValues"
         class="mlv-save"
-        color="success"
+        color="secondary"
         :disabled="!anyDirty || anySaving || !ready || !!items.blockedReason.value"
         :loading="anySaving"
         prepend-icon="mdi-content-save-outline"
-        variant="outlined"
+        variant="flat"
         @click="emit('save')"
       >Save</v-btn>
     </div>
@@ -2137,12 +2140,21 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    padding-top: 6px;
+    /* The line above it runs the dialog's whole width, over the body's 16px sides, as in every dialog's foot.
+       With few rows, or none, the foot stays at the bottom. */
+    margin: auto -16px 0;
+    padding: 8px 16px;
+    border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
   }
   .mlv-error,
   .mlv-blocked,
   .mlv-over {
     color: rgb(var(--v-theme-error));
+  }
+  /* Why Save is off, as every dialog's foot says it. */
+  .mlv-clean {
+    font-size: 0.8125rem;
+    opacity: 0.7;
   }
   /* The bar for the ticked holdings: a band in the secondary colour, its Set filled. */
   .mlv-bulk {

@@ -15,6 +15,13 @@ describe('parseIssuesDeepLink', () => {
     expect(parseIssuesDeepLink({ severity: '' })).toEqual({})
   })
 
+  it('reads a model id, and drops an empty or over-long one', () => {
+    expect(parseIssuesDeepLink({ model: 'm-1' })).toEqual({ model: 'm-1' })
+    expect(parseIssuesDeepLink({ model: ' ' })).toEqual({})
+    expect(parseIssuesDeepLink({ model: 'x'.repeat(129) })).toEqual({})
+    expect(hasIssuesDeepLink({ model: '' })).toBe(true)
+  })
+
   it('reads an issue id', () => {
     expect(parseIssuesDeepLink({ issue: 'a1b2-c3' })).toEqual({ issue: 'a1b2-c3' })
   })

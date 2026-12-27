@@ -122,6 +122,17 @@ describe('flowStore — class unassign (kind: NONE)', () => {
     expect(store.nodes[0].data.classId).toBe('k2')
   })
 
+  it('has the node follow a linked model, and its removal: a class or a model, never both', async () => {
+    changeElementBindingMock.mockResolvedValue({ success: true })
+    const store = useFlowStore()
+    store.$patch({ nodes: [node('c1', 'k1')] as any })
+
+    await store.updateRepresentedModel({ nodeId: 'c1', modelId: 'm1' })
+    expect(store.nodes[0].data).toMatchObject({ classId: null, representedModelId: 'm1' })
+    await store.updateNodeClass({ nodeId: 'c1', classId: null })
+    expect(store.nodes[0].data).toMatchObject({ classId: null, representedModelId: null })
+  })
+
   it('updateDataFlowClass with null sends a NONE target', async () => {
     changeElementBindingMock.mockResolvedValue({ success: true })
     const store = useFlowStore()

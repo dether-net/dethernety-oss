@@ -27,13 +27,15 @@ The tab opens on a short caveat line and a three-button toggle:
 
 A faithful minimap of your model sits alongside all three modes. It paints the active route — or, in **Blast radius**, the whole reachable cone — so you can see it in the shape of your real diagram, and in **Pick two** it doubles as a way to choose your endpoints by clicking nodes.
 
-> **Crown jewels come first.** A crown jewel is a component you have flagged as a high-value asset (the crown toggle on a component's settings). If no component in the model is flagged, **Crown-jewel reachability** has nothing to rank — it tells you so and points you to **Pick two**, which traces routes between any elements regardless of flagging.
+> **Crown jewels come first.** A crown jewel is a component you have flagged as a high-value asset (the **Crown jewel** button on the **General** tab of a component's settings). If no component in the model is flagged, **Crown-jewel reachability** has nothing to rank — it tells you so and points you to **Pick two**, which traces routes between any elements regardless of flagging.
 
 ---
 
 ## Crown-Jewel Reachability
 
 This mode answers one question for every crown jewel in the model: starting from a chosen origin, is there a modeled flow route to it — and if so, how direct is it?
+
+![The Crown-jewel reachability mode of the Reachability tab. From is set to External entry-points. The summary reads "1 of 1 crown jewels reachable from external entry". Under it, Customer Database is reachable, with a shortest route of 3 hops and 4 crossings, and the worst finding on any route is Critical. The minimap on the left shows crown jewels in red and external entry-points in amber.](../images/threat-report/crown-jewel-reachability.webp)
 
 ### Choosing the origin
 

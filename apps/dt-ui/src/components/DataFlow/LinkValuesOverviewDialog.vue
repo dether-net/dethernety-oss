@@ -9,6 +9,7 @@
   import type { BackLink, HoldingsView } from '@/utils/editorLink'
   import LinkValuesOverview from '@/components/DataFlow/LinkValuesOverview.vue'
   import LinkValuesReview from '@/components/Dialogs/Model/LinkValuesReview.vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
   import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
   import LinkBackButton from '@/components/Dialogs/General/LinkBackButton.vue'
   import DataItemEditor, { type DataItemEditorOpen } from '@/components/Dialogs/DataFlow/DataItemEditor.vue'
@@ -118,13 +119,14 @@
     @update:model-value="onModelValue"
   >
     <v-card class="holdings-card d-flex flex-column overflow-hidden pa-0 ma-0 rounded-lg">
-      <!-- The header as the zoning overview's: one line, a long title cut with its whole text as a tooltip. -->
-      <v-card-title class="holdings-head pa-0">
-        <v-sheet class="pa-2 ma-0 d-flex flex-row align-center" color="primary">
-          <v-icon class="mr-2" color="tertiary" icon="mdi-database-outline" size="small" />
-          <span :id="titleId" class="holdings-title text-body-large text-truncate" :title="title">{{ title }}</span>
-          <span v-if="holdings.dirty" aria-label="Unsaved changes" class="holdings-dirty ml-1" role="img">●</span>
-          <span class="holdings-grow" />
+      <DialogBanner
+        :dirty="holdings.dirty"
+        icon="mdi-database-outline"
+        :title="title"
+        :title-id="titleId"
+        @close="requestClose"
+      >
+        <template #actions>
           <LinkBackButton
             v-if="back"
             :back="back"
@@ -133,17 +135,8 @@
             :go="onBack"
             size="small"
           />
-          <v-btn
-            aria-label="Close"
-            class="holdings-close"
-            color="foreground"
-            icon="mdi-close"
-            size="medium"
-            variant="text"
-            @click="requestClose"
-          />
-        </v-sheet>
-      </v-card-title>
+        </template>
+      </DialogBanner>
 
       <!-- Under the header, the view fills the height left; only its rows scroll, and its foot stays in view. -->
       <div class="holdings-body">
@@ -153,6 +146,7 @@
           :item-edits="holdings.items"
           :link-edits="holdings.edits"
           :read-state="holdings.readState"
+          @cancel="requestClose"
           @edit-item="onEditItem"
           @open-flow="onOpenFlow"
           @open-holder="onOpenHolder"
@@ -202,24 +196,11 @@
   .holdings-card {
     height: 100%;
   }
-  .holdings-head {
-    flex: none;
-  }
-  .holdings-title {
-    min-width: 0;
-  }
-  /* Pushes the way back and Close to the end of the header. */
-  .holdings-grow {
-    flex: 1 1 auto;
-  }
-  .holdings-dirty {
-    color: rgb(var(--v-theme-warning));
-  }
   .holdings-body {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    padding: 12px 16px;
+    padding: 12px 16px 0;
   }
 </style>

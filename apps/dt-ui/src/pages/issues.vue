@@ -446,7 +446,7 @@
         title: ISSUE_COPY.unlinkTitle,
         message: ISSUE_COPY.unlinkMessage(asked.link.name),
         confirmLabel: ISSUE_COPY.unlink,
-        confirmColor: 'secondary',
+        confirmColor: 'secondary' as const,
         confirmIcon: 'mdi-link-variant-off',
         icon: 'mdi-link-variant-off',
       }
@@ -558,14 +558,21 @@
     },
   )
 
-  /** Apply `?severity=<level>` and `?issue=<id>` once, on a list read for it, and drop them from the address. */
+  /** Apply `?model=<id>`, `?severity=<level>` and `?issue=<id>` once, on a list read for it, and drop them from the address. */
   const applyDeepLink = async (query: LocationQuery, reading: Promise<unknown>) => {
     const link = parseIssuesDeepLink(query)
     const rest = { ...query }
+    delete rest.model
     delete rest.severity
     delete rest.issue
     void router.replace({ query: rest })
-    if (link.severity) filters.value = { ...DEFAULT_ISSUE_FILTERS, severities: [link.severity] }
+    if (link.model || link.severity) {
+      filters.value = {
+        ...DEFAULT_ISSUE_FILTERS,
+        models: link.model ? [link.model] : [],
+        severities: link.severity ? [link.severity] : [],
+      }
+    }
     if (!link.issue) return
     waitingLink = null
     await reading

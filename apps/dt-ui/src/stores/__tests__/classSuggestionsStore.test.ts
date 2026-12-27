@@ -176,26 +176,60 @@ describe('classSuggestionsStore.matchClasses', () => {
   })
 })
 
-describe('classSuggestionsStore.listClasses', () => {
-  it('populates listResults with the full envelope', async () => {
-    listClassesMock.mockResolvedValueOnce(sampleListResult)
+describe('classSuggestionsStore.loadClasses', () => {
+  const item = (n: number) => ({ ...sampleCandidate, classId: `cls-${n}`, className: `Class ${n}` })
+  const page = (from: number, count: number, totalCount: number) => ({
+    ...sampleListResult, totalCount, items: Array.from({ length: count }, (_, i) => item(from + i)),
+  })
+  const idsOf = (store: ReturnType<typeof useClassSuggestionsStore>, key: string) =>
+    store.listResults.get(key)?.items.map(entry => entry.classId)
 
+  it('reads the catalogue page by page, and has it whole', async () => {
+    listClassesMock.mockResolvedValueOnce(page(0, 200, 249)).mockResolvedValueOnce(page(200, 49, 249))
     const store = useClassSuggestionsStore()
-    await store.listClasses({
-      classLabel: 'COMPONENT',
-      componentType: 'PROCESS',
-    })
+    await store.loadClasses({ classLabel: 'COMPONENT', componentType: 'PROCESS' })
+    expect(listClassesMock.mock.calls.map(([input]) => input)).toEqual([
+      { classLabel: 'COMPONENT', componentType: 'PROCESS', offset: 0, limit: 200 },
+      { classLabel: 'COMPONENT', componentType: 'PROCESS', offset: 200, limit: 200 },
+    ])
+    expect(idsOf(store, 'COMPONENT:PROCESS')).toHaveLength(249)
+    expect(store.isLoading['list:COMPONENT:PROCESS']).toBe(false)
+  })
 
-    expect(store.listResults.get('COMPONENT:PROCESS')).toEqual(sampleListResult)
-    expect(store.listError).toBe('')
+  it('stops at an empty page, though more were promised', async () => {
+    listClassesMock.mockResolvedValueOnce(page(0, 1, 5)).mockResolvedValueOnce(page(1, 0, 5))
+    const store = useClassSuggestionsStore()
+    await store.loadClasses({ classLabel: 'CONTROL' })
+    expect(listClassesMock).toHaveBeenCalledTimes(2)
+    expect(idsOf(store, 'CONTROL:_')).toEqual(['cls-0'])
+  })
+
+  it('keeps what it had when a page fails', async () => {
+    listClassesMock.mockResolvedValueOnce(page(0, 2, 2))
+    const store = useClassSuggestionsStore()
+    await store.loadClasses({ classLabel: 'CONTROL' })
+    listClassesMock.mockResolvedValueOnce(page(0, 1, 2)).mockRejectedValueOnce(new Error('500 internal'))
+    await store.loadClasses({ classLabel: 'CONTROL' })
+    expect(store.listError).not.toBe('')
+    expect(idsOf(store, 'CONTROL:_')).toEqual(['cls-0', 'cls-1'])
+  })
+
+  it('leaves the answer to a later read of the same kind', async () => {
+    let answerFirst: (value: unknown) => void = () => {}
+    listClassesMock.mockReturnValueOnce(new Promise(resolve => { answerFirst = resolve })).mockResolvedValueOnce(page(7, 1, 1))
+    const store = useClassSuggestionsStore()
+    const first = store.loadClasses({ classLabel: 'CONTROL' })
+    await store.loadClasses({ classLabel: 'CONTROL' })
+    answerFirst(page(0, 1, 1))
+    await first
+    expect(idsOf(store, 'CONTROL:_')).toEqual(['cls-7'])
+    expect(store.isLoading['list:CONTROL:_']).toBe(false)
   })
 
   it('swallows CancelledError', async () => {
     listClassesMock.mockRejectedValueOnce(new MockCancelledError('listClasses:COMPONENT:_'))
-
     const store = useClassSuggestionsStore()
-    await store.listClasses({ classLabel: 'COMPONENT' })
-
+    await store.loadClasses({ classLabel: 'COMPONENT' })
     expect(store.listError).toBe('')
     expect(store.isLoading['list:COMPONENT:_']).toBe(false)
   })
@@ -204,9 +238,9 @@ describe('classSuggestionsStore.listClasses', () => {
 describe('classSuggestionsStore — cross-op error isolation', () => {
   // Regression for the bug fixed in this round: a failure in one op must
   // not surface in the other op's error slot. Inline picker only consumes
-  // matchClasses results; a background listClasses failure used to render
+  // matchClasses results; a background loadClasses failure used to render
   // its caption.
-  it('a failed listClasses does not poison matchError', async () => {
+  it('a failed loadClasses does not poison matchError', async () => {
     listClassesMock.mockRejectedValueOnce(new Error('500 internal'))
     matchClassesMock.mockResolvedValueOnce({
       matches: [{ elementName: 'svc', candidates: [sampleCandidate] }],
@@ -215,12 +249,12 @@ describe('classSuggestionsStore — cross-op error isolation', () => {
     })
 
     const store = useClassSuggestionsStore()
-    await store.listClasses({ classLabel: 'COMPONENT' })
+    await store.loadClasses({ classLabel: 'COMPONENT' })
     expect(store.listError).not.toBe('')
     expect(store.matchError).toBe('')
 
     // Run matchClasses afterwards — matchError must remain unaffected
-    // by the prior listClasses failure.
+    // by the prior loadClasses failure.
     await store.matchClasses({ elements: [{ name: 'svc' }], classLabel: 'COMPONENT' })
     expect(store.matchError).toBe('')
     // listError persists — it's the consumer's job to retry or dismiss.
@@ -229,14 +263,14 @@ describe('classSuggestionsStore — cross-op error isolation', () => {
 
   it('a failed matchClasses does not poison listError', async () => {
     matchClassesMock.mockRejectedValueOnce(new Error('500 internal'))
-    listClassesMock.mockResolvedValueOnce(sampleListResult)
+    listClassesMock.mockResolvedValueOnce({ ...sampleListResult, totalCount: 1 })
 
     const store = useClassSuggestionsStore()
     await store.matchClasses({ elements: [{ name: 'svc' }], classLabel: 'COMPONENT' })
     expect(store.matchError).not.toBe('')
     expect(store.listError).toBe('')
 
-    await store.listClasses({ classLabel: 'COMPONENT' })
+    await store.loadClasses({ classLabel: 'COMPONENT' })
     expect(store.listError).toBe('')
     expect(store.matchError).not.toBe('')
   })

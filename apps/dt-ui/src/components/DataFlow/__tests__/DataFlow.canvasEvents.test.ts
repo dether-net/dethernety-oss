@@ -673,7 +673,7 @@ describe('DataFlow — the delete dialogs', () => {
     store.selectedItem = { id: 'web', type: 'PROCESS', position: { x: 0, y: 0 }, data: { label: 'Web server' } }
     await (canvas(w).props('onBeforeDelete') as (p: unknown) => Promise<unknown>)({ nodes: [{ id: 'web' }], edges: [] })
     await nextTick()
-    expect(messageOf(w)).toBe('Are you sure you want to delete the node Web server?')
+    expect(messageOf(w)).toBe('Delete Web server from the model? This cannot be undone.')
   })
 
   it('names the flow to be deleted', async () => {
@@ -681,7 +681,7 @@ describe('DataFlow — the delete dialogs', () => {
     store.selectedItem = { id: 'f1', source: 'a', target: 'b', label: 'Orders', data: {} }
     await (canvas(w).props('onBeforeDelete') as (p: unknown) => Promise<unknown>)({ nodes: [], edges: [{ id: 'f1' }] })
     await nextTick()
-    expect(messageOf(w)).toBe('Are you sure you want to delete the edge Orders?')
+    expect(messageOf(w)).toBe('Delete Orders from the model? This cannot be undone.')
   })
 })
 

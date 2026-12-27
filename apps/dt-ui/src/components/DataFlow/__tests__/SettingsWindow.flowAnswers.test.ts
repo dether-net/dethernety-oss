@@ -43,16 +43,14 @@ const OfferStub = defineComponent({
   },
 })
 
-const FormStub = defineComponent({
-  name: 'AttributesForm',
-  props: { question: { type: Object, default: null }, attributesData: { type: Object, default: () => ({}) } },
-  emits: ['question:opened', 'attributes:changed', 'form:updated'],
-  render: () => null,
-})
-
-const DialogStub = defineComponent({
+const ViewStub = defineComponent({
   name: 'AttributesDialog',
-  props: { flowEnds: { type: Array, default: undefined } },
+  props: {
+    start: { type: Object, default: null },
+    attributesData: { type: Object, default: () => ({}) },
+    flowEnds: { type: Array, default: undefined },
+  },
+  emits: ['close'],
   render: () => null,
 })
 
@@ -89,7 +87,7 @@ const openOn = async (item: unknown, stubs: Record<string, unknown> = {}) => {
     shallow: true,
     global: {
       // Auto-imported in the app.
-      components: { AttributesForm: FormStub, AttributesDialog: DialogStub },
+      components: { AttributesDialog: ViewStub },
       stubs: {
         teleport: true,
         VHover: { name: 'VHover', template: '<div><slot :is-hovering="false" :props="{}" /></div>' },
@@ -137,26 +135,19 @@ describe('the Exposures tab', () => {
     tab(w).vm.$emit('open-answers', 'min_version')
     await flushPromises()
     expect(w.vm.tab).toBe('attributes')
-    const form = w.findComponent({ name: 'AttributesForm' })
-    expect(form.props('question')).toEqual({ key: 'min_version' })
-    expect(form.props('attributesData')).toEqual({ encryption_in_transit: 'required', path_logged: false })
+    const view = w.findComponent({ name: 'AttributesDialog' })
+    expect(view.props('start')).toEqual({ key: 'min_version' })
+    expect(view.props('attributesData')).toEqual({ encryption_in_transit: 'required', path_logged: false })
     expect(w.vm.isDirty).toBe(true)
-    form.vm.$emit('question:opened')
-    await flushPromises()
-    expect(form.props('question')).toBeNull()
   })
 
-  it('drops a question not opened yet when another element is selected', async () => {
-    const w = await openOn(flow.edges[0])
-    tab(w).vm.$emit('open-answers', 'min_version')
-    await flushPromises()
-    flow.setSelectedItem({ item: flow.nodes[0] })
-    await flushPromises()
-    expect(w.findComponent({ name: 'AttributesForm' }).props('question')).toBeNull()
-    expect(tab(w).props('openAnswers')).toBe(false)
+  it('offers no such way on an element that is no flow', async () => {
+    expect(tab(await openOn(flow.nodes[0])).props('openAnswers')).toBe(false)
   })
 
-  it('leaves focus on the tab for a form that opens no question, and drops the ask when the tab is left', async () => {
+  it('opens nothing over answers that could not be read: focus goes to the tab, which says so', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.getAttributesFromClassRelationship.mockRejectedValueOnce(new Error('down'))
     const w = await openOn(flow.edges[0])
     document.body.appendChild(w.element)
     const attributes = w.find('[data-settings-tab="attributes"]')
@@ -164,9 +155,19 @@ describe('the Exposures tab', () => {
     tab(w).vm.$emit('open-answers', 'min_version')
     await flushPromises()
     expect(document.activeElement).toBe(attributes.element)
-    w.vm.tab = 'general'
+    expect(w.findComponent({ name: 'AttributesDialog' }).exists()).toBe(false)
+  })
+
+  it('gives focus to the tab once the answers are closed: the finding is no longer shown', async () => {
+    const w = await openOn(flow.edges[0])
+    document.body.appendChild(w.element)
+    const attributes = w.find('[data-settings-tab="attributes"]')
+    attributes.element.setAttribute('tabindex', '-1')
+    tab(w).vm.$emit('open-answers', 'min_version')
     await flushPromises()
-    expect(w.findComponent({ name: 'AttributesForm' }).props('question')).toBeNull()
+    w.findComponent({ name: 'AttributesDialog' }).vm.$emit('close')
+    await flushPromises()
+    expect(document.activeElement).toBe(attributes.element)
   })
 
   it('says what is not assessed, and links data from there', async () => {
@@ -307,20 +308,16 @@ it('raises an issue on the flow, by its name, beside Add risk and before it', as
   const w = await openOn(flow.edges[0])
   const issue = w.findComponent({ name: 'AddIssueButton' })
   expect(issue.props('subject')).toEqual({ finding: null, element: { id: 'F1', name: 'Query' }, modelId: 'M1' })
-  expect(issue.props('look')).toBe('icon')
   const risk = w.findComponent({ name: 'AddRiskButton' })
   expect(issue.element.compareDocumentPosition(risk.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('stays open with its unsaved edits while an issue is raised', async () => {
-  const w = await openOn(flow.edges[0], {
-    AddIssueButton: false,
-    VFab: { emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' },
-  })
+  const w = await openOn(flow.edges[0], { AddIssueButton: false })
   const general = () => w.findComponent({ name: 'SettingsGeneralTab' })
   general().vm.$emit('update:formData', { ...general().props('formData'), name: 'Renamed' })
   await flushPromises()
-  await w.find('.add-issue-fab button').trigger('click')
+  await w.find('.add-issue-btn').trigger('click')
   const editor = useIssueEditorStore()
   expect(editor.show).toBe(true)
   expect(editor.args).toMatchObject({ mode: 'add', subject: { element: { id: 'F1' } } })

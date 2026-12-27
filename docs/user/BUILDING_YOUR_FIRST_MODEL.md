@@ -72,23 +72,24 @@ flowchart LR
 
 You'll do most of your work in the **data flow editor**. Here are its parts, so the steps below make sense. You open it for the first time in [Create your model](#create-your-model).
 
-![The empty data flow editor for E-commerce Platform, with nine numbered callouts. 1 marks the model name at the top left. 2 to 6 mark the five buttons stacked under it, in two groups with a gap between them: 2 Search and 3 Edit lock, the open padlock, then 4 Model settings, 5 Zoning overview, and 6 Analyses. 7 marks the palette on the right with Process, Store, External Entity, and Boundary. 8 marks the "Select an item" bar along the bottom. 9 marks the zoom controls at the bottom right.](images/first-model/editor-tour.webp)
+![The empty data flow editor for E-commerce Platform, with ten numbered callouts. 1 marks the model name at the top left. 2 to 7 mark the six buttons stacked under it, in two groups with a gap between them: 2 Search and 3 Edit lock, the open padlock, then 4 Model settings, 5 Zoning overview, 6 Data holdings, and 7 Analyses. 8 marks the palette on the right with Process, Store, External Entity, and Boundary. 9 marks the "Select an item" bar along the bottom. 10 marks the zoom controls at the bottom right.](images/first-model/editor-tour.webp)
 
 1. **Model name**: the model you're editing.
 2. **Search** (magnifier icon, or Ctrl+F, ⌘F on a Mac): finds components, boundaries, and data flows by name. Pick a match to select it and centre the view on it.
 3. **Edit lock**: switches between edit mode (open padlock, tooltip *Edit mode (click to lock)*) and view mode (closed padlock, tooltip *View mode (click to edit)*).
-4. **Model settings**: opens the model dialog, where you edit the name, description, and compliance drivers, or export the model.
+4. **Model settings**: opens the model dialog, where you edit the name, description, and compliance drivers, and pick the controls that apply to the whole model.
 5. **Zoning overview**: lists every boundary and its trust zone.
-6. **Analyses** (sparkle icon): creates and runs analyses on the model.
-7. **Palette**: the four element types, **Process**, **Store**, **External Entity**, and **Boundary**. Click its header to collapse or expand it.
-8. **Properties panel**: shows the settings of whatever you select. It reads *Select an item* until you select something. Use the chevron at its right end to expand or collapse it. Once you select an element, this panel is its settings window: see [The Element Settings Window](ELEMENT_SETTINGS.md).
-9. **Canvas controls**: zoom in, zoom out, and fit view.
+6. **Data holdings** (database icon): shows which elements hold each data item. You don't need it for this tutorial. See [Data holdings](data-items/DATA_HOLDINGS.md).
+7. **Analyses** (sparkle icon): creates and runs analyses on the model.
+8. **Palette**: the four element types, **Process**, **Store**, **External Entity**, and **Boundary**. Click its header to collapse or expand it.
+9. **Properties panel**: shows the settings of whatever you select. It reads *Select an item* until you select something. Use the chevron at its right end to expand or collapse it. Once you select an element, this panel is its settings window: see [The Element Settings Window](ELEMENT_SETTINGS.md).
+10. **Canvas controls**: zoom in, zoom out, and fit view.
 
 The canvas is a boundary too. It is the model's **Default Boundary**, the outermost container that holds everything else. Click an empty spot on the canvas and the panel reads *Boundary: Default Boundary*. It has no **Zoning** tab, so you give trust zones to the boundaries you draw inside it.
 
 Select a component and the canvas brings its neighbourhood forward: the flows into it draw in blue and the flows out of it in teal, both thicker and with an arrowhead of their colour, and the components at their other ends are outlined. Select a data flow and it draws thicker, with the two components it joins outlined. Everything else dims except the boundaries, so you still see which flows cross a trust boundary. Click a dimmed element to move the highlight to it. Selecting a boundary, or an empty spot on the canvas, shows no highlight. While **Search** (2) has a query, its matches take the canvas over instead.
 
-> **Important:** When you reopen a model later, it opens in **view mode**: the padlock (3) is closed and the palette (7) is collapsed. Click the padlock to start editing, then click the palette header to expand it. Dropping an element from the palette also turns edit mode on, but moving, resizing, or connecting existing elements needs the padlock open. A brand-new model opens ready to edit.
+> **Important:** When you reopen a model later, it opens in **view mode**: the padlock (3) is closed and the palette (8) is collapsed. Click the padlock to start editing, then click the palette header to expand it. Dropping an element from the palette also turns edit mode on, but moving, resizing, or connecting existing elements needs the padlock open. A brand-new model opens ready to edit.
 
 ---
 
@@ -112,23 +113,25 @@ Select a component and the canvas brings its neighbourhood forward: the flows in
 
    In **Compliance drivers** you can pick a recommended framework or type your own and press Enter. Each recommendation carries a label for how much the platform does with that driver, such as *Full enrichment*, *Data classification*, or *Declared only*.
 
-5. Click the **Open data flow editor** button (7 in the figure below). It saves your changes and opens the empty model in the editor.
+5. Click **Save and open** in the dialog's title bar. It saves your changes and opens the empty model in the editor.
 
-![The model dialog, here reopened after saving and titled "Model: E-commerce Platform", with Name, Description, and Compliance drivers filled in for E-commerce Platform and a PCI-DSS chip. Seven numbered callouts mark the buttons along the bottom.](images/first-model/model-dialog.webp)
+![The model dialog, here reopened after saving and titled "Model: E-commerce Platform", with Name, Description, and Compliance drivers filled in for E-commerce Platform and a PCI-DSS chip. The tabs General and Controls are on the left. Open, Export, and Move are in the title bar. Along the bottom are Delete, Add issue, and Add risk on the left, and "No changes to save", Cancel, and a disabled Save button on the right.](images/first-model/model-dialog.webp)
 
-The buttons along the bottom of the dialog have icons but no tooltips:
+The dialog's buttons:
 
-| # | Button | What it does |
+| Button | Where | What it does |
 |---|---|---|
-| 1 | **Add Issue** | Raises an issue on the whole model. |
-| 2 | **Add Risk** | Adds a risk on the whole model to the risk register. |
-| 3 | **Save** (disk icon) | Saves the dialog and keeps it open. |
-| 4 | **Export** (download icon) | Saves, then exports the model as a ZIP archive. See [Export and import your model](#export-and-import-your-model). |
-| 5 | **Move to folder** | Moves the model to another folder. |
-| 6 | **Delete** | Deletes the model, after you confirm by typing its name. |
-| 7 | **Open data flow editor** | Saves, then opens the model on the canvas. |
+| **Open** | Title bar | Opens the model on the canvas. With unsaved changes it reads **Save and open**, and saves them first. |
+| **Export** | Title bar | Exports the model as a ZIP archive. With unsaved changes it reads **Save and export**, and saves them first. See [Export and import your model](#export-and-import-your-model). |
+| **Move** | Title bar | Moves the model to another folder. Unsaved changes are saved with it. |
+| **Delete** | Bottom left | Deletes the model, after you confirm by typing its name. |
+| **Add issue** | Bottom left | Raises an issue on the whole model. |
+| **Add risk** | Bottom left | Adds a risk on the whole model to the risk register. |
+| **Revert** | Bottom right | Takes back your unsaved changes. Shown only while there are some. |
+| **Cancel** | Bottom right | Closes the dialog. With unsaved changes it asks first. |
+| **Save** | Bottom right | Saves the dialog and keeps it open. |
 
-To come back to this dialog later, click **Model settings** (4) in the editor, or click the settings icon on the model's tile in the Browser. Right-clicking the tile also works.
+To come back to this dialog later, click the settings icon on the model's tile in the Browser. Right-clicking the tile also works. **Model settings** (4) in the editor opens it too, without **Open**, **Export**, **Move** and **Delete**.
 
 > **Note:** The model has no module step. The classes you pick for boundaries, components, and data flows come from the modules installed on your deployment, and every model gets the same set. See [Where the classes you can pick come from](UNDERSTANDING_MODULES.md#where-the-classes-you-can-pick-come-from).
 
@@ -147,14 +150,14 @@ Start with the boundaries, because components belong to the boundary you drop th
 ### Add the DMZ
 
 1. Drag **Boundary** from the palette onto the canvas. The new boundary is selected, and the properties panel opens on its **General** tab.
-2. In the **Boundary Class** field, type `Network Segment` and pick **Network Segment** from the list. The class applies straight away. A message confirms the change and reports how many exposures it generated, and a class card appears showing the class's category, module, and description.
-3. Replace the placeholder **Name** with `DMZ` and the **Description** with the text from the table, then click **Save** on the right side of the panel.
+2. In the box on the right, type `Network Segment` in **Search classes** and click **Network Segment** in the list under it. The class applies straight away. A message confirms the change and reports how many exposures it generated, and the box shows the class's name, category, module, and description.
+3. Replace the placeholder **Name** with `DMZ` and the **Description** with the text from the table, then click **Save** at the bottom right of the panel.
 
-   ![The properties panel for the DMZ boundary, open on the General tab. The Name and Description are filled in, and a class card for Network Segment shows its category, module, and description.](images/first-model/boundary-class-assigned.webp)
+   ![The properties panel for the DMZ boundary, open on the General tab. The Name and Description are filled in, and the class box on the right shows Network Segment with its category, module, and description, and the buttons Change and Remove.](images/first-model/boundary-class-assigned.webp)
 
 4. Open the **Zoning** tab. In the **Trust zone** list, choose **Behind the front door (DMZ)**, then click **Save**. The message *Zoning saved successfully* appears, and the boundary gets a coloured stripe down its left edge and a zone chip.
 
-   ![The Zoning tab of a boundary with the Trust zone list open. Under "Your tiers" are Internet-facing, Behind the front door (DMZ), Internal, and Restricted, each with a one-line description. Under "Outside" is Open internet.](images/first-model/boundary-trust-zones.webp)
+   ![The Zoning tab of a boundary with the Trust zone list open. Under "Your tiers" are Internet-facing, Behind the front door (DMZ), Internal, and Restricted, each with a one-line description. Under "Outside" are Open internet and Trusted external, and at the end is Inherit from the parent.](images/first-model/boundary-trust-zones.webp)
 
 5. Drag a corner handle of the selected boundary to make it big enough for one component.
 
@@ -169,15 +172,16 @@ The trust zones you can choose from:
 | **Internal** | Reachable only from trusted zones, with no untrusted ingress |
 | **Restricted** | Cardholder data environments, secrets, domain controllers, regulated-data stores |
 | **Open internet** | Outside your estate entirely |
+| **Trusted external** | Outside your estate, but run by a vetted vendor or partner |
 
-A boundary with no zone of its own inherits its parent's zone. At the top of the chain it falls back to **Internal (default)** and counts as unclassified. A zone is declared design intent, not verified evidence. Everything else on the Zoning tab, such as tags and **Approved channels**, is optional, and you can skip it for this tutorial. [Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md) covers all of it.
+A boundary with no zone of its own inherits its parent's zone. At the top of the chain it is read as **Internal**, and the Zoning overview counts it as **Not set**. A zone is declared design intent, not verified evidence. Everything else on the Zoning tab, **Role**, **Business function** and **Approved channels**, is optional, and you can skip it for this tutorial. [Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md) covers all of it.
 
 ### Add Internal Network and Database Zone
 
 1. Add **Internal Network** the same way: drag **Boundary** onto the canvas to the right of the DMZ, pick **Network Segment**, enter the name and description, save, and set the trust zone to **Internal** on the **Zoning** tab. Resize it so that it fills most of the right side of the canvas, leaving room for a nested boundary.
 2. Drag another **Boundary** and drop it **inside** Internal Network. Dropping it there makes it a child of Internal Network.
 3. Pick the **Data Layer** class, name it `Database Zone`, add the description, and save.
-4. On the **Zoning** tab, the trust zone reads *Internal (inherited from Internal Network)*. Choose **Restricted** and save.
+4. On the **Zoning** tab, the trust zone reads *Internal* in italics, and the line under it says *Inherited from Internal Network.* Choose **Restricted** and save.
 5. Resize Database Zone so that it can hold two stores.
 
 The animation below shows steps 2 to 5.
@@ -214,13 +218,13 @@ Each component works like a boundary: drop it where it belongs, pick its class, 
 For each row:
 
 1. Drag the palette type onto the canvas, or into the boundary named in the table. The component is selected, and its properties panel opens with a placeholder name such as *New Process*.
-2. In the **Component Class** field, type the class name and pick it. The list shows exact name matches first, followed by related classes labelled **Suggested**. If you're unsure what a class is called, click **Browse all classes →**.
+2. In the box on the right, type the class name in **Search classes** and click the class in the list. Classes with a matching name come first, then related ones under **Similar**. If you're unsure what a class is called, click **Browse all classes** at the foot of the box.
 
-   ![The properties panel of a new process with "Web Server" typed into the Component Class field. The list shows Web Server, then Reverse Proxy / WAF Appliance and Application Service, both labelled Suggested, and a "Browse all classes →" link at the bottom.](images/first-model/component-class-picker.webp)
+   ![The properties panel of a new process with "Web Server" typed into the class search in the box on the right. The list shows Web Server first, then Reverse Proxy / WAF Appliance and DNS Server under the heading Similar. Browse all classes is at the foot of the box.](images/first-model/component-class-picker.webp)
 
 3. Enter the **Name** and **Description**, then click **Save**.
 
-> **Note:** On a freshly installed deployment, the class search may show *Semantic search is unavailable on this deployment — showing name-based matches.* That happens while the deployment is still setting up its search model. Typing the class name still finds it. The **Suggested** matches appear once setup finishes.
+> **Note:** On a freshly installed deployment, the class search may show *Semantic search is unavailable on this deployment — showing name-based matches.* That happens while the deployment is still setting up its search model. Typing the class name still finds it. The **Similar** matches appear once setup finishes.
 
 > **Tip:** An element with no class shows an orange **?** badge. Hover over it for the reason: *No class assigned. Open Settings to assign one.* Select the element and pick a class to clear the badge.
 
@@ -229,13 +233,13 @@ For each row:
 A **crown jewel** is an asset an attacker would most want to reach. The Threat Report checks which of your crown jewels can be reached, and how. In this store, that's the customer database.
 
 1. Select **Customer Database**.
-2. In the **General** tab, click the crown button to the left of the **Inherited from a Class** switch.
+2. In the **General** tab, click **Crown jewel**, under the description.
 
-The crown fills in and the node gets a gold outline. Click the crown again to unmark it. See [Marking crown jewels](COMPONENT_CONFIGURATION_GUIDE.md#marking-crown-jewels) for more.
+The button's crown fills in and the node gets a gold outline. Click the button again to unmark it. See [Marking crown jewels](COMPONENT_CONFIGURATION_GUIDE.md#marking-crown-jewels) for more.
 
-![The properties panel of Customer Database with the crown button switched on. On the canvas behind it, the Customer Database node has a gold outline.](images/first-model/crown-jewel.webp)
+![The properties panel of Customer Database, with the Crown jewel button under the description switched on. On the canvas behind it, the Customer Database node has a gold outline.](images/first-model/crown-jewel.webp)
 
-> **Note:** The **Inherited from a Class** switch also has a second setting, **Represents a Model**. With it, a component stands for another model on the platform instead of a class, which is useful for drawing a large system as linked sub-models. You don't need it for this tutorial. See the [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md).
+> **Note:** Over the class box are two buttons, **Class** and **Model**. With **Model**, a component stands for another model on the platform instead of a class, which is useful for drawing a large system as linked sub-models. You don't need it for this tutorial. See the [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md).
 
 ---
 
@@ -256,7 +260,7 @@ For each row:
 
 1. Point at the source component. Small round connection handles appear on its edges.
 2. Drag from a handle on the source to a handle on the target, and release. The flow is created, and its properties panel opens.
-3. In the **Data Flow Class** field, pick the class from the table.
+3. Under **Class**, search for the class from the table and click it.
 4. Enter the **Name** and **Description**, then click **Save**.
 
 The animation below shows the first flow, from Customer to Web Server.
@@ -273,7 +277,7 @@ Each class you picked comes with policies that derive **exposures**: weaknesses 
 2. Click the tab's expand button. The **Exposures of Customer Database** dialog opens.
 3. Click an exposure to see its score, attack vector, and the techniques that exploit it, such as *Exploit Public-Facing Application (T1190)* or *Valid Accounts (T1078)*.
 
-![The "Exposures of Customer Database" dialog. A list of exposures, each marked pending, is on the left. On the right, under the selected exposure's name, are the Affirm, Dispose, and Customize buttons, with Add issue and Add risk at the far right. Below them are the exposure's description, a score, the NETWORK attack vector, a tag, and the technique that exploits it.](images/first-model/exposures-dialog.webp)
+![The "Exposures of Customer Database" dialog. On the left, under a New exposure button and the All and Pending filter, is the list of exposures, each with its score and marked Pending. On the right, under the selected exposure's name, score, attack vector and tag, is its description, beside the technique that exploits it. Along the bottom are Add issue and Add risk on the left, and Customize, Dispose, and Affirm on the right.](images/first-model/exposures-dialog.webp)
 
 New exposures are **pending**: nobody has reviewed them yet. **Affirm** confirms one as a real risk, **Dispose** mutes one that doesn't apply (with a reason), and **Customize** makes an editable copy. You can leave them all pending for now. You review them in bulk in the Threat Report. [Managing Findings](MANAGING_FINDINGS.md) explains each decision.
 
@@ -284,9 +288,9 @@ New exposures are **pending**: nobody has reviewed them yet. **Affirm** confirms
 Before you run the report, make sure the model is complete.
 
 1. **Every element has a class.** No orange **?** badges are left on the canvas.
-2. **Every boundary has a trust zone.** Click **Zoning overview** (5). The dialog lists each boundary with its trust zone, role, and channels. The chip at the top reads **0 unclassified**. If it doesn't, turn on **Show only unclassified** to find the boundary you missed.
+2. **Every boundary has a trust zone.** Click **Zoning overview** (5). The dialog lists each boundary with its trust zone, where the zone comes from, its role, and its channels. **Set by** reads *This boundary* in every row, and **Not set** at the top counts 0. If a row reads something else, pick the zone you missed in its **Trust zone** column and click **Save**.
 
-   ![The Zoning overview dialog. A "0 unclassified" chip and a "Show only unclassified" switch are at the top. The table lists Internal Network, Database Zone under it, and DMZ, with their declared trust zones, the role Undecided, and their channels.](images/first-model/zoning-overview.webp)
+   ![The Zoning overview dialog. At the top are All, with 3, and Not set, with 0, and a search field. The table lists Internal Network, Database Zone nested under it, and DMZ, each with its trust zone, "This boundary" under Set by, the role Undecided, and its channels.](images/first-model/zoning-overview.webp)
 
 3. **The diagram matches the plan.** Compare your canvas with the figure in [What you will build](#what-you-will-build): seven components, three boundaries with their zone chips, six flows, and a gold outline on Customer Database.
 
@@ -298,22 +302,22 @@ Before you run the report, make sure the model is complete.
 
 Analyses come from modules, not from the core platform, so the analysis types you can run depend on the modules your deployment has installed. **A stock install has one analysis type, Threat Report.** It reads your model as it stands and summarises its residual risk: which exposures are open, which crown jewels can be reached, and where flows cross boundaries. It runs in seconds, asks you no questions, and never changes the model. Additional modules can add other analysis types.
 
-1. Click **Analyses** (6), the sparkle icon. A dialog titled *Analysis: E-commerce Platform* opens.
-2. Click **+ New Analysis**. A menu lists one entry for each available analysis type. Click **Threat Report**.
+1. Click **Analyses** (7), the sparkle icon. A dialog titled *Analyses of E-commerce Platform* opens.
+2. Click **New analysis**. A menu lists one entry for each available analysis type. Click **Threat Report**.
 3. A row appears, named *Threat Report*, with the status **Ready**. Click **Run**.
 4. Within a few seconds, the status changes to **Done** and the button changes to **View results**. Click it.
 
 The animation below shows these steps.
 
-![Animation: in the Analysis dialog, New Analysis is clicked and Threat Report is chosen from the menu. A Threat Report row appears with status Ready. Run is clicked, the status turns to Done, and View results is clicked.](images/first-model/run-analysis.webp)
+![Animation: in the "Analyses of E-commerce Platform" dialog, New analysis is clicked and Threat Report is chosen from the menu. A Threat Report row appears with status Ready. Run is clicked, the status turns to Done, and the pointer moves to View results.](images/first-model/run-analysis.webp)
 
-> **Tip:** A new analysis takes the analysis type's name. To tell runs apart later, rename the row: click its **Name** cell and type over it, or use **Rename** in the row's **⋮** menu. **Re-run**, also in the **⋮** menu, replaces that row's result. To keep a result for comparison, create a new analysis instead.
+> **Tip:** A new analysis takes the analysis type's name. To tell runs apart later, rename the row with **Rename** in its **⋮** menu. **Re-run**, also in the **⋮** menu, replaces that row's result. To keep a result for comparison, create a new analysis instead.
 
 ### Read the report
 
 The report opens on its **Posture** tab. The header reads *Analysis Results: Threat Report - E-commerce Platform*, with the time of the snapshot and a green **Fresh** marker.
 
-![The Threat Report Posture tab for E-commerce Platform. It reads "7 components · 4 boundaries" and shows live exposures of 26 Critical, 84 High, and 16 Medium, a coverage summary, 126 open and 0 dispositioned findings, and 5 boundary crossings carrying data or posture. Recreate, Export JSON, and Export HTML buttons are at the top right.](images/first-model/threat-report-posture.webp)
+![The Threat Report Posture tab for E-commerce Platform. It reads "7 components · 4 boundaries" and shows live exposures of 19 Critical, 74 High, 15 Medium, and 7 Low, a coverage summary, 115 open and 0 dispositioned findings, 5 boundary crossings carrying data or posture, and the first top residual risks. Recreate, Export JSON, and Export HTML buttons are at the top right.](images/first-model/threat-report-posture.webp)
 
 For this model, expect about seven components and four boundaries (the count includes the Default Boundary), a hundred or more open exposures spread across the Critical, High, Medium, and Low bands, and five boundary crossings. Your numbers may differ, depending on the module versions on your deployment.
 
@@ -380,9 +384,9 @@ You can save a model as a portable ZIP archive, for a backup, to share with a co
 
 ### Export a model
 
-1. Open the model dialog: click **Model settings** (4) in the editor, or click the settings icon on the model's tile in the Browser.
-2. Click **Export** (3, the download icon). The dialog saves the model and opens **Export Model**.
-3. Click the download button. Your browser saves `<model name>-export.zip`.
+1. In the Browser, click the settings icon on the model's tile. The model dialog opens. (Opened from the editor, the dialog has no **Export**.)
+2. Click **Export** in the title bar. The **Export model** dialog opens. With unsaved changes the button reads **Save and export**, and saves them first.
+3. Click **Export**. Your browser saves `<model name>-export.zip`.
 
 The archive holds the model as a set of JSON files:
 
@@ -407,13 +411,13 @@ This is the same split-file format the [Dethereal plugin](dethereal/README.md) f
 
 ### Import a model
 
-1. In the Browser, open the folder to import into. Click **New** and choose **Import model**.
-2. Click **Select File** and choose a `.zip` archive.
+1. In the Browser, open the folder to import into. Click **New** and choose **Import model**. The title of the dialog names the folder.
+2. Click **Choose file** and choose a `.zip` archive.
 3. Check the **Model name** field. It is filled in with the model's name from the archive. If the folder already holds a model with that name, the field suggests the next free one, such as *`<name> (2)`* or *`<name> (3)`*, and a hint under the field says why. Only models in the same folder count. If the folder's models can't be listed, the field keeps the archive's name, and the hint says the name couldn't be checked. You can type a different name, but the field can't be empty.
-4. Click the **Import** button at the bottom of the dialog. A progress bar steps through the eight stages of the import.
-5. When it finishes, a success message appears, the model shows up in the folder, and the button changes to **Close**.
+4. Click **Import**. A progress bar steps through the eight stages of the import, and the dialog stays open until it finishes.
+5. When the dialog says that the model is now in the folder, click **Open model** to open it in the editor, or **Close** to stay in the Browser.
 
-The archive itself is never changed. If the import hits problems it can work around, warnings appear beside the success message. If it hits a critical error, the error is shown in red and nothing is imported.
+The archive itself is never changed. If the import hits problems it can work around, the dialog lists them as warnings. If some parts could not be imported, it lists them in red and says that the model is there without them. If the import fails as a whole, it shows only the error, and **Import** can be clicked again.
 
 ---
 

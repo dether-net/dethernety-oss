@@ -2896,7 +2896,7 @@ type Query {
   matchMitreTechniques(input: MatchMitreTechniquesInput!): MatchMitreTechniquesResult!
     @authentication
 
-  "Paginated class catalogue with server-aggregated facet counts. Powers the class-picker side-sheet's browse-all path."
+  "Paginated class catalogue with server-aggregated facet counts. Powers the dialog that browses all classes."
   listClasses(input: ListClassesInput!): ListClassesResult!
     @authentication
 
