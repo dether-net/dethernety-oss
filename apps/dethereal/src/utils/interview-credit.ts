@@ -58,7 +58,7 @@ export function conceptCredit(
       for (const row of rowsOf(el)) {
         const v = held[row.field]
         if (!v || v.quarantined || !holds(row.yes_value, v) || !Object.hasOwn(now, row.field) || now[row.field] !== row.yes_value) continue
-        if (row === TRANSIT_CHOICE_ROW && connectionClaim(now) !== 'affirms') continue
+        if (row.field === TRANSIT_CHOICE_ROW.field && connectionClaim(now) !== 'affirms') continue
         out.add(row.concept)
       }
       return out

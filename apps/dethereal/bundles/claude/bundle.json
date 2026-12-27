@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "claude",
   "version": "0.12.1",
-  "generatedFrom": "f684fe71a6be64516c2f5dd1ad7ff9e0151b1ef2e09cac6ae1fdc8d115af7348",
-  "contentHash": "aa62d6752bf6429bced9a6f0258083dbdfdaf712a6215b09afe6967c0093bb0e",
+  "generatedFrom": "2169099e797cda83f16bc9d267198ba184edeab51a23ba24393ea0da3df28484",
+  "contentHash": "dbc0eff841bd33f36fc970deef9f62706367b9e54ddf4e80bd1a6e0ffc7cb791",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
@@ -243,7 +243,7 @@
     },
     {
       "path": "bundles/claude/skills/interview/interview.md",
-      "sha256": "e4888fdc224264b7490f4cdb8b42c913b02044294cddedcb89a6925704e9a61a"
+      "sha256": "31640538c2a161a39799c31c33aa21ac30c4e6d82b621efab2b8742c90752dbc"
     },
     {
       "path": "bundles/claude/skills/interview/secret-files.md",

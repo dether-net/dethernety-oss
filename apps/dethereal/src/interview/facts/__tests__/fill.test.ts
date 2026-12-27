@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { encryptionClaim, authenticationClaimed } from '../../../utils/lints.js'
 import { emptyRecord, validateRecord, type Fact, type InterviewRecord, type RecordValue } from '../../record/schema.js'
 import type { InterviewTx } from '../../record/transaction.js'
+import { attributeRel } from '../../changes/apply.js'
 import { groupId, signInCoverage } from '../groups.js'
 import { factModel } from '../model-view.js'
 import { applyFills, computeFills, conceptRowsOf, exceptedByFact, factFloorKey, readFillValue, toldEntries, type Fill } from '../fill.js'
@@ -37,8 +38,8 @@ const recordWith = (facts: Fact[], values: InterviewRecord['values'] = {}): Inte
 const none = () => false
 
 /** A transaction over files held in memory, as far as the fill uses one. */
-function memTx(files: Record<string, Record<string, unknown>>): InterviewTx & { text: (rel: string) => Record<string, unknown> } {
-  const disk = new Map(Object.entries(files).map(([id, attributes]) => [`attributes/components/${id}.json`, JSON.stringify({ elementId: id, attributes })]))
+function memTx(files: Record<string, Record<string, unknown>>, kind: 'component' | 'flow' = 'component'): InterviewTx & { text: (rel: string) => Record<string, unknown> } {
+  const disk = new Map(Object.entries(files).map(([id, attributes]) => [attributeRel(kind, id), JSON.stringify({ elementId: id, attributes })]))
   const staged = new Map<string, string>()
   return {
     stagedContent: (rel: string) => staged.get(rel),
@@ -333,6 +334,43 @@ describe('a flow class that asks the transit question as a choice', () => {
 
   it('fills the older class\'s boolean as before', () => {
     expect(fills('only over TLS')).toEqual([{ elementId: 'f4', kind: 'flow', key: 'flow_tls_encrypted', value: true, basis: 'fact', source: 'fact:f_1' }] satisfies Fill[])
+  })
+})
+
+describe('a mail flow, where the sender decides', () => {
+  const mailCls = cls('Mail Submission', 'Messaging Traffic')
+  const webCls = cls('HTTP/S Request', 'Application Traffic')
+  const asks = { fields: ['encryption_in_transit'], schema: { encryption_in_transit: { type: 'string', enum: ['none', 'optional', 'required', 'unknown'] } } }
+  const cache = {
+    templates: new Map([[mailCls.id, { name: mailCls.name, ...asks }], [webCls.id, { name: webCls.name, ...asks }]]),
+    modules: new Map([mailCls, webCls].map((c) => [c.id, { id: 'm', name: 'dethernety-general' }])),
+  }
+  // A mail flow and a web flow into the same server.
+  const withMail = shop({
+    components: [comp('mx', 'Mail server', 'PROCESS', cls('Email Server', 'Application Processing'))],
+    flows: [flow('mail', 'admin', 'mx', mailCls), flow('web', 'admin', 'mx', webCls)],
+  })
+  const said = (words: string) => recordWith([fact({ kind: 'transit', words, user_groups: undefined, enforcing_place: 'mx', confirmed: [{ elementId: 'mail', how: 'carried' }, { elementId: 'web', how: 'carried' }] })])
+  const fillsOf = (record: InterviewRecord) => computeFills(record, withMail, none, undefined, conceptRowsOf(withMail, cache))
+  const filled = (words: string) => [...fillsOf(said(words)).values()].map((f) => [f.elementId, f.key, f.value])
+
+  it('is not answered by "only over TLS" said of the receiving server; a web flow into it is', () => {
+    expect(filled('only over TLS')).toEqual([['web', 'encryption_in_transit', 'required']])
+  })
+
+  it('takes a stated absence as any flow does', () => {
+    expect(filled('no TLS')).toEqual([['mail', 'encryption_in_transit', 'none'], ['web', 'encryption_in_transit', 'none']])
+  })
+
+  it('clears a "required" an earlier fill wrote there, and leaves the web flow\'s', async () => {
+    const was: RecordValue = { basis: 'fact', source: 'fact:f_1', value: 'required', written_by_server: true }
+    const record = { ...said('only over TLS'), values: { mail: { encryption_in_transit: was }, web: { encryption_in_transit: was } } }
+    const tx = memTx({ mail: { encryption_in_transit: 'required' }, web: { encryption_in_transit: 'required' } }, 'flow')
+    const r = await applyFills(tx, record, withMail, fillsOf(record))
+    expect(r.cleared).toEqual([{ elementId: 'mail', kind: 'flow', key: 'encryption_in_transit', source: 'fact:f_1' }])
+    expect(tx.text(attributeRel('flow', 'mail')).encryption_in_transit).toBeNull()
+    expect(tx.text(attributeRel('flow', 'web')).encryption_in_transit).toBe('required')
+    expect(r.record.values.web!.encryption_in_transit).toEqual(was)
   })
 })
 

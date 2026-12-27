@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "opencode",
   "version": "0.12.1",
-  "generatedFrom": "f684fe71a6be64516c2f5dd1ad7ff9e0151b1ef2e09cac6ae1fdc8d115af7348",
-  "contentHash": "422dfda880512fa9282f4321b10f789390e8c931a9acb6c37cbbe628729f5336",
+  "generatedFrom": "2169099e797cda83f16bc9d267198ba184edeab51a23ba24393ea0da3df28484",
+  "contentHash": "da9e4300d58b3010b8c1ef45faa2ce73e9b929afc046f20a7f20bf7f6722d219",
   "files": [
     {
       "path": "bundles/opencode/agents/dethereal-enrichment-applier.md",
@@ -311,7 +311,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-interview/interview.md",
-      "sha256": "76e2c0a0240e0e668a37e9b6e42ab0721078be7b462b17cd8984d90f5b0cbbb0"
+      "sha256": "0785e14aa467bc109b99830ec587fdd82d6422aea4b52ec631ddf408eff58573"
     },
     {
       "path": "bundles/opencode/skills/dethereal-interview/secret-files.md",

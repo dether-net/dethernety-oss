@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CONCEPT_ROWS, CONCEPTS, TRANSIT_CHOICE_ROW, conceptRowsFor } from '../concept-rows.js'
+import { CONCEPT_ROWS, CONCEPTS, TRANSIT_ASKED_CLASSES, TRANSIT_ASKED_ROW, TRANSIT_CHOICE_ROW, conceptRowsFor } from '../concept-rows.js'
 import { DATA_CLASSES } from '../data-classes.js'
 import { FILLER_WORDS, GENERIC_PHRASES, MAX_FACT_WORDS, factCovers, normaliseFactWords } from '../types.js'
 
@@ -102,13 +102,23 @@ describe('the concept rows', () => {
       const choices = schema.encryption_in_transit?.enum
       if (!Array.isArray(choices)) continue
       expect(choices, key).toEqual(expect.arrayContaining([TRANSIT_CHOICE_ROW.yes_value, TRANSIT_CHOICE_ROW.no_value]))
-      expect(conceptRowsFor(key, { fields: Object.keys(schema), schema }), key).toContain(TRANSIT_CHOICE_ROW)
+      expect(conceptRowsFor(key, { fields: Object.keys(schema), schema }), key).toContain(TRANSIT_ASKED_CLASSES.has(key) ? TRANSIT_ASKED_ROW : TRANSIT_CHOICE_ROW)
     }
     // the rule itself, on a class of its own: a catalogue need not hold one for it to be checked
     const choice = (values: string[]) => ({ fields: ['encryption_in_transit'], schema: { encryption_in_transit: { type: 'string', enum: values } } })
     expect(conceptRowsFor('a-module/A Flow', choice(['none', 'optional', 'required', 'unknown']))).toEqual([TRANSIT_CHOICE_ROW])
     expect(conceptRowsFor('a-module/A Flow', choice(['optional', 'required']))).toEqual([])
     expect(conceptRowsFor('a-module/A Flow', { fields: ['encryption_in_transit'], schema: { encryption_in_transit: { type: 'string' } } })).toEqual([])
+    // a mail flow, a file share, and a class no one can name: the same values, and no words that answer it
+    expect(TRANSIT_ASKED_ROW).toEqual({ ...TRANSIT_CHOICE_ROW, fact: { kind: 'transit', phrases: [] } })
+    for (const key of [...TRANSIT_ASKED_CLASSES, null, undefined]) expect(conceptRowsFor(key, choice(['none', 'optional', 'required', 'unknown'])), String(key)).toEqual([TRANSIT_ASKED_ROW])
+  })
+
+  it('asks the transit question of every mail flow and of the file share the catalogue has', () => {
+    const asked = (word: RegExp) => readdirSync(path.join(MODULE, 'dataFlow'))
+      .map((slug) => `${moduleName}/${readJson('dataFlow', slug, 'class.json').name as string}`)
+      .filter((key) => word.test(key))
+    for (const key of [...asked(/\bmail\b/i), ...asked(/\bfile share\b/i)]) expect(TRANSIT_ASKED_CLASSES.has(key), key).toBe(true)
   })
 })
 

@@ -33,6 +33,22 @@ export const TRANSIT_CHOICE_ROW: ConceptRow = {
   fact: { kind: 'transit', phrases: TLS_OR_HTTPS_ONLY },
 }
 
+/**
+ * The same rule where no plain statement makes `required` true, so the question is asked; a stated absence still
+ * writes `none`.
+ */
+export const TRANSIT_ASKED_ROW: ConceptRow = { ...TRANSIT_CHOICE_ROW, fact: { kind: 'transit', phrases: [] } }
+
+/**
+ * The flow classes "only over TLS" does not answer. Mail: the sender decides, and the words are often said of the
+ * receiving server. A file share: they are often said of the file server's web page.
+ */
+export const TRANSIT_ASKED_CLASSES: ReadonlySet<string> = new Set([
+  'dethernety-general/File Share Access',
+  'dethernety-general/Mail Relay',
+  'dethernety-general/Mail Submission',
+])
+
 /** A class as its template gives it: the fields it declares and their schemas. */
 export interface RowTemplate {
   fields: readonly string[]
@@ -41,8 +57,8 @@ export interface RowTemplate {
 
 /**
  * The concept rows a class carries: the table's rows for it (`key`, its module and name) whose field the class still
- * declares, and the transit rule where its schema asks the transit question as a choice. With no template read, the
- * table's rows as they are.
+ * declares, and the transit rule where its schema asks the transit question as a choice. A class with no key may be one
+ * of `TRANSIT_ASKED_CLASSES`, so its question is asked too. With no template read, the table's rows as they are.
  */
 export function conceptRowsFor(key: string | null | undefined, template?: RowTemplate): readonly ConceptRow[] {
   const table = (key && CONCEPT_ROWS[key]) || []
@@ -50,7 +66,9 @@ export function conceptRowsFor(key: string | null | undefined, template?: RowTem
   const rows = table.filter((r) => template.fields.includes(r.field))
   const t = template.schema.encryption_in_transit
   const choices = t && typeof t === 'object' && Array.isArray((t as { enum?: unknown }).enum) ? (t as { enum: unknown[] }).enum : []
-  if (choices.includes('required') && choices.includes('none') && !rows.some((r) => r.field === TRANSIT_CHOICE_ROW.field)) rows.push(TRANSIT_CHOICE_ROW)
+  if (choices.includes('required') && choices.includes('none') && !rows.some((r) => r.field === TRANSIT_CHOICE_ROW.field)) {
+    rows.push(key && !TRANSIT_ASKED_CLASSES.has(key) ? TRANSIT_CHOICE_ROW : TRANSIT_ASKED_ROW)
+  }
   return rows
 }
 const KMS_ENCRYPTED = ['encrypted with kms']
