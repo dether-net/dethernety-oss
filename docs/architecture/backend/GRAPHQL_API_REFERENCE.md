@@ -2303,7 +2303,7 @@ the server's tier-5 results below client-computed tiers 1–4.
 
 ### listClasses
 
-Paginated class catalogue with server-aggregated facet counts. Powers the class-picker side-sheet's browse-all path.
+Paginated class catalogue with server-aggregated facet counts. Powers the dialog that browses all classes.
 
 **Returns:** `ListClassesResult!`
 

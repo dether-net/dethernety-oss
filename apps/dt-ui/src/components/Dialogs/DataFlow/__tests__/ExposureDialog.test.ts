@@ -45,6 +45,7 @@ interface Exposed {
   isDirty: boolean
   exposure: { name: string; description: string; score: number }
   selectedTechniqueMitreIds: string[]
+  selectedAtlasMitreIds: string[]
   snapshotInitialState: () => void
   initialState: { name: string; description: string; score: number; techniqueMitreIds: string[] }
 }
@@ -102,6 +103,59 @@ describe('ExposureDialog — save is never falsely blocked by an unhydrated cata
   })
 })
 
+describe('ExposureDialog — ATLAS techniques', () => {
+  const EXISTING = { name: 'X', description: '', score: 0, exploitedBy: [], exploitedByAtlas: [{ id: 'int-a1', atlas_id: 'AML.T0051' }] }
+  const hydrate = () => mocks.tech.hydrateCatalog.mockImplementation(async (kind: string) => {
+    if (kind === 'ATLAS_TECHNIQUE') {
+      mocks.tech.catalog.set(kind, [{ mitreId: 'AML.T0051', internalId: 'int-a1' }, { mitreId: 'AML.T0010', internalId: 'int-a2' }])
+    }
+  })
+
+  it('shows the ones the exposure has, and writes the full list once it changes', async () => {
+    mocks.flow.getExposure.mockResolvedValueOnce(EXISTING)
+    hydrate()
+    const w = mountDialog({ action: 'edit', exposureId: 'e1' })
+    await flushPromises()
+    expect(vm(w).selectedAtlasMitreIds).toEqual(['AML.T0051'])
+    expect(vm(w).isDirty).toBe(false)
+    vm(w).selectedAtlasMitreIds = ['AML.T0051', 'AML.T0010']
+    expect(vm(w).isDirty).toBe(true)
+    await vm(w).saveExposure()
+    expect(mocks.flow.updateExposure).toHaveBeenCalledWith(expect.objectContaining({ attackTechniqueIds: [], atlasTechniqueIds: ['int-a1', 'int-a2'] }))
+  })
+
+  it('writes an empty list when the last one is removed', async () => {
+    mocks.flow.getExposure.mockResolvedValueOnce(EXISTING)
+    hydrate()
+    const w = mountDialog({ action: 'edit', exposureId: 'e1' })
+    await flushPromises()
+    vm(w).selectedAtlasMitreIds = []
+    await vm(w).saveExposure()
+    expect(mocks.flow.updateExposure).toHaveBeenCalledWith(expect.objectContaining({ atlasTechniqueIds: [] }))
+  })
+
+  it('leaves unchanged ones alone, also where the ATLAS data cannot be read', async () => {
+    mocks.flow.getExposure.mockResolvedValueOnce(EXISTING)
+    const w = mountDialog({ action: 'edit', exposureId: 'e1' })
+    await flushPromises()
+    vm(w).exposure.score = 5
+    await vm(w).saveExposure()
+    expect(mocks.tech.hydrateCatalog).not.toHaveBeenCalledWith('ATLAS_TECHNIQUE')
+    expect(mocks.flow.updateExposure.mock.calls[0][0].atlasTechniqueIds).toBeUndefined()
+  })
+
+  it('are given to a new exposure, and one that cannot be looked up stops the save', async () => {
+    const w = mountDialog({ action: 'create' })
+    vm(w).exposure.name = 'Poisoned tool'
+    vm(w).selectedAtlasMitreIds = ['AML.T0010']
+    await vm(w).saveExposure()
+    expect(mocks.flow.createExposure).not.toHaveBeenCalled()
+    hydrate()
+    await vm(w).saveExposure()
+    expect(mocks.flow.createExposure).toHaveBeenCalledWith(expect.objectContaining({ atlasTechniqueIds: ['int-a2'] }))
+  })
+})
+
 describe('ExposureDialog — Score field dirty tracking', () => {
   it('flips isDirty on a score-only edit and snapshots score', () => {
     const wrapper = mountDialog({ action: 'create' })
@@ -115,5 +169,41 @@ describe('ExposureDialog — Score field dirty tracking', () => {
     vm(wrapper).snapshotInitialState()
     expect(vm(wrapper).initialState.score).toBe(5)
     expect(vm(wrapper).isDirty).toBe(false)
+  })
+})
+
+describe('ExposureDialog — its foot', () => {
+  it('waits for a name, and says so', async () => {
+    const w = mountDialog({ action: 'create' })
+    expect(w.text()).toContain('Give it a name to save it')
+    vm(w).exposure.name = 'Open bucket'
+    await flushPromises()
+    expect(w.text()).not.toContain('Give it a name to save it')
+  })
+
+  it('creates one exposure for two clicks', async () => {
+    let answer = (_: unknown) => {}
+    mocks.flow.createExposure.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+    const w = mountDialog({ action: 'create' })
+    vm(w).exposure.name = 'Open bucket'
+    const first = vm(w).saveExposure()
+    await flushPromises()
+    await vm(w).saveExposure()
+    answer({ id: 'e1' })
+    await first
+    expect(mocks.flow.createExposure).toHaveBeenCalledTimes(1)
+    expect(w.emitted('update:exposureCreated')).toHaveLength(1)
+  })
+
+  it('stays open and can be saved again after a save that failed', async () => {
+    mocks.flow.createExposure.mockRejectedValueOnce(new Error('down'))
+    const w = mountDialog({ action: 'create' })
+    vm(w).exposure.name = 'Open bucket'
+    await vm(w).saveExposure()
+    expect(w.emitted('update:showDialog')).toBeUndefined()
+    expect((w.vm as any).snackBar).toMatchObject({ show: true, color: 'error', message: 'Failed to create exposure' })
+    await vm(w).saveExposure()
+    expect(mocks.flow.createExposure).toHaveBeenCalledTimes(2)
+    expect(w.emitted('update:exposureCreated')).toHaveLength(1)
   })
 })

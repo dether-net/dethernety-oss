@@ -13,6 +13,7 @@
   import { useRoute } from 'vue-router'
   import ClassPicker from '@/components/DataFlow/ClassPicker/ClassPicker.vue'
   import ConfirmClassOrModelChangeDialog from '@/components/Dialogs/DataFlow/ConfirmClassOrModelChangeDialog.vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
   import { useFlowStore } from '@/stores/flowStore'
   import { useClassifyDataItemStore } from '@/stores/classifyDataItemStore'
 
@@ -105,27 +106,23 @@
   <v-dialog
     :aria-labelledby="titleId"
     max-width="560"
+    scrollable
     :model-value="store.show"
     :persistent="store.writing"
     @keydown.esc="requestClose"
     @update:model-value="(open: boolean) => { if (!open) requestClose() }"
   >
-    <v-card class="pa-0 ma-0 rounded-lg">
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 d-flex flex-row align-center" color="primary">
-          <v-icon class="mr-2" color="tertiary" icon="mdi-shape-outline" size="small" />
-          <span :id="titleId" class="classify-title text-body-large">{{ title }}</span>
-        </v-sheet>
-      </v-card-title>
-      <v-card-text class="pa-0 px-5 pt-5 ma-2">
+    <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+      <DialogBanner :close-disabled="store.writing" icon="mdi-shape-outline" :title="title" :title-id="titleId" @close="requestClose" />
+      <v-card-text class="px-4 py-3">
         <ClassPicker
           v-if="store.target"
+          class="classify-picker"
           class-label="DATA"
           :current-class-name="currentClassName"
           :disabled="store.writing"
           :element-description="store.target.description"
           :element-name="store.target.name"
-          label="Class"
           :model-id="store.target.modelId"
           :model-value="pickerValue"
           @commit-request="onCommitRequest"
@@ -136,7 +133,7 @@
           :class="['classify-message', 'text-body-medium', 'mt-3', 'mb-0', message.error ? 'text-error' : 'text-medium-emphasis']"
         >{{ message.text }}</p>
       </v-card-text>
-      <v-card-actions class="py-4 px-6 justify-end">
+      <v-card-actions class="px-4 py-2 border-t-thin justify-end">
         <v-btn class="classify-cancel" color="secondary" :disabled="store.writing" variant="text" @click="requestClose">Cancel</v-btn>
       </v-card-actions>
     </v-card>
@@ -149,3 +146,9 @@
     @commit-and-change="onConfirm"
   />
 </template>
+
+<style scoped>
+  .classify-picker {
+    height: min(360px, 55vh);
+  }
+</style>

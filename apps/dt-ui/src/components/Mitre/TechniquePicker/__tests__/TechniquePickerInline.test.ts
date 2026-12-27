@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, type DOMWrapper } from '@vue/test-utils'
 import { ref, nextTick } from 'vue'
 
 interface MockCandidate {
@@ -54,6 +54,7 @@ const stubs = {
       '<div class="v-text-field-wrapper"><input class="v-text-field" :value="modelValue" :disabled="disabled" @focus="$emit(\'focus\')" @blur="$emit(\'blur\')" @keydown="$emit(\'keydown\', $event)" @input="$emit(\'update:modelValue\', $event.target.value)" /></div>',
     props: ['modelValue', 'disabled', 'label', 'density', 'hideDetails', 'placeholder', 'prependInnerIcon', 'clearable'],
     emits: ['focus', 'blur', 'keydown', 'update:modelValue'],
+    methods: { focus() { (this as unknown as { $el: HTMLElement }).$el.querySelector('input')?.focus() } },
   },
   'v-menu': {
     template: '<div class="v-menu" v-if="modelValue"><slot /></div>',
@@ -232,4 +233,75 @@ describe('TechniquePickerInline — error state', () => {
     await nextTick()
     expect(wrapper.find('.retry-btn').attributes('color')).toBe('rgb(var(--v-theme-on-surface))')
   })
+})
+
+describe('focus back from the dialog that browses them all', () => {
+  const back = async () => {
+    const wrapper = mount(TechniquePickerInline, { props: baseProps, global: { stubs }, attachTo: document.body })
+    ;(wrapper.vm as unknown as { takeFocusBack: () => void }).takeFocusBack()
+    await nextTick()
+    return wrapper
+  }
+
+  it('is on the search, with its list closed', async () => {
+    const wrapper = await back()
+    expect(document.activeElement).toBe(wrapper.find('input').element)
+    expect(wrapper.find('.v-menu').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['a click', (input: DOMWrapper<Element>) => input.trigger('click')],
+    ['the down arrow', (input: DOMWrapper<Element>) => input.trigger('keydown', { key: 'ArrowDown' })],
+    ['typing', (input: DOMWrapper<Element>) => input.setValue('a')],
+  ])('opens the list again on %s', async (_how, act) => {
+    const wrapper = await back()
+    await act(wrapper.find('input'))
+    expect(wrapper.find('.v-menu').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('Enter in the search', () => {
+  const ENTRIES = [
+    { mitreId: 'T1190', name: 'Exploit Public-Facing Application' },
+    { mitreId: 'T1566', name: 'Phishing' },
+  ]
+  /** Types, presses the keys, and says what was picked. Enter must never reach the form around the search. */
+  const enter = async (typed: string, ...before: string[]) => {
+    storeState.catalog.set('ATTACK_TECHNIQUE', ENTRIES)
+    const wrapper = mountPicker()
+    const input = wrapper.find('input')
+    await input.setValue(typed)
+    for (const key of before) await input.trigger('keydown', { key })
+    const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })
+    input.element.dispatchEvent(event)
+    await nextTick()
+    expect(event.defaultPrevented).toBe(true)
+    return wrapper.emitted('commit-request')?.map(([picked]) => (picked as { mitreId: string }).mitreId)
+  }
+
+  it('picks the entry whose whole ID was typed', async () => {
+    expect(await enter('t1190')).toEqual(['T1190'])
+  })
+
+  it('picks the highlighted entry', async () => {
+    expect(await enter('phish', 'ArrowDown')).toEqual(['T1566'])
+  })
+
+  it('picks nothing for words with none highlighted, nor with the list closed', async () => {
+    expect(await enter('phish')).toBeUndefined()
+    expect(await enter('T1190', 'Escape')).toBeUndefined()
+  })
+})
+
+it('gives the dialog what was typed, but not a description put in for its meaning', async () => {
+  const wrapper = mountPicker()
+  const asked = () => wrapper.emitted('picker:browse-open')!.map(([payload]) => (payload as { search: string }).search)
+  await wrapper.find('input').setValue('phish')
+  await wrapper.find('.browse-all-footer').trigger('click')
+  await (wrapper.vm as unknown as { seedSearch: (text: string) => Promise<void> }).seedSearch('Mail that lures people to a page')
+  await nextTick()
+  await wrapper.find('.browse-all-footer').trigger('click')
+  expect(asked()).toEqual(['phish', ''])
 })

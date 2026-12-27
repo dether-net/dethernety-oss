@@ -31,16 +31,22 @@ export const PHASE_LABELS: Record<AnalysisPhase, string> = {
   failed: 'Failed',
 }
 
-/**
- * Vuetify colour for the status chip (empty string = default/neutral). Doubles
- * as the Paused row-highlight (warning) and the Failed accent (error).
- */
+/** Vuetify colour of the status mark (empty string = neutral); done is neutral, since green would read as "safe". */
 export const PHASE_COLOR: Record<AnalysisPhase, string> = {
   ready: '',
-  working: 'info',
+  working: 'secondary',
   paused: 'warning',
-  done: 'success',
+  done: '',
   failed: 'error',
+}
+
+/** The icon of the status mark. */
+export const PHASE_ICON: Record<AnalysisPhase, string> = {
+  ready: 'mdi-circle-outline',
+  working: 'mdi-progress-clock',
+  paused: 'mdi-pause-circle-outline',
+  done: 'mdi-check',
+  failed: 'mdi-alert-circle-outline',
 }
 
 /** The five forward actions a row's primary button can perform. */
@@ -50,7 +56,7 @@ export interface PhasePrimary {
   label: string
   icon: string
   action: PrimaryAction
-  /** Mutating actions (Run/Retry) render filled and get optimistic on-click feedback;
+  /** Mutating actions (Run/Retry) render outlined and get optimistic on-click feedback;
    *  navigating actions (View/Answer) render as low-weight text buttons. */
   mutate: boolean
 }

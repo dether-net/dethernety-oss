@@ -21,7 +21,7 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('@/components/Dialogs/DataFlow/DataDialog.vue', () => ({ default: { name: 'DataDialog', render: () => null } }))
 vi.mock('@/components/Dialogs/Control/ControlDialog.vue', () => ({ default: { name: 'ControlDialog', render: () => null } }))
-vi.mock('@/components/Dialogs/Browser/ContentSelectDialog.vue', () => ({ default: { name: 'ContentSelectDialog', render: () => null } }))
+vi.mock('@/components/Dialogs/Browser/ContentChooserDialog.vue', () => ({ default: { name: 'ContentChooserDialog', render: () => null } }))
 
 import SettingsDataTab from '../SettingsTabs/SettingsDataTab.vue'
 import SettingsControlsTab from '../SettingsTabs/SettingsControlsTab.vue'

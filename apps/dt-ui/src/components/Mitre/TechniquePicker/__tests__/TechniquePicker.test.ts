@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
 
 vi.mock('@/stores/techniqueSuggestionsStore', () => ({
@@ -27,6 +27,7 @@ vi.mock('@/composables/useRecentTechniques', () => ({
   useRecentTechniques: () => ({ recent: ref([]), push: vi.fn(), clear: vi.fn() }),
 }))
 
+const focusSpy = vi.fn()
 const inlineSeedSpy = vi.fn<(text: string) => Promise<void>>(async () => {})
 
 vi.mock('../TechniquePickerInline.vue', () => ({
@@ -34,9 +35,9 @@ vi.mock('../TechniquePickerInline.vue', () => ({
     name: 'TechniquePickerInline',
     template: '<div class="picker-inline-stub" />',
     props: ['kind', 'selectedMitreIds', 'modelId', 'disabled', 'label'],
-    emits: ['commit-request', 'picker:focus', 'picker:blur', 'picker:sheet-open'],
+    emits: ['commit-request', 'picker:focus', 'picker:blur', 'picker:browse-open'],
     setup(_: unknown, { expose }: { expose: (api: Record<string, unknown>) => void }) {
-      expose({ seedSearch: inlineSeedSpy })
+      expose({ seedSearch: inlineSeedSpy, takeFocusBack: focusSpy })
       return {}
     },
   },
@@ -46,12 +47,12 @@ vi.mock('../TechniquePickerChips.vue', () => ({
   default: { name: 'TechniquePickerChips', template: '<div />', props: ['mitreIds', 'kind', 'nameById', 'disabled'] },
 }))
 
-vi.mock('../TechniquePickerSheet.vue', () => ({
+vi.mock('../TechniqueChooserDialog.vue', () => ({
   default: {
-    name: 'TechniquePickerSheet',
+    name: 'TechniqueChooserDialog',
     template: '<div />',
-    props: ['modelValue', 'kind', 'initialSearch', 'selectedMitreIds'],
-    emits: ['update:modelValue', 'commit-request'],
+    props: ['kind', 'initialSearch', 'selectedMitreIds', 'returnFocus'],
+    emits: ['close', 'commit-request', 'remove-request'],
   },
 }))
 
@@ -80,5 +81,27 @@ describe('TechniquePicker — seedSearch wrapper', () => {
     await exposed.seedSearch('phishing email with malicious attachment')
     expect(inlineSeedSpy).toHaveBeenCalledTimes(1)
     expect(inlineSeedSpy).toHaveBeenCalledWith('phishing email with malicious attachment')
+  })
+})
+
+describe('TechniquePicker — the dialog with all entries', () => {
+  it('opens on the typed text, stays open as entries are added, and gives focus back to the search once closed', async () => {
+    const wrapper = mount(TechniquePicker, { props: baseProps })
+    const chooser = () => wrapper.findComponent({ name: 'TechniqueChooserDialog' })
+    expect(chooser().exists()).toBe(false)
+    wrapper.findComponent({ name: 'TechniquePickerInline' }).vm.$emit('picker:browse-open', { search: 'phish' })
+    await flushPromises()
+    expect(chooser().props()).toMatchObject({ kind: 'ATTACK_TECHNIQUE', initialSearch: 'phish', selectedMitreIds: [] })
+    chooser().vm.$emit('commit-request', { mitreId: 'T1566', name: 'Phishing', tactic: 'Initial Access' })
+    await flushPromises()
+    expect(wrapper.emitted('update:modelValue')).toEqual([[['T1566']]])
+    expect(chooser().exists()).toBe(true)
+    await wrapper.setProps({ modelValue: ['T1566', 'T1003'] })
+    chooser().vm.$emit('remove-request', 'T1566')
+    expect(wrapper.emitted('update:modelValue')!.at(-1)).toEqual([['T1003']])
+    chooser().vm.$emit('close')
+    await flushPromises()
+    expect(chooser().exists()).toBe(false)
+    expect(focusSpy).toHaveBeenCalledOnce()
   })
 })

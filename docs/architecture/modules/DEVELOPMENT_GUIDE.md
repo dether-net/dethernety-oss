@@ -408,7 +408,7 @@ Two `options` in a data flow class's `uischema` tell the editor which questions 
 - **Scopes and values.** Scope each control to a top-level property (`#/properties/<key>`) that is a string with a list of values: `enum`, or `oneOf` with titles. Answers of any other kind are neither shown nor copied.
 - **Follow-up questions.** Put a `rule` on the control, or on a layout around it. An answer whose control is hidden by either is neither shown nor copied.
 - **Same keys across classes.** An answer is copied to a flow of another class only when that class's block has the same key and value.
-- **Findings.** Set the exposure's `question_key` to the property's key. The editor then shows the finding with the flow under a holding, and the finding's **Open the connection answers**, among the flow's exposures, opens that question in the form.
+- **Findings.** Set the exposure's `question_key` to the property's key. The editor then shows the finding with the flow under a holding, and the finding's **Open the connection answers**, among the flow's exposures, opens that question in the flow's attributes dialog.
 - **The class's own layout only.** The category of a [contributed field](#contributing-fields-to-other-modules-classes) is served without its `options`, so it cannot be the block.
 
 How the editor uses them is in [Element Settings Window → A flow's connection answers](../frontend/LLD/SETTINGS_WINDOW.md#a-flows-connection-answers).

@@ -9,9 +9,8 @@ import { vuetifyStubs } from '@/components/DataFlow/__tests__/linkValuesHarness'
  * file has none rather than closing as if all were well.
  */
 
-const { exportModelToSplit } = vi.hoisted(() => ({ exportModelToSplit: vi.fn() }))
-vi.mock('@dethernety/dt-core', () => ({ DtExportSplit: class { exportModelToSplit = exportModelToSplit } }))
-vi.mock('@/plugins/apolloComposable', () => ({ useApolloClient: () => ({ client: {} }) }))
+const { exportModel } = vi.hoisted(() => ({ exportModel: vi.fn() }))
+vi.mock('@/stores/modelsStore', () => ({ useModelsStore: () => ({ exportModel }) }))
 vi.mock('@/utils/modelZipUtils', () => ({ splitModelToZip: () => new Uint8Array([1, 2, 3]) }))
 
 import ExportModelDialog from '../ExportModelDialog.vue'
@@ -27,7 +26,7 @@ const exportNow = async () => {
     global: { components: vuetifyStubs },
     attachTo: document.body,
   })
-  await wrapper.find('[icon="mdi-download-outline"]').trigger('click')
+  await wrapper.find('.dialog-foot-main').trigger('click')
   await flushPromises()
   return wrapper
 }
@@ -47,7 +46,7 @@ afterEach(() => {
 
 describe('exporting a model', () => {
   it('downloads the file and closes when everything was read', async () => {
-    exportModelToSplit.mockResolvedValue(splitModel())
+    exportModel.mockResolvedValue(splitModel())
     const w = await exportNow()
     expect(clicked).toHaveBeenCalledTimes(1)
     expect(w.emitted('update:show')).toEqual([[false]])
@@ -55,7 +54,7 @@ describe('exporting a model', () => {
   })
 
   it('downloads the file, stays open and says it has no holding details when they could not be read', async () => {
-    exportModelToSplit.mockResolvedValue(splitModel({ linkValuesOmitted: true }))
+    exportModel.mockResolvedValue(splitModel({ linkValuesOmitted: true }))
     const w = await exportNow()
     expect(clicked).toHaveBeenCalledTimes(1)
     expect(w.emitted('update:show')).toBeUndefined()

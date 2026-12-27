@@ -1,272 +1,437 @@
 // @vitest-environment happy-dom
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
-import type { EffectiveZone } from '@/utils/effectiveZone'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
 
-// Forest: Datacenter (declared) ─ App tier (inherits) ; Lonely (default) ; Edge (default) ─ Edge pod (default).
-// Edge has an unclassified descendant → smart-expand should open it; Datacenter's only child is classified →
-// smart-expand should fold it.
-const NODES: any[] = [
-  { id: 'b1', type: 'BOUNDARY', data: { label: 'Datacenter', zone: 'INTERNAL', planes: [], conduits: [{ peerId: 'x', direction: 'OUTBOUND' }] } },
-  { id: 'b2', type: 'BOUNDARY', parentId: 'b1', data: { label: 'App tier', zone: null, planes: ['WORKLOAD'] } },
-  { id: 'b3', type: 'BOUNDARY', data: { label: 'Lonely', zone: null } },
-  { id: 'b4', type: 'BOUNDARY', data: { label: 'Edge', zone: null } },
-  { id: 'b5', type: 'BOUNDARY', parentId: 'b4', data: { label: 'Edge pod', zone: null } },
-]
-const EZ: Record<string, EffectiveZone> = {
-  b1: { zone: 'INTERNAL', source: 'declared' },
-  b2: { zone: 'INTERNAL', source: 'inherited', from: 'b1' },
-  b3: { zone: 'INTERNAL', source: 'default' },
-  b4: { zone: 'INTERNAL', source: 'default' },
-  b5: { zone: 'INTERNAL', source: 'default' },
-}
+// Datacenter (its own zone) ─ App tier (inherits) ─ App pod (inherits) ; Lonely (not set) ; Edge (not set) ─ Edge pod
+// (not set). The zones are resolved by the real rules, over a store that saves into its own nodes.
+const { state } = vi.hoisted(() => ({ state: { store: null as any } }))
+vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => state.store }))
 
-const updateNode = vi.fn().mockResolvedValue(true)
-
-vi.mock('@/stores/flowStore', () => ({
-  useFlowStore: () => ({
-    allBoundaries: () => NODES,
-    defaultBoundaryId: '',
-    effectiveZone: (id: string) => EZ[id],
-    boundaryById: (id: string) => NODES.find(n => n.id === id) ?? null,
-    isOperationLoading: () => false,
-    updateNode,
-  }),
-}))
-
+import { resolveEffectiveZone } from '@/utils/effectiveZone'
 import BoundaryZoningOverview from '../BoundaryZoningOverview.vue'
 
-// VDataTable stub: render the #top slot + each row's #item.name/#item.zone/#item.role slots so the inline
-// editor, the twisty, the roll-up badge and the resolution caption are reachable. Selection is driven via
-// $emit('update:modelValue', ids).
-const VDataTable = {
-  name: 'VDataTable',
-  props: ['items', 'modelValue', 'headers'],
-  emits: ['update:modelValue'],
-  template: `
-    <div class="vdt">
-      <div class="vdt-top"><slot name="top" /></div>
-      <div v-for="item in items" :key="item.id" class="vdt-row" :data-id="item.id">
-        <slot name="item.name" :item="item" />
-        <slot name="item.zone" :item="item" />
-        <slot name="item.role" :item="item" />
-      </div>
-    </div>`,
-}
-const VSelect = {
-  name: 'VSelect',
-  props: ['modelValue', 'items', 'placeholder', 'loading'],
-  emits: ['update:modelValue'],
-  template: '<div class="vsel" />',
-}
-const VSwitch = {
-  name: 'VSwitch',
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  template: '<div class="vsw" />',
-}
-const VMenu = { template: '<div class="vmenu"><slot name="activator" :props="{}" /><slot /></div>' }
-const VListItem = {
-  name: 'VListItem',
-  props: ['title', 'subtitle'],
-  emits: ['click'],
-  template: '<div class="vli" :data-title="title" @click="$emit(\'click\')">{{ title }}</div>',
-}
-const passthrough = (cls: string) => ({ template: `<div class="${cls}"><slot /></div>` })
+const boundary = (id: string, label: string, data: object = {}, parentId?: string) =>
+  ({ id, type: 'BOUNDARY', parentId, data: { label, zone: null, planes: [], ...data } })
 
+const makeStore = () => {
+  const store: any = reactive({
+    defaultBoundaryId: 'root',
+    root: { id: 'root', type: 'BOUNDARY', data: { label: 'Root', zone: null } },
+    nodes: [
+      boundary('b1', 'Datacenter', { zone: 'INTERNAL', conduits: [{ peerId: 'x', direction: 'OUTBOUND' }] }),
+      boundary('b2', 'App tier', { planes: ['WORKLOAD'] }, 'b1'),
+      boundary('b6', 'App pod', {}, 'b2'),
+      boundary('b3', 'Lonely'),
+      boundary('b4', 'Edge'),
+      boundary('b5', 'Edge pod', {}, 'b4'),
+    ],
+    allBoundaries: () => store.nodes,
+    boundaryById: (id: string) => (id === 'root' ? store.root : store.nodes.find((n: any) => n.id === id)),
+    effectiveZone: (id: string) => resolveEffectiveZone(id, store.boundaryById, 'root'),
+    failing: [] as string[],
+    updateNode: vi.fn(async ({ nodeId, updates }: any) => {
+      if (store.failing.includes(nodeId)) return false
+      store.nodes = store.nodes.map((n: any) => (n.id === nodeId ? { ...n, data: { ...n.data, ...updates.data } } : n))
+      return true
+    }),
+  })
+  return store
+}
+
+const box = { template: '<div><slot /></div>' }
 const stubs = {
-  VDialog: passthrough('vdialog'),
-  VCard: passthrough('vcard'),
-  VCardTitle: passthrough('vct'),
-  VCardText: passthrough('vcx'),
-  VSheet: passthrough('vsheet'),
-  VDataTable,
-  VSelect,
-  VSwitch,
-  VMenu,
-  VList: passthrough('vlist'),
-  VListItem,
-  VListSubheader: passthrough('vlsh'),
-  VChip: passthrough('vchip'),
-  VBtn: { props: ['loading'], emits: ['click'], template: '<button class="vbtn" @click="$emit(\'click\')"><slot /></button>' },
-  VDivider: { template: '<hr />' },
-  VIcon: { template: '<i />' },
-  VSpacer: { template: '<span />' },
-  VSnackbar: { template: '<div class="vsnack"><slot /><slot name="actions" /></div>' },
+  VDialog: { name: 'VDialog', props: ['persistent'], template: '<div><slot /></div>' },
+  VCard: box,
+  VTable: { template: '<table><slot /></table>' },
+  VSelect: {
+    name: 'VSelect',
+    props: ['modelValue', 'items', 'disabled'],
+    emits: ['update:modelValue'],
+    template: '<div class="vsel"><slot name="selection" :item="items.find(i => i.value === modelValue)" /></div>',
+  },
+  VCheckboxBtn: {
+    name: 'VCheckboxBtn',
+    props: ['modelValue', 'indeterminate'],
+    emits: ['update:modelValue'],
+    template: '<input type="checkbox" :checked="modelValue" @click="$emit(\'update:modelValue\', !modelValue)" />',
+  },
+  VMenu: { template: '<div><slot name="activator" :props="{}" /><slot /></div>' },
+  VList: box,
+  VListItem: { props: ['title'], template: '<div class="choice">{{ title }}</div>' },
+  VListSubheader: box,
+  VSpacer: true,
+  VIcon: true,
+  VSheet: box,
+  VBtn: { props: ['disabled'], template: '<button :disabled="disabled"><slot /></button>' },
+  ChannelDialog: {
+    name: 'ChannelDialog',
+    props: ['currentBoundaryId', 'existingConduits', 'showApproved', 'zoneOf', 'roleOf'],
+    emits: ['add', 'remove', 'close'],
+    template: '<div class="channels" />',
+  },
+  UnsavedChangesPrompt: {
+    name: 'UnsavedChangesPrompt',
+    props: ['show', 'detail', 'saving'],
+    emits: ['discard', 'keep-editing', 'save-and-close'],
+    template: '<div class="prompt" />',
+  },
 }
 
-const mountOverview = () =>
-  mount(BoundaryZoningOverview, { props: { modelValue: true }, global: { stubs } })
+const mountOverview = () => mount(BoundaryZoningOverview, { global: { stubs } })
+type Overview = ReturnType<typeof mountOverview>
 
-const rowFor = (wrapper: any, id: string) => wrapper.find(`.vdt-row[data-id="${id}"]`)
-const rowIds = (wrapper: any) => wrapper.findAll('.vdt-row').map((r: any) => r.attributes('data-id'))
-const btnByText = (wrapper: any, text: string) => wrapper.findAll('.vbtn').find((b: any) => b.text().includes(text))!
-const clickBtn = async (wrapper: any, text: string) => {
-  await btnByText(wrapper, text).trigger('click')
-  await wrapper.vm.$nextTick()
-}
+const row = (w: Overview, id: string) => w.find(`tr[data-id="${id}"]`)
+const shown = (w: Overview) => w.findAll('tr[data-id]').map(r => r.attributes('data-id'))
+const cell = (w: Overview, id: string, at: number) => row(w, id).findAll('td')[at].text()
+const zoneField = (w: Overview, id: string) => row(w, id).findAllComponents({ name: 'VSelect' })[0]
+const roleField = (w: Overview, id: string) => row(w, id).findAllComponents({ name: 'VSelect' })[1]
+const setZone = (w: Overview, id: string, zone: string) => zoneField(w, id).vm.$emit('update:modelValue', zone)
+const tick = (w: Overview, id: string) => row(w, id).find('input').trigger('click')
+const segment = (w: Overview, text: string) => w.findAll('.seg button').find(b => b.text().startsWith(text))!
+const choose = (w: Overview, title: string) => w.findAll('.choice').find(c => c.text() === title)!.trigger('click')
+const saveButton = (w: Overview) => w.find('.dialog-foot-main')
+const prompt = (w: Overview) => w.findComponent({ name: 'UnsavedChangesPrompt' })
+const hint = (w: Overview) => w.find('.dialog-foot-hint').text()
 
 beforeEach(() => {
-  updateNode.mockClear()
+  state.store = makeStore()
 })
 
-describe('BoundaryZoningOverview — tree + smart expansion', () => {
-  it('smart-expands branches with an unclassified descendant and folds fully-classified branches', () => {
-    const wrapper = mountOverview()
-    // Edge (b4) has an unclassified child (b5) → expanded → b5 visible. Datacenter (b1) only has a classified
-    // child (b2) → folded → b2 hidden.
-    expect(rowIds(wrapper)).toEqual(['b1', 'b3', 'b4', 'b5'])
-    expect(rowFor(wrapper, 'b2').exists()).toBe(false)
-    // twisty aria-expanded reflects state
-    expect(rowFor(wrapper, 'b4').find('.twisty-btn').attributes('aria-expanded')).toBe('true')
-    expect(rowFor(wrapper, 'b1').find('.twisty-btn').attributes('aria-expanded')).toBe('false')
+describe('BoundaryZoningOverview — the rows', () => {
+  it('shows every boundary under its parent, unfolded, with no fold button on one without children', () => {
+    const w = mountOverview()
+    expect(shown(w)).toEqual(['b1', 'b2', 'b6', 'b3', 'b4', 'b5'])
+    expect(row(w, 'b1').find('.zoning-name').attributes('style')).toContain('0px')
+    expect(row(w, 'b6').find('.zoning-name').attributes('style')).toContain('44px')
+    expect(row(w, 'b1').find('button.zoning-twisty').attributes('aria-expanded')).toBe('true')
+    expect(row(w, 'b3').find('button.zoning-twisty').exists()).toBe(false)
   })
 
-  it('indents child name-cell content by depth (parents on a straight edge)', () => {
-    const wrapper = mountOverview()
-    expect(rowFor(wrapper, 'b4').find('.name-cell').attributes('style')).toContain('padding-left: 0px')
-    expect(rowFor(wrapper, 'b5').find('.name-cell').attributes('style')).toContain('padding-left: 20px')
+  it('names each zone in full and where it comes from', () => {
+    const w = mountOverview()
+    expect(cell(w, 'b1', 2)).toBe('Internal')
+    expect(cell(w, 'b1', 3)).toBe('This boundary')
+    expect(cell(w, 'b6', 3)).toBe('Inherited from Datacenter')
+    expect(cell(w, 'b3', 3)).toBe('Not set, read as Internal')
+    expect(cell(w, 'b2', 4)).toBe('Workload')
+    expect(cell(w, 'b1', 5)).toBe('1')
+    expect(cell(w, 'b2', 5)).toBe('Add')
   })
 
-  it('renders every boundary with the right resolution caption once expanded', async () => {
-    const wrapper = mountOverview()
-    await clickBtn(wrapper, 'Expand all')
-    expect(wrapper.findAll('.vdt-row')).toHaveLength(5)
-    expect(rowFor(wrapper, 'b1').text()).toContain('Declared')
-    expect(rowFor(wrapper, 'b2').text()).toContain('Inherited from Datacenter')
-    expect(rowFor(wrapper, 'b3').text()).toContain('Unset → default Internal')
+  it('folds a parent, and says how many boundaries without a zone that hides', async () => {
+    const w = mountOverview()
+    await row(w, 'b4').find('button.zoning-twisty').trigger('click')
+    expect(shown(w)).toEqual(['b1', 'b2', 'b6', 'b3', 'b4'])
+    expect(row(w, 'b4').find('.zoning-unset-inside').text()).toBe('1 not set inside')
+    await row(w, 'b1').find('button.zoning-twisty').trigger('click')
+    expect(row(w, 'b1').find('.zoning-unset-inside').exists()).toBe(false)
   })
 
-  it('counts unclassified (source === default) boundaries', () => {
-    const wrapper = mountOverview()
-    expect(wrapper.find('.unclassified-chip').text()).toContain('3 unclassified')
+  it('lists flat what is not set, or what the search finds', async () => {
+    const w = mountOverview()
+    expect(w.findAll('.seg button').map(b => b.text())).toEqual(['All · 6', 'Not set · 3'])
+    await segment(w, 'Not set').trigger('click')
+    expect(shown(w)).toEqual(['b3', 'b4', 'b5'])
+    expect(row(w, 'b4').find('.zoning-twisty').exists()).toBe(false)
+    await w.find('input[type="search"]').setValue('POD')
+    expect(shown(w)).toEqual(['b5'])
+    await segment(w, 'All').trigger('click')
+    expect(shown(w)).toEqual(['b6', 'b5'])
+    await w.find('input[type="search"]').setValue('nothing like it')
+    expect(w.text()).toContain('No boundary matches the search.')
   })
 
-  it('highlights the unclassified row name', () => {
-    const wrapper = mountOverview()
-    expect(rowFor(wrapper, 'b3').find('.unclassified-name').exists()).toBe(true)
-    expect(rowFor(wrapper, 'b1').find('.unclassified-name').exists()).toBe(false)
-  })
-})
-
-describe('BoundaryZoningOverview — roll-up badge & expand/collapse all (constraint A/C)', () => {
-  it('a collapsed parent surfaces a ⚠ N unclassified roll-up badge (none while expanded)', async () => {
-    const wrapper = mountOverview()
-    // b4 starts expanded (smart) → no badge, child visible.
-    expect(rowFor(wrapper, 'b4').find('.rollup-unclassified').exists()).toBe(false)
-    expect(rowFor(wrapper, 'b5').exists()).toBe(true)
-    // collapse b4 → its hidden unclassified descendant rolls up as a text badge.
-    await rowFor(wrapper, 'b4').find('.twisty-btn').trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(rowFor(wrapper, 'b5').exists()).toBe(false)
-    expect(rowFor(wrapper, 'b4').find('.rollup-unclassified').text()).toContain('1 unclassified')
-  })
-
-  it('collapse all shows only roots; expand all shows the whole tree', async () => {
-    const wrapper = mountOverview()
-    await clickBtn(wrapper, 'Collapse all')
-    expect(rowIds(wrapper)).toEqual(['b1', 'b3', 'b4'])
-    await clickBtn(wrapper, 'Expand all')
-    expect(rowIds(wrapper)).toEqual(['b1', 'b2', 'b3', 'b4', 'b5'])
-  })
-
-  it('toggles a parent when its whole name cell is clicked (bigger target than the twisty)', async () => {
-    const wrapper = mountOverview()
-    // b4 starts expanded (smart) → child b5 visible. Click the name cell (not the twisty) → collapse.
-    expect(rowFor(wrapper, 'b5').exists()).toBe(true)
-    expect(rowFor(wrapper, 'b4').find('.name-cell').classes()).toContain('name-cell--expandable')
-    await rowFor(wrapper, 'b4').find('.name-cell').trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(rowFor(wrapper, 'b5').exists()).toBe(false)
-    // and back open
-    await rowFor(wrapper, 'b4').find('.name-cell').trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(rowFor(wrapper, 'b5').exists()).toBe(true)
-  })
-})
-
-describe('BoundaryZoningOverview — inline edit', () => {
-  it('persists a single zone change via updateNode({ data: { zone } })', async () => {
-    const wrapper = mountOverview()
-    await clickBtn(wrapper, 'Expand all') // make the inherited child b2 visible
-    const sel = rowFor(wrapper, 'b2').findComponent(VSelect)
-    sel.vm.$emit('update:modelValue', 'RESTRICTED')
-    await wrapper.vm.$nextTick()
-    expect(updateNode).toHaveBeenCalledWith({ nodeId: 'b2', updates: { data: { zone: 'RESTRICTED' } } })
-  })
-
-  it('shows the ghost placeholder only when no zone is declared on the row', () => {
-    const wrapper = mountOverview()
-    expect(rowFor(wrapper, 'b1').findComponent(VSelect).props('placeholder')).toBeUndefined() // declared
-    expect(rowFor(wrapper, 'b3').findComponent(VSelect).props('placeholder')).toBe('Internal') // default ghost
-  })
-})
-
-describe('BoundaryZoningOverview — bulk set, filter & per-row selection (constraint B)', () => {
-  it('sets the chosen zone on every selected boundary (one updateNode per id)', async () => {
-    const wrapper = mountOverview()
-    wrapper.findComponent(VDataTable).vm.$emit('update:modelValue', ['b3', 'b4'])
-    await wrapper.vm.$nextTick()
-    const restricted = wrapper.findAll('.vli').find(li => li.attributes('data-title') === 'Restricted')!
-    await restricted.trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(updateNode).toHaveBeenCalledTimes(2)
-    expect(updateNode).toHaveBeenCalledWith({ nodeId: 'b3', updates: { data: { zone: 'RESTRICTED' } } })
-    expect(updateNode).toHaveBeenCalledWith({ nodeId: 'b4', updates: { data: { zone: 'RESTRICTED' } } })
-  })
-
-  it('selecting a parent does NOT pull in its children (per-row selection only)', async () => {
-    const wrapper = mountOverview()
-    // b4 has a child b5; selecting just b4 must keep the count at 1.
-    wrapper.findComponent(VDataTable).vm.$emit('update:modelValue', ['b4'])
-    await wrapper.vm.$nextTick()
-    expect(btnByText(wrapper, 'Set zone for').text()).toContain('1 selected')
-  })
-
-  it('surfaces selected rows hidden by a collapse in the bulk button (no opaque off-screen writes)', async () => {
-    const wrapper = mountOverview()
-    // Select the child b5 (visible — b4 starts expanded), then collapse its parent b4.
-    wrapper.findComponent(VDataTable).vm.$emit('update:modelValue', ['b5'])
-    await wrapper.vm.$nextTick()
-    expect(btnByText(wrapper, 'Set zone for').text()).not.toContain('hidden')
-    await rowFor(wrapper, 'b4').find('.twisty-btn').trigger('click') // collapse b4 → b5 hidden but still selected
-    await wrapper.vm.$nextTick()
-    expect(btnByText(wrapper, 'Set zone for').text()).toContain('1 hidden by collapse')
-  })
-
-  it('"Clear (inherit)" bulk-sets zone to null', async () => {
-    const wrapper = mountOverview()
-    wrapper.findComponent(VDataTable).vm.$emit('update:modelValue', ['b1'])
-    await wrapper.vm.$nextTick()
-    const clear = wrapper.findAll('.vli').find(li => li.attributes('data-title') === 'Clear (inherit)')!
-    await clear.trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(updateNode).toHaveBeenCalledWith({ nodeId: 'b1', updates: { data: { zone: null } } })
-  })
-
-  it('offers Undo after a successful bulk set, replaying the prior declared zones', async () => {
-    const wrapper = mountOverview()
-    wrapper.findComponent(VDataTable).vm.$emit('update:modelValue', ['b3', 'b4'])
-    await wrapper.vm.$nextTick()
-    const restricted = wrapper.findAll('.vli').find(li => li.attributes('data-title') === 'Restricted')!
-    await restricted.trigger('click')
+  it('says so when every boundary has a zone, and when there is none', async () => {
+    state.store.root.data.zone = 'INTERNAL'
+    const w = mountOverview()
+    await segment(w, 'Not set').trigger('click')
+    expect(w.text()).toContain('Every boundary has a zone, its own or an inherited one.')
+    state.store.nodes = []
     await flushPromises()
-    updateNode.mockClear()
-    const undo = wrapper.findAll('.vbtn').find(b => b.text() === 'Undo')!
-    expect(undo).toBeTruthy()
-    await undo.trigger('click')
+    expect(w.text()).toContain('This model has no boundaries yet.')
+  })
+})
+
+describe('BoundaryZoningOverview — the edits', () => {
+  it('stores nothing before Save, and shows at once what the boundaries inside inherit', async () => {
+    const w = mountOverview()
+    expect(saveButton(w).attributes('disabled')).toBeDefined()
+    expect(hint(w)).toBe('No changes to save')
+    setZone(w, 'b1', 'RESTRICTED')
     await flushPromises()
-    expect(updateNode).toHaveBeenCalledWith({ nodeId: 'b3', updates: { data: { zone: null } } })
-    expect(updateNode).toHaveBeenCalledWith({ nodeId: 'b4', updates: { data: { zone: null } } })
+    expect(cell(w, 'b2', 2)).toBe('Restricted')
+    expect(cell(w, 'b6', 2)).toBe('Restricted')
+    expect(row(w, 'b1').classes()).toContain('zoning-row--changed')
+    expect(row(w, 'b2').classes()).not.toContain('zoning-row--changed')
+    expect(hint(w)).toBe('1 boundary changed')
+    expect(state.store.updateNode).not.toHaveBeenCalled()
   })
 
-  it('"show only unclassified" flattens to the flat default-source list (no twisties)', async () => {
-    const wrapper = mountOverview()
-    wrapper.findComponent(VSwitch).vm.$emit('update:modelValue', true)
-    await wrapper.vm.$nextTick()
-    expect(rowIds(wrapper)).toEqual(['b3', 'b4', 'b5'])
-    // flattened → even a parent (b4) renders with no twisty (depth 0, hasChildren false)
-    expect(rowFor(wrapper, 'b4').find('.twisty-btn').exists()).toBe(false)
+  it('saves only what was changed on each boundary', async () => {
+    const w = mountOverview()
+    setZone(w, 'b1', 'INHERIT')
+    roleField(w, 'b3').vm.$emit('update:modelValue', 'BOTH')
+    await flushPromises()
+    expect(cell(w, 'b1', 3)).toBe('Not set, read as Internal')
+    await saveButton(w).trigger('click')
+    await flushPromises()
+    expect(state.store.updateNode.mock.calls.map((c: any) => c[0])).toEqual([
+      { nodeId: 'b1', updates: { data: { zone: null } } },
+      { nodeId: 'b3', updates: { data: { planes: ['WORKLOAD', 'MANAGEMENT'] } } },
+    ])
+    expect(hint(w)).toBe('2 boundaries saved')
+    expect(w.emitted('close')).toBeUndefined()
+  })
+
+  it('takes a change back to the saved value as no change', async () => {
+    const w = mountOverview()
+    setZone(w, 'b1', 'PUBLIC')
+    setZone(w, 'b1', 'INTERNAL')
+    await flushPromises()
+    expect(saveButton(w).attributes('disabled')).toBeDefined()
+  })
+
+  it('reverts every change', async () => {
+    const w = mountOverview()
+    expect(w.find('.zoning-revert').exists()).toBe(false)
+    setZone(w, 'b1', 'PUBLIC')
+    await flushPromises()
+    await w.find('.zoning-revert').trigger('click')
+    expect(cell(w, 'b1', 2)).toBe('Internal')
+    expect(hint(w)).toBe('No changes to save')
+  })
+
+  it('keeps a boundary that could not be saved as changed, saves the others, and says so', async () => {
+    state.store.failing = ['b3']
+    const w = mountOverview()
+    setZone(w, 'b3', 'VENDOR')
+    setZone(w, 'b4', 'PUBLIC')
+    await flushPromises()
+    await saveButton(w).trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('1 boundary could not be saved. Try again.')
+    expect(row(w, 'b3').classes()).toContain('zoning-row--changed')
+    expect(cell(w, 'b3', 2)).toBe('Trusted external')
+    expect(row(w, 'b4').classes()).not.toContain('zoning-row--changed')
+  })
+
+  it('keeps a row in "Not set" until its zone is saved', async () => {
+    const w = mountOverview()
+    await segment(w, 'Not set').trigger('click')
+    setZone(w, 'b4', 'PUBLIC')
+    await flushPromises()
+    expect(shown(w)).toEqual(['b3', 'b4', 'b5'])
+    expect(segment(w, 'Not set').text()).toBe('Not set · 1')
+    await saveButton(w).trigger('click')
+    await flushPromises()
+    expect(shown(w)).toEqual(['b3'])
+  })
+})
+
+describe('BoundaryZoningOverview — the channels', () => {
+  const dialog = (w: Overview) => w.findComponent({ name: 'ChannelDialog' })
+  const openChannels = async (w: Overview, id: string) => {
+    await row(w, id).find('.zoning-channels').trigger('click')
+    return dialog(w)
+  }
+  const out = (peerId: string, justification?: string) => ({ peerId, peerName: peerId, direction: 'OUTBOUND', justification })
+  const conduitsSent = () => state.store.updateNode.mock.calls.map((c: any) => [c[0].nodeId, c[0].updates.data.conduits])
+
+  it('are opened from the number, or from Add, with the unsaved zones and roles', async () => {
+    const w = mountOverview()
+    setZone(w, 'b3', 'VENDOR')
+    await flushPromises()
+    const has = await openChannels(w, 'b1')
+    expect([has.props('currentBoundaryId'), has.props('showApproved')]).toEqual(['b1', true])
+    has.vm.$emit('close')
+    await flushPromises()
+    expect(dialog(w).exists()).toBe(false)
+    const none = await openChannels(w, 'b2')
+    expect([none.props('currentBoundaryId'), none.props('showApproved')]).toEqual(['b2', false])
+    expect(none.props('zoneOf')('b3').zone).toBe('VENDOR')
+    expect(none.props('roleOf')('b2')).toBe('WORKLOAD')
+  })
+
+  it('show on both boundaries at once, are stored only on Save, and once', async () => {
+    const w = mountOverview()
+    const open = await openChannels(w, 'b3')
+    open.vm.$emit('add', [out('b4', 'orders')])
+    await flushPromises()
+    expect([cell(w, 'b3', 5), cell(w, 'b4', 5)]).toEqual(['1', '1'])
+    expect(open.props('existingConduits')).toEqual([out('b4', 'orders')])
+    expect(row(w, 'b4').classes()).toContain('zoning-row--changed')
+    expect(hint(w)).toBe('2 boundaries changed')
+    expect(state.store.updateNode).not.toHaveBeenCalled()
+    open.vm.$emit('close')
+    await flushPromises()
+    // Seen from the other end, it comes in.
+    expect((await openChannels(w, 'b4')).props('existingConduits')).toEqual([
+      { peerId: 'b3', peerName: 'Lonely', direction: 'INBOUND', justification: 'orders' },
+    ])
+    await saveButton(w).trigger('click')
+    await flushPromises()
+    expect(conduitsSent()).toEqual([['b3', [out('b4', 'orders')]]])
+    expect(hint(w)).toBe('2 boundaries saved')
+  })
+
+  it('keep the saved ones when one is added, and are saved together with the zone', async () => {
+    const w = mountOverview()
+    setZone(w, 'b1', 'PUBLIC')
+    await flushPromises()
+    ;(await openChannels(w, 'b1')).vm.$emit('add', [out('b3')])
+    await flushPromises()
+    await saveButton(w).trigger('click')
+    await flushPromises()
+    expect(state.store.updateNode.mock.calls.map((c: any) => c[0])).toEqual([
+      { nodeId: 'b1', updates: { data: { zone: 'PUBLIC', conduits: [{ peerId: 'x', direction: 'OUTBOUND' }, out('b3')] } } },
+    ])
+  })
+
+  it('take a removed one away, and one put back or taken back is no change', async () => {
+    const w = mountOverview()
+    const open = await openChannels(w, 'b1')
+    open.vm.$emit('remove', { peerId: 'x', direction: 'OUTBOUND' })
+    await flushPromises()
+    expect(cell(w, 'b1', 5)).toBe('Add')
+    expect(row(w, 'b1').classes()).toContain('zoning-row--changed')
+    open.vm.$emit('add', [{ peerId: 'x', direction: 'OUTBOUND' }])
+    open.vm.$emit('add', [out('b3')])
+    open.vm.$emit('remove', { peerId: 'b3', direction: 'OUTBOUND' })
+    await flushPromises()
+    expect(cell(w, 'b1', 5)).toBe('1')
+    expect(hint(w)).toBe('No changes to save')
+    open.vm.$emit('remove', { peerId: 'x', direction: 'OUTBOUND' })
+    await flushPromises()
+    await saveButton(w).trigger('click')
+    await flushPromises()
+    expect(conduitsSent()).toEqual([['b1', []]])
+  })
+
+  it('sends each boundary only the ones edited on it, over what is saved by then', async () => {
+    const w = mountOverview()
+    ;(await openChannels(w, 'b3')).vm.$emit('add', [out('b4')])
+    dialog(w).vm.$emit('close')
+    await flushPromises()
+    ;(await openChannels(w, 'b4')).vm.$emit('add', [out('b2')])
+    await flushPromises()
+    // The store lays a saved channel on its other end, as the real one does.
+    const save = state.store.updateNode.getMockImplementation()
+    state.store.updateNode.mockImplementation(async (edit: any) => {
+      const done = await save(edit)
+      if (edit.nodeId === 'b3') state.store.boundaryById('b4').data.conduits = [{ peerId: 'b3', direction: 'INBOUND' }]
+      return done
+    })
+    await saveButton(w).trigger('click')
+    await flushPromises()
+    expect(conduitsSent()).toEqual([
+      ['b3', [out('b4')]],
+      ['b4', [{ peerId: 'b3', direction: 'INBOUND' }, out('b2')]],
+    ])
+    expect(hint(w)).toBe('3 boundaries saved')
+  })
+
+  it('stay unsaved when their boundary could not be saved, and go with Revert', async () => {
+    state.store.failing = ['b3']
+    const w = mountOverview()
+    ;(await openChannels(w, 'b3')).vm.$emit('add', [out('b4')])
+    await flushPromises()
+    await saveButton(w).trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('2 boundaries could not be saved. Try again.')
+    expect(cell(w, 'b4', 5)).toBe('1')
+    await w.find('.zoning-revert').trigger('click')
+    expect(cell(w, 'b4', 5)).toBe('Add')
+  })
+})
+
+describe('BoundaryZoningOverview — a zone on the ticked rows', () => {
+  it('offers it once a row is ticked, and sets it on those rows alone', async () => {
+    const w = mountOverview()
+    expect(w.find('.zoning-set').exists()).toBe(false)
+    await tick(w, 'b3')
+    await tick(w, 'b4')
+    expect(w.find('.zoning-ticked').text()).toBe('2 selected')
+    await choose(w, 'Restricted')
+    expect(cell(w, 'b3', 3)).toBe('This boundary')
+    expect(cell(w, 'b4', 3)).toBe('This boundary')
+    expect(cell(w, 'b5', 3)).toBe('Inherited from Edge')
+    expect(hint(w)).toBe('2 boundaries changed')
+    expect(w.find('.zoning-set').exists()).toBe(false)
+    expect(state.store.updateNode).not.toHaveBeenCalled()
+  })
+
+  it('takes the zone of its own away with Inherit from the parent', async () => {
+    const w = mountOverview()
+    await tick(w, 'b1')
+    await choose(w, 'Inherit from the parent')
+    expect(cell(w, 'b1', 3)).toBe('Not set, read as Internal')
+  })
+
+  it('says when a ticked row is not shown', async () => {
+    const w = mountOverview()
+    await tick(w, 'b5')
+    await row(w, 'b4').find('button.zoning-twisty').trigger('click')
+    expect(w.find('.zoning-ticked').text()).toBe('1 selected (1 not shown)')
+  })
+
+  it('ticks and unticks every row shown', async () => {
+    const w = mountOverview()
+    const all = w.find('thead input')
+    await all.trigger('click')
+    expect(w.find('.zoning-ticked').text()).toBe('6 selected')
+    await all.trigger('click')
+    expect(w.find('.zoning-ticked').exists()).toBe(false)
+  })
+})
+
+describe('BoundaryZoningOverview — the ways out', () => {
+  it('closes at once, and opens a boundary by its name at once, with nothing unsaved', async () => {
+    const w = mountOverview()
+    await w.find('.dialog-foot-cancel').trigger('click')
+    expect(w.emitted('close')).toHaveLength(1)
+    await row(w, 'b2').find('.zoning-link').trigger('click')
+    expect(w.emitted('open-boundary')).toEqual([['b2']])
+  })
+
+  it('asks first with unsaved changes: keep editing, discard, or save and go on', async () => {
+    const w = mountOverview()
+    setZone(w, 'b3', 'PUBLIC')
+    await flushPromises()
+    await row(w, 'b2').find('.zoning-link').trigger('click')
+    expect(w.emitted('open-boundary')).toBeUndefined()
+    expect(prompt(w).props('show')).toBe(true)
+    prompt(w).vm.$emit('keep-editing')
+    await flushPromises()
+    expect(prompt(w).props('show')).toBe(false)
+    expect(hint(w)).toBe('1 boundary changed')
+
+    await row(w, 'b2').find('.zoning-link').trigger('click')
+    prompt(w).vm.$emit('save-and-close')
+    await flushPromises()
+    expect(state.store.updateNode).toHaveBeenCalledTimes(1)
+    expect(w.emitted('open-boundary')).toEqual([['b2']])
+
+    setZone(w, 'b3', 'VENDOR')
+    await flushPromises()
+    await w.find('.dialog-banner-close').trigger('click')
+    prompt(w).vm.$emit('discard')
+    await flushPromises()
+    expect(state.store.updateNode).toHaveBeenCalledTimes(1)
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('stays open when saving on the way out fails', async () => {
+    state.store.failing = ['b3']
+    const w = mountOverview()
+    setZone(w, 'b3', 'PUBLIC')
+    await flushPromises()
+    await w.find('.dialog-foot-cancel').trigger('click')
+    prompt(w).vm.$emit('save-and-close')
+    await flushPromises()
+    expect(w.emitted('close')).toBeUndefined()
+    expect(prompt(w).props('show')).toBe(false)
+    expect(w.text()).toContain('could not be saved')
   })
 })

@@ -1,7 +1,7 @@
 import type { CanvasNode as Node } from '@/utils/canvasModel'
 
 // Pure flat→tree builder for the boundary peer picker. Kept out of the component so the nesting logic
-// is unit-testable without mounting the drawer. No store/gql import — operates on a plain canvas Node[].
+// is unit-testable without mounting the dialog. No store/gql import — operates on a plain canvas Node[].
 
 export interface BoundaryTreeNode {
   id: string
@@ -10,7 +10,7 @@ export interface BoundaryTreeNode {
   children: BoundaryTreeNode[]
 }
 
-// Pre-order flattened row with its nesting depth — the drawer renders these as an indented v-list. A flat
+// Pre-order flattened row with its nesting depth — the channel dialog renders these as an indented list. A flat
 // indented list (not a collapsible v-treeview) is deliberate: when picking a conduit peer every candidate
 // should stay visible and searchable at once — collapsed branches would hide pickable peers. (v-treeview
 // is available via vite-plugin-vuetify autoImport, as the folder dialogs use it; it's just not the right

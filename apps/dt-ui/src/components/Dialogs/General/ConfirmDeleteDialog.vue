@@ -1,5 +1,7 @@
 <script setup lang="ts">
   import { ref, watch } from 'vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
 
   interface Props {
     show: boolean
@@ -7,20 +9,18 @@
     title?: string
     icon?: string
     confirmIcon?: string
-    confirmColor?: string
-    // When set, the confirm action renders as a labelled filled button alongside a
-    // labelled Cancel — clearer for consequential actions (e.g. merge-close) than
-    // the bare icon button. When unset, the dialog keeps its icon-only confirm.
+    /** `error` for what cannot be undone; `secondary` for the rest. */
+    confirmColor?: 'secondary' | 'error'
     confirmLabel?: string
     cancelLabel?: string
   }
 
   const props = withDefaults(defineProps<Props>(), {
-    title: 'Confirm Delete',
+    title: 'Confirm delete',
     icon: 'mdi-trash-can-outline',
     confirmIcon: 'mdi-trash-can-outline',
     confirmColor: 'error',
-    confirmLabel: undefined,
+    confirmLabel: 'Delete',
     cancelLabel: 'Cancel',
   })
 
@@ -66,49 +66,18 @@
       @keydown.esc="cancelDelete"
       @update:model-value="cancelDelete"
     >
-      <v-card class="pa-0 ma-0 rounded-lg">
-        <v-card-title class="pa-0">
-          <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-            <div>
-              <v-icon color="foreground" size="small">{{ icon }}</v-icon>
-              <span class="ml-2 text-body-large">{{ title }}</span>
-            </div>
-            <!-- The window's close is the cancel: named as it, labelled or not. -->
-            <v-btn
-              :aria-label="cancelLabel"
-              color="foreground"
-              icon="mdi-close"
-              size="medium"
-              variant="text"
-              @click="cancelDelete"
-            />
-          </v-sheet>
-        </v-card-title>
-        <v-card-text class="pa-0 px-5 pt-5 ma-2">
-          <span class="text-body-large">{{ message }}</span>
-        </v-card-text>
-        <v-card-actions v-if="confirmLabel" class="py-4 px-6 justify-end">
-          <v-btn
-            color="secondary"
-            variant="text"
-            @click="cancelDelete"
-          >{{ cancelLabel }}</v-btn>
-          <v-btn
-            :color="confirmColor"
-            :prepend-icon="confirmIcon"
-            variant="flat"
-            @click="confirmDelete"
-          >{{ confirmLabel }}</v-btn>
-        </v-card-actions>
-        <v-card-actions v-else class="py-6 mx-6">
-          <v-btn
-            :color="confirmColor"
-            :icon="confirmIcon"
-            size="x-large"
-            variant="outlined"
-            @click="confirmDelete"
-          />
-        </v-card-actions>
+      <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+        <!-- The window's close is the cancel: named as it. -->
+        <DialogBanner :close-label="cancelLabel" :icon="icon" :title="title" @close="cancelDelete" />
+        <div class="px-4 py-3 text-body-large">{{ message }}</div>
+        <DialogFoot
+          :cancel-label="cancelLabel"
+          :main-color="confirmColor"
+          :main-icon="confirmIcon"
+          :main-label="confirmLabel"
+          @cancel="cancelDelete"
+          @main="confirmDelete"
+        />
       </v-card>
     </v-dialog>
   </div>

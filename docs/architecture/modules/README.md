@@ -19,7 +19,7 @@ The Dethernety module system provides an extensible architecture for adding thre
 | Module | Description |
 |--------|-------------|
 | `dethernety-general` | General-purpose threat-model classes — components, controls, data flows, data assets, and security boundaries — with OPA/Rego policies (`DtFileOpaModule`) |
-| `mitre-frameworks` | MITRE ATT&CK, ATLAS and D3FEND data ingestion (the API and the technique-picker components support ATLAS kinds; no dialog offers them yet) |
+| `mitre-frameworks` | MITRE ATT&CK, ATLAS and D3FEND data ingestion (in dt-ui, the exposure dialog offers ATLAS techniques, and the countermeasure dialog ATLAS techniques and mitigations) |
 | `dethernety-hidden-edges` | Inferred attack paths ("hidden edges") proposed from a model's exposures as one read-only query, and the four `Hidden Edge` data flow classes an accepted one is recorded with (`DtFileOpaModule`); see [dethernety-hidden-edges](../dethernety-hidden-edges/README.md) |
 | `dethernety-graph-tools` | Read-only graph queries over a model (reach, k shortest routes, choke points) as GraphQL fields answering JSON, on dt-core's graph-routes engine; see [dethernety-graph-tools](../dethernety-graph-tools/README.md) |
 

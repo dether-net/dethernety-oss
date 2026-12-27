@@ -52,11 +52,11 @@ Start from the thing the issue is about, and the issue is linked to it. Every pl
 
 | Start from | Where the button is | What is linked |
 |---|---|---|
-| An exposure | Open an element's settings window, go to the **Exposures** tab and click the exposure's name. The button is in the exposure's action row, before **Add risk** | The exposure |
-| An element | The element's settings window (double-click the node or the flow on the canvas), in the column of buttons on the right, above the **Add risk** button. The element must be saved | The element |
-| An attribute | The element's expanded **Attributes** view, under each entry of the **Guide** | The element. The attribute's name goes into the issue's name |
-| A data item | The **Data** dialog, at the bottom right, for a data item that already exists | The data item |
-| A model | The **Model** dialog's footer, in the **Add Issue** card | The model |
+| An exposure | Open an element's settings window, go to the **Exposures** tab and click the exposure's name. The button is at the bottom left of the dialog that opens, before **Add risk** | The exposure |
+| An element | The element's settings window (double-click the node or the flow on the canvas), at the bottom left, before **Add risk**. The element must be saved | The element |
+| An attribute | The element's expanded **Attributes** view, beside the title of each entry of the **Guide** | The element. The attribute's name goes into the issue's name |
+| A data item | The **Data** dialog, at the bottom left after **Delete**, for a data item that already exists | The data item |
+| A model | The **Model** dialog, at the bottom left, before **Add risk** | The model |
 | A risk | The **Risks** page: expand the risk. The button is in its **Issues** section | The risk |
 | A finding in an analysis result | The issue action of the module's results view | The finding |
 | Nothing in particular | **New issue** on the Issues page | The model you choose, or nothing |
@@ -108,6 +108,8 @@ When a finding already has an unfinished issue, the dialog says so before you cr
 
 Click **Issues** in the navigation. The page lists the issues of all your models. It starts with the unfinished ones, the most severe first.
 
+![The Issues page. At the top are the search field, the Status and Group by choices, and New issue; below them, the Model, Class, Severity and Owner filters, with Model set to E-commerce Platform, and a line that says how many issues the filters hide. The list has one issue, with its severity, status and links. The folded Issue counts panel is on the left.](images/first-model/issues-page.webp)
+
 ### Search
 
 The search box looks for plain words in the name, description, class, owner, models, class fields and linked things. An issue must hold every word you type. Upper and lower case are the same. There is no query language.
@@ -127,7 +129,7 @@ The search box looks for plain words in the name, description, class, owner, mod
 
 **Clear filters** returns to the default view. It reads **Show all** when the default view would hide every issue.
 
-The filters are not in the page's address, so you cannot bookmark a filtered view.
+The filters you set are not in the page's address, so you cannot bookmark the view from there. You can write an address that opens the page [filtered to one model](#link-to-an-issue).
 
 ### The side panel
 
@@ -157,6 +159,8 @@ When there are more issues than the page can read, it says *Only {n} issues are 
 ## Work on an issue
 
 Click a row to expand it. You see the description, the class's fields, the owner, the due date, the external link, the linked things and the log.
+
+![The issue "JWT signature bypass (alg=none / alg-confusion) on API requests", expanded on the Issues page. Its row shows the class Vulnerability, High, the model, Open and 1 exposure. Below, its description and model are on the left; the Linked band, with the exposure, and the Log band, with a field for a note, are on the right. Along the bottom are Edit, Start, Put on hold, the Close as choices Fixed, Won't do and Duplicate of, and Delete.](images/first-model/issue-card.webp)
 
 ### Status
 
@@ -260,6 +264,10 @@ The **Unfinished issues** card shows how many unfinished issues you have of each
 ## Link to an issue
 
 An address of the form `/issues?issue={issue id}` opens the Issues page with that issue expanded. **View in Issues** uses it too. When the filters would hide the issue, the page changes them and says so.
+
+`/issues?model={model id}` opens the page with **Model** set to that model and the other filters at their defaults, so it lists the model's unfinished issues. The issue count in Home's [**Open a model** dialog](WORKING_WITH_SECURITY_CONTROLS.md#finding-a-control-or-model) uses it.
+
+The page applies a link once and then removes it from the address, so a reload shows the page as usual.
 
 ## Another issue tracker
 

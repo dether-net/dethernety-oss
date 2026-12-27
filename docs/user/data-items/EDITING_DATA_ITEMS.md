@@ -25,31 +25,31 @@ A data item is one object in the model. An edit you make here shows on every ele
 
 ## Open a data item
 
-On any element's **Data** tab, or in [Data holdings](./DATA_HOLDINGS.md#open-a-data-item), click the data item's **name**. Its **Edit Data Entity** dialog opens, with the tabs **General**, **Attributes**, **Controls** and **Exposures**.
+On any element's **Data** tab, or in [Data holdings](./DATA_HOLDINGS.md#open-a-data-item), click the data item's **name**. Its dialog opens, titled for example *Data item: Customer records*, with the tabs **General**, **Attributes**, **Controls** and **Exposures**.
 
 A module page can also open a data item's dialog directly: the model opens in the editor with the dialog on top, on **General**, and nothing selected on the canvas. If the item is no longer in the model, the editor says *The linked data item is not in this model.*
 
-![The Edit Data Entity dialog for Customer records, on its General tab. A line at the top, above the fields, reads "Stored in: Backup storage, Customer database · Handled by: Load balancer (process), Web server (process)", with each name a link. Name and Description are filled in; below them, Sensitivity and Origin read Unclassified, Credential reads Unknown, Regulatory flags is empty, and Must stay secret for and Secret until read Not recorded. On the right, under the Class search field, a class card for Customer & Personal Data shows its category, Sensitive Information, its module, dethernety-general, and the start of its description. Delete is at the bottom left; the alert-plus button for raising an issue, the scales button for adding a risk, and Save are at the bottom right.](../images/data-items/data-dialog-edit.webp)
+![The dialog titled "Data item: Customer records", on its General tab. A line at the top, above the fields, reads "Stored in: Backup storage, Customer database · Handled by: Load balancer (process), Web server (process)", with each name a link. Name and Description are filled in; below them, Sensitivity and Origin read Unclassified, Credential reads Unknown, Regulatory flags is empty, and Must stay secret for and Secret until read Not recorded. On the right, the Class box shows Customer & Personal Data, its category, Sensitive Information, its module, dethernety-general, its description, and a Change button. Along the bottom are Delete, Add issue and Add risk on the left, and "No changes to save", Cancel and a disabled Save button on the right.](../images/data-items/data-dialog-edit.webp)
 
 The dialog opens on top of whatever you opened it from. When it closes, you are back where you were.
 
 ## Change its details
 
 1. On **General**, edit **Name**, **Description**, or the classification fields (**Sensitivity**, **Regulatory flags**, **Origin**, **Credential**; see [Classifying Data Items](../COMPONENT_CONFIGURATION_GUIDE.md#classifying-data-items)).
-2. Click **Save**, the disk button at the bottom right. **Revert** appears beside it while you have unsaved changes, and takes them back.
+2. Click **Save** at the bottom right. **Revert** appears before it while you have unsaved changes, and takes them back.
 
-Closing the dialog with unsaved changes asks *Discard unsaved changes?* first. **Discard** closes it without saving; **Keep Editing** takes you back to it.
+Closing the dialog with unsaved changes asks what to do with them. **Save & Close** saves them first; **Discard** closes it without saving; **Keep Editing** takes you back to it.
 
 ## Pick or change the class
 
 A data item takes one **data class**, from the classes your installed modules provide. The class decides which attributes the **Attributes** tab asks, and the exposures they raise.
 
-1. On **General**, type in the **Class** field on the right, and pick a class from the list.
-2. On a saved item, the class applies straight away, and a class card shows its category, module and description. In the **Create New Data Entity** dialog, it is saved with the item when you click **Save**.
+1. On **General**, under **Class** on the right, type in **Search classes** and click a class in the list. If the item has a class already, click **Change** first.
+2. On a saved item, the class applies straight away, and the box shows its name, category, module and description. In the **New data item** dialog, it is saved with the item when you click **Create**.
 
-Changing a class that is already set asks first, because the attributes you answered belong to the old class. Search, browse, replacing and removing work as for every element: see [How an Element Gets Its Class](../COMPONENT_CONFIGURATION_GUIDE.md#how-an-element-gets-its-class).
+Changing a class that is already set asks first, because the attributes you answered belong to the old class. A data item's class can be changed here, but not removed. Searching, browsing and changing work as for every element: see [How an Element Gets Its Class](../COMPONENT_CONFIGURATION_GUIDE.md#how-an-element-gets-its-class).
 
-Then answer the class's questions on **Attributes**: see [Configuring Data Attributes and Exposures](../COMPONENT_CONFIGURATION_GUIDE.md#configuring-data-attributes-and-exposures).
+Then answer the class's questions. The **Attributes** tab has a row for each category of questions: click one to answer it in the attributes dialog. On a new item, the tab asks you to save the item first. See [Configuring Data Attributes and Exposures](../COMPONENT_CONFIGURATION_GUIDE.md#configuring-data-attributes-and-exposures).
 
 ## Record how long it must stay secret
 
@@ -73,22 +73,22 @@ Record one or the other. Choosing a period empties **Secret until**, and typing 
 
 ## Controls, exposures and issues
 
-- **Controls** lists the controls assigned to the data item. Click the **shield-plus** button to add one; untick a control to remove it, after a confirmation. A control on a data item covers that item's own exposures, not the elements it is attached to. See [Working with Security Controls](../WORKING_WITH_SECURITY_CONTROLS.md#universal-control-assignment).
+- **Controls** lists the controls assigned to the data item. Click **Add control** to add one; untick a control to remove it, and confirm with **Unlink**. A control on a data item covers that item's own exposures, not the elements it is attached to. See [Working with Security Controls](../WORKING_WITH_SECURITY_CONTROLS.md#universal-control-assignment).
 - **Exposures** lists the exposures the item's class raises. Click an exposure's name to open it in the expanded view, where you affirm, dispose or customize it. See [The element settings window → Exposures](../ELEMENT_SETTINGS.md#exposures) and [Managing Findings](../MANAGING_FINDINGS.md).
 
   When an element holds the item, a **Show** control above the table switches between **Own**, the item's own exposures, and **About this item, on holders**, the findings about this item on the elements that hold it. See [Managing Findings → Findings about held data](../MANAGING_FINDINGS.md#findings-about-held-data).
 
   While the item has no class, the tab says *Not assessed: no class found.* above the list. [Pick a class](#pick-or-change-the-class) to have the item assessed.
-- **Raise an issue** with the **Add issue** button (a warning triangle with a plus) at the bottom right, before the **Add risk** button. The issue links to the data item. See [Issue Management Guide](../ISSUE_MANAGEMENT_GUIDE.md).
+- **Raise an issue** with the **Add issue** button (a warning triangle with a plus) at the bottom left, after **Delete** and before **Add risk**. The issue links to the data item. See [Issue Management Guide](../ISSUE_MANAGEMENT_GUIDE.md).
 
 ## Delete a data item from the model
 
 Deleting removes the data item from the model, and from every element it is attached to. If you only want it off one element, [detach it](./ATTACHING_DATA_ITEMS.md#detach-a-data-item) instead.
 
-1. Open the data item, and click **Delete**, the trash-can button at the bottom left.
-2. A confirmation asks *Are you sure you want to delete this Data Item:* followed by the item's name.
+1. Open the data item, and click **Delete** at the bottom left.
+2. A confirmation asks first, for example *Delete Order history from the model? This cannot be undone.*
 
-   ![The Delete data item confirmation over the Edit Data Entity dialog of Order history, asking "Are you sure you want to delete this Data Item: Order history?", with Cancel and Delete.](../images/data-items/delete-confirm.webp)
+   ![The Delete data item confirmation, asking "Delete Order history from the model? This cannot be undone.", with Cancel and Delete.](../images/data-items/delete-confirm.webp)
 
 3. Click **Delete**.
 

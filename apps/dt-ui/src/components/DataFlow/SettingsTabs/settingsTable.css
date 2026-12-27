@@ -1,9 +1,10 @@
 /*
- * The settings tabs' table layout, shared by the Data, Controls and Exposures tabs, each including it as a scoped
- * style. The tab is as high as the settings window gives it (--settings-tab-height), 300px at least and a row: its main column (a toolbar over the table) and, when it has an expanded
- * view, a column of its own for that view's button, so the button never covers the table. Only the table's rows
- * scroll: the toolbar, the column headers and the pager stay in view. 46 (toolbar) + 40 (header) + 4 × 40 (rows)
- * + 38 (pager) fits.
+ * The settings tabs' table layout, shared by the Attributes, Data, Controls and Exposures tabs and by a control's
+ * Countermeasures tab, each including it as a scoped style. The tab is as high as its host gives it
+ * (--settings-tab-height), 300px without that, and a row: its main column (a toolbar over the table) and, for an
+ * expanded view's button that is not in the toolbar, a column of its
+ * own, so the button never covers the table. Only the table's rows scroll: the toolbar, the column headers and the
+ * pager stay in view. 46 (toolbar) + 40 (header) + 4 × 40 (rows) + 38 (pager) fits.
  *
  * The table lays out at fixed widths, so one item is one row and nothing scrolls sideways.
  */
@@ -57,4 +58,8 @@
 }
 .st-table :deep(tbody tr) {
   height: 40px;
+}
+/* A finding whose facts changed since it was decided: a bar at its row's start. */
+.st-table :deep(.row-stale) {
+  border-left: 4px solid rgb(var(--v-theme-warning));
 }

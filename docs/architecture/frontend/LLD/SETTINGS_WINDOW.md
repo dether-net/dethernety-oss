@@ -3,7 +3,10 @@
 ## Table of Contents
 - [Overview](#overview)
 - [Tabs](#tabs)
+- [The General tab](#the-general-tab)
+- [The Zoning tab](#the-zoning-tab)
 - [The shared table layout](#the-shared-table-layout)
+- [The Attributes tab](#the-attributes-tab)
 - [The Data tab](#the-data-tab)
 - [The Controls tab](#the-controls-tab)
 - [The Exposures tab](#the-exposures-tab)
@@ -14,7 +17,7 @@
 
 ## Overview
 
-The settings window is the panel below the canvas where an element's details are read and edited: its General settings, zoning, attributes, data items, controls and exposures. This page describes how dt-ui builds it. It covers the three tables (Data, Controls and Exposures) in most detail, and the two holding views: the expanded view of one holder, which a module's link fields add, and Data holdings, the view of every holding, which every model has.
+The settings window is the panel over the lower part of the canvas where an element's details are read and edited: its General settings, zoning, attributes, data items, controls and exposures. This page describes how dt-ui builds it. It covers the three tables (Data, Controls and Exposures) in most detail, and the two holding views: the expanded view of one holder, which a module's link fields add, and Data holdings, the view of every holding, which every model has.
 
 **Terms.**
 - A **holder** is a component of type store, process or external entity, or a security boundary.
@@ -29,10 +32,11 @@ The platform side of the values is in [Link Values](../../backend/LLD/LINK_VALUE
 | Area | Files |
 |------|-------|
 | The window | `components/DataFlow/SettingsWindow.vue` |
-| The tabs | `components/DataFlow/SettingsTabs/`: `SettingsDataTab.vue`, `SettingsControlsTab.vue`, `SettingsExposuresTab.vue`, `SettingsTablePager.vue`, `DescriptionCell.vue`, `settingsTable.css`, `LinkValueCell.vue`, `LinkGapCount.vue`, `FlowAnswersOffer.vue` |
+| The tabs | `components/DataFlow/SettingsTabs/`: `SettingsGeneralTab.vue`, `SettingsZoningTab.vue`, `SettingsAttributesTab.vue`, `SettingsDataTab.vue`, `SettingsControlsTab.vue`, `SettingsExposuresTab.vue`, `SettingsTablePager.vue`, `DescriptionCell.vue`, `settingsTable.css`, `nameLink.css`, `LinkValueCell.vue`, `LinkGapCount.vue`, `FlowAnswersOffer.vue` |
+| The class or model | `components/DataFlow/ClassPicker/`: `ClassPicker.vue`, `ClassPickerInline.vue` (the search and its list), `DefinitionBox.vue`, `ClassChooserDialog.vue`; `components/Dialogs/DataFlow/ConfirmClassOrModelChangeDialog.vue`, `utils/bindingChangeFeedback.ts` |
 | Connection answers | `stores/flowAnswersStore.ts`, `utils/connectionAnswers.ts`, `components/DataFlow/ItemFlows.vue` |
-| The attributes form | `components/DataFlow/AttributesForm.vue`, `CustomCategorizationRenderer.vue`; its expanded view, `AttributesDialog.vue`, with `GuideStepText.vue` (one how-to step of a guide) |
-| Exposures | `components/DataFlow/ExposuresPanel.vue`, `components/Dialogs/DataFlow/ExposuresDialog.vue`, `utils/notAssessed.ts` |
+| Attributes | `components/DataFlow/AttributesDialog.vue`, `AttributesForm.vue` (the questions of one category, inside the dialog), `attributeRenderers.ts`, `composables/useAttributeCategories.ts` |
+| Exposures | `components/DataFlow/ExposuresPanel.vue`, `components/Dialogs/DataFlow/ExposuresDialog.vue`, `components/Disposition/FindingsView.vue`, `FindingNameCell.vue`, `TechniquesCell.vue` and `utils/findingRows.ts` (shared with a control's countermeasures), `components/DataFlow/masterDetail.css` (the layout it shares with the attributes dialog), `utils/notAssessed.ts`, `utils/mitreText.ts` |
 | Fact guides | `components/DataFlow/FactGuide.vue`, `FactGuideMenu.vue`, `utils/guide.ts` |
 | A data item | `components/Dialogs/DataFlow/DataItemEditor.vue`, `DataDialog.vue`, `DataItemHolders.vue`, `ConfirmUnlinkDataDialog.vue` |
 | The holding views | `components/Dialogs/DataFlow/LinkValuesDialog.vue`, `components/DataFlow/LinkValuesOverviewDialog.vue`, `LinkValuesOverview.vue`, `LinkHintsTable.vue`, `LinkValueDetail.vue`, `HolderAnswersPane.vue`, `components/Dialogs/Model/LinkValuesReview.vue`, `composables/useHoldings.ts`, `stores/linkValuesStore.ts`, `utils/linkEdits.ts`, `utils/holderAnswers.ts`, `utils/linkLabels.ts` (the words a field and its values are shown by) |
@@ -53,9 +57,30 @@ A link into the editor can name the tab (see [Frontend Architecture](../FRONTEND
 - **Data** shows `LinkGapCount`, the same count as the tab's `<n> not recorded` button (`gapItemIds`): ticked items with a holding detail not recorded or incomplete, on a holder type where that counts as a gap. It is not the wider count of the expanded view's Not recorded filter. It is not interactive; the button in the tab is the way in.
 - **Exposures** shows the stale and pending badges.
 
-**Height.** The tab area is 300 px high (`.settings-window`) and cuts off what is taller, so each tab scrolls inside it. General scrolls as a whole (`.settings-general`); the tables scroll their rows (see [The shared table layout](#the-shared-table-layout)).
+**Height.** The tab area is 300 px high (`.settings-window`) and cuts off what is taller, so each tab scrolls inside it. General scrolls as a whole (`.settings-general`); in Zoning the fields and the channels scroll each by itself; the tables scroll their rows (see [The shared table layout](#the-shared-table-layout)).
 
-A dot marks a tab with unsaved changes. The Controls and Exposures tabs are also reused inside a data item's Data dialog, for the item's own controls and exposures.
+A dot marks a tab with unsaved changes. The Attributes, Controls and Exposures tabs are also reused inside a data item's Data dialog, for the item's own attributes, controls and exposures.
+
+**The zoning buffer.** The Zoning tab edits a buffer the window holds (`pendingZoning`), written on Save. When the [Zoning overview](../FRONTEND_ARCHITECTURE.md#boundary-zoning) saves the selected boundary, the window takes the stored zoning into the buffer (`takeStoredZoning`): all of it when the tab has nothing unsaved, else only the zone, the role and the channels the tab has not edited, so a later Save does not write the old ones back. A channel added, removed or given another reason elsewhere is taken over; one the tab itself has edited, added or removed stays as it is there (`withStoredChannels`). While the tab's own save runs, it takes nothing (`savingZoning`), so a save that fails keeps the tab's edits.
+## The General tab
+
+On the left are the name, the description and, for a component, the **Crown jewel** button, which saves at once. On the right is a box with what defines the element.
+
+- **Class or model.** A component and a boundary have the `SegmentedControl` **Class** | **Model** over the box (`isFromClass`). It only changes what the box shows. A data flow has the heading **Class** instead, as a data item has in the Data dialog.
+- **The class** is `ClassPicker.vue`. It shows the class the element has (`itemClass`), not one that was picked and is not saved yet, with **Change** and, where the host sets `removable`, **Remove**. The Data dialog does not set it.
+- **The search** is `ClassPickerInline.vue`. With nothing typed, it lists what `matchClasses` suggests for the element's name and description, read again 800 ms after they change, then the recent classes. What is typed is searched for by itself: the name matches, then the vector matches under **Similar**. `type_match` results, which only have the right type, are under **Classes of this type**. Enter picks the first row only when it was found by its name.
+- **The model** is a `DefinitionBox.vue` in the tab itself, with **Open**, **Change** and **Remove**, or **Choose a model**. A model is chosen in `ContentChooserDialog.vue`, which gets the model being edited as `ownModelId`, so that it cannot be picked.
+
+**A change** is held in the tab (`pending`) until it is decided. An element with neither a class nor a model takes it at once; otherwise `ConfirmClassOrModelChangeDialog.vue` asks, with a `mode` for each case: `change`, `remove`, `link-model` and `remove-model`. A cancel leaves nothing behind. The window's `proceedWithClassChange` then writes it: an empty class or model, while the element has one, means it is to be taken away. While the search has focus, or a dialog of the picker is open, a save on leaving the name or the description waits until it is over.
+
+## The Zoning tab
+
+`SettingsZoningTab.vue`, for a boundary other than the default one, has the fields on the left and the approved channels on the right. Every edit goes to the window's [zoning buffer](#tabs) and is stored on Save.
+
+- **Trust zone** is `BoundaryZoning/ZoneSelect.vue`, which the Zoning overview uses too. It always shows a zone: the boundary's own with a filled square; an inherited or default one in italics with a dashed square. The last choice, **Inherit from the parent**, takes the boundary's own zone away. The line under it says what the zone means, or *Inherited from* and the boundary's name, or *Not set, read as Internal*. The zone is resolved over the unsaved value.
+- **Role** has a hint under each choice (`ROLE_HINT`), and **Business function** takes free text and offers the functions of the other boundaries, each with the boundaries that have it. One typed in another case takes the spelling used there. The words for zones and roles are in `utils/zoneColor.ts`.
+- **Approved channels** is a `DefinitionBox.vue` with one row for each channel and direction: **To** or **From**, the other boundary, its zone pill, the reason, and a button that removes it. After a removal, focus goes to the row that takes its place, else to the add button. A boundary that is no longer in the model is named without a link.
+- **The channel dialog** is `BoundaryPicker/ChannelDialog.vue`. A row's name opens it on that boundary (`openOn`, with `showApproved`); **Add** opens it on all boundaries.
 
 ## The shared table layout
 
@@ -66,11 +91,51 @@ The Data, Controls and Exposures tabs lay their tables out the same way. The pie
 | Layout | `settingsTable.css`, included by each tab as a scoped style | The tab is 300 px high. A toolbar sits above the table, and only the table's rows scroll; the column headers and the pager stay in view. Where a tab has an expanded view, its button sits in a column of its own beside the table, so it never covers a column. Cells are padded 8 px (the select cell 4 px) and rows are 40 px high |
 | Pager | `SettingsTablePager.vue`, in the table's `#bottom` slot | **Items per page** (5, 10, 25, 50, All), the range shown (for example *1–5 of 12*), and Previous and Next. A page size change goes back to page 1. A page past the last one is pulled back, also when a tab shows its table again after no element was selected |
 | Description | `DescriptionCell.vue` | One line, cut with an ellipsis, with the whole text in a tooltip that wraps at 400 px |
+| Name link | `nameLink.css`, included as a scoped style (the Exposures tab has it through `FindingNameCell.vue`) | The name as a link: `secondary` at weight 500, underlined on hover and focus, and always underlined in the light theme. It shrinks in its line, so what stands beside it always shows |
 
 **The common rules:**
 - **One row is one line.** The tables use fixed column widths, with Description taking whatever room is left, and nothing scrolls sideways. Long text is cut, with the whole text in a tooltip.
 - **The name opens the item.** It is a native button styled as a link and named `Edit <name>` or `Open <name>`. There are no per-row action buttons.
-- **The toolbar's add button comes first, then the expanded view's button.** Both are 40 px round buttons in the secondary colour: the add button outlined, the expand button text-only.
+- **The toolbar's add button comes first, then the expanded view's button.** Both take the secondary colour: the add button is outlined and labelled, the expand button is an icon button.
+
+The Attributes tab uses the same style, with the differences described next.
+
+**In the control dialog.** The Classes and Countermeasures tabs (`components/Dialogs/Control/ClassesTab.vue`, `CountermeasuresTab.vue`) use the same pieces, at 460 px high (`--settings-tab-height`) and with 10 rows a page. For the countermeasures, see [Finding Disposition Surface](../FRONTEND_ARCHITECTURE.md#7-finding-disposition-surface). In the Classes tab:
+- **The name opens the class's attributes** only for a class the control is saved with (`savedIds`), because answers can be stored only for those. Any other class has a plain name with a **Not saved** chip. The name's tooltip gives the module and, on such a class, says to save the control first.
+- **Remove class** is the one button on a row. `ControlDialog.vue` holds the list and asks first when the class has stored answers.
+- **Focus** goes back to the name when the attributes dialog closes, to the remove button when the class stays, and to **Add class** when its row is gone.
+
+## The Attributes tab
+
+`SettingsAttributesTab.vue` is an overview: one row for each category of the class's questions. The questions are answered in the attributes dialog, `AttributesDialog.vue`. The settings window and the Data dialog both use the tab.
+
+- **Toolbar:** `<class> · <n> of <total> answered`, and the **Open expanded view** button at its right end. The button has no column of its own here, and the table has no pager.
+- **Columns:**
+  - **Category** (250 px), a native button styled as a link;
+  - **Answers**, one line of `<question>: <answer> · …`, cut with an ellipsis: *None yet* when nothing is answered, *Nothing to answer* when the category asks nothing;
+  - **Not answered**, the count with a circle in the warning colour, or a dash.
+- **A row's tooltip** lists each question with its answer or *Not answered*. It names twelve, then `and <n> more`. It opens after 400 ms under the mouse, or when the category's name has keyboard focus.
+- **Opening the dialog.** A click anywhere on a row emits `open` with the category's index, and so does the category's name from the keyboard. The expand button emits it without one, and the dialog then opens at its first category.
+- **In place of the table:** a skeleton while the class or the answers are read; a line when there is no class, or the class has no usable form; or the host's `notice`, when there is nothing to answer for. The settings window gives one when no element is selected, and the Data dialog for an item not created yet: *Save the data item first. Its attributes can be answered after that.*
+- **When the stored answers could not be read,** the host says so in place of the table, with **Try again**: *Could not read the attributes of this element* in the settings window, *Could not read the attributes of this item* in the Data dialog. An open attributes dialog closes, and nothing is saved over the unread answers.
+
+### The categories
+
+`useAttributeCategories.ts` reads the categories, their questions and the counts from the class's form template. The tab and the dialog share it, so they agree.
+
+- A template with no categories is one category, *Attributes*.
+- A question that the layout's rules hide over the current answers is not counted. A category whose questions are all hidden is left out.
+- An answer is given in the form's words: Yes or No, or the option's title. A password field says only *Answered*.
+
+### The attributes dialog
+
+`SettingsWindow.vue` mounts the dialog over the window, and `DataDialog.vue` over itself for a data item, from the same tab. `ControlDialog.vue` uses the same component for a control's class. The points below are the settings window's.
+
+- **Where it opens** is the `start` prop: a `category`, or a question by its attribute's `key`, which takes focus (see [A question opened from a finding](#a-question-opened-from-a-finding)).
+- **The guide follows the question** that takes focus or is clicked, by a control or by its name: its entry is marked and scrolls into view (`followInGuide`). The click is needed because Safari does not focus a clicked button. A click between the questions changes nothing.
+- **The answers are a copy** of the window's, unsaved ones included. When the window's own are not saved yet (`unsaved`), the dialog's Save is on from the start.
+- **Save** hands the answers to the window (`attributes:save`), which stores them with `saveAttributes`. It saves the attributes only, not the window's other tabs. The dialog stays open. A save that fails leaves the answers unsaved in the window, and the Attributes tab gets its dot.
+- **On close,** focus goes back to the row or the button that opened it, else to the Attributes tab. A read of the answers that fails closes the dialog.
 
 ## The Data tab
 
@@ -114,9 +179,9 @@ The item's name opens its **Data dialog** through `DataItemEditor.vue`, the one 
 - the **Add issue** and **Add risk** buttons, for an item that exists;
 - **Delete**.
 
-The dialog's tab pane (`.data-window`) grows with the browser window, from 260 pt to 460 px (`clamp(260pt, calc(100vh - 360px), 460px)`), and scrolls inside.
+The dialog's tab pane (`.data-window`) grows with the browser window, from 260 pt to 480 px (`clamp(260pt, calc(100vh - 300px), 480px)`), and scrolls inside.
 
-Closing it with unsaved changes asks *Discard unsaved changes?*, with **Discard** and **Keep Editing**. The element's settings window asks the same when another element is selected, and so do the exposure, control and countermeasure dialogs on close.
+Closing it with unsaved changes asks through the shared `UnsavedChangesPrompt`, with **Keep Editing**, **Discard** and **Save & Close**. The exposure, control and countermeasure dialogs ask the same on close, and so does the element's settings window when another element is selected, with **Save & Continue** in place of **Save & Close**.
 
 #### The Data dialog's Exposures tab
 
@@ -142,7 +207,7 @@ The dialog opens with focus on **Cancel**. While it is open, the row's box stays
 
 `SettingsControlsTab.vue`:
 
-- **Add controls** (the shield-plus button) opens the control picker, where new controls can also be created.
+- **Add control** opens `ContentChooserDialog.vue` over the controls of all folders (see [Choosing a model or controls](../FRONTEND_ARCHITECTURE.md#choosing-a-model-or-controls)). It hands over what was added in one `update:addControls`, on the way out. Its **Remove** on a control the element had already is an untick in the tab, with the same question.
 - **The columns:**
   - the tick, which assigns a control and saves at once;
   - **Name**, which opens the control's dialog;
@@ -150,20 +215,44 @@ The dialog opens with focus on **Cancel**. While it is open, the row's box stays
   - **Classes**: *No class*, the one class's name, or `<n> classes`, with every name in the tooltip, one per line. A count can take focus, and a screen reader hears every name.
 - Unticking a control asks first. As on the Data tab, the box is drawn from the element's list, so it stays ticked while the question is open and after **Cancel**.
 
+`ModelDialog.vue` has the same tab for the controls of a whole model. There a tick or an untick asks nothing and waits for the dialog's **Save**, while the controls added with **Add control** are saved when that dialog closes, with any other unsaved edit.
+
 ## The Exposures tab
 
-`SettingsExposuresTab.vue` hosts `ExposuresPanel.vue`:
+`SettingsExposuresTab.vue` hosts `ExposuresPanel.vue`. The panel shares its table's Name and Technique cells (`FindingNameCell.vue` and `TechniquesCell.vue`, in `components/Disposition/`) and the body of its expanded view with a control's countermeasures (see [Finding Disposition Surface](../FRONTEND_ARCHITECTURE.md#7-finding-disposition-surface)):
 
-- **New exposure** (+) comes first, then **Open expanded view** in its own column.
+- **New exposure** comes first, then **Open expanded view** in its own column.
 - **Name** shows the provenance icon, the name and its lifecycle badge on one line. A pending exposure has no badge.
-- **Opening an exposure.** The name opens the expanded view, `Exposures of <element>`, on that exposure, and focus comes back to the name when it closes. The expanded view holds every action on an exposure: affirm, dispose, review, customize, edit, delete and the issue action.
-- **The open exposure is kept by its id** when the list is read again. When it leaves the list (deleted, or replaced as its facts changed), nothing is selected, and the detail pane says *This finding is no longer listed. Select another one.* (`selectionGone`), so no action lands on an exposure that took its place. The line (`role="status"`) is always mounted and only its text changes, so a screen reader announces it. Focus that was in the removed detail, or on nothing, goes to the first finding in the list.
+- **Opening an exposure.** The name opens the expanded view, `Exposures of <element>`, on that exposure, and focus comes back to the name when it closes. The expanded view holds every action on an exposure (see [The exposures dialog](#the-exposures-dialog)).
+- **The open exposure is kept by its id** when the list is read again. When it leaves the list (deleted, or replaced as its facts changed), nothing is selected, and the detail pane says *This finding is no longer listed. Select another one.* (`selectionGone`), so no action lands on an exposure that took its place. The line (`role="status"`) is always mounted and only its text changes, so a screen reader announces it. Focus that was in the removed detail or in the foot, or on nothing, goes to the first finding in the list.
 - **Technique** shows the first technique's id, then `+<n>` for the rest:
-  - **The first id** opens the ATT&CK technique's dialog. An ATLAS id links to atlas.mitre.org in a new tab instead.
+  - **The first id** opens the technique, ATT&CK or ATLAS, in `MitreDialog.vue` (see [The MITRE dialog](../FRONTEND_ARCHITECTURE.md#the-mitre-dialog)).
   - **The `+<n>` button,** named `<n> more techniques`, opens a list of every technique with its id and title, and each opens as the first id does.
   - **The line's tooltip** lists every technique with its title, one per line. Keyboard focus in the line opens it too; a mouse user's focus does not. It stays closed while the list is open.
   - **After the dialog closes,** focus goes back to the id or the `+<n>` that opened it.
 - **Unlinked references.** An exposure whose class references could not be linked shows a small *unlinked* badge after its techniques.
+
+### The exposures dialog
+
+`ExposuresDialog.vue`, the expanded view, is the dialog and its title bar. The rest is `ExposuresPanel.vue` with `variant="expanded"`, which mounts `components/Disposition/FindingsView.vue`: the list, the details and the foot. `FindingsView.vue` writes nothing: the panel handles each action, and adds the buttons only exposures have through its slots. The view has the attributes dialog's layout and shares its styles, `components/DataFlow/masterDetail.css` (see [Design Language → List and details](../DESIGN_LANGUAGE.md#list-and-details)).
+
+- **The list** has the number of exposures, **New exposure**, and a filter, **All** and **Pending**, each with its count. A row has the whole name, the score and the attack vector, and *Pending*, *Needs review* (a stale decision) or the lifecycle badge. Under **Pending**, the exposure on show stays listed once it is decided; with nothing pending, the list says *No exposure is pending.* above it. Creating or customizing an exposure sets the filter back to **All** (`showAll`), as one of the person's own is never pending.
+- **The details** have the name and, in one line, the score, the attack vector, the type and the category, as far as they are set, with the state. Under them is a box in two panes: the disposition, description, suggested mitigations, detection methods and tags; and **Exploited by**, with each technique and the first four lines of its text.
+- **The foot** has the actions on the selected exposure, and no Cancel and no main button: each takes effect at once. With a platform finding selected, it says *Each decision is saved right away*.
+
+| Place | Action | Shown for |
+|-------|--------|-----------|
+| Left | **Delete** | The person's own exposure |
+| Left | **Add issue**, **Add risk** | Any exposure; **Add risk** not where the holder is unknown |
+| Right | **Open the question**, **Record protection for this holding** or **Open the connection answers** | See [Findings about held data](#findings-about-held-data) |
+| Right | **Customize** | A live platform finding that is not about held data |
+| Right | **Edit** | The person's own exposure |
+| Right | **Review** | A stale platform finding, before the states below |
+| Right | **Dispose** and **Affirm** | A pending one |
+| Right | **Add note** | A confirmed one |
+| Right | **Edit disposition** | A disposed one |
+
+**Names and technique texts.** `findingName` (`utils/findingRows.ts`) writes an exposure's name with its first letter in capitals and underscores as spaces, in the tab, in the dialog and in the messages after an action. `plainMitreText` (`utils/mitreText.ts`) takes citation marks, link markup and `<code>` tags out of a technique's text. The expanded view shows the text as one running paragraph (`mitreSummary`, beside it), and the MITRE dialog in paragraphs and lists (`mitreBlocks`).
 
 ### What is not assessed
 
@@ -190,14 +279,14 @@ A change made elsewhere can alter the findings on show: a holding saved in anoth
 - **Only the lists change.** Neither the counter nor an action reloads the form, so its unsaved edits stay.
 - **A late answer is dropped** when a newer read overtook it, or when its element or item is no longer shown. The settings window also drops it when another model is open.
 - **A failed first read** is said in place of the list, with **Try again**, as an empty list would look like no findings: *Could not read the findings of this element* in the settings window, and *Could not read the findings of this item* in the Data dialog. After a retry that succeeds, focus goes to the list's first control.
-- **A class that cannot be read** does not hide the findings: they do not rest on it, so they are read either way. The settings window says *Could not read the class of this element* above every tab, with **Try again**, which reads the class only and keeps unsaved edits. Until the class is read, the class and model pickers on the General tab stay disabled, because the element may have a class. After a retry that succeeds, focus goes to the open tab.
+- **A class that cannot be read** does not hide the findings: they do not rest on it, so they are read either way. The settings window says *Could not read the class of this element* above every tab, with **Try again**, which reads the class only and keeps unsaved edits. Until the class is read, the class box on the General tab stays empty and its **Class** and **Model** buttons disabled, because the element may have a class. After a retry that succeeds, focus goes to the open tab.
 - **A later failed read** keeps the list as it is and is logged. The About view also shows its **Try again** line.
 
 ### Findings about held data
 
-A finding about data a holder holds has `heldData` set, and names the data items it is about in `aboutData`. No other finding names data items. Any finding can name the question whose answer caused it, in `questionKey` (see [Schema → Exposure](../../backend/LLD/SCHEMA.md#exposure)). The two fields decide what an element's Exposures tab offers:
+A finding about data a holder holds has `heldData` set, and names the data items it is about in `aboutData`. No other finding names data items. Any finding can name the question whose answer caused it, in `questionKey` (see [Schema → Exposure](../../backend/LLD/SCHEMA.md#exposure)). The two fields decide what an element's Exposures tab and its expanded view offer:
 
-| Finding | `heldData` | About column | First action, with a `questionKey` | First action, without one | **Customize** |
+| Finding | `heldData` | About column | Action with a `questionKey` | Action without one | **Customize** |
 |---------|------------|--------------|------------------------------------|---------------------------|---------------|
 | About data a holder holds | `true` | Its items | **Open the question** | **Record protection for this holding** | No |
 | Any other, on a data flow | `null` | Empty | **Open the connection answers** | Neither | Yes |
@@ -207,15 +296,15 @@ A finding about data a holder holds has `heldData` set, and names the data items
 
 | Prop | Effect |
 |------|--------|
-| `recordHoldings` | The host can open a holding. In the expanded view, a finding about held data leads its actions with **Open the question** or **Record protection for this holding**: one button for one target, a menu of item names for several. It emits `record-holding` with a `HoldingTarget`: `{ itemId, holderId }`, and the question as `key` when the finding names one |
-| `openAnswers` | The host can open the element's own answers. In the expanded view, a finding that names a question and is not about held data leads its actions with **Open the connection answers**. It emits `open-answers` with the question's key |
+| `recordHoldings` | The host can open a holding. For a finding about held data, the foot of the expanded view has **Open the question** or **Record protection for this holding**: one button for one target, a menu of item names for several. It emits `record-holding` with a `HoldingTarget`: `{ itemId, holderId }`, and the question as `key` when the finding names one |
+| `openAnswers` | The host can open the element's own answers. For a finding that names a question and is not about held data, the foot of the expanded view has **Open the connection answers**. It emits `open-answers` with the question's key |
 | `notAssessed` | The lines over the findings, in the tab only (see [What is not assessed](#what-is-not-assessed)) |
 | `about` | The rows are the findings about one item, each on its own holder (`HeldExposureAbout.holder`). An **On** column (160 px) names the holder, and the expanded list's subtitle reads `On <holder>`. A row whose holder the platform cannot name (`holder: null`) shows none, in the column or the subtitle, and offers no **Record protection for this holding**; an issue raised on it links the finding and names no element. An action on a row acts on its holder: an issue raised on a row links the finding, and its name starts as `<finding> on <holder>`. Nothing is created: the toolbar's **New exposure** and the expanded view's add button are not shown. The expanded view is titled `Exposures about <item>, on its holders`. With no rows, the list, and the expanded view once it empties, read *No findings about this item on its holders.* |
 
 **On an element's tab** (`about` off):
 - **The About column** (160 px, after Name) shows only when some row names data items (`anyAbout`). Each item is a link button, named `Open data item <name>`, that opens the item's Data dialog through the panel's own `DataItemEditor.vue`. The editor is mounted whenever `about` is off, not only while the column shows: a save in the item's dialog can leave no finding that names an item, and the dialog stays open. It renders nothing until opened. In the expanded list, the subtitle reads `About <items>`.
 - **Open the question, or Record protection for this holding.** `SettingsWindow.vue` sets `recordHoldings` when the selected element is a holder (`holderTypeOf`) and a loaded module asks for holding details (`columnsFor`): without one, the form it opens would be empty. While the link fields are not read, or could not be, the action stays, and the view it opens says so. `SettingsExposuresTab.vue` turns `record-holding` into `open-holding`, after closing the expanded view; the window (`onExposureHolding`) then opens the expanded holdings view, `Holdings of <holder>`, on the item and, when the target has a `key`, on that question (see [The expanded view](#the-expanded-view-holdings-of-a-holder)). A target whose holder is no longer the selected element is ignored.
-- **Open the connection answers.** `SettingsWindow.vue` sets `openAnswers` when the selected element is a data flow. `SettingsExposuresTab.vue` closes the expanded view and passes `open-answers` on; the window then opens the question on the Attributes tab (see [A question opened from a finding](#a-question-opened-from-a-finding)).
+- **Open the connection answers.** `SettingsWindow.vue` sets `openAnswers` when the selected element is a data flow. `SettingsExposuresTab.vue` closes the expanded view and passes `open-answers` on; the window then opens the attributes dialog at the question (see [A question opened from a finding](#a-question-opened-from-a-finding)).
 - **No Customize.** The expanded view does not offer **Customize** on a finding about held data (`isHeldFinding`): such a finding is decided per holding, by recording the holding's protection, and the platform refuses to supersede it.
 
 **On a data item** (`about` on): see [The Data dialog's Exposures tab](#the-data-dialogs-exposures-tab).
@@ -245,7 +334,7 @@ The holding views' detail pane uses `FactGuide.vue` in its guide column; see [Gu
 
 ## A flow's connection answers
 
-A data flow's class can ask how the connection is protected. The answers are ordinary class attributes, edited on the flow's Attributes tab. Two features read them apart from the form: the [offer to the other flows](#the-offer-to-the-other-flows) to the same server, and the [flows listed under a holding](#the-flows-that-carry-an-item).
+A data flow's class can ask how the connection is protected. The answers are ordinary class attributes, edited in the flow's [attributes dialog](#the-attributes-dialog). Two features read them apart from the form: the [offer to the other flows](#the-offer-to-the-other-flows) to the same server, and the [flows listed under a holding](#the-flows-that-carry-an-item).
 
 ### The connection block
 
@@ -259,22 +348,22 @@ A data flow's class can ask how the connection is protected. The answers are ord
 
 ### A question opened from a finding
 
-**Open the connection answers** on a flow's finding (see [Findings about held data](#findings-about-held-data)) calls `onOpenAnswers(key)` in `SettingsWindow.vue`. It shows the Attributes tab and passes the key to `AttributesForm.vue` as `question` (`{ key }`). The form is not loaded again, so unsaved answers stay.
+**Open the connection answers** on a flow's finding (see [Findings about held data](#findings-about-held-data)) calls `onOpenAnswers(key)` in `SettingsWindow.vue`. It shows the Attributes tab and opens the attributes dialog over it, with `start` set to `{ key }`. Nothing is loaded again, so unsaved answers stay.
 
-- **The form** hands the request to `CustomCategorizationRenderer.vue`, which opens the question's category, leaves the others as they are, puts focus in the question and scrolls it into view. A form still loading does this once it shows.
-- **A question the form does not ask now** gives focus to the first question of its category. One the form does not have gives it to the first question of the first category.
-- **A form that opens no question** (it has no categories, or the category shows none) leaves focus on the tab, where the window puts it first.
-- **The request ends** when the form emits `question:opened`, or when another element or another tab is selected.
+- **The dialog** opens at the question's category and puts focus in the question. When the answers are still loading, it does this once they are there.
+- **A question the form does not ask now** gives focus to the first question of its category. One the class does not have gives it to the first question of the first category.
+- **When the answers could not be read,** the dialog does not open: focus goes to the Attributes tab, which says so.
+- **When the dialog closes,** focus goes to the Attributes tab.
 
 ### Help from the flow's ends
 
-The expanded view of a flow's Attributes tab (`AttributesDialog.vue`) has a Guide column, with the flow class's guide entries for the questions of the open category. Under each, it can also show what the classes of the elements at the flow's ends say about the question: the entry `flow.in.<question>` of the target's class, and `flow.out.<question>` of the source's (`flowEndGuideEntry` in `utils/guide.ts`). The entries are described in [DTModule Interface → getClassGuide](../../modules/DT_MODULE_INTERFACE.md#getclassguideid-token).
+The guide in a flow's [attributes dialog](#the-attributes-dialog) has the flow class's entries for the questions of the open category. Under each, it can also show what the classes of the elements at the flow's ends say about the question: the entry `flow.in.<question>` of the target's class, and `flow.out.<question>` of the source's (`flowEndGuideEntry` in `utils/guide.ts`). The entries are described in [DTModule Interface → getClassGuide](../../modules/DT_MODULE_INTERFACE.md#getclassguideid-token).
 
-- **When it is read.** `SettingsWindow.vue` calls `readHolderGuide` for both ends when the expanded view opens, not when the flow is selected. The guides are cached as in [Guides and their class layers](#guides-and-their-class-layers).
+- **When it is read.** `SettingsWindow.vue` calls `readHolderGuide` for both ends when the dialog opens, not when the flow is selected. The guides are cached as in [Guides and their class layers](#guides-and-their-class-layers).
 - **The order.** The target comes first, as most of the questions are about the server (`flowEndIds`).
-- **What it shows.** Under the question's own text, the band **For this flow's ends** has one row per end, `To <element>` or `From <element>`, with the class's name under it. The flow class's own steps follow under **General steps**. The rows start closed. An open row shows the entry's description, its security impact and its steps (`GuideStepText.vue`), all as plain text.
+- **What it shows.** Under the question's own text, the band **For this flow's ends** has one row per end, `To <element>` or `From <element>`, with the class's name under it. The flow class's own steps follow under **General steps**. The rows start closed. An open row shows the entry's description, its security impact and its steps (`FactGuide.vue`), all as plain text.
 - **What is left out.** An end with no class, one whose class is still being read, and one whose class has no entry with text for the question in the flow's direction. When no end has a row for a question, neither band shows.
-- **A failed read** (`holderGuideFailed`) shows `The help of <element> could not be read.` above the questions, once per element, also when the element is both ends (`unreadEnds`). The rest of the guide stays. Opening the view again reads it again.
+- **A failed read** (`holderGuideFailed`) shows `The help of <element> could not be read.` above the questions, once per element, also when the element is both ends (`unreadEnds`). The rest of the guide stays. Opening the dialog again reads it again.
 
 ### The answers in the store
 
@@ -292,7 +381,7 @@ The expanded view of a flow's Attributes tab (`AttributesDialog.vue`) has a Guid
 
 ### The offer to the other flows
 
-`FlowAnswersOffer.vue` sits above the form on a data flow's Attributes tab. `saveAttributes` in `SettingsWindow.vue` calls its `offer()` after a successful save that changed an answer of the connection block, while the flow is still selected.
+`FlowAnswersOffer.vue` sits above the table on a data flow's Attributes tab, so it is seen once the attributes dialog is closed. `saveAttributes` in `SettingsWindow.vue` calls its `offer()` after a successful save that changed an answer of the connection block, while the flow is still selected.
 
 - **What it says:** `<n> other flows to <server> have no connection answers: <names>. Fill in the same answers?`, then which questions are not copied because they depend on the caller. It names three flows, then `and <n> more`; its tooltip names them all. With no such flow, nothing shows.
 - **Fill in** calls `shareAnswers`. Each flow is read again just before its write, and one answered meanwhile is left alone. Only the shared answers are sent, so the flow's other attributes stay. A failure does not stop the rest.
@@ -342,7 +431,7 @@ A link can store an answer to a question its `showWhen` rule does not ask over t
 
 ### Guides and their class layers
 
-The pane's guide column shows, for each field shown, a guide built with `factGuideLayers` (see [Fact guides](#fact-guides)) and rendered by `FactGuide.vue`, under the field's title and the chosen value:
+The pane's guide column shows, for each field shown, a guide built with `factGuideLayers` (see [Fact guides](#fact-guides)) and rendered by `FactGuide.vue`, under the field's title and the chosen value. While it stands beside the form, the entry of the field that takes focus or is clicked scrolls into view; when it is under the form, nothing scrolls. An entry has these layers:
 
 1. the entry of the field's own contribution;
 2. the holder's own class (`holderGuideOf`), then the item's data class (`dataClassGuideOf`), each under `For <class name>` when its guide has an entry for the field, named `holding.<prefix>.<name>` (`classGuideNameOf`).
@@ -500,7 +589,7 @@ The tabs' specs mount them with the stubs in `apps/dt-ui/src/components/DataFlow
 - `VTooltipStub` shows its text as `data-tooltip`;
 - a spec that drives a menu also mounts `VMenuStub`.
 
-The Controls, Exposures and pager specs are under `apps/dt-ui/src/components/DataFlow/SettingsTabs/__tests__/`, with `SettingsExposuresTab.held.test.ts` (findings about held data on a holder and on an item, the actions that open a question, and the lines on what is not assessed). Which lines an element gets is covered by `apps/dt-ui/src/utils/__tests__/notAssessed.test.ts`. The Data tab's spec is `apps/dt-ui/src/components/DataFlow/__tests__/SettingsDataTab.linkValues.test.ts`.
+The Controls, Exposures and pager specs are under `apps/dt-ui/src/components/DataFlow/SettingsTabs/__tests__/`, with `SettingsExposuresTab.held.test.ts` (findings about held data on a holder and on an item, the actions that open a question, and the lines on what is not assessed). The exposures dialog's list, details and actions are covered by `apps/dt-ui/src/components/DataFlow/__tests__/ExposuresPanel.actions.test.ts`, the same view of a control's countermeasures by `apps/dt-ui/src/components/Dialogs/Control/__tests__/CountermeasuresTab.test.ts`, and the technique texts by `apps/dt-ui/src/utils/__tests__/mitreText.test.ts`. Which lines an element gets is covered by `notAssessed.test.ts` beside the latter. The Data tab's spec is `apps/dt-ui/src/components/DataFlow/__tests__/SettingsDataTab.linkValues.test.ts`.
 
 The Data dialog's secrecy fields and its About view are covered by `DataDialog.secrecy.test.ts` and `DataDialog.about.test.ts` under `apps/dt-ui/src/components/Dialogs/DataFlow/__tests__/`; the guides by `FactGuideMenu.test.ts` and `LinkValueDetail.guides.test.ts` (their class layers in the holding pane) beside the other DataFlow specs, and `apps/dt-ui/src/utils/__tests__/guide.test.ts`; the flow store's secrecy write by `apps/dt-ui/src/stores/__tests__/flowStore.protectionFacts.test.ts`; what asks for a reconcile of the findings about held data by `linkValuesStore.heldFindings.test.ts` beside it.
 
@@ -510,6 +599,8 @@ The Data dialog's secrecy fields and its About view are covered by `DataDialog.s
 
 All of a holder's items at once is covered by `apps/dt-ui/src/utils/__tests__/holderAnswers.test.ts` (the summaries, the fill, the replace and what it clears) and by `LinkValuesDialog.allItems.test.ts` under `apps/dt-ui/src/components/Dialogs/DataFlow/__tests__/` (the row, the pane, **Undo**, and the review before a save of more than one item, from **Save** and from the close prompt).
 
-A flow's connection answers are covered by `connectionAnswers.test.ts` under `apps/dt-ui/src/utils/__tests__/`, `flowAnswersStore.test.ts` under `apps/dt-ui/src/stores/__tests__/`, `FlowAnswersOffer.test.ts` under `apps/dt-ui/src/components/DataFlow/SettingsTabs/__tests__/`, and `ItemFlows.test.ts` beside the other DataFlow specs. They share `connectionBlock.ts`, beside the last, a class template with the block. A question opened from a finding is covered, also there, by `AttributesForm.connectionBlock.test.ts` (the form) and `SettingsWindow.flowAnswers.test.ts` (the window).
+A flow's connection answers are covered by `connectionAnswers.test.ts` under `apps/dt-ui/src/utils/__tests__/`, `flowAnswersStore.test.ts` under `apps/dt-ui/src/stores/__tests__/`, `FlowAnswersOffer.test.ts` under `apps/dt-ui/src/components/DataFlow/SettingsTabs/__tests__/`, and `ItemFlows.test.ts` beside the other DataFlow specs. They share `connectionBlock.ts`, beside the last, a class template with the block. What the form asks over the answers is covered, also there, by `AttributesForm.connectionBlock.test.ts`, and a question opened from a finding by `AttributesDialog.start.test.ts` (the dialog) and `SettingsWindow.flowAnswers.test.ts` (the window).
+
+The Attributes tab's rows and tooltips are covered by `SettingsAttributesTab.test.ts` under `apps/dt-ui/src/components/DataFlow/SettingsTabs/__tests__/`, and the window's handling of the attributes dialog by `SettingsWindow.attributesView.test.ts` beside the other DataFlow specs. `SettingsWindow.storedZoning.test.ts`, also there, covers a zone, role or channel saved in the Zoning overview for the selected boundary. The guide that follows a question or a field is covered by `AttributesDialog.guideHeader.test.ts` and `LinkValueDetail.guides.test.ts`, the Zoning tab by `SettingsTabs/__tests__/SettingsZoningTab.test.ts`, the overview by `BoundaryZoning/__tests__/BoundaryZoningOverview.test.ts`, and the channel dialog by `BoundaryPicker/__tests__/ChannelDialog.test.ts`.
 
 The help from a flow's ends is covered by `AttributesDialog.flowEnds.test.ts` (the bands, the rows, the line on a failed read, and text shown as text) and `SettingsWindow.flowAnswers.test.ts` (when the classes are read, their order, what is left out, and the retry), both beside the other DataFlow specs. The entry's name is covered by `guide.test.ts`, and `holderGuideFailed` by `linkValuesStore.heldFindings.test.ts`.

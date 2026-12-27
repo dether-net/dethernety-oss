@@ -46,6 +46,29 @@ describe('DtMitreAtlas', () => {
     warn.mockRestore()
   })
 
+  it('reads one technique by its ATLAS id, its tactics in matrix order', async () => {
+    const { dt, performQuery } = buildHarness()
+    performQuery.mockResolvedValue({
+      mitreAtlasTechniques: [{
+        id: 't1', name: 'LLM Prompt Injection', atlas_id: 'AML.T0051',
+        tactics: [{ id: 'x', name: 'Execution', atlas_id: 'AML.TA0005', matrix_order: 5 },
+                  { id: 'y', name: 'AI Model Access', atlas_id: 'AML.TA0000', matrix_order: 4 }],
+      }],
+    })
+    const out = await dt.getMitreAtlasTechnique({ atlasId: 'AML.T0051' })
+    expect(performQuery.mock.calls[0][0].variables).toEqual({ atlas_id: 'AML.T0051' })
+    expect(out!.tactics!.map(t => t.name)).toEqual(['AI Model Access', 'Execution'])
+  })
+
+  it('reads one mitigation by its ATLAS id, and is null for an entry the data has not', async () => {
+    const { dt, performQuery } = buildHarness()
+    performQuery.mockResolvedValueOnce({ mitreAtlasMitigations: [{ id: 'm1', name: 'Input Detection', atlas_id: 'AML.M0015' }] })
+    expect((await dt.getMitreAtlasMitigation({ atlasId: 'AML.M0015' }))!.name).toBe('Input Detection')
+    performQuery.mockResolvedValue({ mitreAtlasMitigations: [], mitreAtlasTechniques: [] })
+    expect(await dt.getMitreAtlasMitigation({ atlasId: 'AML.M9999' })).toBeNull()
+    expect(await dt.getMitreAtlasTechnique({ atlasId: 'AML.T9999' })).toBeNull()
+  })
+
   it('returns empty lists when the data has no ATLAS', async () => {
     const { dt, performQuery } = buildHarness()
     performQuery.mockResolvedValue({})

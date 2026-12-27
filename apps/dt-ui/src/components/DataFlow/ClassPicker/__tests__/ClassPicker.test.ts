@@ -1,75 +1,33 @@
 // @vitest-environment happy-dom
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
-import { ref, nextTick } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 
-interface MockCandidate {
-  classId: string
-  className: string
-  classCategory?: string
-  moduleName: string
-  matchType: string
-  confidence: string
-}
-
-const matchClassesMock = vi.fn<(input: Record<string, unknown>) => Promise<void>>(async () => {})
-const listClassesMock = vi.fn<(input: Record<string, unknown>) => Promise<void>>(async () => {})
-
-const storeState = {
-  matchResults: new Map<string, MockCandidate[]>(),
-  listResults: new Map<string, { items: MockCandidate[]; totalCount: number; facetCounts: { categories: []; modules: []; types: [] } }>(),
-  isLoading: {} as Record<string, boolean>,
-  vectorAvailable: null as boolean | null,
-  matchError: '',
-  listError: '',
-  matchClasses: matchClassesMock,
-  listClasses: listClassesMock,
-}
-
-vi.mock('@/stores/classSuggestionsStore', () => ({
-  useClassSuggestionsStore: () => storeState,
-}))
-
-const pushMock = vi.fn()
-const recentRef = ref<unknown[]>([])
-vi.mock('@/composables/useRecentClasses', () => ({
-  useRecentClasses: () => ({ recent: recentRef, push: pushMock, clear: vi.fn() }),
-}))
+const storeState = { matchResults: new Map<string, object[]>(), listResults: new Map<string, { items: object[] }>() }
+vi.mock('@/stores/classSuggestionsStore', () => ({ useClassSuggestionsStore: () => storeState }))
+const push = vi.fn()
+vi.mock('@/composables/useRecentClasses', () => ({ useRecentClasses: () => ({ recent: { value: [] }, push, clear: vi.fn() }) }))
 
 import ClassPicker from '../ClassPicker.vue'
 
 const stubs = {
   ClassPickerInline: {
     name: 'ClassPickerInline',
-    template:
-      '<div class="ClassPickerInline-stub">'
-      + '<button class="stub-inline-commit" @click="$emit(\'commit-request\', { classId: \'cls-inline\' })">commit</button>'
-      + '<button class="stub-inline-focus" @click="$emit(\'picker:focus\')">focus</button>'
-      + '<button class="stub-inline-blur" @click="$emit(\'picker:blur\')">blur</button>'
-      + '<button class="stub-inline-sheet-empty" @click="$emit(\'picker:sheet-open\', { search: \'\' })">open-empty</button>'
-      + '<button class="stub-inline-sheet-typed" @click="$emit(\'picker:sheet-open\', { search: \'auth\' })">open-typed</button>'
-      + '</div>',
-    props: ['modelValue', 'classLabel', 'componentType', 'elementName', 'elementDescription', 'modelId', 'disabled', 'label'],
-    emits: ['commit-request', 'picker:focus', 'picker:blur', 'picker:sheet-open'],
+    template: '<input class="inline" :disabled="disabled" :value="search">',
+    props: ['search', 'currentClassId', 'classLabel', 'componentType', 'elementName', 'elementDescription', 'modelId', 'disabled'],
+    emits: ['update:search', 'commit-request', 'leave', 'picker:focus', 'picker:blur'],
+    methods: { focus() { (this as unknown as { $el: HTMLElement }).$el.focus() } },
   },
-  ClassPickerSheet: {
-    name: 'ClassPickerSheet',
-    template:
-      '<div v-if="modelValue" class="ClassPickerSheet-stub" :data-initial-search="initialSearch">'
-      + '<button class="stub-sheet-commit" @click="$emit(\'commit-request\', { classId: \'cls-sheet\' })">commit</button>'
-      + '<button class="stub-sheet-close" @click="$emit(\'update:modelValue\', false)">close</button>'
-      + '</div>',
-    props: ['modelValue', 'classLabel', 'componentType', 'currentClassId', 'initialSearch'],
-    emits: ['commit-request', 'update:modelValue'],
+  ClassChooserDialog: {
+    name: 'ClassChooserDialog',
+    template: '<div />',
+    props: ['title', 'classLabel', 'componentType', 'currentClassId', 'initialSearch', 'returnFocus'],
+    emits: ['commit-request', 'close'],
   },
-  'v-tooltip': {
-    template: '<div class="v-tooltip"><span class="v-tooltip-text">{{ text }}</span><slot name="activator" :props="{}" /></div>',
-    props: ['location', 'text'],
-  },
-  'v-chip': { template: '<div class="v-chip"><slot /></div>' },
+  'v-btn': { template: '<button @click="$emit(\'click\')"><slot /></button>', emits: ['click'] },
+  'v-tooltip': { template: '<div><span>{{ text }}</span><slot name="activator" :props="{}" /></div>', props: ['location', 'text'] },
+  'v-chip': { template: '<span><slot /></span>' },
 }
-
 const baseProps = {
   modelValue: null as string | null,
   classLabel: 'COMPONENT' as const,
@@ -77,202 +35,198 @@ const baseProps = {
   elementName: 'auth service',
   elementDescription: 'Authenticates incoming requests.',
   modelId: 'model-1',
-  currentClassName: null as string | null,
+}
+const IDP = {
+  modelValue: 'idp',
+  currentClassName: 'Identity Provider',
+  currentClassCategory: 'Security',
+  currentClassModuleName: 'general',
+  currentClassDescription: 'Signs people in.',
+}
+const open = (props: Record<string, unknown> = {}) => {
+  const wrapper = mount(ClassPicker, { props: { ...baseProps, ...props } as never, global: { stubs }, attachTo: document.body })
+  const button = (text: string) => wrapper.findAll('button').find(item => item.text() === text)
+  return {
+    wrapper,
+    button,
+    press: async (text: string) => {
+      button(text)!.element.focus()
+      await button(text)!.trigger('click')
+      await flushPromises()
+    },
+    inline: () => wrapper.findComponent({ name: 'ClassPickerInline' }),
+    chooser: () => wrapper.findComponent({ name: 'ClassChooserDialog' }),
+    set: async (values: Record<string, unknown>) => {
+      await wrapper.setProps(values as never)
+      await flushPromises()
+    },
+  }
 }
 
-const candidate = (overrides: Partial<MockCandidate> = {}): MockCandidate => ({
-  classId: overrides.classId ?? 'cls-1',
-  className: overrides.className ?? 'AuthService',
-  moduleName: overrides.moduleName ?? 'dethernety-module',
-  matchType: overrides.matchType ?? 'exact_name',
-  confidence: overrides.confidence ?? 'high',
-  classCategory: overrides.classCategory ?? 'Security',
-  ...overrides,
-})
-
 beforeEach(() => {
-  matchClassesMock.mockReset().mockImplementation(async () => {})
-  listClassesMock.mockReset().mockImplementation(async () => {})
   storeState.matchResults = new Map()
   storeState.listResults = new Map()
-  storeState.isLoading = {}
-  storeState.vectorAvailable = null
-  storeState.matchError = ''
-  storeState.listError = ''
-  pushMock.mockReset()
-  recentRef.value = []
+  push.mockReset()
 })
+enableAutoUnmount(afterEach)
 
-describe('ClassPicker — initial render', () => {
-  it('renders inline; sheet hidden', () => {
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    expect(wrapper.find('.ClassPickerInline-stub').exists()).toBe(true)
-    expect(wrapper.find('.ClassPickerSheet-stub').exists()).toBe(false)
+describe('an element with a class', () => {
+  it('shows it: its name, where it comes from, and what it is; and no search', () => {
+    const { wrapper, inline, button } = open(IDP)
+    expect(wrapper.find('.definition-name').text()).toBe('Identity Provider')
+    expect(wrapper.find('.definition-line').text()).toBe('Security · general')
+    expect(wrapper.find('.definition-text').text()).toBe('Signs people in.')
+    expect(inline().exists()).toBe(false)
+    expect(button('Change')).toBeDefined()
+    expect(button('Remove')).toBeUndefined()
   })
 
-  it('does not render current-class-row when modelValue is null', () => {
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    expect(wrapper.find('.current-class-row').exists()).toBe(false)
-  })
-})
-
-describe('ClassPicker — sheet open / close', () => {
-  it('opens sheet with empty initialSearch when inline emits picker:sheet-open with empty search', async () => {
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    await wrapper.find('.stub-inline-sheet-empty').trigger('click')
-    await nextTick()
-    expect(wrapper.find('.ClassPickerSheet-stub').exists()).toBe(true)
-    expect(wrapper.find('.ClassPickerSheet-stub').attributes('data-initial-search')).toBe('')
-    expect(wrapper.emitted('picker:sheet-open')).toBeTruthy()
+  it('says so when the class has no description', () => {
+    expect(open({ ...IDP, currentClassDescription: null }).wrapper.find('.definition-text').text()).toBe('No description')
   })
 
-  it('opens sheet with typed initialSearch payload forwarded', async () => {
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    await wrapper.find('.stub-inline-sheet-typed').trigger('click')
-    await nextTick()
-    expect(wrapper.find('.ClassPickerSheet-stub').attributes('data-initial-search')).toBe('auth')
+  it('offers Remove where the host takes it', async () => {
+    const { wrapper, press } = open({ ...IDP, removable: true })
+    await press('Remove')
+    expect(wrapper.emitted('remove-request')).toHaveLength(1)
   })
 
-  it('closes sheet when sheet emits update:modelValue=false; emits picker:sheet-close', async () => {
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    await wrapper.find('.stub-inline-sheet-empty').trigger('click')
-    await nextTick()
-    await wrapper.find('.stub-sheet-close').trigger('click')
-    await nextTick()
-    expect(wrapper.find('.ClassPickerSheet-stub').exists()).toBe(false)
-    expect(wrapper.emitted('picker:sheet-close')).toBeTruthy()
-  })
-})
-
-describe('ClassPicker — commit-request forwarding', () => {
-  it('forwards inline commit-request to parent', async () => {
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    await wrapper.find('.stub-inline-commit').trigger('click')
-    expect(wrapper.emitted('commit-request')).toBeTruthy()
-    expect(wrapper.emitted('commit-request')![0][0]).toEqual({ classId: 'cls-inline' })
+  it('searches for another on Change, and goes back on Keep the class, with focus along', async () => {
+    const { press, inline, button } = open(IDP)
+    await press('Change')
+    expect(document.activeElement).toBe(inline().element)
+    expect(inline().props('currentClassId')).toBe('idp')
+    await press('Keep the class')
+    expect(inline().exists()).toBe(false)
+    expect(document.activeElement).toBe(button('Change')!.element)
   })
 
-  it('forwards sheet commit-request to parent', async () => {
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    await wrapper.find('.stub-inline-sheet-empty').trigger('click')
-    await nextTick()
-    await wrapper.find('.stub-sheet-commit').trigger('click')
-    expect(wrapper.emitted('commit-request')).toBeTruthy()
-    expect(wrapper.emitted('commit-request')![0][0]).toEqual({ classId: 'cls-sheet' })
+  it('goes back on Esc too, which then does not reach the dialog around it', async () => {
+    const { press, inline } = open(IDP)
+    await press('Change')
+    const event = { stopPropagation: vi.fn() }
+    inline().vm.$emit('leave', event)
+    await flushPromises()
+    expect(event.stopPropagation).toHaveBeenCalled()
+    expect(inline().exists()).toBe(false)
   })
 
-  it('auto-closes the sheet on sheet commit-request (single-bind close-on-commit)', async () => {
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    await wrapper.find('.stub-inline-sheet-empty').trigger('click')
-    await nextTick()
-    expect(wrapper.find('.ClassPickerSheet-stub').exists()).toBe(true)
-    await wrapper.find('.stub-sheet-commit').trigger('click')
-    await nextTick()
-    expect(wrapper.find('.ClassPickerSheet-stub').exists()).toBe(false)
-    expect(wrapper.emitted('picker:sheet-close')).toBeTruthy()
+  it('keeps it, and asks nobody, when the same one is picked again', async () => {
+    const { press, inline, wrapper } = open(IDP)
+    await press('Change')
+    inline().vm.$emit('commit-request', { classId: 'idp' })
+    await flushPromises()
+    expect(wrapper.emitted('commit-request')).toBeUndefined()
+    expect(inline().exists()).toBe(false)
   })
 
-  it('forwards inline picker:focus and picker:blur to parent', async () => {
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    await wrapper.find('.stub-inline-focus').trigger('click')
-    await wrapper.find('.stub-inline-blur').trigger('click')
-    expect(wrapper.emitted('picker:focus')).toBeTruthy()
-    expect(wrapper.emitted('picker:blur')).toBeTruthy()
+  it('stays with the search until the host has the new class, then shows that, with focus on Change', async () => {
+    const { press, inline, wrapper, set, button } = open(IDP)
+    await press('Change')
+    inline().vm.$emit('commit-request', { classId: 'gateway' })
+    await flushPromises()
+    expect(wrapper.emitted('commit-request')).toEqual([[{ classId: 'gateway' }]])
+    expect(inline().exists()).toBe(true)
+    await set({ modelValue: 'gateway', currentClassName: 'API Gateway' })
+    expect(wrapper.find('.definition-name').text()).toBe('API Gateway')
+    expect(document.activeElement).toBe(button('Change')!.element)
   })
 })
 
-describe('ClassPicker — recents push on commit (modelValue transition)', () => {
-  it('pushes full candidate when transitioning null → "cls-1" with candidate in matchResults', async () => {
-    storeState.matchResults.set('COMPONENT:PROCESS', [candidate({ classId: 'cls-1', className: 'AuthService', classCategory: 'Identity' })])
-    const wrapper = mount(ClassPicker, { props: baseProps, global: { stubs } })
-    await wrapper.setProps({ modelValue: 'cls-1' })
-    await nextTick()
-    expect(pushMock).toHaveBeenCalledTimes(1)
-    expect(pushMock).toHaveBeenCalledWith({
-      classId: 'cls-1',
-      className: 'AuthService',
-      classCategory: 'Identity',
-      moduleName: 'dethernety-module',
-    })
+describe('an element without a class', () => {
+  it('shows the search, and nothing to keep; Esc is left to what is around it', async () => {
+    const { inline, button } = open()
+    expect(inline().exists()).toBe(true)
+    expect(button('Keep the class')).toBeUndefined()
+    const event = { stopPropagation: vi.fn() }
+    inline().vm.$emit('leave', event)
+    expect(event.stopPropagation).not.toHaveBeenCalled()
   })
 
-  it('does not push when modelValue transitions to null', async () => {
-    const wrapper = mount(ClassPicker, {
-      props: { ...baseProps, modelValue: 'cls-1' },
-      global: { stubs },
-    })
-    await wrapper.setProps({ modelValue: null })
-    await nextTick()
-    expect(pushMock).not.toHaveBeenCalled()
+  it('does not take focus when its class changes without having been asked for here', async () => {
+    const { set } = open()
+    await set(IDP)
+    expect(document.activeElement).toBe(document.body)
   })
 
-  it('pushes a new candidate when transitioning between two non-null ids', async () => {
-    storeState.matchResults.set('COMPONENT:PROCESS', [
-      candidate({ classId: 'cls-1', className: 'A' }),
-      candidate({ classId: 'cls-2', className: 'B', classCategory: 'Networking' }),
-    ])
-    const wrapper = mount(ClassPicker, {
-      props: { ...baseProps, modelValue: 'cls-1' },
-      global: { stubs },
-    })
-    await wrapper.setProps({ modelValue: 'cls-2' })
-    await nextTick()
-    expect(pushMock).toHaveBeenCalledWith(expect.objectContaining({ classId: 'cls-2', className: 'B', classCategory: 'Networking' }))
+  it('is empty while it is not known which class it has', () => {
+    const { wrapper, inline } = open({ ...IDP, loading: true })
+    expect(inline().exists()).toBe(false)
+    expect(wrapper.find('.definition-name').exists()).toBe(false)
+    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.find('.definition-box').attributes('aria-busy')).toBe('true')
   })
 
-  it('fallback push uses currentClassName when candidate not found in store but name resolved', async () => {
-    const wrapper = mount(ClassPicker, {
-      props: { ...baseProps, currentClassName: 'KnownName' },
-      global: { stubs },
-    })
-    await wrapper.setProps({ modelValue: 'cls-unknown' })
-    await nextTick()
-    expect(pushMock).toHaveBeenCalledWith({ classId: 'cls-unknown', className: 'KnownName' })
+  it('has a heading only where the host gives one', () => {
+    expect(open().wrapper.find('.class-picker-heading').exists()).toBe(false)
+    expect(open({ heading: 'Class' }).wrapper.find('.class-picker-heading').text()).toBe('Class')
   })
 
-  it('skips push when candidate not found and currentClassName is null (avoids polluting recents)', async () => {
-    const wrapper = mount(ClassPicker, {
-      props: { ...baseProps, currentClassName: null },
-      global: { stubs },
-    })
-    await wrapper.setProps({ modelValue: 'cls-unknown' })
-    await nextTick()
-    expect(pushMock).not.toHaveBeenCalled()
-  })
-
-  it('does not push on initial mount', () => {
-    storeState.matchResults.set('COMPONENT:PROCESS', [candidate({ classId: 'cls-1' })])
-    mount(ClassPicker, {
-      props: { ...baseProps, modelValue: 'cls-1' },
-      global: { stubs },
-    })
-    expect(pushMock).not.toHaveBeenCalled()
+  it('passes on when the search has focus: the host holds back its saves meanwhile', () => {
+    const { inline, wrapper } = open()
+    inline().vm.$emit('picker:focus')
+    inline().vm.$emit('picker:blur')
+    expect(wrapper.emitted('picker:focus')).toHaveLength(1)
+    expect(wrapper.emitted('picker:blur')).toHaveLength(1)
   })
 })
 
-describe('ClassPicker — current class display + orphan signalling', () => {
-  it('renders the ClassPreview card (not the orphan row) when modelValue + currentClassName both set', () => {
-    const wrapper = mount(ClassPicker, {
-      props: { ...baseProps, modelValue: 'cls-1', currentClassName: 'AuthService' },
-      global: { stubs },
-    })
-    // The orphan-only row is hidden when the class resolves; the class name
-    // lives in the ClassPreview card's header instead.
-    expect(wrapper.find('.current-class-row').exists()).toBe(false)
-    expect(wrapper.find('.current-class-preview').exists()).toBe(true)
-    expect(wrapper.html()).toContain('AuthService')
-    expect(wrapper.find('.retired-chip').exists()).toBe(false)
+describe('the dialog with all classes', () => {
+  it('opens with what is typed, tells so, and gives focus back to the search', async () => {
+    const { inline, press, chooser, wrapper } = open()
+    inline().vm.$emit('update:search', 'auth')
+    await press('Browse all classes')
+    expect(chooser().props()).toMatchObject({ initialSearch: 'auth', title: 'Choose a class: auth service' })
+    expect(wrapper.emitted('picker:browse-open')).toEqual([[{ search: 'auth' }]])
+    chooser().vm.$emit('close')
+    await flushPromises()
+    expect(chooser().exists()).toBe(false)
+    expect(wrapper.emitted('picker:browse-close')).toHaveLength(1)
+    expect(document.activeElement).toBe(inline().element)
   })
 
-  it('renders retired chip when modelValue set but currentClassName missing', () => {
-    const wrapper = mount(ClassPicker, {
-      props: { ...baseProps, modelValue: 'cls-orphan', currentClassName: null },
-      global: { stubs },
-    })
-    expect(wrapper.find('.retired-chip').exists()).toBe(true)
-    expect(wrapper.html()).toContain('Unknown class')
-    expect(wrapper.html()).toContain('This class is no longer provided by any installed module')
-    // ClassPreview only renders for resolved classes.
-    expect(wrapper.find('.current-class-preview').exists()).toBe(false)
+  it('closes once a class is chosen in it, and passes the choice on', async () => {
+    const { press, chooser, wrapper } = open()
+    await press('Browse all classes')
+    chooser().vm.$emit('commit-request', { classId: 'gateway' })
+    await flushPromises()
+    expect(chooser().exists()).toBe(false)
+    expect(wrapper.emitted('commit-request')).toEqual([[{ classId: 'gateway' }]])
+  })
+})
+
+describe('the classes used lately', () => {
+  const item = { classId: 'idp', className: 'Identity Provider', classCategory: 'Security', moduleName: 'general' }
+
+  it('get the new class as it was listed', async () => {
+    storeState.matchResults.set('COMPONENT:PROCESS', [item])
+    const { set } = open()
+    expect(push).not.toHaveBeenCalled()
+    await set({ modelValue: 'idp' })
+    expect(push.mock.calls).toEqual([[item]])
+  })
+
+  it('get it by its name alone when it was not listed, and not at all without a name', async () => {
+    const { set } = open()
+    await set({ modelValue: 'unnamed' })
+    expect(push).not.toHaveBeenCalled()
+    await set({ modelValue: 'idp', currentClassName: 'Identity Provider' })
+    expect(push.mock.calls).toEqual([[{ classId: 'idp', className: 'Identity Provider' }]])
+  })
+
+  it('get nothing when the class is taken away', async () => {
+    const { set } = open(IDP)
+    await set({ modelValue: null, currentClassName: null })
+    expect(push).not.toHaveBeenCalled()
+  })
+})
+
+describe('a class no installed module provides any more', () => {
+  it('is said to be retired, over the search for a replacement', () => {
+    const { wrapper, inline } = open({ modelValue: 'gone', currentClassName: null })
+    expect(wrapper.text()).toContain('Unknown class')
+    expect(wrapper.find('.retired-chip').text()).toBe('retired')
+    expect(wrapper.text()).toContain('This class is no longer provided by any installed module')
+    expect(inline().exists()).toBe(true)
   })
 })

@@ -26,7 +26,9 @@ vi.mock('@/stores/analysisStore', () => ({ useAnalysisStore: () => reactive({ an
 vi.mock('@xyflow/vue', () => ({ Background: { name: 'Background', template: '<div />' } }))
 vi.mock('@/components/DataFlow/SettingsWindow.vue', () => ({ default: SettingsWindowStub }))
 vi.mock('@/components/DataFlow/PaletteWindow.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('@/components/DataFlow/BoundaryZoning/BoundaryZoningOverview.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/components/DataFlow/BoundaryZoning/BoundaryZoningOverview.vue', () => ({
+  default: { name: 'BoundaryZoningOverview', emits: ['close', 'open-boundary'], template: '<div />' },
+}))
 vi.mock('@/components/Dialogs/Analysis/ModelAnalysisDialog.vue', () => ({ default: { template: '<div />' } }))
 
 import DataFlowBackground from '../DataFlowBackground.vue'
@@ -98,6 +100,39 @@ describe('DataFlowBackground — the Data holdings button', () => {
     const w = mountBackground(null)
     await w.setProps({ modelId: 'm2' })
     expect(linkStore.value.ensureContributions).not.toHaveBeenCalled()
+  })
+})
+
+describe('DataFlowBackground — the Zoning overview', () => {
+  const overview = (w: ReturnType<typeof mountBackground>) => w.findComponent({ name: 'BoundaryZoningOverview' })
+  const openOverview = async () => {
+    const w = mountBackground(null)
+    await w.find('[aria-label="Open zoning overview"]').trigger('click')
+    return w
+  }
+
+  it('opens from the rail, and gives focus back to its button when it closes', async () => {
+    const w = await openOverview()
+    document.body.append(w.element)
+    overview(w).vm.$emit('close')
+    await flushPromises()
+    expect(overview(w).exists()).toBe(false)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Open zoning overview')
+    w.unmount()
+  })
+
+  it('closes when a boundary is opened from it, and passes the boundary on', async () => {
+    const w = await openOverview()
+    overview(w).vm.$emit('open-boundary', 'b1')
+    await flushPromises()
+    expect(overview(w).exists()).toBe(false)
+    expect(w.emitted('open-zoning')).toEqual([['b1']])
+  })
+
+  it('closes when another model is opened', async () => {
+    const w = await openOverview()
+    await w.setProps({ modelId: 'm2' })
+    expect(overview(w).exists()).toBe(false)
   })
 })
 

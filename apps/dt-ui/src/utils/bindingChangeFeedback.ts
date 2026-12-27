@@ -174,6 +174,13 @@ export function emitBindingChangeFeedback(
         message: 'Class removed.',
       }
     }
+    // The same for a model, which has no findings of its own to count.
+    if (ctx.transition === 'model-removed') {
+      return { show: true, color: 'success', kind: 'delta', message: formatDeltaCopy(result.deltas, ctx) }
+    }
+    if (ctx.transition === 'class-to-model' && ctx.modelName) {
+      return { show: true, color: 'success', kind: 'delta', message: `This element is now linked to the ${ctx.modelName} model.` }
+    }
     return {
       show: true,
       color: 'success',

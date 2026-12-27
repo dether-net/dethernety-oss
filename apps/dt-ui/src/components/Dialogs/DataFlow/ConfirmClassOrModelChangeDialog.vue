@@ -1,13 +1,15 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
 
   const emits = defineEmits(['commit-and-change', 'discard-and-change', 'cancel'])
 
   interface Props {
     show: boolean;
     hasDirtyEdits?: boolean;
-    /** 'change' = rebind to another class (default); 'remove' = unassign the class. */
-    mode?: 'change' | 'remove';
+    /** 'change' = rebind to another class (default); 'remove' = unassign the class; the same two for a model. */
+    mode?: 'change' | 'remove' | 'link-model' | 'remove-model';
   }
 
   const props = withDefaults(defineProps<Props>(), { mode: 'change' })
@@ -21,18 +23,32 @@
 
   const showDialog = ref(props.show)
 
-  const isRemove = computed(() => props.mode === 'remove')
-  const title = computed(() => isRemove.value ? 'Remove the class' : 'Change the class')
-  const warningCopy = computed(() =>
-    isRemove.value
-      ? 'Removing the class will delete its auto-generated exposures and clear this element’s attributes. Exposures you created yourself are kept.'
-      : 'Changing the class will clear this element’s attributes. Threats and exposures will be recomputed on the next analysis run.'
-  )
-  const dirtyCopy = computed(() =>
-    isRemove.value
-      ? 'You also have unsaved edits on this element. Commit them and remove the class, or discard them?'
-      : 'You also have unsaved edits on this element. Commit them and change class, or discard them?'
-  )
+  const COPY = {
+    change: {
+      title: 'Change the class',
+      warning: 'Changing the class will clear this element’s attributes. Threats and exposures will be recomputed on the next analysis run.',
+      dirty: 'Commit them and change class, or discard them?',
+    },
+    remove: {
+      title: 'Remove the class',
+      warning: 'Removing the class will delete its auto-generated exposures and clear this element’s attributes. Exposures you created yourself are kept.',
+      dirty: 'Commit them and remove the class, or discard them?',
+    },
+    'link-model': {
+      title: 'Link the model',
+      warning: 'This element will represent the chosen model. If it has a class, that is removed, with its auto-generated exposures and this element’s attributes. Exposures you created yourself are kept.',
+      dirty: 'Commit them and link the model, or discard them?',
+    },
+    'remove-model': {
+      title: 'Remove the model',
+      warning: 'This element will no longer represent the model. The model itself is kept.',
+      dirty: 'Commit them and remove the model, or discard them?',
+    },
+  } as const
+  const isRemove = computed(() => props.mode === 'remove' || props.mode === 'remove-model')
+  const title = computed(() => COPY[props.mode].title)
+  const warningCopy = computed(() => COPY[props.mode].warning)
+  const dirtyCopy = computed(() => `You also have unsaved edits on this element. ${COPY[props.mode].dirty}`)
   const discardLabel = computed(() => isRemove.value ? 'Discard & remove' : 'Discard & change')
   const confirmLabel = computed(() => {
     if (isRemove.value) return props.hasDirtyEdits ? 'Commit & remove' : 'Remove'
@@ -61,64 +77,22 @@
       persistent
       @keydown.esc="onCancel"
     >
-      <v-card class="pa-0 ma-0 rounded-lg">
-        <v-card-title class="pa-0">
-          <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-            <div>
-              <v-icon color="tertiary" size="small">mdi-question</v-icon>
-              <span class="ml-2 text-body-large">{{ title }}</span>
-            </div>
-            <v-btn
-              color="foreground"
-              icon="mdi-close"
-              size="medium"
-              variant="text"
-              @click="onCancel"
-            />
-          </v-sheet>
-        </v-card-title>
-        <v-card-text>
-          <v-container>
-            <v-row>
-              <v-col cols="12">
-                <v-alert type="warning" variant="tonal">
-                  {{ warningCopy }}
-                </v-alert>
-              </v-col>
-            </v-row>
-            <v-row v-if="hasDirtyEdits">
-              <v-col cols="12">
-                <v-alert density="compact" type="info" variant="tonal">
-                  {{ dirtyCopy }}
-                </v-alert>
-              </v-col>
-            </v-row>
-          </v-container>
-        </v-card-text>
-        <v-card-actions class="py-6 mx-6 d-flex justify-end">
-          <v-btn
-            color="grey"
-            variant="text"
-            @click="onCancel"
-          >
-            Cancel
-          </v-btn>
-          <v-btn
-            v-if="hasDirtyEdits"
-            color="warning"
-            variant="outlined"
-            @click="onDiscardAndChange"
-          >
-            {{ discardLabel }}
-          </v-btn>
-          <v-btn
-            color="secondary"
-            variant="outlined"
-            @click="onCommitAndChange"
-          >
-            {{ confirmLabel }}
-          </v-btn>
-        </v-card-actions>
+      <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+        <DialogBanner close-label="Cancel" icon="mdi-shape-outline" :title="title" @close="onCancel" />
+        <div class="px-4 py-3 text-body-large">
+          <p class="mb-0">{{ warningCopy }}</p>
+          <p v-if="hasDirtyEdits" class="mt-3 mb-0">{{ dirtyCopy }}</p>
+        </div>
+        <DialogFoot
+          :main-color="isRemove ? 'error' : 'secondary'"
+          :main-label="confirmLabel"
+          @cancel="onCancel"
+          @main="onCommitAndChange"
+        >
+          <template #end>
+            <v-btn v-if="hasDirtyEdits" color="secondary" variant="text" @click="onDiscardAndChange">{{ discardLabel }}</v-btn>
+          </template>
+        </DialogFoot>
       </v-card>
     </v-dialog>
   </div>

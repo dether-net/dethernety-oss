@@ -51,26 +51,30 @@ Pick the kind that matches your reasoning. Every disposition requires a reason.
 
 **Affirmed** is the exception. Every other kind **mutes** the finding — it stops counting toward your live, residual risk. Affirming a finding keeps it **live** while still marking it as triaged: it's the difference between "this doesn't apply" (mute) and "yes, this is real, and I've confirmed it" (keep live, now clearly reviewed). See [Affirming a finding](#affirming-a-finding-confirmed-live-risk).
 
-Dispositions carry no severity colour-coding — the kind and the reason carry the meaning, and a disposed row keeps the quiet outlined chip whatever kind it holds. The **Affirm** action button is info-blue for both finding types. What it *produces* is colour-coded, and deliberately not the same for both — see [Reading the lifecycle badges](#reading-the-lifecycle-badges).
+Dispositions carry no severity colour-coding — the kind and the reason carry the meaning, and a disposed row keeps the quiet outlined chip whatever kind it holds. The **Affirm** action button is teal for both finding types, like the other actions. The badge it *produces* is red for an exposure and has no colour for a countermeasure — see [Reading the lifecycle badges](#reading-the-lifecycle-badges).
 
 ## Disposing an exposure
 
 Exposures live on the element they were detected on — a component, a security boundary, a data flow, or a data item.
 
 1. Select the element and open its **settings window**, then the **Exposures** tab. For a data item, open the **Data** dialog instead; it hosts the same tab.
-2. Click the exposure's **name**. The expanded view, titled **Exposures of** and the element's name, opens on it. The tab's table has no buttons on its rows: every action on an exposure is in the expanded view.
-3. On a pending system-generated exposure, click **Dispose**.
+2. Click the exposure's **name**. The expanded view, titled **Exposures of** and the element's name, opens on it. The tab's table has no buttons on its rows: every action on an exposure is at the foot of the expanded view.
+3. On a pending system-generated exposure, click **Dispose**, at the bottom right.
 4. Choose a kind, enter a reason explaining the decision, and **Save**.
 
-The buttons follow the exposure's state:
+   ![The Dispose Exposure dialog for SQL injection. Under Select a disposition are Not Applicable, False Positive, Compensating Control, which is chosen, and Risk Accepted. The Reason field reads "The API uses parameterized queries only, checked in code review." Cancel and Save are at the bottom right.](images/findings/dispose.webp)
+
+The expanded view has no **Save** of its own: each decision is saved right away. To work through what nobody has reviewed yet, choose **Pending** above its list. A finding of your own is never pending, so when you create or customize one, the list goes back to **All**.
+
+The buttons at the foot follow the exposure's state:
 
 | State | Button |
 |-------|--------|
-| Pending | **Affirm** and **Dispose** |
+| Pending | **Dispose** and **Affirm** |
 | Affirmed (Confirmed risk) | **Add note**, which edits the reason only |
 | Stale | **Review** (see [When a disposition goes stale](#when-a-disposition-goes-stale)) |
 | Disposed | **Edit disposition** |
-| Your own (user-authored) | **Delete** and **Edit** |
+| Your own (user-authored) | **Edit**, and **Delete** at the left |
 
 A live system-generated exposure also offers **Customize**, unless it is a finding about held data.
 
@@ -85,27 +89,34 @@ If the tab says *Could not read the findings of this element* (or *of this item*
 Countermeasures live on the **control** they were derived from.
 
 1. Open the **Control** dialog and select the **Countermeasures** tab.
-2. On a system-generated countermeasure, click the **dispose** action (the shield icon).
-3. Choose a kind (**Not Applicable**, **False Positive**, or **Waived**), enter a reason, and **Save**.
+2. Click the countermeasure's **name**. The expanded view, titled **Countermeasures of** and the control's name, opens on it. The rows of the tab's table have no buttons: every action on a countermeasure is at the foot of the expanded view.
+3. On a pending system-generated countermeasure, click **Dispose**, at the bottom right.
+4. Choose a kind (**Not Applicable**, **False Positive**, or **Waived**), enter a reason, and **Save**.
 
-The countermeasure shows a disposition chip under its name. The **Countermeasures** tab shows a count badge — `Countermeasures (N)` — when one or more of its countermeasures need review (see below).
+The view works like the one for exposures: the **All** and **Pending** filter is the same, and so are the [buttons that follow the finding's state](#disposing-an-exposure). It has no **Add issue** or **Add risk**. Each decision is saved right away; the **Save** in the **Control** dialog is for the control's own changes.
+
+The countermeasure now shows a disposition badge beside its name and sorts to the bottom of the list. To change or remove the decision, select it in the expanded view and click **Edit disposition**.
+
+The **Countermeasures** tab can show two counts beside its name: how many countermeasures await a first review and, in yellow, how many decisions need review because something changed (see [When a disposition goes stale](#when-a-disposition-goes-stale)).
+
+If the tab says *Could not read the countermeasures of this control*, click **Try again**.
 
 ## Affirming a finding (confirmed live risk)
 
 Sometimes the right answer isn't to mute a finding — it's to confirm it. You've looked at the exposure, agree it's a real risk for this element, and want that decision on the record without making the finding disappear. **Affirm** is the one-click action for exactly that.
 
-Affirm appears alongside the other finding actions: for an exposure, in the expanded Exposures view, opened from the exposure's name on an element's or a data item's **Exposures** tab; for a countermeasure, on its row in the **Control** dialog. Click it on a system-generated finding to record it as:
+Affirm is at the foot of the expanded view, beside **Dispose**. For an exposure, open that view from the exposure's name on an element's or a data item's **Exposures** tab; for a countermeasure, from its name on the **Countermeasures** tab of the **Control** dialog. Click **Affirm** on a pending system-generated finding to record it as:
 
 - **Confirmed live risk** — for an exposure you've reviewed and accept as a genuine, unmitigated risk, or
 - **Confirmed in place** — for a countermeasure you've verified is actually implemented.
 
-An affirmed finding **stays live**. Unlike the muting kinds, it still counts toward your residual risk — it's just now clearly triaged rather than unreviewed. You'll see a lifecycle cue on the row: a filled **Confirmed risk** badge on affirmed exposures, or a filled **In place** badge on affirmed countermeasures. They are toned differently on purpose — see [Reading the lifecycle badges](#reading-the-lifecycle-badges).
+An affirmed finding **stays live**. Unlike the muting kinds, it still counts toward your residual risk — it's just now clearly triaged rather than unreviewed. You'll see a lifecycle cue on the row: a filled red **Confirmed risk** badge on affirmed exposures, or a filled grey **In place** badge on affirmed countermeasures. The difference is on purpose — see [Reading the lifecycle badges](#reading-the-lifecycle-badges).
 
 > **A Confirmed risk badge is not an entry on the Risks page.** It marks the exposure. To record a risk you state, assess and treat, click **Add risk** on the exposure; see [Managing Risks](MANAGING_RISKS.md).
 
 ### Add a note or review an affirmation
 
-To revisit an affirmation — to refine the reason you recorded, or simply re-read it — open its **Add note** / **Review** action. This opens the affirm-edit dialog, where **only the reason is editable**. Editing the note never converts the finding into a muting disposition; an affirmed finding stays affirmed and live until you explicitly choose a different kind through the dispose action.
+To revisit an affirmation — to refine the reason you recorded, or simply re-read it — open its **Add note** / **Review** action. This opens the affirm-edit dialog, where **only the reason is editable**. Editing the note never converts the finding into a muting disposition; an affirmed finding stays affirmed and live. To mute it after all, click **Remove disposition** in the same dialog: the finding is pending again, and you can **Dispose** of it.
 
 > **Affirm is not "re-affirm."** *Affirm* is a decision kind that confirms a finding as a live risk. *Re-affirm* is a separate action that re-stamps an **existing** disposition of any kind to clear a stale flag. They are different — see [When a disposition goes stale](#when-a-disposition-goes-stale).
 
@@ -125,21 +136,21 @@ Each tab shows a **pending count** — for example `Countermeasures (N)` — so 
 
 ### Reading the lifecycle badges
 
-The lifecycle state is shown on the row as a badge. There are three cases, and the middle one is deliberately *not* the same for the two finding types:
+The lifecycle state is shown as a badge beside the finding's name, in the table of an **Exposures** tab and of the **Control** dialog's **Countermeasures** tab, and in their expanded views. There are three cases, and the middle one is deliberately *not* the same for the two finding types:
 
 | State | Exposure | Countermeasure |
 |---|---|---|
 | **Pending** | No badge | No badge |
-| **Confirmed** | Filled **Confirmed risk** badge, in the error/red tone | Filled **In place** badge, in the success/green tone |
+| **Confirmed** | Filled red **Confirmed risk** badge | Filled grey **In place** badge |
 | **Disposed** | Quiet outlined badge naming the kind | Quiet outlined badge naming the kind |
 
 Three things are worth understanding here.
 
-**Pending shows no badge on purpose.** A model that has just been analyzed is *all* pending. Badging every row would make an untouched model look alarming when nothing is wrong yet. The backlog is surfaced once, as the per-tab pending count, rather than on every row.
+**Pending shows no badge on purpose.** A model that has just been analyzed is *all* pending. Badging every row would make an untouched model look alarming when nothing is wrong yet. The backlog is surfaced once, as the per-tab pending count, rather than on every row. The expanded view, where you decide, does say *Pending* or *Needs review* on each finding that waits for you.
 
-**Confirmed is green for countermeasures and red for exposures**, and this asymmetry is the point. Both mean "reviewed and confirmed", but they confirm opposite things: a countermeasure you've verified is in place is *good news*, and an exposure you've confirmed as a live risk is *bad news*. A single neutral colour would flatten that distinction — the one place green is right in this UI is a control you have confirmed exists.
+**Colour marks what needs attention.** Both badges mean "reviewed and confirmed", but only one leaves something to deal with. An exposure you've confirmed is a live risk, so its badge is red. A countermeasure you've confirmed in place leaves nothing to do, so its badge has no colour, and its text says what it is.
 
-**A confirmed exposure is red, not yellow.** Yellow is reserved for the [stale marker and the **Review** button](#when-a-disposition-goes-stale), so a confirmed risk never reads as "this needs your attention again."
+**A confirmed exposure is red, not yellow.** Yellow marks what waits for you: the [stale marker and the **Review** button](#when-a-disposition-goes-stale), and *Pending* and *Needs review* in the expanded view. So a confirmed risk never reads as "this needs your attention again."
 
 Disposed rows keep the quiet outlined chip whatever kind they carry — that is where the "no severity colour-coding" rule holds. It applies to *dispositions*, not to the lifecycle badge.
 
@@ -147,7 +158,7 @@ Disposed rows keep the quiet outlined chip whatever kind they carry — that is 
 
 ## When a disposition goes stale
 
-A disposition reflects the model as it was when you set it. The platform flags it as **stale** when the model changes underneath it: the row gets a yellow marker and the dispose action becomes a **Review** button (for an exposure, in the expanded Exposures view). Two changes do this:
+A disposition reflects the model as it was when you set it. The platform flags it as **stale** when the model changes underneath it: the row gets a yellow marker, and in the expanded view the finding says *Needs review* and has a **Review** button in place of **Add note** or **Edit disposition**. Two changes do this:
 
 - You change an **instantiation attribute** of the element — the kind of change that drives what findings the module derives.
 - A save of the element changes the MITRE techniques or other references linked to a system-generated finding: the class's policy now emits different ones, or the save removes a link someone added to the finding by hand. The platform's own re-evaluation after a module update counts as a save here.
@@ -177,8 +188,8 @@ The first start after an upgrade to a release with this behaviour re-evaluates e
 
 When you want your own editable version of a system-generated finding — to adjust its content, references, or techniques — **Customize** it. Change techniques and references on the copy: the next save of the element resets a system-generated finding's techniques and references to what the class's policy emits.
 
-1. On any **live** system-generated finding (except a [finding about held data](#findings-about-held-data)), click **Customize**: for an exposure, in the expanded Exposures view; for a countermeasure, the **Customize as an editable copy** action on its row in the **Control** dialog (the duplicate icon).
-2. The platform creates a user-authored copy (named `… (custom)`) attached to the same element, and marks the original as **Superseded** with a reason that references your copy.
+1. On any **live** system-generated finding (except a [finding about held data](#findings-about-held-data)), click **Customize** at the foot of the expanded view.
+2. The platform creates a user-authored copy (named `… (custom)`) attached to the same element or control, and marks the original as **Superseded** with a reason that references your copy.
 3. Edit the copy freely. The original stays visible, marked Superseded, as a record of where the copy came from.
 
 **Live** means pending *or* affirmed. An affirmed finding carries a disposition and still offers Customize — confirming a finding as real is exactly the moment you may want your own version of it. **Disposed** findings hide the action: a muted finding has already been ruled out, so there is nothing to supersede.
@@ -194,7 +205,7 @@ Some exposures on a store, a process, an external entity or a security boundary 
 ### On the element's Exposures tab
 
 - **About** names the data items each finding is about. The column appears only when at least one of the element's findings names data items. Click an item's name to open its Data dialog over the tab.
-- **In the expanded view,** the list shows *About* and the item names under each such finding. Its first action closes the expanded view and opens the element's holdings on that item, where you record how the copy is protected (see [Record holding details for an element](data-items/HOLDING_DETAILS.md)). When the finding names the question it comes from, the action is **Open the question**, and the cursor is in that question. Otherwise it is **Record protection for this holding**. When the finding is about several items, the button opens a menu of their names: pick the one to record.
+- **In the expanded view,** the list shows *About* and the item names under each such finding. A button at the foot closes the expanded view and opens the element's holdings on that item, where you record how the copy is protected (see [Record holding details for an element](data-items/HOLDING_DETAILS.md)). When the finding names the question it comes from, the button is **Open the question**, and the cursor is in that question. Otherwise it is **Record protection for this holding**. When the finding is about several items, the button opens a menu of their names: pick the one to record.
 - **The list follows your changes.** When you act on a finding, record a holding's protection, attach, detach or rename a data item, or move an element, the findings on show are read again. Unsaved edits in the window stay.
 
 ### On the data item
@@ -218,12 +229,12 @@ In **About this item, on holders**:
 
 ## Findings about a data flow's connection
 
-An exposure on a data flow can name the question it comes from, for example one about encryption in transit on the flow *Query*. Its first action in the expanded view is then **Open the connection answers**:
+An exposure on a data flow can name the question it comes from, for example one about encryption in transit on the flow *Query*. The foot of the expanded view then has **Open the connection answers**:
 
-1. Click **Open the connection answers**. The expanded view closes, and the flow's **Attributes** tab opens with the question's category open and the cursor in the question. Answers you have not saved yet stay.
-2. Change the answer and save. The flow's exposures are worked out again from its answers.
+1. Click **Open the connection answers**. The expanded view closes, and the flow's [attributes dialog](ELEMENT_SETTINGS.md#attributes) opens at the question's category, with the focus on the question.
+2. Change the answer and click **Save**. The flow's exposures are worked out again from its answers.
 
-When the question is not asked at the moment, because of how another one is answered, the cursor is in the first question instead.
+When the question is not asked at the moment, because of how another one is answered, the focus is on the first question of its category instead.
 
 You affirm, dispose or customize such a finding like any other exposure.
 

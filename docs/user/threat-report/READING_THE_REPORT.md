@@ -137,6 +137,8 @@ Next to findings you'll see small monospace chips like `T1190`. Each is a MITRE 
 
 **Posture** is the default landing view and the only one that aggregates. It rolls everything up at a glance — but it deliberately shows **no single risk score and no coverage percentage**. It segregates signals rather than blending them, so nothing flattering hides behind an average.
 
+![The Threat Report Posture tab for E-commerce Platform. It reads "7 components · 4 boundaries" and shows live exposures of 19 Critical, 74 High, 15 Medium, and 7 Low, a coverage summary, 115 open and 0 dispositioned findings, 5 boundary crossings carrying data or posture, and the first top residual risks. Recreate, Export JSON, and Export HTML buttons are at the top right.](../images/first-model/threat-report-posture.webp)
+
 What you'll see, top to bottom:
 
 - **A caveat line.** Stating that this is modeled / design-asserted posture as of generation — not live telemetry or a scan — and that findings are not rolled into one score.
@@ -155,6 +157,8 @@ Use Posture as a launchpad: scan the tiles and stats, then click straight throug
 
 - A **declared policy line** — the flow's declared source-zone `↦` target-zone, checked against your data-flow policy. Zones are the ones you **declared** (an administrative decision the report never recomputes); a verdict says the model *as drawn* encodes an illegal crossing — **declared intent, not verified enforcement**, and never a claim the flow cannot happen.
 - The **structural membranes** below it — described as **EXIT** (data leaves a boundary) or **ENTER** (data enters one). This is containment, not a trust comparison.
+
+![The Boundary Crossings tab for E-commerce Platform. The minimap is on the left. On the right, a line says that 5 flows pierce membranes. Under it is one card for each crossing, such as API requests from Web Server to API Server, with its declared zones, Exposed to Internal, then Exit DMZ and Enter Internal Network, each with its number of live findings.](../images/threat-report/boundary-crossings.webp)
 
 The view has two panes:
 

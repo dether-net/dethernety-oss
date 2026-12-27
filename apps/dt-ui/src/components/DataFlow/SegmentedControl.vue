@@ -1,9 +1,9 @@
 <script setup lang="ts">
   // One labelled group of buttons, one of them on: a filter's choices side by side. Each says whether it is on
   // (aria-pressed), and pressing one asks for its value.
-  interface Option { value: string, title: string, class?: string }
+  interface Option { value: string, title: string, class?: string, icon?: string }
 
-  defineProps<{ modelValue: string, options: Option[], label: string }>()
+  defineProps<{ modelValue: string, options: Option[], label: string, disabled?: boolean }>()
   const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 </script>
 
@@ -14,9 +14,10 @@
       :key="option.value"
       :aria-pressed="option.value === modelValue ? 'true' : 'false'"
       :class="[option.class, { 'seg-on': option.value === modelValue }]"
+      :disabled="disabled"
       type="button"
       @click="emit('update:modelValue', option.value)"
-    >{{ option.title }}</button>
+    ><v-icon v-if="option.icon" class="mr-1" :icon="option.icon" size="16" />{{ option.title }}</button>
   </div>
 </template>
 
@@ -41,6 +42,10 @@
     background: transparent;
     border: 0;
     cursor: pointer;
+  }
+  .seg button:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
   .seg button + button {
     border-left: thin solid rgba(var(--v-border-color), 0.12);

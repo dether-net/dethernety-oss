@@ -25,8 +25,8 @@ pnpm install
 ```
 
 A working local setup also needs the backend and frontend environment files, a database, the MITRE
-data load, and the modules built and installed. Follow [4. From source](README.md#4-from-source) in the
-README for the full first-run setup.
+data load, and the modules built and installed. For the full first-run setup, open **From source, for
+development** under [Try it](README.md#try-it) in the README.
 
 ### Running Locally
 

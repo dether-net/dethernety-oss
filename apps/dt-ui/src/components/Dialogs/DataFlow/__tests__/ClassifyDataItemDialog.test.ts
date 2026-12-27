@@ -140,7 +140,7 @@ describe('what the dialog shows', () => {
     const w = await mountDialog()
     void store.open({ dataItemId: 'd1' })
     await flushPromises()
-    expect(w.find('.classify-title').text()).toBe('Classify Card')
+    expect(w.find('.dialog-banner-title').text()).toBe('Classify Card')
     expect(picker(w).props()).toMatchObject({
       classLabel: 'DATA', elementName: 'Card', elementDescription: 'Card numbers', modelId: 'M1',
       modelValue: 'c1', currentClassName: 'Payment card', disabled: false,
@@ -151,7 +151,7 @@ describe('what the dialog shows', () => {
     const w = await mountDialog()
     void store.open({ dataItemId: 'd9' })
     await flushPromises()
-    expect(w.find('.classify-title').text()).toBe('Classify data item')
+    expect(w.find('.dialog-banner-title').text()).toBe('Classify data item')
   })
 })
 

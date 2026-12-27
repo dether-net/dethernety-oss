@@ -102,9 +102,9 @@ describe('DataFlow — the Data holdings dialog', () => {
 
   it('shows the item\'s Data dialog\'s messages in the editor\'s own snackbar', async () => {
     const w = await open()
-    holdings(w).vm.$emit('update:snackBar', { show: true, message: 'Data entity updated successfully', color: 'success' })
+    holdings(w).vm.$emit('update:snackBar', { show: true, message: 'Data item updated successfully', color: 'success' })
     await flushPromises()
     const bar = w.find('.dt-shared-snackbar')
-    expect(bar.text()).toContain('Data entity updated successfully')
+    expect(bar.text()).toContain('Data item updated successfully')
   })
 })

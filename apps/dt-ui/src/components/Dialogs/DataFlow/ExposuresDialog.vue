@@ -1,15 +1,16 @@
 <script setup lang="ts">
-  import { ref, watch } from 'vue'
+  import { ref, useId, watch } from 'vue'
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { Exposure } from '@dethernety/dt-core'
   import ExposuresPanel from '@/components/DataFlow/ExposuresPanel.vue'
   import type { HoldingTarget } from '@/utils/editorLink'
   import { elementName } from '@/utils/elementName'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
 
   // Maximized master-detail view of an element's exposures. A thin 90vw×85vh shell
   // (modeled on AttributesDialog) around <ExposuresPanel variant="expanded">. The panel
-  // owns the table-less list/detail UI, all action handlers, the nested dialogs and the
-  // snackbar — this component is purely the dialog frame + header.
+  // owns the body and the foot under the title bar, all action handlers, the nested
+  // dialogs and the snackbar — this component is purely the dialog frame + header.
   //
   // No buffered/persistent/discard path: exposures commit immediately (every action
   // refreshes via updateForm), so the dialog is plainly dismissable.
@@ -28,6 +29,8 @@
   }
 
   const props = withDefaults(defineProps<Props>(), { initialExposureId: null, about: false, recordHoldings: false, openAnswers: false })
+
+  const titleId = `exposures-title-${useId()}`
 
   // Once the dialog has entered, after its own focus capture, focus goes to the exposure it was opened on.
   const panel = ref<InstanceType<typeof ExposuresPanel> | null>(null)
@@ -56,6 +59,7 @@
 <template>
   <v-dialog
     v-model="showDialog"
+    :aria-labelledby="titleId"
     class="rounded-lg"
     height="85vh"
     width="90vw"
@@ -65,64 +69,28 @@
     @update:model-value="(val) => { if (!val) onClose() }"
   >
     <v-card class="d-flex flex-column overflow-hidden pa-0 ma-0 rounded-lg">
-      <v-card-title class="pa-0">
-        <v-sheet
-          class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between"
-          color="primary"
-          density="compact"
-          variant="plain"
-        >
-          <div>
-            <v-icon
-              class="mr-2"
-              color="tertiary"
-              icon="mdi-bug-outline"
-              size="small"
-            />
-            <!-- A flow keeps its name elsewhere than a node; without a name, a word rather than "Exposures of ". -->
-            <span v-if="about" class="ml-2 text-body-large">Exposures about {{ elementName(selectedItem) || 'this item' }}, on its holders</span>
-            <span v-else class="ml-2 text-body-large">Exposures of {{ elementName(selectedItem) || 'this element' }}</span>
-          </div>
-          <v-btn
-            color="foreground"
-            icon="mdi-close"
-            size="medium"
-            variant="text"
-            @click="onClose"
-          />
-        </v-sheet>
-      </v-card-title>
-      <!-- The panel sits on an elevated inner card, as in the other dialogs, and fills the height under the title. -->
-      <v-card-text class="exposures-dialog-body">
-        <v-card class="exposures-dialog-sheet border-thin elevation-3">
-          <ExposuresPanel
-            ref="panel"
-            variant="expanded"
-            :initial-exposure-id="initialExposureId"
-            :selected-item="selectedItem"
-            :exposures="exposures"
-            :about="about"
-            :open-answers="openAnswers"
-            :record-holdings="recordHoldings"
-            @open-answers="emit('open-answers', $event)"
-            @update-form="emit('updateForm')"
-            @record-holding="emit('record-holding', $event)"
-          />
-        </v-card>
-      </v-card-text>
+      <!-- A flow keeps its name elsewhere than a node; without a name, a word rather than "Exposures of ". -->
+      <DialogBanner
+        icon="mdi-bug-outline"
+        :title="about
+          ? `Exposures about ${elementName(selectedItem) || 'this item'}, on its holders`
+          : `Exposures of ${elementName(selectedItem) || 'this element'}`"
+        :title-id="titleId"
+        @close="onClose"
+      />
+      <ExposuresPanel
+        ref="panel"
+        variant="expanded"
+        :initial-exposure-id="initialExposureId"
+        :selected-item="selectedItem"
+        :exposures="exposures"
+        :about="about"
+        :open-answers="openAnswers"
+        :record-holdings="recordHoldings"
+        @open-answers="emit('open-answers', $event)"
+        @update-form="emit('updateForm')"
+        @record-holding="emit('record-holding', $event)"
+      />
     </v-card>
   </v-dialog>
 </template>
-
-<style scoped>
-  .exposures-dialog-body {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .exposures-dialog-sheet {
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-</style>

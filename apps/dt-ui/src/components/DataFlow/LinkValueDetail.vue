@@ -421,9 +421,10 @@
     ;(next ?? root.value?.querySelector<HTMLElement>('.lv-undeclared-heading'))?.focus()
   }
 
-  // Beside the form, the guide follows the field that has focus: its entry comes into view. Only while the form is
-  // sticky beside it; stacked, the guide is under the form, and scrolling to it would take the field out of view.
-  const followInGuide = (event: FocusEvent) => {
+  // Beside the form, the guide follows the field that has focus, or is clicked (Safari does not focus a button that is
+  // clicked): its entry comes into view. Only while the form is sticky beside it; stacked, the guide is under the form,
+  // and scrolling to it would take the field out of view.
+  const followInGuide = (event: Event) => {
     const fieldEl = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-field-key]') : null
     const form = fieldEl?.closest('.lv-form')
     if (!fieldEl || !form || getComputedStyle(form).position !== 'sticky') return
@@ -492,7 +493,7 @@
     <section v-for="section in sections" :key="section.prefix" class="lv-section mb-4">
       <h3 class="lv-section-label">{{ section.label }}</h3>
       <div class="lv-section-body">
-        <div class="lv-form" @focusin="followInGuide">
+        <div class="lv-form" @click="followInGuide" @focusin="followInGuide">
           <div
             v-for="field in section.fields"
             :key="field.key"
@@ -816,7 +817,7 @@
     text-decoration: underline;
   }
   .lv-edit-item:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-primary));
+    outline: 2px solid rgb(var(--v-theme-on-surface));
     outline-offset: 2px;
   }
   /* The light theme's secondary is a dark grey on a blue-grey surface: the on-surface colour, always underlined. */

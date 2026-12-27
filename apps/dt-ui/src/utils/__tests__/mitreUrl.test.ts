@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mitreUrl } from '../mitreUrl'
+import { defendUrl, mitreUrl } from '../mitreUrl'
 
 describe('mitreUrl', () => {
   it.each([
@@ -19,4 +19,14 @@ describe('mitreUrl', () => {
       expect(mitreUrl(id as string | null | undefined)).toBeNull()
     },
   )
+})
+
+describe('defendUrl', () => {
+  it.each(['MessageEncryption', 'Certificate-basedAuthentication'])('names the page after the entry: %s', name => {
+    expect(defendUrl(`http://d3fend.mitre.org/ontologies/d3fend.owl#${name}`)).toBe(`https://d3fend.mitre.org/technique/d3f:${name}/`)
+  })
+
+  it.each([['http://d3fend.mitre.org/ontologies/d3fend.owl'], ['x#a/../b'], [''], [null], [undefined]])('returns null for %s', uri => {
+    expect(defendUrl(uri)).toBeNull()
+  })
 })

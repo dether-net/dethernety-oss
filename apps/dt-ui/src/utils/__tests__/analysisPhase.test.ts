@@ -187,7 +187,7 @@ describe('badgePhaseOf', () => {
 
   it('pairs with PHASE_COLOR to give the dot the status chip’s colour', () => {
     expect(PHASE_COLOR[badgePhaseOf([status('interrupted')])!]).toBe('warning')
-    expect(PHASE_COLOR[badgePhaseOf([status('running')])!]).toBe('info')
+    expect(PHASE_COLOR[badgePhaseOf([status('running')])!]).toBe('secondary')
     expect(PHASE_COLOR[badgePhaseOf([status('failed')])!]).toBe('error')
   })
 })

@@ -21,6 +21,7 @@ vi.mock('@dethernety/dt-core', () => ({
   },
   DtMitreAttack: class {},
   DtMitreDefend: class {},
+  DtMitreAtlas: class {},
 }))
 vi.mock('@/plugins/apolloClient', () => ({ default: {} }))
 

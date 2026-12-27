@@ -25,3 +25,13 @@ export const inOpenList = (event: KeyboardEvent): boolean =>
 
 /** A field, or a button. */
 export const FOCUSABLE_CONTROL = `${FOCUSABLE_FIELD}, button:not([disabled])`
+
+/**
+ * The control of a JSON Forms question. Its id, and those of its field and its label, start with the question's scope;
+ * a number follows where the form is on the page twice.
+ */
+export const controlOfScope = (within: Element, scope: string): HTMLElement | null => {
+  const marked = [...within.querySelectorAll<HTMLElement>('[id]')]
+    .find(el => el.id.startsWith(scope) && /^\d*(-input|-label)?$/.test(el.id.slice(scope.length)))
+  return marked?.matches(FOCUSABLE_CONTROL) ? marked : marked?.parentElement?.querySelector<HTMLElement>(FOCUSABLE_CONTROL) ?? null
+}

@@ -139,6 +139,13 @@ describe('the guide beside the form', () => {
     expect(scrolled).toEqual([{ key: RICH_STATE, options: { block: 'nearest' } }])
   })
 
+  it('follows a click that gives no focus, as on a button in Safari', async () => {
+    layout('sticky')
+    const w = await mountDetail([])
+    await field(w, RICH_STATE).trigger('click')
+    expect(scrolled).toEqual([{ key: RICH_STATE, options: { block: 'nearest' } }])
+  })
+
   it('scrolls nothing for a field with no entry in the guide', async () => {
     layout('sticky')
     const w = await mountDetail([])

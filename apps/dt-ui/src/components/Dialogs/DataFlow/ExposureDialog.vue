@@ -2,19 +2,23 @@
   import { ref, computed, watch } from 'vue'
   import { useFlowStore } from '@/stores/flowStore'
   import { useTechniqueSuggestionsStore } from '@/stores/techniqueSuggestionsStore'
-  import { Exposure } from '@dethernety/dt-core'
-  import TechniquePicker from '@/components/Mitre/TechniquePicker/TechniquePicker.vue'
-  import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
+  import type { Exposure, MitreKind } from '@dethernety/dt-core'
+  import TechniqueTab from '@/components/Mitre/TechniquePicker/TechniqueTab.vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
+  import { snackbarColor } from '@/utils/snackbarColor'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
+  import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
 
   /**
-   * Technique selection uses the TechniquePicker family.
+   * The ATT&CK and the ATLAS techniques that exploit the exposure are each picked in a tab of their own.
    *
    * Dirty tracking mirrors ControlDialog: snapshot initialState on load,
    * compare against current state for isDirty, gate close on confirm.
    *
    * mitreId ↔ internalId conversion: picker stores mitreIds (what the user sees).
    * Backend's `connect.where.node.id` expects the internal graph UUID.
-   * - On load, we map exposure.exploitedBy (has both .id and .attack_id) → mitreIds.
+   * - On load, we map exposure.exploitedBy and exploitedByAtlas (each has both ids) → mitreIds.
    * - On save, we map picker mitreIds → internalIds via the
    *   techniqueSuggestionsStore catalog (hydrated by the picker on mount).
    */
@@ -49,48 +53,23 @@
   })
 
   const selectedTechniqueMitreIds = ref<string[]>([])
-
-  // Picker ref for the "Suggest matches" link below.
-  const techniquePickerRef = ref<{ seedSearch: (text: string) => Promise<void> } | null>(null)
-
-  // Implicit query for the Suggest link: description only, whitespace-
-  // normalised. We DON'T include name — nomic-embed-text weights both leading
-  // and trailing tokens heavily, and an arbitrary user-typed name shifts the
-  // embedding centroid below the similarity threshold. Junk like "asdasd" in
-  // the name field broke recommendations entirely even when the description
-  // was a clean MITRE description verbatim. Description is the required field
-  // and carries the semantic content; real names duplicate description content
-  // anyway. Threshold 20 chars (dialog-side UX gate, separate from the
-  // picker's 4-char vector-eligibility gate).
-  const suggestQuery = computed<string>(() =>
-    (exposure.value.description ?? '').replace(/\s+/g, ' ').trim(),
-  )
-  const suggestEnabled = computed<boolean>(() => suggestQuery.value.length >= 20)
-  // Loading state for the Suggest button so a slow vector round-trip doesn't
-  // look like a dead click.
-  const isSuggesting = ref(false)
-  async function onSuggestMatches(): Promise<void> {
-    if (!suggestEnabled.value) return
-    isSuggesting.value = true
-    try {
-      await techniquePickerRef.value?.seedSearch(suggestQuery.value)
-    } finally {
-      isSuggesting.value = false
-    }
-  }
+  const selectedAtlasMitreIds = ref<string[]>([])
 
   // Dirty tracking — initialState snapshot captured on load + refreshed after save.
-  const initialState = ref<{ name: string; description: string; score: number; techniqueMitreIds: string[] }>({
+  const initialState = ref<{ name: string; description: string; score: number; techniqueMitreIds: string[]; atlasMitreIds: string[] }>({
     name: '',
     description: '',
     score: 0,
     techniqueMitreIds: [],
+    atlasMitreIds: [],
   })
 
   const setEqual = (a: string[], b: string[]) =>
     a.length === b.length && a.every(x => b.includes(x))
 
+  const atlasChanged = computed(() => !setEqual(selectedAtlasMitreIds.value, initialState.value.atlasMitreIds))
   const isDirty = computed(() =>
+    atlasChanged.value ||
     exposure.value.name !== initialState.value.name ||
     (exposure.value.description ?? '') !== initialState.value.description ||
     (exposure.value.score ?? 0) !== initialState.value.score ||
@@ -99,8 +78,8 @@
 
   const showDiscardChangesDialog = ref(false)
 
-  function mitreIdsToInternalIds(mitreIds: string[]): string[] | null {
-    const catalog = techniqueStore.catalog.get('ATTACK_TECHNIQUE') ?? []
+  function mitreIdsToInternalIds(kind: MitreKind, mitreIds: string[]): string[] | null {
+    const catalog = techniqueStore.catalog.get(kind) ?? []
     const lookup = new Map(catalog.map(e => [e.mitreId, e.internalId]))
     const out: string[] = []
     for (const m of mitreIds) {
@@ -146,6 +125,7 @@
       description: exposure.value.description ?? '',
       score: exposure.value.score ?? 0,
       techniqueMitreIds: [...selectedTechniqueMitreIds.value],
+      atlasMitreIds: [...selectedAtlasMitreIds.value],
     }
   }
 
@@ -154,6 +134,7 @@
       const response = await flowStore.getExposure({ exposureId: exposureId.value })
       exposure.value = response
       selectedTechniqueMitreIds.value = (response.exploitedBy || []).map(t => t.attack_id)
+      selectedAtlasMitreIds.value = (response.exploitedByAtlas || []).map(t => t.atlas_id)
       snapshotInitialState()
     }
   }
@@ -164,7 +145,7 @@
     }
   })
 
-  const saveExposure = async () => {
+  const writeExposure = async () => {
     if (elementId.value) {
       // Guarantee the ATTACK_TECHNIQUE catalog is hydrated before mapping mitreIds→internalIds.
       // hydrateCatalog is idempotent (early-returns once ready), so this is a cheap no-op after
@@ -173,55 +154,86 @@
       // the (lazily-mounted) techniques tab. The null-guard below now fires only on a genuine
       // hydration failure, not the "loading forever" case.
       await techniqueStore.hydrateCatalog('ATTACK_TECHNIQUE')
-      const attackTechniqueIds = mitreIdsToInternalIds(selectedTechniqueMitreIds.value)
-      if (attackTechniqueIds === null) {
+      const attackTechniqueIds = mitreIdsToInternalIds('ATTACK_TECHNIQUE', selectedTechniqueMitreIds.value)
+      // Only a changed selection is written, so an exposure can be saved where the ATLAS data is missing.
+      let atlasTechniqueIds: string[] | null | undefined
+      if (atlasChanged.value) {
+        await techniqueStore.hydrateCatalog('ATLAS_TECHNIQUE')
+        atlasTechniqueIds = mitreIdsToInternalIds('ATLAS_TECHNIQUE', selectedAtlasMitreIds.value)
+      }
+      if (attackTechniqueIds === null || atlasTechniqueIds === null) {
         snackBar.value.show = true
         snackBar.value.color = 'warning'
         snackBar.value.message = 'Technique catalog is still loading — please try again in a moment.'
         return
       }
       if (props.action === 'create') {
-        flowStore.createExposure({
+        const response = await flowStore.createExposure({
           exposure: exposure.value,
           elementId: elementId.value,
           attackTechniqueIds,
-        }).then(response => {
-          if (response) {
-            snackBar.value.show = true
-            snackBar.value.color = 'success'
-            snackBar.value.message = 'Exposure created successfully'
-            snapshotInitialState()
-            emit('update:exposureCreated', response)
-            closeDialog()
-          } else {
-            snackBar.value.show = true
-            snackBar.value.color = 'error'
-            snackBar.value.message = 'Failed to create exposure'
-          }
+          atlasTechniqueIds,
         })
-      } else {
-        if (exposureId.value) {
-          flowStore.updateExposure({
-            exposureId: exposureId.value,
-            exposure: exposure.value,
-            attackTechniqueIds,
-          }).then(response => {
-            if (response) {
-              snackBar.value.show = true
-              snackBar.value.color = 'success'
-              snackBar.value.message = 'Exposure updated successfully'
-              snapshotInitialState()
-              emit('update:exposureUpdated', response)
-              closeDialog()
-            } else {
-              snackBar.value.show = true
-              snackBar.value.color = 'error'
-              snackBar.value.message = 'Failed to update exposure'
-            }
-          })
+        if (response) {
+          snackBar.value.show = true
+          snackBar.value.color = 'success'
+          snackBar.value.message = 'Exposure created successfully'
+          snapshotInitialState()
+          emit('update:exposureCreated', response)
+          closeDialog()
+        } else {
+          sayFailed()
+        }
+      } else if (exposureId.value) {
+        const response = await flowStore.updateExposure({
+          exposureId: exposureId.value,
+          exposure: exposure.value,
+          attackTechniqueIds,
+          atlasTechniqueIds,
+        })
+        if (response) {
+          snackBar.value.show = true
+          snackBar.value.color = 'success'
+          snackBar.value.message = 'Exposure updated successfully'
+          snapshotInitialState()
+          emit('update:exposureUpdated', response)
+          closeDialog()
+        } else {
+          sayFailed()
         }
       }
     }
+  }
+
+  const sayFailed = () => {
+    snackBar.value.show = true
+    snackBar.value.color = 'error'
+    snackBar.value.message = props.action === 'create' ? 'Failed to create exposure' : 'Failed to update exposure'
+  }
+
+  // One save at a time: a second click while a create runs would add a second exposure.
+  const saving = ref(false)
+  const saveExposure = async () => {
+    if (saving.value) return
+    saving.value = true
+    try {
+      await writeExposure()
+    } catch {
+      sayFailed()
+    } finally {
+      saving.value = false
+    }
+  }
+
+  const footHint = computed(() => {
+    if (!exposure.value.name) return 'Give it a name to save it'
+    return props.action === 'edit' && !isDirty.value ? 'No changes to save' : ''
+  })
+
+  // A save that works closes the dialog; one that fails says why and leaves it open.
+  const onSaveAndClose = () => {
+    showDiscardChangesDialog.value = false
+    void saveExposure()
   }
 
   if (props.action === 'edit' && exposureId.value) {
@@ -235,7 +247,7 @@
   // Test seam — expose the save/dirty internals asserted by ExposureDialog.test.ts
   // (catalog-hydration-before-save, score dirty tracking).
   defineExpose({
-    saveExposure, isDirty, exposure, selectedTechniqueMitreIds, snapshotInitialState, initialState,
+    saveExposure, isDirty, exposure, selectedTechniqueMitreIds, selectedAtlasMitreIds, snapshotInitialState, initialState,
   })
 </script>
 
@@ -250,34 +262,21 @@
     @keydown.esc="onAttemptClose"
   >
     <v-form @submit.prevent="saveExposure">
-      <v-card>
-        <v-card-title class="pa-0">
-          <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-            <div>
-              <v-icon color="tertiary" size="small">mdi-bug-outline</v-icon>
-              <span class="ml-2 text-body-large">{{ action === 'create' ? 'New exposure' : 'Edit exposure' }}</span>
-            </div>
-            <v-btn
-              color="foreground"
-              icon="mdi-close"
-              size="medium"
-              variant="text"
-              @click="onAttemptClose"
-            />
-          </v-sheet>
-        </v-card-title>
-        <v-card-text>
-          <v-container fluid>
-            <v-row>
-              <v-col cols="12">
-                <v-row>
-                  <v-col cols="3">
-                    <v-tabs v-model="tab" direction="vertical">
-                      <v-tab prepend-icon="mdi-information-outline" text="Information" value="information" />
-                      <v-tab prepend-icon="mdi-fencing" text="Techniques" value="attack-techniques" />
-                    </v-tabs>
-                  </v-col>
-                  <v-col class="pa-1 px-6 elevation-1 rounded-lg" cols="9">
+      <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+        <DialogBanner
+          :dirty="isDirty"
+          icon="mdi-bug-outline"
+          :title="action === 'create' ? 'New exposure' : `Exposure: ${initialState.name || 'Untitled exposure'}`"
+          @close="onAttemptClose"
+        />
+        <DialogBody>
+          <template #side>
+            <v-tabs v-model="tab" color="secondary" direction="vertical">
+              <v-tab prepend-icon="mdi-information-outline" text="Information" value="information" />
+              <v-tab prepend-icon="mdi-fencing" text="ATT&CK Techniques" value="attack-techniques" />
+              <v-tab prepend-icon="mdi-robot-outline" text="ATLAS Techniques" value="atlas-techniques" />
+            </v-tabs>
+          </template>
                     <v-tabs-window v-model="tab" class="settings-window">
                       <v-tabs-window-item value="information">
                         <v-container>
@@ -297,72 +296,38 @@
                         </v-container>
                       </v-tabs-window-item>
                       <v-tabs-window-item value="attack-techniques">
-                        <v-container class="techniques-container">
-                          <div class="d-flex justify-end mb-1">
-                            <v-tooltip
-                              :disabled="suggestEnabled"
-                              location="top"
-                              text="Add a description (20+ characters) to suggest matches"
-                            >
-                              <template #activator="{ props: tipProps }">
-                                <span v-bind="tipProps">
-                                  <v-btn
-                                    :disabled="!suggestEnabled"
-                                    :loading="isSuggesting"
-                                    prepend-icon="mdi-creation"
-                                    size="small"
-                                    variant="text"
-                                    @click="onSuggestMatches"
-                                  >Suggest matches</v-btn>
-                                </span>
-                              </template>
-                            </v-tooltip>
-                          </div>
-                          <TechniquePicker
-                            ref="techniquePickerRef"
-                            v-model="selectedTechniqueMitreIds"
-                            kind="ATTACK_TECHNIQUE"
-                            :model-id="flowStore.modelId"
-                          />
-                        </v-container>
+                        <TechniqueTab v-model="selectedTechniqueMitreIds" :description="exposure.description" kind="ATTACK_TECHNIQUE" :model-id="flowStore.modelId" />
+                      </v-tabs-window-item>
+                      <v-tabs-window-item value="atlas-techniques">
+                        <TechniqueTab v-model="selectedAtlasMitreIds" :description="exposure.description" kind="ATLAS_TECHNIQUE" :model-id="flowStore.modelId" />
                       </v-tabs-window-item>
                     </v-tabs-window>
-                  </v-col>
-                </v-row>
-              </v-col>
-            </v-row>
-          </v-container>
-        </v-card-text>
-        <v-card-actions class="py-6 mx-6 d-flex justify-end">
-          <v-btn
-            color="secondary"
-            :disabled="action === 'edit' && !isDirty"
-            icon="mdi-content-save"
-            size="x-large"
-            variant="outlined"
-            @click="saveExposure"
-          />
-        </v-card-actions>
+        </DialogBody>
+        <DialogFoot
+          :hint="footHint"
+          :main-disabled="footHint !== ''"
+          main-icon="mdi-content-save-outline"
+          :main-label="action === 'create' ? 'Create' : 'Save'"
+          main-type="submit"
+          :saving="saving"
+          @cancel="onAttemptClose"
+        />
       </v-card>
     </v-form>
-    <ConfirmDeleteDialog
-      v-if="showDiscardChangesDialog"
-      cancel-label="Keep Editing"
-      confirm-label="Discard"
-      confirmColor="warning"
-      confirmIcon="mdi-close-circle-outline"
-      icon="mdi-pencil-off-outline"
-      message="You have unsaved changes. Are you sure you want to discard them?"
+    <UnsavedChangesPrompt
+      changes="changes to this exposure"
+      :save-blocked-reason="exposure.name ? undefined : 'It needs a name before it can be saved.'"
+      :saving="saving"
       :show="showDiscardChangesDialog"
-      title="Discard unsaved changes?"
-      @delete:canceled="onDiscardCanceled"
-      @delete:confirmed="onDiscardConfirmed"
+      @discard="onDiscardConfirmed"
+      @keep-editing="onDiscardCanceled"
+      @save-and-close="onSaveAndClose"
     />
   </v-dialog>
   <v-snackbar
     v-model="snackBar.show"
-    :color="snackBar.color"
-    timeout="5000"
+    :color="snackbarColor(snackBar.color)"
+    timeout="8000"
     top
   >
     {{ snackBar.message }}
@@ -373,11 +338,5 @@
   .settings-window {
     height: 40vh;
     min-height: 400px;
-  }
-
-  .techniques-container {
-    height: 30vh;
-    min-height: 300px;
-    overflow-y: auto;
   }
 </style>

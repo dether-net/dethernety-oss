@@ -21,16 +21,13 @@ import { useIssueEditorStore } from '@/stores/issueEditorStore'
 
 const stubs = {
   'v-btn': { emits: ['click'], template: '<button class="btn" @click="$emit(\'click\')"><slot /></button>' },
-  // v-fab gives its attributes to its wrapper and its slot to its button, as Vuetify's does.
-  'v-fab': { emits: ['click'], template: '<div class="fab"><button class="btn" @click="$emit(\'click\')"><slot /></button></div>' },
-  'v-icon': true,
   'v-tooltip': { props: ['text'], template: '<span class="tip" :data-text="text" />' },
 }
 const element = { id: 'c-1', name: 'Web server' }
 const onElement: IssueSubject = { finding: null, element, modelId: 'm-1' }
 const onFinding: IssueSubject = { ...onElement, finding: { id: 'x-1', name: 'weak_tls' } }
-const mountButton = async (subject: IssueSubject, look?: 'icon') => {
-  const w = mount(AddIssueButton, { props: { subject, look }, global: { stubs } })
+const mountButton = async (subject: IssueSubject) => {
+  const w = mount(AddIssueButton, { props: { subject }, global: { stubs } })
   await flushPromises()
   return w
 }
@@ -62,20 +59,15 @@ describe('AddIssueButton', () => {
     expect(dt.list).toHaveBeenCalledTimes(1)
   })
 
-  it('says the same as an icon, its name in hidden text, and names the place it is on', async () => {
-    const plain = await mountButton(onElement, 'icon')
-    expect(plain.find('.btn').text()).toBe('Add issue')
-    expect(plain.find('.tip').attributes('data-text')).toBe('Add issue')
-
-    setActivePinia(createPinia())
+  it('names the place it is on', async () => {
     dt.list.mockResolvedValue({ issues: [issue({ links: [link({ targetId: 'm-1', parentId: null })] })], truncated: false, limit: 2000 })
-    const model = await mountButton({ finding: null, element: { id: 'm-1', name: 'Shop' }, modelId: 'm-1', place: 'model' }, 'icon')
-    expect(model.find('.btn').text()).toBe('Add issue (1 unfinished issue already on this model)')
+    const model = await mountButton({ finding: null, element: { id: 'm-1', name: 'Shop' }, modelId: 'm-1', place: 'model' })
+    expect(model.find('.btn').attributes('aria-label')).toBe('Add issue (1 unfinished issue already on this model)')
     expect(model.find('.tip').attributes('data-text')).toBe('1 unfinished issue already on this model')
   })
 
-  it.each(['text', 'icon'] as const)('has the focus back when the dialog closes, but not when that shows something else, as %s', async (look) => {
-    const w = mount(AddIssueButton, { props: { subject: onElement, look }, global: { stubs }, attachTo: document.body })
+  it('has the focus back when the dialog closes, but not when that shows something else', async () => {
+    const w = mount(AddIssueButton, { props: { subject: onElement }, global: { stubs }, attachTo: document.body })
     const editor = useIssueEditorStore()
     const button = w.find('.btn')
     await button.trigger('click')

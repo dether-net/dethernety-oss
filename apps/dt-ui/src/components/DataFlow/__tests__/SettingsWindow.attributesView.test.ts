@@ -27,24 +27,22 @@ vi.mock('@jsonforms/vue-vuetify', () => ({ extendedVuetifyRenderers: [], autocom
 import SettingsWindow from '../SettingsWindow.vue'
 import { useFlowStore } from '@/stores/flowStore'
 
-const FormStub = defineComponent({
-  name: 'AttributesForm',
-  props: {
-    question: { type: Object, default: null },
-    attributesData: { type: Object, default: () => ({}) },
-    templateWarning: { type: Boolean, default: false },
-  },
-  emits: ['question:opened', 'attributes:changed', 'form:updated'],
-  // A control of its own, so a case can see focus land in the form; before it, the hidden input a v-select with a chosen
-  // value renders first, which takes no focus in a browser.
-  render: () => h('div', [h('input', { type: 'hidden', value: 'none' }), h('input', { class: 'stub-form-input' })]),
+// The tab's table: the button of the expanded view, and one category's.
+const TabStub = defineComponent({
+  name: 'SettingsAttributesTab',
+  props: { answers: { type: Object, default: () => ({}) }, templateWarning: { type: Boolean, default: false } },
+  emits: ['open'],
+  setup: (_, { emit }) => () => h('div', { class: 'attributes-overview' }, [
+    h('button', { 'aria-label': 'Open expanded view', onClick: () => emit('open') }),
+    h('button', { class: 'stub-category', onClick: () => emit('open', 1) }),
+  ]),
 })
 
 // Auto-imported in the app, so registered here.
 const ViewStub = defineComponent({
   name: 'AttributesDialog',
-  props: { itemName: { type: String, default: null }, attributesData: { type: Object, default: () => ({}) } },
-  emits: ['close', 'attributes:changed'],
+  props: { itemName: { type: String, default: null }, attributesData: { type: Object, default: () => ({}) }, start: { type: Object, default: null }, unsaved: Boolean, saving: Boolean },
+  emits: ['close', 'attributes:save', 'attributes:save-and-close'],
   render: () => null,
 })
 
@@ -82,14 +80,14 @@ const openOn = async (item: unknown) => {
     // In the page, so a control can take focus.
     attachTo: document.body,
     global: {
-      components: { AttributesForm: FormStub, AttributesDialog: ViewStub },
+      components: { AttributesDialog: ViewStub },
       stubs: {
         teleport: true,
         VHover: { name: 'VHover', template: '<div><slot :is-hovering="false" :props="{}" /></div>' },
         VBtn: VBtnStub,
         VTooltip: VTooltipStub,
-        // Its own render, not the shallow stub, so its control is in the page.
-        AttributesForm: FormStub,
+        // Its own render, not the shallow stub, so its buttons are in the page.
+        SettingsAttributesTab: TabStub,
       },
     },
   })
@@ -115,14 +113,14 @@ describe('a failed read of the attributes', () => {
     m.getAttributesFromClassRelationship.mockRejectedValueOnce(new Error('down'))
   }
 
-  it('says so in the tab, with Try again, in place of the form; nothing can be typed, opened or saved over the answers', async () => {
+  it('says so in the tab, with Try again, in place of the table; nothing can be opened or saved over the answers', async () => {
     failOnce()
     const w = await openOn(flow.edges[0])
     expect(line(w).attributes('role')).toBe('alert')
     expect(line(w).text()).toContain('Could not read the attributes of this element')
     expect(tryAgain(w).exists()).toBe(true)
-    expect(w.findComponent({ name: 'AttributesForm' }).exists()).toBe(false)
-    expect(expand(w).attributes('disabled')).toBeDefined()
+    expect(w.findComponent({ name: 'SettingsAttributesTab' }).exists()).toBe(false)
+    expect(expand(w).exists()).toBe(false)
     expect(w.vm.isDirty).toBe(false)
     // Even an answer that reached the tab some other way is not written while its stored answers are unread.
     w.vm.onAttributesChanged({ encryption_in_transit: 'required' })
@@ -130,7 +128,7 @@ describe('a failed read of the attributes', () => {
     expect(m.setInstantiationAttributesWithStaleCount).not.toHaveBeenCalled()
   })
 
-  it('reads again on Try again: the form with the stored answers, focus in the tab; a second failure keeps the line', async () => {
+  it('reads again on Try again: the table with the stored answers, focus in the tab; a second failure keeps the line', async () => {
     failOnce()
     const w = await openOn(flow.edges[0])
     m.getAttributesFromClassRelationship.mockRejectedValueOnce(new Error('down'))
@@ -142,11 +140,10 @@ describe('a failed read of the attributes', () => {
     await tryAgain(w).trigger('click')
     await flushPromises()
     expect(line(w).exists()).toBe(false)
-    const form = w.findComponent({ name: 'AttributesForm' })
-    expect(form.props('attributesData')).toEqual({ encryption_in_transit: 'none', path_logged: false })
-    expect(form.props('templateWarning')).toBe(false)
-    expect(expand(w).attributes('disabled')).toBeUndefined()
-    expect(document.activeElement).toBe(w.find('.stub-form-input').element)
+    const table = w.findComponent({ name: 'SettingsAttributesTab' })
+    expect(table.props('answers')).toEqual({ encryption_in_transit: 'none', path_logged: false })
+    expect(table.props('templateWarning')).toBe(false)
+    expect(document.activeElement).toBe(expand(w).element)
   })
 
   it('goes when another element is selected, before that element\'s class is read, and also when that read fails', async () => {
@@ -207,7 +204,7 @@ describe('a failed read of the attributes', () => {
     m.getDataFlowClass.mockResolvedValue({ ...connectionClass(), template: {} })
     const w = await openOn(flow.edges[0])
     expect(line(w).exists()).toBe(false)
-    expect(w.findComponent({ name: 'AttributesForm' }).props('templateWarning')).toBe(true)
+    expect(w.findComponent({ name: 'SettingsAttributesTab' }).props('templateWarning')).toBe(true)
   })
 })
 
@@ -225,15 +222,74 @@ describe('the expanded attributes view', () => {
     expect(w.vm.isDirty).toBe(true)
   })
 
-  it('gives an answer changed in it to the tab, unsaved', async () => {
+  const changed = { encryption_in_transit: 'optional', path_logged: false }
+  const view = (w: VueWrapper<any>) => w.findComponent({ name: 'AttributesDialog' })
+
+  it('is told that the tab\'s answers are not saved yet, so its Save is on for them', async () => {
     const w = await openOn(flow.edges[0])
-    const view = await openView(w)
-    view.vm.$emit('attributes:changed', { encryption_in_transit: 'optional', path_logged: false })
-    view.vm.$emit('close')
+    expect((await openView(w)).props('unsaved')).toBe(false)
+    w.vm.onAttributesChanged(changed)
     await flushPromises()
-    expect(w.findComponent({ name: 'AttributesDialog' }).exists()).toBe(false)
-    expect(w.findComponent({ name: 'AttributesForm' }).props('attributesData')).toEqual({ encryption_in_transit: 'optional', path_logged: false })
+    expect(view(w).props('unsaved')).toBe(true)
+  })
+
+  it('saves the answers it hands over, shows them in the tab, and stays open', async () => {
+    m.setInstantiationAttributesWithStaleCount.mockResolvedValue({ success: true, staleFlippedCount: 0 })
+    const w = await openOn(flow.nodes[1])
+    ;(await openView(w)).vm.$emit('attributes:save', changed)
+    await flushPromises()
+    expect(m.setInstantiationAttributesWithStaleCount).toHaveBeenCalledTimes(1)
+    expect(w.vm.isDirty).toBe(false)
+    expect(view(w).exists()).toBe(true)
+    expect(w.findComponent({ name: 'SettingsAttributesTab' }).props('answers')).toEqual(changed)
+  })
+
+  it('saves the answers only: a name typed on the General tab stays unsaved', async () => {
+    m.setInstantiationAttributesWithStaleCount.mockResolvedValue({ success: true, staleFlippedCount: 0 })
+    const w = await openOn(flow.nodes[1])
+    const general =w.findComponent({ name: 'SettingsGeneralTab' })
+    general.vm.$emit('update:formData', { ...general.props('formData'), name: 'Renamed' })
+    await flushPromises()
+    ;(await openView(w)).vm.$emit('attributes:save', changed)
+    await flushPromises()
     expect(w.vm.isDirty).toBe(true)
+    expect(general.props('formData').name).toBe('Renamed')
+  })
+
+  it('closes after Save & Close once the answers are stored', async () => {
+    m.setInstantiationAttributesWithStaleCount.mockResolvedValue({ success: true, staleFlippedCount: 0 })
+    const w = await openOn(flow.nodes[1])
+    ;(await openView(w)).vm.$emit('attributes:save-and-close', changed)
+    await flushPromises()
+    expect(view(w).exists()).toBe(false)
+    expect(w.vm.isDirty).toBe(false)
+  })
+
+  it('stays open when the save fails, the answers kept and still unsaved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.setInstantiationAttributesWithStaleCount.mockRejectedValue(new Error('down'))
+    const w = await openOn(flow.edges[0])
+    ;(await openView(w)).vm.$emit('attributes:save-and-close', changed)
+    await flushPromises()
+    expect(view(w).exists()).toBe(true)
+    expect(view(w).props('attributesData')).toEqual(changed)
+    expect(view(w).props('saving')).toBe(false)
+    expect(w.vm.isDirty).toBe(true)
+  })
+
+  it('opens at the category asked for, and gives focus back to its row once closed', async () => {
+    const w = await openOn(flow.nodes[1])
+    const row = w.find('.stub-category')
+    ;(row.element as HTMLElement).focus()
+    await row.trigger('click')
+    await flushPromises()
+    expect(view(w).props('start')).toEqual({ category: 1 })
+    ;(document.activeElement as HTMLElement).blur()
+    view(w).vm.$emit('close')
+    await flushPromises()
+    expect(view(w).exists()).toBe(false)
+    expect(document.activeElement).toBe(row.element)
+    expect((await openView(w)).props('start')).toBeNull()
   })
 
   it('names a flow in its title, and a component', async () => {

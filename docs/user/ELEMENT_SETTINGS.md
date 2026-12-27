@@ -13,7 +13,7 @@ tags: ['settings-window', 'data-tab', 'controls', 'exposures', 'reference']
 
 Every element of a model, whether a component, a boundary or a data flow, has a **settings window**. It is where you name and describe the element, give it a class, answer its attributes, attach its data, assign its controls and review its exposures.
 
-![The lower part of the data flow editor. Over the canvas, the settings window of the process Order service is titled "Process: Order service". The tabs General, Attributes, Data, Controls and Exposures run down the left, with "(8)" beside Exposures, and General open: the Name field reads Order service, the Description is empty, and the class card on the right shows Application Service, its category, Application Processing, and its module, dethernety-general. Down the window's right edge are the save and delete buttons and the alert-plus button for raising an issue.](images/element-settings/settings-window.webp)
+![The data flow editor with the model Online shop. Over the lower part of the canvas, the settings window of the process Order service is titled "Process: Order service". The tabs General, Attributes, Data, Controls and Exposures run down the left, with "(9)" beside Exposures, and General open: the Name field reads Order service, the Description is empty with the Crown jewel button under it, and the class box on the right shows Application Service, its category, Application Processing, its module, dethernety-general, and the start of its description. Along the bottom are Delete, Add issue and Add risk on the left, and "No changes to save" and a disabled Save button on the right.](images/element-settings/settings-window.webp)
 
 ## Open it
 
@@ -23,9 +23,9 @@ Double-click an element on the canvas, or the arrow of a data flow. The window o
 
 | Tab | What you do there | Read more |
 |-----|-------------------|-----------|
-| **General** | Name, description and class; for a component, the crown-jewel mark | [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) |
-| **Zoning** | A boundary's trust zone and channels. Shown for boundaries other than the model's default one | [Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md) |
-| **Attributes** | The questions the element's class asks; for a data flow, also [the same connection answers on other flows](COMPONENT_CONFIGURATION_GUIDE.md#filling-in-the-same-connection-answers-on-other-flows) | [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) |
+| **General** | Name, description and class; for a component or a boundary, a model in place of a class; for a component, the crown-jewel mark | [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) |
+| **Zoning** | A boundary's trust zone, role, business function and approved channels. Shown for boundaries other than the model's default one | [Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md) |
+| **Attributes** | The questions the element's class asks, and your answers; for a data flow, also [the same connection answers on other flows](COMPONENT_CONFIGURATION_GUIDE.md#filling-in-the-same-connection-answers-on-other-flows) | [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) |
 | **Data** | The data items the element handles, and, when a module asks for them, their holding details | [Data Items](data-items/README.md) |
 | **Controls** | The controls that protect the element | [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md) |
 | **Exposures** | The weaknesses its class and attributes raise | [Managing Findings](MANAGING_FINDINGS.md) |
@@ -33,19 +33,45 @@ Double-click an element on the canvas, or the arrow of a data flow. The window o
 The tab labels carry small counts:
 - Beside **Exposures**, a number counts the exposures awaiting review, and a separate badge counts decisions that have gone stale (see [Managing Findings](MANAGING_FINDINGS.md#when-a-disposition-goes-stale)).
 - Beside **Data**, a number counts the attached items with holding details not recorded or incomplete, when a module asks for them.
-- A dot on a tab means it has unsaved changes.
+- A dot on a tab means it has unsaved changes. The window's title shows the same dot.
 
-Selecting another element while this one has unsaved changes asks *Discard unsaved changes?* first. **Discard** moves on without saving; **Keep Editing** keeps you on this element.
+## The buttons at the bottom
 
-On the right edge of the window are its own buttons: save and delete, then, under a thin line, **Add issue** (a warning triangle with a plus) and **Add risk** (scales), both on the element. See [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) and [Managing Risks](MANAGING_RISKS.md).
+| Button | Where | What it does |
+|--------|-------|--------------|
+| **Delete** | Left | Deletes the element from the model, after a confirmation. The model's default boundary has no **Delete** |
+| **Add issue** (a warning triangle with a plus) | Left | Raises an issue on the element. See [Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md) |
+| **Add risk** (scales) | Left | Adds a risk on the element. See [Managing Risks](MANAGING_RISKS.md) |
+| **Revert** | Right | Takes back your unsaved changes. Shown only while there are some |
+| **Save** | Right | Saves your changes. With nothing to save, it is disabled and *No changes to save* stands beside it |
+
+An element you have just added has **Discard** in place of **Delete**, and no **Add issue** or **Add risk** until it is saved.
+
+Selecting another element while this one has unsaved changes asks what to do with them. **Save & Continue** saves them and moves on; **Discard** moves on without saving; **Keep Editing** keeps you on this element.
 
 ## Attributes
 
-The Attributes tab holds the questions the element's class asks. **Open expanded view**, beside the form, shows them with a **Guide** column, which explains the questions of the category you open.
+The Attributes tab sums up the answers to the class's questions. Above the table are the class and how many of its questions are answered. The table has one row for each category of questions:
 
-On a data flow, the guide can also show help from the products at both ends of the flow. Under **For this flow's ends**, above **General steps**, click **To** or **From** and the element's name to open its help. A row appears only when that element's class has help for the question.
+- **Category** is the category's name.
+- **Answers** shows the answers given, cut to one line, or *None yet*.
+- **Not answered** counts the questions still open.
 
-If a line says that the help of an element could not be read, close the expanded view and open it again to retry.
+Hover over a row, or move to its name with the keyboard, to read its questions, each with its answer.
+
+**Answer the questions** in the attributes dialog. Click a row to open the dialog at that category, or **Open expanded view**, at the top right of the tab, to open it at the first one. The dialog is titled **Attributes of** and the element's name:
+
+- **On the left** is the list of categories, with how many questions of each are answered. **All** and **Not answered** above it choose what is listed.
+- **On the right** are the questions of the category you pick, beside a **Guide** that follows the question you are in. Each guide entry has an **Add issue** button.
+- **Save** stores the answers and keeps the dialog open. Closing it with unsaved answers asks first: **Keep Editing**, **Discard**, or **Save & Close**.
+
+![The Attributes of Customer Database dialog. On the left, under the class name and the count of answers, is the list of categories, each with how many of its questions are answered; Authentication & Access is selected. In the middle are its four questions, each with the buttons Yes, No and Not answered. On the right is the guide for the question in use, with an Add issue button. Revert, Cancel and Save are at the bottom right.](images/element-settings/attributes-dialog.webp)
+
+**On a data flow,** the guide can also show help from the products at both ends of the flow. Under **For this flow's ends**, above **General steps**, click **To** or **From** and the element's name to open its help. A row appears only when that element's class has help for the question. If a line says that the help of an element could not be read, close the dialog and open it again to retry.
+
+The **Attributes** tab of a [data item's dialog](data-items/EDITING_DATA_ITEMS.md) works the same way.
+
+See [Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md) for how to answer the questions.
 
 ## What the Data, Controls and Exposures tables share
 
@@ -66,10 +92,10 @@ The Data tab lists the model's data items and ticks those the element handles. T
 
 ## Controls
 
-![The Controls tab of Order service, sorted by Name in descending order. The add-controls button with a shield icon is at the top right. Four ticked controls show, their names cut to one line: "Web application fi…", "TLS on internal tr…", Patch management and Nightly backups, each with a description. The Classes column reads "2 classes" for the first and a class name, cut short, for the others. The pager reads 1–5 of 6.](images/element-settings/controls-tab.webp)
+![The Controls tab of Order service. The Add control button is at the top right. Four ticked controls show, their names cut to one line: "Web application fi…", "TLS on internal tr…", Patch management and Nightly backups, each with a description. The Classes column reads "2 classes" for the first and a class name, cut short, for the others. The pager reads 1–5 of 6.](images/element-settings/controls-tab.webp)
 
 - **Assign a control** by ticking it: it saves at once. Unticking asks first, and the box stays ticked unless you confirm.
-- **Add controls** with the shield-plus button: pick controls from your Browser folders, or create one.
+- **Add control**, at the top right, lets you add controls from any folder, or create one. See [Choosing controls to add](WORKING_WITH_SECURITY_CONTROLS.md#choosing-controls-to-add).
 - **Open a control** by clicking its name.
 - **Classes** shows *No class*, the one class a control carries, or, for several, how many. Hover over the count, or move to it with the keyboard, to read every class name.
 
@@ -77,17 +103,22 @@ See [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md).
 
 ## Exposures
 
-![The Exposures tab of Order service, with a plus button and an expand button at the top right. The table lists exposures by Name, Description and Technique, the names and descriptions cut to one line: Server-Side Request Forgery with T1552.005 +1, Broken Access Control with T1190, Insecure Deserialization with T1190, and Injection with T1190 +1. The pager reads 1–5 of 8.](images/element-settings/exposures-tab.webp)
+![The Exposures tab of Order service, with a New exposure button and an expand button at the top right. The table lists exposures by Name, Description and Technique, the names and descriptions cut to one line: Broken access control with T1190, Insecure deserialization with T1190, Injection with T1190 +1, and Security misconfiguration with T1190. The pager reads 1–5 of 9.](images/element-settings/exposures-tab.webp)
 
-- **Technique** shows the first MITRE technique that exploits the exposure. Click it to open the ATT&CK technique; an ATLAS technique opens on the MITRE ATLAS site in a new tab. When there are more, **+N** follows. Click it for the list of all of them, each with its name, and each opens the same way. Hover over the cell to read every technique with its name.
+- **Technique** shows the first MITRE technique that exploits the exposure. It can be an ATT&CK technique or, for attacks on AI systems, an ATLAS one, with an id such as *AML.T0051*. Click it to read about the technique: its description, its tactics, and its related techniques and mitigations. Click a related entry to open it in the same dialog, and **Back to** the earlier id to return. **Open on attack.mitre.org** (or **atlas.mitre.org**) opens the public page in a new tab. When there are more, **+N** follows. Click it for the list of all of them, each with its name, and each opens the same way. Hover over the cell to read every technique with its name.
 
-  ![The list that "+1" opens on the Server-Side Request Forgery row, naming two techniques: T1552.005 Cloud Instance Metadata API, and T1190 Exploit Public-Facing Application.](images/element-settings/exposures-techniques-list.webp)
+  ![The dialog of the technique T1190 Exploit Public-Facing Application, over the exposures dialog. Under the title is "MITRE ATT&CK technique · Tactic: Initial Access". The description is on the left, and a list of mitigations, each a link, is on the right. The button Open on attack.mitre.org is at the bottom right.](images/element-settings/mitre-dialog.webp)
 
-- **Open an exposure** by clicking its name. The expanded view, titled **Exposures of** and the element's name, opens on that exposure, with its actions: affirm, dispose, customize, edit, delete, **Add issue** and **Add risk**, depending on the exposure. When you close it, you are back on the name you clicked.
+  ![The list that "+1" opens on the Injection row, naming two techniques: T1190 Exploit Public-Facing Application, and T1059 Command and Scripting Interpreter.](images/element-settings/exposures-techniques-list.webp)
 
-  ![The Exposures of Order service dialog, opened on Server-Side Request Forgery (SSRF), which is pending. On the left is the list of the element's exposures, each pending. On the right are the selected exposure's Affirm, Dispose, Customize, Add issue and Add risk buttons, its description, Score 8.6, Vector NETWORK and a misconfiguration tag, and under Exploited by its two techniques with their descriptions.](images/element-settings/exposures-expanded.webp)
+- **Open an exposure** by clicking its name. The expanded view, titled **Exposures of** and the element's name, opens on that exposure. When you close it, you are back on the name you clicked.
+  - **On the left** is the list of the element's exposures, each with its score, its attack vector, and *Pending*, *Needs review* or the badge of its decision. **All** and **Pending** above it choose what is listed.
+  - **On the right** are the details of the exposure you pick: the decision recorded on it, its description, suggested mitigations, detection methods and tags. **Exploited by**, beside them, lists each technique with the first lines of its description. Click its name to read all of it.
+  - **At the bottom** are its actions: **Delete** (your own exposures only), **Add issue** and **Add risk** on the left, and the decisions on the right. Each decision is saved right away. Which buttons show depends on the exposure: see [Managing Findings](MANAGING_FINDINGS.md#disposing-an-exposure).
 
-- **Add an exposure** of your own with **+**. **Open expanded view**, beside it, opens the same view on the first exposure.
+  ![The Exposures of Order service dialog, opened on Server-side request forgery (SSRF), which is pending. On the left, under a New exposure button and the All and Pending filter, is the list of the element's exposures, each with its score and marked Pending. On the right, under the name, are Score 8.6, Network and the tag Misconfiguration, then the description, beside Exploited by, with two techniques and their descriptions. Along the bottom are Add issue and Add risk on the left, and Customize, Dispose and Affirm on the right.](images/element-settings/exposures-expanded.webp)
+
+- **Add an exposure** of your own with **New exposure**. On **Information**, give it a name, a score and a description. On **ATT&CK Techniques** and **ATLAS Techniques**, pick the techniques that exploit it (see [the technique picker](WORKING_WITH_SECURITY_CONTROLS.md#attaching-mitre-techniques-with-the-technique-picker)). **Create** stays disabled until the exposure has a name. **Open expanded view**, beside the table, opens the same view on the first exposure.
 
 - **About** appears when some of the element's findings are about the data it holds, and names those data items. See [Managing Findings → Findings about held data](MANAGING_FINDINGS.md#findings-about-held-data).
 

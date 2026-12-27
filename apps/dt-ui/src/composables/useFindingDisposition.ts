@@ -1,7 +1,7 @@
 /**
  * Shared disposition-surface logic for both finding types (Exposure and
  * Countermeasure). Lifted out of SettingsExposuresTab so the exposure tab and
- * the ControlDialog countermeasures sub-table render dispositions identically
+ * the control dialog's Countermeasures tab render dispositions identically
  * and can't drift.
  *
  * Holds the pure / mostly-pure pieces: provenance icon matrix, kind label,
@@ -132,16 +132,15 @@ export interface LifecycleBadge {
   kind: LifecycleStatus
   text: string
   color: string
-  variant: 'flat' | 'outlined'
+  variant: 'flat' | 'tonal' | 'outlined'
 }
 
 /**
  * Presentation descriptor for a finding's lifecycle badge, or `null` when the row
  * should carry NO per-row chip (pending — surfaced by the per-tab PendingBadge so a
  * fresh model's backlog doesn't make every row look alarming). Type-asymmetric:
- *  - confirmed → a FILLED chip. Exposure = "Confirmed risk", risk-toned (NEVER green —
- *    a confirmed exposure is bad news). Countermeasure = "In place", green/success
- *    (the one place green is right — a present control is good news).
+ *  - confirmed → a FILLED chip. Exposure = "Confirmed risk", risk-toned: it needs attention. Countermeasure =
+ *    "In place", without colour: nothing is left to do (DESIGN_LANGUAGE.md, no green).
  *  - disposed → the existing outlined kind chip.
  *  - pending → null. An AFFIRMED finding with a null `dispositionedBy` derives pending
  *    (forensic guard), so no "Confirmed" badge is ever manufactured for an unattributed affirm.
@@ -154,7 +153,7 @@ export function lifecycleBadgeFor(
   if (status === 'pending') return null
   if (status === 'confirmed') {
     return findingType === 'COUNTERMEASURE'
-      ? { kind: 'confirmed', text: 'In place', color: 'success', variant: 'flat' }
+      ? { kind: 'confirmed', text: 'In place', color: '', variant: 'tonal' }
       // 'error' (not 'warning'): risk-toned and distinct from the stale-row warning
       // border / Review button, so a confirmed risk doesn't read as "needs review".
       : { kind: 'confirmed', text: 'Confirmed risk', color: 'error', variant: 'flat' }

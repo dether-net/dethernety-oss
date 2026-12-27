@@ -370,15 +370,6 @@ describe('the table and its toolbar', () => {
     expect(row.findAll('[aria-label="Edit Card"]').length).toBe(1)
   })
 
-  // The size in pixels, not a named size, which the app's global density would shrink.
-  it('sizes "+" at 40px', async () => {
-    await open([])
-    const w = await mountTab(payments(), ['d1'])
-    const add = w.find('.data-add')
-    expect(add.attributes('size')).toBe('40')
-    expect(add.attributes('density')).toBeUndefined()
-  })
-
   it('offers no tooltip for an item with no name', async () => {
     flow.$patch({ dataItems: [{ id: 'd1', name: '', description: '' }] as any })
     await open([])

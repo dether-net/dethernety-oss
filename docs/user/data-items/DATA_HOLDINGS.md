@@ -31,6 +31,8 @@ To fill in one element's holdings, the element's own [expanded view](./HOLDING_D
 
 In the data flow editor, click the database button on the left rail (its tooltip reads **Data holdings**). The dialog opens, titled **Data holdings** followed by the model's name.
 
+![The Data holdings dialog of the model Online shop. At the top are Linked, with 7, and Not linked, with 5, a search field, and Group by with Holder chosen; under them are the filters. The table groups the data items by their holder, such as Backup storage and Customer database, each with its zone, and shows the classification and Encryption at rest of every item. The items not recorded are outlined. Cancel and Save are at the bottom right.](../images/data-items/data-holdings.webp)
+
 You can also open it from a data item's holders list (see [See where a data item is linked](#see-where-a-data-item-is-linked)).
 
 ## Linked and Not linked

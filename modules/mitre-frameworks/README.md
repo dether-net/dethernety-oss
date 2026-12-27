@@ -2,7 +2,7 @@
 
 This Python-based tool ingests data from the MITRE ATT&CK, MITRE ATLAS and MITRE D3FEND frameworks into the graph database (Neo4j or Memgraph) used by the Dethernety threat modeling framework, and exports it as the Cypher data pack the platform installs. It ensures that the threat and defense techniques of each pinned framework release are available for security analysis.
 
-ATLAS is loaded as a third framework, with its own labels and key, next to ATT&CK and D3FEND. The design is recorded in [ADR-012: MITRE ATLAS as a third framework](../../docs/architecture/decisions/012-mitre-atlas-third-framework.md). The GraphQL API exposes ATLAS as read-only types with typed links from exposures and countermeasures, and the `matchMitreTechniques` query and the technique-picker components support the ATLAS kinds; no dialog offers them in the picker yet, and dt-ui shows ATLAS links read-only.
+ATLAS is loaded as a third framework, with its own labels and key, next to ATT&CK and D3FEND. The design is recorded in [ADR-012: MITRE ATLAS as a third framework](../../docs/architecture/decisions/012-mitre-atlas-third-framework.md). The GraphQL API exposes ATLAS as read-only types with typed links from exposures and countermeasures, and the `matchMitreTechniques` query and the technique-picker components support the ATLAS kinds. In dt-ui, the exposure dialog offers ATLAS techniques in the picker, and the countermeasure dialog ATLAS techniques and mitigations.
 
 ## Features
 
@@ -341,7 +341,7 @@ The ingested MITRE data is used by the Dethernety framework to:
 3. Provide a comprehensive view of threats and mitigations
 4. Support AI-powered security analysis
 
-The GraphQL API exposes ATLAS as read-only types with typed links from exposures and countermeasures, and the `matchMitreTechniques` query and the technique-picker components support the ATLAS kinds; no dialog offers them in the picker yet, and dt-ui shows ATLAS links read-only.
+The GraphQL API exposes ATLAS as read-only types with typed links from exposures and countermeasures, and the `matchMitreTechniques` query and the technique-picker components support the ATLAS kinds. In dt-ui, the exposure dialog offers ATLAS techniques in the picker, and the countermeasure dialog ATLAS techniques and mitigations.
 
 ## Licensing
 

@@ -10,18 +10,9 @@
   import { collapseTrail, folderAncestors } from '@/utils/breadcrumbs'
   import type { BrowserSearchResult } from '@/utils/browserSearch'
   import { useDisplay } from 'vuetify'
-  import { useIssuesStore } from '@/stores/issuesStore'
-  import { useRiskRegisterStore } from '@/stores/riskRegisterStore'
-  import { useRecentModels } from '@/composables/useRecentModels'
+  import { useModelFacts } from '@/composables/useModelFacts'
   import { useSnackbar } from '@/composables/useSnackbar'
-  import {
-    controlFacts,
-    deleteFolderMessage,
-    folderFacts,
-    issueCountsByModel,
-    modelFacts,
-    openRisksByModel,
-  } from '@/utils/browserFacts'
+  import { controlFacts, deleteFolderMessage, folderFacts } from '@/utils/browserFacts'
   import BrowserSearch from '@/components/Browser/BrowserSearch.vue'
   import BrowserSection from '@/components/Browser/BrowserSection.vue'
   import BrowserTile from '@/components/Browser/BrowserTile.vue'
@@ -176,25 +167,8 @@
     controlsStore.fetchControls({ folderId: folderStore.selectedFolder?.id || undefined })
   }
 
-  // The facts on the tiles. A list that is not in, was cut short or covers only some models (the Risks page can ask for
-  // those) would give wrong counts, so it gives none.
-  const issuesStore = useIssuesStore()
-  const riskStore = useRiskRegisterStore()
-  const { recent } = useRecentModels()
-  const issueCounts = computed(() =>
-    issuesStore.listState === 'ready' && !issuesStore.truncated ? issueCountsByModel(issuesStore.issues) : null,
-  )
-  const riskCounts = computed(() =>
-    riskStore.listState === 'ready' && !riskStore.truncated && riskStore.readModelIds === null
-      ? openRisksByModel(riskStore.summaries)
-      : null,
-  )
-
-  const factsOfModel = (id: string) => modelFacts({
-    issues: issueCounts.value?.get(id),
-    risks: riskCounts.value?.get(id),
-    openedAt: recent.value.find(model => model.id === id)?.openedAt,
-  })
+  // The facts on the tiles.
+  const { load: loadModelFacts, factsOf: factsOfModel } = useModelFacts()
   const factsOfFolder = (folder: Folder) => folderFacts({
     folders: folderStore.folders.filter(other => other.parentFolder?.id === folder.id).length,
     models: folder.models?.length ?? 0,
@@ -207,8 +181,7 @@
   const refreshFolderCounts = () => { void folderStore.fetchFolders({ quiet: true }) }
 
   onMounted(async () => {
-    void issuesStore.fetchAll()
-    void riskStore.fetchAll()
+    loadModelFacts()
     await folderStore.fetchFolders()
 
     modelsStore.fetchModules()
@@ -263,6 +236,7 @@
     )
   })
 
+  const movingFolder = ref(false)
   const moveToFolder = (destinationFolderId: string) => {
     if (!destinationFolderId) return
     let parentFolder: Folder | null = null
@@ -277,12 +251,14 @@
         ...selectedFolder,
         parentFolder: parentFolder || undefined,
       }
+      // A failed move leaves the dialog open, to try again.
+      movingFolder.value = true
       folderStore.updateFolder(updatedFolder).then(() => {
+        showFolderSelectDialog.value = false
         say(`Folder moved to ${parentFolder?.name ?? 'Home'}`)
         loadFolderView()
-      }, () => fail(folderStore.error))
+      }, () => fail(folderStore.error)).finally(() => { movingFolder.value = false })
     }
-    showFolderSelectDialog.value = false
   }
 
   // A dialog reports a failed move as null: it stays open, where the user can try again.
@@ -613,8 +589,6 @@
     :show="showFolderDialog"
     :type="folderDialogType"
     @close="showFolderDialog = false"
-    @error="fail(folderStore.error)"
-    @move="moveToFolder"
     @saved="say(folderDialogType === 'create' ? 'Folder created' : 'Folder saved')"
   />
 
@@ -629,8 +603,11 @@
   />
 
   <FolderSelectDialog
-    v-if="showFolderSelectDialog"
-    :current-folder-id="folderStore.selectedFolder?.id"
+    v-if="showFolderSelectDialog && folderStore.selectedFolder?.id"
+    :item-id="folderStore.selectedFolder.id"
+    :item-name="folderStore.selectedFolder.name ?? ''"
+    kind="folder"
+    :moving="movingFolder"
     :show="showFolderSelectDialog"
     @close="showFolderSelectDialog = false"
     @move="moveToFolder"
@@ -652,6 +629,7 @@
   <ImportModelDialog
     v-if="showImportModelDialog"
     :show="showImportModelDialog"
+    @open="id => router.push({ path: '/dataflow', query: { id } })"
     @update:show="showImportModelDialog = false; refreshFolderCounts()"
   />
 

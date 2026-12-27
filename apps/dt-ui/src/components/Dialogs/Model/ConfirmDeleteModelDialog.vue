@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed, onMounted, ref, watch } from 'vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
   import { useIssuesStore } from '@/stores/issuesStore'
   import { ISSUE_COPY } from '@/utils/issues/issueCopy'
 
@@ -51,48 +52,23 @@
   <v-dialog
     v-model="showDialog"
     max-width="550"
+    scrollable
     @afterLeave="cancelDelete"
     @keydown.esc="cancelDelete"
   >
-    <v-card
-      class="pa-0 ma-0 rounded-lg"
-    >
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-          <div>
-            <v-icon color="tertiary" size="small">mdi-trash-can-outline</v-icon>
-            <span class="ml-2 text-body-large">Delete Model</span>
-          </div>
-          <v-btn
-            aria-label="Cancel"
-            color="foreground"
-            icon="mdi-close"
-            size="medium"
-            variant="text"
-            @click="cancelDelete"
-          />
-        </v-sheet>
-      </v-card-title>
-      <v-card-text>
-        <v-row>
-          <v-col class="d-flex flex-column">
-            <v-alert
-              class="py-8"
-              color="error"
-              icon="mdi-alert-circle"
-              text="This action cannot be undone."
-              title="Are you sure you want to delete this model?"
-            />
-            <p aria-live="polite" class="model-delete-issues my-4 text-body-medium">{{ issuesText }}</p>
-            <span class="text-title-small">Model Name: {{ modelName }}</span>
-            <v-spacer />
-            <v-text-field
-              v-model="confirmNameToDelete"
-              color="secondary"
-              label="Type the model name to confirm"
-            />
-          </v-col>
-        </v-row>
+    <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+      <DialogBanner close-label="Cancel" icon="mdi-trash-can-outline" :title="`Delete model: ${modelName}`" @close="cancelDelete" />
+      <v-card-text class="px-4 py-3">
+        <p class="text-body-large mb-0">Delete {{ modelName }} and everything in it? This cannot be undone.</p>
+        <p aria-live="polite" class="model-delete-issues my-3 text-body-medium">{{ issuesText }}</p>
+        <v-text-field
+          v-model="confirmNameToDelete"
+          color="secondary"
+          density="compact"
+          hide-details
+          label="Type the model name to confirm"
+          variant="outlined"
+        />
       </v-card-text>
       <v-card-actions class="px-4 py-3 border-t-thin">
         <span v-if="!nameMatches" class="model-delete-needs text-body-small text-medium-emphasis">Delete model needs: the model's name</span>

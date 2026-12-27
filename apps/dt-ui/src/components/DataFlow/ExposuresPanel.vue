@@ -13,14 +13,15 @@
     affirmDialogStateFor,
     type SnackBarState,
   } from '@/composables/useFindingDisposition'
-  import { mitreUrl } from '@/utils/mitreUrl'
+  import { findingName, groupsOfExposure, techniquesOfExposure, type MitreRow } from '@/utils/findingRows'
+  import FindingNameCell from '@/components/Disposition/FindingNameCell.vue'
+  import FindingsView from '@/components/Disposition/FindingsView.vue'
+  import TechniquesCell from '@/components/Disposition/TechniquesCell.vue'
   import DescriptionCell from '@/components/DataFlow/SettingsTabs/DescriptionCell.vue'
   import SettingsTablePager from '@/components/DataFlow/SettingsTabs/SettingsTablePager.vue'
   import ExposureDialog from '@/components/Dialogs/DataFlow/ExposureDialog.vue'
   import DispositionDialog from '@/components/Dialogs/Exposure/DispositionDialog.vue'
-  import LifecycleBadge from '@/components/Disposition/LifecycleBadge.vue'
-  import UnresolvedReferencesBadge from '@/components/Disposition/UnresolvedReferencesBadge.vue'
-  import AttackTechniqueDialog from '@/components/Dialogs/Mitre/AttackTechniqueDialog.vue'
+  import MitreDialog from '@/components/Dialogs/Mitre/MitreDialog.vue'
   import ConfirmDeleteDialog from '@/components/Dialogs/General/ConfirmDeleteDialog.vue'
   import type { HeldExposureAbout } from '@dethernety/dt-core'
   import type { HoldingTarget } from '@/utils/editorLink'
@@ -30,12 +31,13 @@
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
   import type { RiskSubject } from '@/utils/riskRegister/riskForm'
   import { elementName } from '@/utils/elementName'
+  import { snackbarColor } from '@/utils/snackbarColor'
   // Async: the item's dialog shows an item's exposures through this panel.
   const DataItemEditor = defineAsyncComponent(() => import('@/components/Dialogs/DataFlow/DataItemEditor.vue').then(m => m.default))
 
   // Props. `selectedItem` is the host element the exposures belong to — a canvas
   // Node/Edge (the SettingsWindow canvas selection) OR a minimal { id, data: { label } }
-  // shape (e.g. a Data entity opened from DataDialog). Only `.id` (element id, used as
+  // shape (e.g. a Data item opened from DataDialog). Only `.id` (element id, used as
   // the supersede/create target) and `.data?.label` (display name) are read.
   //
   // `variant` selects the presentation: 'compact' is the in-tab data-table (default);
@@ -94,21 +96,9 @@
   // Stores
   const flowStore = useFlowStore()
 
-  // Shared disposition surface (provenance, kind label, sort, dialog state) —
-  // see useFindingDisposition. The Exposure tab and the
-  // ControlDialog countermeasures sub-table consume the same helpers.
-  const {
-    provenanceInfo,
-    isUserAuthored,
-    dispositionKindLabel,
-    lifecycleStatus,
-    affirmReasonFor,
-    partitionAndSort,
-    rowClass,
-    DISPOSE_ICON,
-    AFFIRM_ICON,
-    ERROR_MESSAGES,
-  } = useFindingDisposition()
+  // Shared disposition surface (sort, dialog state, messages), see useFindingDisposition: a control's countermeasures
+  // use the same.
+  const { lifecycleStatus, affirmReasonFor, partitionAndSort, rowClass, ERROR_MESSAGES } = useFindingDisposition()
 
   // Data
   // Fixed widths, as the Data tab's: one exposure is one line, nothing scrolls sideways, and Description takes only the
@@ -155,68 +145,6 @@
     snackBar.value = { show: payload.show, message: payload.message, color }
   }
 
-  /** An exposure's name as shown. */
-  const exposureName = (item: Exposure): string => item.name?.replaceAll('_', ' ') ?? ''
-  /** Every technique of an exposure, ATT&CK then ATLAS: its id, its title, and where it opens. */
-  const techniquesOf = (item: Exposure) => [
-    ...((item as { exploitedBy?: { id: string, attack_id: string, name: string }[] }).exploitedBy ?? [])
-      .map(t => ({ key: t.id, id: t.attack_id, name: t.name, attackId: t.attack_id as string | null, href: null as string | null })),
-    ...((item as { exploitedByAtlas?: { id: string, atlas_id: string, name: string }[] }).exploitedByAtlas ?? [])
-      .map(t => ({ key: t.id, id: t.atlas_id, name: t.name, attackId: null as string | null, href: mitreUrl(t.atlas_id) ?? null })),
-  ]
-  /** The cell's tooltip: every technique, one a line. */
-  const techniquesTip = (item: Exposure): string => techniquesOf(item).map(t => `${t.id} ${t.name}`).join('\n')
-  /** The name of "+N", the button that opens the list of every technique. */
-  const moreLabel = (count: number): string => (count === 1 ? '1 more technique' : `${count} more techniques`)
-  /** The exposure whose techniques' tooltip is open: by hover, or while focus is in its line. */
-  const techTipFor = ref<string | null>(null)
-  const setTechTip = (exposureId: string, open: boolean) => {
-    if (open) techTipFor.value = exposureId
-    else if (techTipFor.value === exposureId) techTipFor.value = null
-  }
-  /** The exposure whose list of techniques is open: its tooltip stays closed meanwhile, so the two never overlap. */
-  const techMenuFor = ref<string | null>(null)
-  const onTechMenu = (exposureId: string, open: boolean) => {
-    // Closed too when the list closes: while it was open, the tooltip's own close on the pointer leaving was dropped.
-    setTechTip(exposureId, false)
-    if (open) techMenuFor.value = exposureId
-    else if (techMenuFor.value === exposureId) techMenuFor.value = null
-  }
-  /** Whether an element has the browser's keyboard focus; false where `:focus-visible` is not supported. */
-  const hasKeyboardFocus = (el: EventTarget | null): boolean => {
-    try {
-      return el instanceof Element && el.matches(':focus-visible')
-    } catch {
-      return false
-    }
-  }
-  /**
-   * Keyboard focus in the line opens the tooltip. A focus a click gives, or the one given back to "+N" or the first id
-   * after a mouse user closes a technique's dialog, does not: hover is how a mouse opens it, and one opened by focus
-   * would stay until focus left the line, over the row's other tooltips.
-   */
-  const onTechFocusIn = (event: FocusEvent, exposureId: string) => {
-    if (hasKeyboardFocus(event.target)) setTechTip(exposureId, true)
-  }
-  /** Focus leaving the line closes the tooltip; focus moving within it does not. */
-  const onTechFocusOut = (event: FocusEvent, exposureId: string) => {
-    const line = event.currentTarget as HTMLElement | null
-    if (event.relatedTarget instanceof Node && line?.contains(event.relatedTarget)) return
-    setTechTip(exposureId, false)
-  }
-  /**
-   * The pointer: it opens the tooltip, and leaving closes it, unless keyboard focus is still in the line. A mouse user's
-   * focus there (after a click, or given back after a technique's dialog) does not hold it open.
-   */
-  const onTechHover = (exposureId: string, open: boolean) => {
-    if (!open) {
-      const line = [...document.querySelectorAll<HTMLElement>('.tech-line[data-exposure-id]')].find(el => el.dataset.exposureId === exposureId)
-      const active = document.activeElement
-      if (line?.contains(active) && hasKeyboardFocus(active)) return
-    }
-    setTechTip(exposureId, open)
-  }
-
   // The compact table's page and page size, shared with its pager.
   const page = ref(1)
   const pageSize = ref(5)
@@ -248,33 +176,10 @@
     if (props.variant === 'compact') emit('update:pendingCount', count)
   }, { immediate: true })
 
-  // ---------------------------------------------------------------------------
-  // Expanded (master-detail) selection. Only meaningful in the 'expanded' variant
-  // (the maximized dialog); inert in 'compact'. Track the id (not the object) so the
-  // selection survives the refetch after every action — props.exposures comes back
-  // as a fresh array with new object refs. selectedExposure re-resolves by id.
-  // ---------------------------------------------------------------------------
-  const selectedExposureId = ref<string | null>(null)
-  const selectedExposure = computed<Exposure | null>(() =>
-    sortedExposures.value.find(e => e.id === selectedExposureId.value) ?? null,
-  )
-
-  // The selected exposure left the list (deleted, or replaced as its facts changed): nothing is selected until the person
-  // picks one, so no action lands on another exposure that took its place.
-  const selectionGone = ref(false)
-  const listRoot = ref<HTMLElement | null>(null)
-  /** The detail pane's status line: always there, so a screen reader hears its text change. */
-  const goneLine = ref<HTMLElement | null>(null)
-  const selectExposure = (id: string) => {
-    selectionGone.value = false
-    selectedExposureId.value = id
-  }
-
   // The risk the expanded view's Add risk button raises: on this exposure of the element it hangs off, the row's holder
   // in the findings about an item, else this element. None on a row whose holder is not known. A flow's name is its label.
-  const riskSubject = computed<RiskSubject | null>(() => {
-    const x = selectedExposure.value
-    if (!x?.id || !props.selectedItem?.id || !flowStore.modelId) return null
+  const riskSubjectOf = (x: Exposure): RiskSubject | null => {
+    if (!props.selectedItem?.id || !flowStore.modelId) return null
     const holder = holderOf(x)
     if (props.about && !holder) return null
     return {
@@ -291,15 +196,13 @@
         dispositionedAt: x.dispositionedAt ?? null,
       },
     }
-  })
+  }
 
   /**
    * What an issue raised here is about: this exposure, on the row's holder in the findings about an item, else on this
    * element. A row whose holder is not known still has its exposure to link.
    */
-  const issueSubject = computed<IssueSubject | null>(() => {
-    const x = selectedExposure.value
-    if (!x?.id) return null
+  const issueSubjectOf = (x: Exposure): IssueSubject => {
     const holder = holderOf(x)
     const host = props.about || !props.selectedItem?.id
       ? null
@@ -309,63 +212,23 @@
       element: holder ? { id: holder.id, name: holder.name } : host,
       modelId: flowStore.modelId || null,
     }
-  })
-
-  // Source the selection watch from sortedExposures (not props.exposures) so it runs
-  // AFTER sortedExposures is repopulated, and re-resolve by id: keep the current
-  // selection when it still exists (supersede keeps the original, id unchanged).
-  watch(() => sortedExposures.value, list => {
-    if (props.variant !== 'expanded' || selectionGone.value) return
-    if (selectedExposureId.value) {
-      if (list.some(e => e.id === selectedExposureId.value)) return
-      // Before the detail is taken down: focus in it, or on nothing (its confirmation has closed), goes to the list.
-      const active = document.activeElement
-      const refocus = active === null || active === document.body || goneLine.value?.parentElement?.contains(active) === true
-      selectionGone.value = true
-      selectedExposureId.value = null
-      if (refocus) void nextTick(() => listRoot.value?.querySelector<HTMLElement>('[data-exposure-id]')?.focus())
-      return
-    }
-    // As it opens: the exposure asked for, when it is there; else the first.
-    const asked = props.initialExposureId
-    selectedExposureId.value = asked && list.some(e => e.id === asked) ? asked : (list[0]?.id ?? null)
-  }, { immediate: true })
-
-  // Opened on an exposure: its host calls this once the dialog has entered (after the dialog's own focus capture), so
-  // the keyboard starts on the selected item in the list, where the person was.
-  const focusSelected = () => {
-    const id = selectedExposureId.value
-    if (!id) return
-    ;[...(listRoot.value?.querySelectorAll<HTMLElement>('[data-exposure-id]') ?? [])]
-      .find(el => el.dataset.exposureId === id)?.focus()
   }
-  defineExpose({ focusSelected })
 
-  // Disposition block visibility — derived from the shared lifecycleStatus (NOT a
-  // re-encoded forensic guard), so an unattributed AFFIRMED (derived 'pending') never
-  // renders a "by —" provenance line, and the rule can't drift from the composable.
-  const showDispositionBlock = computed(() => {
-    const e = selectedExposure.value
-    return !!e && e.dispositionKind != null && lifecycleStatus(e) !== 'pending'
-  })
-
-  // Format an ISO timestamp for display, mirroring DispositionDialog so the
-  // disposition date reads consistently across the feature (raw ISO otherwise).
-  const formatDate = (iso?: string | null): string => {
-    if (!iso) return ''
-    try {
-      return new Date(iso).toLocaleString()
-    } catch {
-      return iso
-    }
+  // The expanded view. Opened on an exposure, its host calls `focusSelected` once the dialog has entered (after the
+  // dialog's own focus capture), so the keyboard starts on the selected item in the list, where the person was.
+  const view = ref<{ focusSelected: () => void, showAll: () => void } | null>(null)
+  defineExpose({ focusSelected: () => view.value?.focusSelected() })
+  /** What a finding is on or about: its holder, or the items it is about. */
+  const lineOf = (item: Exposure): string => {
+    const holder = holderOf(item)
+    if (holder) return `On ${holder.name}`
+    return aboutOf(item).length > 0 ? `About ${aboutOf(item).map(data => data.name).join(', ')}` : ''
   }
 
   // Exposures-related refs
   const showExposureDialog = ref(false)
   const exposureDialogAction = ref<'create' | 'edit'>('create')
   const exposureToEdit = ref('')
-  const showAttackTechniqueDialog = ref(false)
-  const attackTechniqueId = ref('')
   const showExposureDeleteDialog = ref(false)
   const exposureToDelete = ref('')
 
@@ -395,6 +258,11 @@
 
   const onExposureDelete = async () => {
     if (exposureToDelete.value) {
+      // The question has closed itself: its flag follows, or the next Delete would not open it.
+      showExposureDeleteDialog.value = false
+      const sayFailed = () => {
+        snackBar.value = { show: true, color: 'error', message: 'Failed to delete the exposure', action: null }
+      }
       try {
         const exposure = props.exposures.find(e => e.id === exposureToDelete.value)
         const deleted = await flowStore.deleteExposure({
@@ -405,30 +273,36 @@
           exposureName: exposure?.name,
         })
         if (deleted) {
-          showExposureDeleteDialog.value = false
           exposureToDelete.value = ''
           emit('updateForm')
+        } else {
+          sayFailed()
         }
       } catch (error) {
         console.error('Failed to delete exposure', error)
+        sayFailed()
       }
     }
   }
 
-  // What opened the technique's dialog in the compact table: a row's first id, or its "+N" (whose list item is gone once
-  // the list closes). The dialog has no activator, and a click need not focus what it clicks (Safari, Firefox on
-  // macOS), so focus goes back to it by hand when the dialog closes.
-  type TechOpener = { exposureId: string, kind: 'first' | 'more' }
-  const panelRoot = ref<HTMLElement | null>(null)
-  let techOpener: TechOpener | null = null
-  const openAttackTechniqueDialog = (techniqueId: string, opener: TechOpener | null = null) => {
-    techOpener = opener
-    attackTechniqueId.value = techniqueId
-    showAttackTechniqueDialog.value = true
+  // The technique whose dialog is open. It has no activator: focus goes back by hand to what opened it.
+  const technique = ref<MitreRow | null>(null)
+  let refocusTechnique: (() => void) | null = null
+  const openTechnique = (entry: MitreRow, refocus: () => void) => {
+    technique.value = entry
+    refocusTechnique = refocus
+  }
+  const onTechniqueClosed = async () => {
+    technique.value = null
+    await nextTick()
+    refocusTechnique?.()
+    refocusTechnique = null
   }
 
+  // An exposure of your own is never pending: the filter goes, or the new one would not show in the list.
   const onExposureCreated = () => {
     showExposureDialog.value = false
+    view.value?.showAll()
     emit('updateForm')
   }
 
@@ -445,18 +319,6 @@
   const onDeleteCanceled = () => {
     showExposureDeleteDialog.value = false
     exposureToDelete.value = ''
-  }
-
-  const onAttackTechniqueDialogClosed = async () => {
-    showAttackTechniqueDialog.value = false
-    attackTechniqueId.value = ''
-    const opener = techOpener
-    techOpener = null
-    if (!opener) return
-    await nextTick()
-    const line = [...(panelRoot.value?.querySelectorAll<HTMLElement>('.tech-line[data-exposure-id]') ?? [])]
-      .find(el => el.dataset.exposureId === opener.exposureId)
-    line?.querySelector<HTMLElement>(opener.kind === 'first' ? '.tech-link' : '.tech-more')?.focus()
   }
 
   // Dispose / re-affirm action.
@@ -493,7 +355,7 @@
       const reason = ERROR_MESSAGES[result.errorCode ?? ''] ?? 'an unexpected error'
       snackBar.value = {
         show: true, color: 'error',
-        message: `Couldn't affirm "${item.name}" (${reason}).`,
+        message: `Couldn't affirm "${findingName(item)}" (${reason}).`,
         action: null,
       }
       return
@@ -502,11 +364,12 @@
     snackBar.value = {
       show: true,
       color: 'success',
-      message: `Affirmed "${item.name}" as a live risk.`,
-      timeout: 6000, // finite even though it carries an action (Undo)
+      message: `Affirmed "${findingName(item)}" as a live risk.`,
+      timeout: 8000, // finite even though it carries an action (Undo)
       action: {
         label: 'Undo',
         handler: async () => {
+          snackBar.value.show = false
           const undo = await flowStore.clearDisposition({ exposureId: item.id })
           if (undo.success) {
             emit('updateForm')
@@ -514,7 +377,7 @@
             const reason = ERROR_MESSAGES[undo.errorCode ?? ''] ?? 'an unexpected error'
             snackBar.value = {
               show: true, color: 'error',
-              message: `Couldn't undo — "${item.name}" is still affirmed (${reason}).`,
+              message: `Couldn't undo — "${findingName(item)}" is still affirmed (${reason}).`,
               action: null,
             }
           }
@@ -562,13 +425,13 @@
               if (!retry.success) {
                 snackBar.value = {
                   show: true, color: 'error',
-                  message: "Couldn't mark the original as superseded. You can dispose it manually from the actions column.",
+                  message: "Couldn't mark the original as superseded. You can dispose of it yourself from its details.",
                   action: null,
                 }
               } else {
                 snackBar.value = {
                   show: true, color: 'success',
-                  message: `Marked the original "${item.name}" as superseded.`,
+                  message: `Marked the original "${findingName(item)}" as superseded.`,
                   action: null,
                 }
                 emit('updateForm')
@@ -579,10 +442,11 @@
       } else {
         snackBar.value = {
           show: true, color: 'success',
-          message: `Created your editable copy of "${item.name}". Edit it from this list.`,
+          message: `Created your editable copy of "${findingName(item)}". Edit it from this list.`,
           action: null,
         }
       }
+      view.value?.showAll()
       emit('updateForm')
     } catch (err) {
       snackBar.value = {
@@ -595,24 +459,22 @@
 </script>
 
 <template>
-  <div ref="panelRoot" :class="{ 'exposures-panel-expanded': variant === 'expanded' }">
+  <div :class="{ 'exposures-panel-expanded': variant === 'expanded' }">
     <!-- COMPACT: the in-tab data-table (default variant). -->
     <template v-if="variant === 'compact'">
       <!-- Laid out as the Data tab: a toolbar with + over the table, whose rows alone scroll, the shared pager, and
-           the expanded view's button in a column of its own beside them, so it never covers a column. Both buttons
-           40px round, a size in pixels, which the app's global density does not shrink. -->
+           the expanded view's button in a column of its own beside them, so it never covers a column. That button is
+           40px, a size in pixels, which the app's global density does not shrink. -->
       <div v-if="selectedItem" class="st-tab">
         <div class="st-main">
           <div v-if="!about" class="st-toolbar">
             <v-btn
-              aria-label="New exposure"
               class="exposures-add"
               color="secondary"
-              icon="mdi-plus"
-              size="40"
+              prepend-icon="mdi-plus"
               variant="outlined"
               @click="createExposure"
-            />
+            >New exposure</v-btn>
           </div>
           <div v-for="line in notAssessed" :key="line.text" class="not-assessed-line text-body-small">
             <v-icon aria-hidden="true" icon="mdi-eye-off-outline" size="16" />
@@ -628,45 +490,19 @@
             :headers="exposureTableHeaders"
             hide-default-footer
             :items="sortedExposures"
-            :no-data-text="about ? ABOUT_EMPTY : undefined"
+            :no-data-text="about ? ABOUT_EMPTY : 'No exposures yet'"
             :row-props="({ item }) => ({ class: rowClass(item) })"
           >
-            <!-- One line: provenance, the name (cut, whole in its tooltip), its badge. The name opens the expanded view
-                 on it. -->
+            <!-- The name opens the expanded view on it. -->
             <template #item.name="{ item }">
-              <div class="exposure-name-line d-flex align-center">
-                <v-tooltip v-if="provenanceInfo(item).kind !== 'none'" :text="provenanceInfo(item).tooltip" location="top">
-                  <template #activator="{ props: tooltipProps }">
-                    <v-icon
-                      v-bind="tooltipProps"
-                      :color="provenanceInfo(item).iconColor"
-                      size="18"
-                      class="mr-2 exposure-provenance"
-                      :icon="provenanceInfo(item).iconName"
-                    />
-                  </template>
-                </v-tooltip>
-                <v-tooltip location="top" :text="exposureName(item)">
-                  <template #activator="{ props: nameProps }">
-                    <button
-                      v-bind="nameProps"
-                      :aria-label="`Open ${exposureName(item)}`"
-                      class="text-truncate text-capitalize name-link"
-                      :data-exposure-id="item.id"
-                      type="button"
-                      @click="emit('open-exposure', item.id)"
-                    >{{ exposureName(item) }}</button>
-                  </template>
-                </v-tooltip>
-                <span class="ml-2 exposure-badge"><LifecycleBadge finding-type="EXPOSURE" inline :item="item" /></span>
-              </div>
+              <FindingNameCell finding-type="EXPOSURE" :item="item" @open="emit('open-exposure', $event)" />
             </template>
             <template #item.holder="{ item }">
               <span class="exposure-holder text-truncate">{{ holderOf(item)?.name ?? '' }}</span>
             </template>
             <!-- The items a finding about held data is about, each opening its dialog. -->
             <template #item.about="{ item }">
-              <span class="exposure-about">
+              <span class="exposure-about" :title="aboutOf(item).map(data => data.name).join(', ')">
                 <template v-for="(data, i) in aboutOf(item)" :key="data.id">
                   <button
                     :aria-label="`Open data item ${data.name}`"
@@ -681,90 +517,8 @@
             <template #item.description="{ item }">
               <DescriptionCell :text="item.description" />
             </template>
-            <!-- The first technique's id, then "+N" for the rest, which opens a list of every technique. The id is cut by
-                 its own box, so "+N" always shows. ATT&CK opens the technique's dialog; ATLAS links to atlas.mitre.org
-                 (there is no in-app ATLAS view). The line's tooltip lists each technique with its title. -->
             <template #item.exploitedBy="{ item }">
-              <div class="tech-cell">
-                <template v-if="techniquesOf(item).length > 0">
-                  <!-- Driven: focus on the id or on "+N" is not focus on the line, which hover opens, so keyboard focus
-                       in the line opens it too, and keeps it open while it stays there, whatever the pointer does. -->
-                  <v-tooltip
-                    content-class="exposure-tech-tooltip"
-                    location="top"
-                    :model-value="techTipFor === item.id && techMenuFor !== item.id"
-                    :text="techniquesTip(item)"
-                    @update:model-value="(open: boolean) => onTechHover(item.id, open)"
-                  >
-                    <template #activator="{ props: techProps }">
-                      <span
-                        v-bind="techProps"
-                        class="tech-line"
-                        :data-exposure-id="item.id"
-                        @focusin="onTechFocusIn($event, item.id)"
-                        @focusout="onTechFocusOut($event, item.id)"
-                      >
-                        <template v-for="tech in techniquesOf(item).slice(0, 1)" :key="tech.key">
-                          <button
-                            v-if="tech.attackId"
-                            :aria-label="`${tech.id}, ${tech.name}`"
-                            class="tech-link"
-                            type="button"
-                            @click="openAttackTechniqueDialog(tech.attackId, { exposureId: item.id, kind: 'first' })"
-                          >{{ tech.id }}</button>
-                          <a
-                            v-else
-                            :aria-label="`${tech.id}, ${tech.name}`"
-                            class="tech-link"
-                            :href="tech.href ?? undefined"
-                            rel="noopener noreferrer"
-                            target="_blank"
-                          >{{ tech.id }}</a>
-                        </template>
-                        <v-menu
-                          v-if="techniquesOf(item).length > 1"
-                          location="bottom start"
-                          @update:model-value="(open: boolean) => onTechMenu(item.id, open)"
-                        >
-                          <template #activator="{ props: menuProps }">
-                            <button
-                              v-bind="menuProps"
-                              :aria-label="moreLabel(techniquesOf(item).length - 1)"
-                              class="tech-more"
-                              type="button"
-                            >+{{ techniquesOf(item).length - 1 }}</button>
-                          </template>
-                          <v-list class="py-0" density="compact">
-                            <template v-for="tech in techniquesOf(item)" :key="tech.key">
-                              <v-list-item
-                                v-if="tech.attackId"
-                                class="tech-menu-item"
-                                @click="openAttackTechniqueDialog(tech.attackId, { exposureId: item.id, kind: 'more' })"
-                              >
-                                <v-list-item-title>{{ tech.id }} {{ tech.name }}</v-list-item-title>
-                              </v-list-item>
-                              <v-list-item
-                                v-else
-                                class="tech-menu-item"
-                                :href="tech.href ?? undefined"
-                                rel="noopener noreferrer"
-                                target="_blank"
-                              >
-                                <v-list-item-title>{{ tech.id }} {{ tech.name }}</v-list-item-title>
-                              </v-list-item>
-                            </template>
-                          </v-list>
-                        </v-menu>
-                      </span>
-                    </template>
-                  </v-tooltip>
-                </template>
-                <template v-else>
-                  <span aria-hidden="true" class="text-medium-emphasis">—</span>
-                  <span class="d-sr-only">No technique</span>
-                </template>
-                <UnresolvedReferencesBadge :references="item.unresolvedReferences" />
-              </div>
+              <TechniquesCell :techniques="techniquesOfExposure(item)" :unresolved="item.unresolvedReferences" @open="openTechnique" />
             </template>
             <template #bottom>
               <SettingsTablePager v-model:items-per-page="pageSize" v-model:page="page" :length="sortedExposures.length" />
@@ -788,304 +542,83 @@
           </v-tooltip>
         </div>
       </div>
-      <v-alert v-else type="info">No item selected.</v-alert>
+      <div v-else class="pa-4 text-body-medium text-medium-emphasis">Select an element on the canvas to see its settings.</div>
     </template>
 
-    <!-- EXPANDED: master-detail layout for the maximized dialog. -->
-    <template v-else>
-      <v-row v-if="selectedItem && sortedExposures.length" class="exposures-expanded ma-0" no-gutters>
-        <!-- List pane -->
-        <v-col cols="4" class="exposures-list pa-0 border-e-thin">
-          <div v-if="!about" class="d-flex justify-end pa-2">
-            <v-tooltip text="Add exposure" location="top">
-              <template #activator="{ props: tProps }">
-                <v-btn
-                  v-bind="tProps"
-                  aria-label="Add exposure"
-                  color="secondary"
-                  icon="mdi-plus"
-                  size="small"
-                  variant="outlined"
-                  @click="createExposure"
-                />
-              </template>
-            </v-tooltip>
-          </div>
-          <div ref="listRoot">
-            <v-list class="py-0" density="compact">
-              <v-list-item
-                v-for="ex in sortedExposures"
-                :key="ex.id"
-                :active="ex.id === selectedExposureId"
-                :class="rowClass(ex)"
-                :data-exposure-id="ex.id"
-                @click="selectExposure(ex.id)"
-              >
-                <template #prepend>
-                  <v-icon
-                    v-if="provenanceInfo(ex).kind !== 'none'"
-                    :color="provenanceInfo(ex).iconColor"
-                    :icon="provenanceInfo(ex).iconName"
-                    size="18"
-                  />
-                </template>
-                <v-list-item-title class="text-capitalize">{{ ex.name?.replaceAll('_', ' ') }}</v-list-item-title>
-                <v-list-item-subtitle v-if="holderOf(ex)" class="exposure-list-holder">On {{ holderOf(ex)!.name }}</v-list-item-subtitle>
-                <v-list-item-subtitle v-else-if="aboutOf(ex).length > 0" class="exposure-list-about">
-                  About {{ aboutOf(ex).map(data => data.name).join(', ') }}
-                </v-list-item-subtitle>
-                <template #append>
-                  <LifecycleBadge :item="ex" finding-type="EXPOSURE" />
-                  <span
-                    v-if="lifecycleStatus(ex) === 'pending'"
-                    class="text-body-small text-medium-emphasis ml-1"
-                  >(pending)</span>
-                </template>
-              </v-list-item>
-            </v-list>
-          </div>
-        </v-col>
-
-        <!-- Detail pane. Fully gated on selectedExposure so a refetch null-window
-             (or a just-deleted row) can't dereference undefined. -->
-        <v-col cols="8" class="exposures-detail">
-          <p
-            ref="goneLine"
-            :class="['exposures-gone', 'text-medium-emphasis', { 'pa-4': selectionGone }]"
-            role="status"
-          >{{ selectionGone ? 'This finding is no longer listed. Select another one.' : '' }}</p>
-          <template v-if="selectedExposure">
-            <!-- Head: the name and the actions, fixed above the scrolling body so the actions keep their place
-                 whatever the exposure's length. -->
-            <div class="exposures-detail-head px-4 pt-4">
-              <div class="d-flex align-center mb-2">
-                <v-tooltip
-                  v-if="provenanceInfo(selectedExposure).kind !== 'none'"
-                  :text="provenanceInfo(selectedExposure).tooltip"
-                  location="top"
-                >
-                  <template #activator="{ props: tProps }">
-                    <v-icon
-                      v-bind="tProps"
-                      class="mr-2"
-                      :color="provenanceInfo(selectedExposure).iconColor"
-                      :icon="provenanceInfo(selectedExposure).iconName"
-                      size="20"
-                    />
-                  </template>
-                </v-tooltip>
-                <span class="text-title-large text-capitalize">{{ selectedExposure.name?.replaceAll('_', ' ') }}</span>
-                <LifecycleBadge :item="selectedExposure" class="ml-2" finding-type="EXPOSURE" />
-                <span
-                  v-if="lifecycleStatus(selectedExposure) === 'pending'"
-                  class="text-body-small text-medium-emphasis ml-2"
-                >(pending)</span>
-              </div>
-              <!-- A finding about held data names its items here too, as the list does. -->
-              <p
-                v-if="!holderOf(selectedExposure) && aboutOf(selectedExposure).length > 0"
-                class="exposures-detail-about text-body-medium text-medium-emphasis mb-2"
-              >About {{ aboutOf(selectedExposure).map(data => data.name).join(', ') }}</p>
-
-              <!-- State-gated action bar. Replicates the compact ladder's v-if/v-else-if
-                   ORDER exactly (stale before pending, etc.), reusing the same handlers. -->
-              <div class="d-flex align-center flex-wrap ga-1 mb-2">
-                <!-- A finding about held data: record the holding's protection first; a menu when it is about several. -->
-                <v-btn
-                  v-if="recordTargets(selectedExposure).length === 1"
-                  class="record-holding"
-                  color="secondary"
-                  prepend-icon="mdi-shield-edit-outline"
-                  variant="text"
-                  @click="emit('record-holding', recordTargets(selectedExposure)[0].holding)"
-                >{{ recordLabel(selectedExposure) }}</v-btn>
-                <v-menu v-else-if="recordTargets(selectedExposure).length > 1" location="bottom start">
-                  <template #activator="{ props: menuProps }">
-                    <v-btn
-                      v-bind="menuProps"
-                      append-icon="mdi-menu-down"
-                      class="record-holding"
-                      color="secondary"
-                      prepend-icon="mdi-shield-edit-outline"
-                      variant="text"
-                    >{{ recordLabel(selectedExposure) }}</v-btn>
-                  </template>
-                  <v-list class="py-0" density="compact">
-                    <v-list-item
-                      v-for="target in recordTargets(selectedExposure)"
-                      :key="target.holding.itemId"
-                      class="record-holding-item"
-                      @click="emit('record-holding', target.holding)"
-                    >
-                      <v-list-item-title>{{ target.name }}</v-list-item-title>
-                    </v-list-item>
-                  </v-list>
-                </v-menu>
-                <v-btn
-                  v-if="answerKeyOf(selectedExposure)"
-                  class="open-answers"
-                  color="secondary"
-                  prepend-icon="mdi-tune-vertical"
-                  variant="text"
-                  @click="emit('open-answers', answerKeyOf(selectedExposure)!)"
-                >Open the connection answers</v-btn>
-                <!-- Lifecycle (leads) -->
-                <v-btn
-                  v-if="isUserAuthored(selectedExposure)"
-                  color="error"
-                  prepend-icon="mdi-trash-can"
-                  variant="text"
-                  @click="deleteExposure(selectedExposure.id)"
-                >Delete</v-btn>
-                <v-btn
-                  v-else-if="selectedExposure.dispositionStale"
-                  color="warning"
-                  prepend-icon="mdi-refresh"
-                  variant="text"
-                  @click="onReview(selectedExposure)"
-                >Review</v-btn>
-                <template v-else-if="lifecycleStatus(selectedExposure) === 'pending'">
-                  <v-btn color="info" :prepend-icon="AFFIRM_ICON" variant="text" @click="onAffirm(selectedExposure)">Affirm</v-btn>
-                  <v-btn color="secondary" :prepend-icon="DISPOSE_ICON" variant="text" @click="onDispose(selectedExposure)">Dispose</v-btn>
-                </template>
-                <v-btn
-                  v-else-if="lifecycleStatus(selectedExposure) === 'confirmed'"
-                  color="tertiary"
-                  prepend-icon="mdi-note-edit-outline"
-                  variant="text"
-                  @click="onAffirmEdit(selectedExposure)"
-                >Add note</v-btn>
-                <v-btn
-                  v-else
-                  color="tertiary"
-                  :prepend-icon="DISPOSE_ICON"
-                  variant="text"
-                  @click="onDispose(selectedExposure)"
-                >Edit disposition</v-btn>
-
-                <!-- Structural: edit (USER) | supersede (live SYSTEM). A finding about held data is never superseded: it
-                     is decided per holding, by recording the holding's protection, and the platform refuses it. -->
-                <v-btn
-                  v-if="isUserAuthored(selectedExposure)"
-                  prepend-icon="mdi-pencil"
-                  variant="text"
-                  @click="editExposure(selectedExposure.id)"
-                >Edit</v-btn>
-                <v-btn
-                  v-else-if="lifecycleStatus(selectedExposure) !== 'disposed' && !isHeldFinding(selectedExposure)"
-                  color="secondary"
-                  prepend-icon="mdi-content-duplicate"
-                  variant="text"
-                  @click="onSupersede(selectedExposure)"
-                >Customize</v-btn>
-
-                <v-spacer />
-
-                <AddIssueButton v-if="issueSubject" :subject="issueSubject" />
-                <AddRiskButton v-if="riskSubject" :subject="riskSubject" />
-              </div>
-              <v-divider />
-            </div>
-
-            <!-- Body: scrolls on its own below the head. -->
-            <div class="exposures-detail-body px-4 py-3">
-              <!-- Disposition block (only when the finding carries an attributed disposition). First, as the record
-                   that Review and Edit disposition act on. -->
-              <v-sheet v-if="showDispositionBlock" class="pa-3 mb-3 rounded border-thin">
-                <div class="d-flex align-center mb-1">
-                  <span class="text-title-small">Disposition ({{ dispositionKindLabel(selectedExposure.dispositionKind) }})</span>
-                  <v-chip
-                    v-if="selectedExposure.dispositionStale"
-                    class="ml-2"
-                    color="warning"
-                    size="x-small"
-                    variant="flat"
-                  >Stale — needs review</v-chip>
-                </div>
-                <div
-                  v-if="selectedExposure.dispositionedBy || selectedExposure.dispositionedAt"
-                  class="text-body-small text-medium-emphasis"
-                >
-                  by {{ selectedExposure.dispositionedBy || 'unknown' }}<span v-if="selectedExposure.dispositionedAt"> · {{ formatDate(selectedExposure.dispositionedAt) }}</span>
-                </div>
-                <p v-if="selectedExposure.dispositionReason" class="text-body-medium mt-1 mb-0">{{ selectedExposure.dispositionReason }}</p>
-              </v-sheet>
-
-              <!-- Description -->
-              <p v-if="selectedExposure.description" class="text-body-medium mb-3">{{ selectedExposure.description }}</p>
-
-              <!-- Metadata strip (only fields that are present). "Score" — not "CVSS":
-                   the platform score is a 0–10 CVSS-like triage value, not strict CVSS. -->
-              <div class="d-flex flex-wrap ga-2 mb-3">
-                <v-chip v-if="selectedExposure.score != null" size="small" variant="tonal">Score {{ selectedExposure.score }}</v-chip>
-                <v-chip v-if="selectedExposure.attackVector" size="small" variant="tonal">Vector {{ selectedExposure.attackVector }}</v-chip>
-                <v-chip v-if="selectedExposure.type" size="small" variant="outlined">{{ selectedExposure.type }}</v-chip>
-                <v-chip v-if="selectedExposure.category" size="small" variant="outlined">{{ selectedExposure.category }}</v-chip>
-              </div>
-
-              <!-- Exploited by -->
-              <div
-                v-if="selectedExposure.exploitedBy?.length || selectedExposure.exploitedByAtlas?.length || selectedExposure.unresolvedReferences?.length"
-                class="mb-3"
-              >
-                <div class="text-title-small mb-1">
-                  Exploited by
-                  <UnresolvedReferencesBadge :references="selectedExposure.unresolvedReferences" />
-                </div>
-                <v-list class="py-0" density="compact">
-                  <v-list-item
-                    v-for="t in selectedExposure.exploitedBy"
-                    :key="t.id"
-                    class="px-2 rounded"
-                    @click="openAttackTechniqueDialog(t.attack_id)"
-                  >
-                    <v-list-item-title>{{ t.name }} ({{ t.attack_id }})</v-list-item-title>
-                    <v-list-item-subtitle v-if="t.description" class="text-wrap">{{ t.description }}</v-list-item-subtitle>
-                  </v-list-item>
-                  <v-list-item
-                    v-for="t in selectedExposure.exploitedByAtlas || []"
-                    :key="t.id"
-                    class="px-2 rounded"
-                    :href="mitreUrl(t.atlas_id) ?? undefined"
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <v-list-item-title>{{ t.name }} ({{ t.atlas_id }}) — MITRE ATLAS</v-list-item-title>
-                    <v-list-item-subtitle v-if="t.description" class="text-wrap">{{ t.description }}</v-list-item-subtitle>
-                  </v-list-item>
-                </v-list>
-              </div>
-
-              <!-- Suggested mitigations (generic — not controls applied to this element) -->
-              <div v-if="selectedExposure.mitigationSuggestions?.length" class="mb-3">
-                <div class="text-title-small">Suggested mitigations</div>
-                <p class="text-body-small text-medium-emphasis mb-1">
-                  Generic suggestions for this exposure type — not controls applied to this element.
-                </p>
-                <ul class="text-body-medium ml-4">
-                  <li v-for="(m, i) in selectedExposure.mitigationSuggestions" :key="i">{{ m }}</li>
-                </ul>
-              </div>
-
-              <!-- Detection methods -->
-              <div v-if="selectedExposure.detectionMethods?.length" class="mb-3">
-                <div class="text-title-small mb-1">Detection methods</div>
-                <ul class="text-body-medium ml-4">
-                  <li v-for="(d, i) in selectedExposure.detectionMethods" :key="i">{{ d }}</li>
-                </ul>
-              </div>
-
-              <!-- Tags -->
-              <div v-if="selectedExposure.tags?.length" class="mb-3">
-                <div class="text-title-small mb-1">Tags</div>
-                <v-chip v-for="(tag, i) in selectedExposure.tags" :key="i" class="ma-1" size="x-small">{{ tag }}</v-chip>
-              </div>
-            </div>
+    <!-- EXPANDED: the dialog's body and foot (ExposuresDialog). Not a copy of a finding about held data: it is decided
+         per holding, by recording the holding's protection, and the platform refuses a copy. -->
+    <FindingsView
+      v-else
+      ref="view"
+      :can-create="!!selectedItem && !about"
+      :can-customize="item => !isHeldFinding(item)"
+      :count-text="`${sortedExposures.length} ${sortedExposures.length === 1 ? 'exposure' : 'exposures'}`"
+      empty-icon="mdi-bug-outline"
+      :empty-text="about ? ABOUT_EMPTY : 'No exposures on this element.'"
+      finding-type="EXPOSURE"
+      :findings="selectedItem ? sortedExposures : []"
+      :initial-id="initialExposureId"
+      :line-of="lineOf"
+      mitre-none="No technique is recorded for this exposure."
+      :mitre-of="groupsOfExposure"
+      mitre-title="Exploited by"
+      noun="exposure"
+      @add-note="onAffirmEdit"
+      @affirm="onAffirm"
+      @create="createExposure"
+      @customize="onSupersede"
+      @delete="item => deleteExposure(item.id)"
+      @dispose="onDispose"
+      @edit="item => editExposure(item.id)"
+      @open-mitre="openTechnique"
+      @review="onReview"
+    >
+      <template #start="{ item }">
+        <AddIssueButton :subject="issueSubjectOf(item)" />
+        <AddRiskButton v-if="riskSubjectOf(item)" :subject="riskSubjectOf(item)!" />
+      </template>
+      <template #first="{ item }">
+        <!-- A finding about held data: record the holding's protection first; a menu when it is about several. -->
+        <v-btn
+          v-if="recordTargets(item).length === 1"
+          class="record-holding"
+          color="secondary"
+          prepend-icon="mdi-shield-edit-outline"
+          variant="text"
+          @click="emit('record-holding', recordTargets(item)[0].holding)"
+        >{{ recordLabel(item) }}</v-btn>
+        <v-menu v-else-if="recordTargets(item).length > 1" location="top start">
+          <template #activator="{ props: menuProps }">
+            <v-btn
+              v-bind="menuProps"
+              append-icon="mdi-menu-up"
+              class="record-holding"
+              color="secondary"
+              prepend-icon="mdi-shield-edit-outline"
+              variant="text"
+            >{{ recordLabel(item) }}</v-btn>
           </template>
-        </v-col>
-      </v-row>
-      <v-alert v-else type="info">{{ about ? ABOUT_EMPTY : 'No exposures on this element.' }}</v-alert>
-    </template>
+          <v-list class="py-0" density="compact">
+            <v-list-item
+              v-for="target in recordTargets(item)"
+              :key="target.holding.itemId"
+              class="record-holding-item"
+              @click="emit('record-holding', target.holding)"
+            >
+              <v-list-item-title>{{ target.name }}</v-list-item-title>
+            </v-list-item>
+          </v-list>
+        </v-menu>
+        <v-btn
+          v-if="answerKeyOf(item)"
+          class="open-answers"
+          color="secondary"
+          prepend-icon="mdi-tune-vertical"
+          variant="text"
+          @click="emit('open-answers', answerKeyOf(item)!)"
+        >Open the connection answers</v-btn>
+      </template>
+    </FindingsView>
 
     <ExposureDialog
       v-if="showExposureDialog"
@@ -1097,16 +630,12 @@
       @update:exposure-updated="onExposureUpdated"
       @update:show-dialog="onExposureDialogClosed"
     />
-    <AttackTechniqueDialog
-      v-if="showAttackTechniqueDialog"
-      :attack-id="attackTechniqueId"
-      :show="showAttackTechniqueDialog"
-      @close="onAttackTechniqueDialogClosed"
-    />
+    <MitreDialog v-if="technique" :kind="technique.kind" :mitre-id="technique.id" @close="onTechniqueClosed" />
     <ConfirmDeleteDialog
       v-if="showExposureDeleteDialog"
-      :message="`Are you sure you want to delete this Exposure: ${props.exposures.find(exposure => exposure.id === exposureToDelete)?.name ?? ''}?`"
+      :message="`Delete ${findingName(props.exposures.find(exposure => exposure.id === exposureToDelete) ?? {}) || 'this exposure'}? This cannot be undone.`"
       :show="showExposureDeleteDialog"
+      title="Delete exposure"
       @delete:canceled="onDeleteCanceled"
       @delete:confirmed="onExposureDelete"
     />
@@ -1134,8 +663,8 @@
          affirm Undo snackbar still auto-dismisses. -->
     <v-snackbar
       v-model="snackBar.show"
-      :color="snackBar.color"
-      :timeout="snackBar.timeout ?? (snackBar.action ? -1 : 5000)"
+      :color="snackbarColor(snackBar.color)"
+      :timeout="snackBar.timeout ?? (snackBar.action ? -1 : 8000)"
       top
     >
       <span>{{ snackBar.message }}</span>
@@ -1159,10 +688,6 @@
 <style scoped src="./SettingsTabs/settingsTable.css"></style>
 
 <style scoped>
-  /* Yellow left border for stale dispositioned rows. */
-  :deep(.row-stale) {
-    border-left: 4px solid rgb(var(--v-theme-warning));
-  }
   /* Over the table, whose rows give it the room: they scroll. */
   .not-assessed-line {
     flex: none;
@@ -1172,45 +697,14 @@
     min-height: 28px;
     padding: 0 8px;
   }
-  .exposure-name-line {
-    min-width: 0;
-  }
-  .exposure-provenance,
-  .exposure-badge {
-    flex: none;
-  }
-  /* The techniques' cell, one line: the first id shrinks, cut with an ellipsis by its own box, so "+N" and the
-     unresolved badge after it always show. */
-  .tech-cell {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-  }
-  .tech-line {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-  .tech-link {
+  /* The items' names, cut at the column's edge, whole in the tooltip. */
+  .exposure-about {
+    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  .tech-more {
-    flex: none;
-  }
-  /* The name and the first id shrink in their line. */
-  .name-link,
-  .tech-link {
-    min-width: 0;
-  }
-  /* The exposure's name, an item it is about, a technique's id and "+N", links: in the secondary colour at 500,
-     underlined on hover and focus. */
-  .name-link,
-  .about-link,
-  .tech-link,
-  .tech-more {
+  /* An item a finding is about, a link: in the secondary colour at 500, underlined on hover and focus. */
+  .about-link {
     padding: 0;
     border: 0;
     background: none;
@@ -1222,67 +716,24 @@
     text-underline-offset: 2px;
     cursor: pointer;
   }
-  /* The badge, inline, sits on the row's one line. */
-  .exposure-badge {
-    display: inline-flex;
-    align-items: center;
-  }
-  .name-link:hover,
-  .name-link:focus-visible,
   .about-link:hover,
-  .about-link:focus-visible,
-  .tech-link:hover,
-  .tech-link:focus-visible,
-  .tech-more:hover,
-  .tech-more:focus-visible {
+  .about-link:focus-visible {
     text-decoration: underline;
   }
-  .name-link:focus-visible,
-  .about-link:focus-visible,
-  .tech-link:focus-visible,
-  .tech-more:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-primary));
+  .about-link:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-on-surface));
     outline-offset: 2px;
   }
   /* The light theme's secondary is a dark grey on a blue-grey surface: the on-surface colour, always underlined. */
-  .v-theme--light .name-link,
-  .v-theme--light .about-link,
-  .v-theme--light .tech-link,
-  .v-theme--light .tech-more {
+  .v-theme--light .about-link {
     color: rgb(var(--v-theme-on-surface));
     text-decoration: underline;
   }
-  /* The techniques' tooltip: one technique a line. Its content is teleported, so the rule is global and named. */
-  :global(.exposure-tech-tooltip) {
-    white-space: pre-line;
-  }
-  /* Expanded (master-detail): the panel fills the height its host gives it (ExposuresDialog), the two panes run that
-     full height, so the list's border divides them top to bottom, and each scrolls on its own. In the detail pane only
-     the body scrolls: the head with the actions stays put. */
+  /* Expanded: the body and the foot fill the height the dialog has left under its title bar. */
   .exposures-panel-expanded {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-  .exposures-expanded {
     flex: 1 1 auto;
     min-height: 0;
-    flex-wrap: nowrap;
-  }
-  .exposures-list {
-    overflow-y: auto;
-  }
-  .exposures-detail {
     display: flex;
     flex-direction: column;
-    min-height: 0;
-  }
-  .exposures-detail-head {
-    flex: 0 0 auto;
-  }
-  .exposures-detail-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
   }
 </style>

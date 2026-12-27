@@ -43,3 +43,57 @@ export const GET_MITRE_ATLAS_TACTICS = gql`
     }
   }
 `
+
+// One technique or mitigation by its ATLAS id, with the entries it is related to.
+export const GET_MITRE_ATLAS_TECHNIQUE = gql`
+  query GetMitreAtlasTechnique($atlas_id: String) {
+    mitreAtlasTechniques(where: { atlas_id: { eq: $atlas_id } }) {
+      id
+      name
+      description
+      atlas_id
+      tactics {
+        id
+        name
+        atlas_id
+        matrix_order
+      }
+      parentTechnique {
+        id
+        name
+        atlas_id
+      }
+      subTechniques {
+        id
+        name
+        atlas_id
+      }
+      mitigations {
+        id
+        name
+        atlas_id
+      }
+      attackTechniques {
+        id
+        name
+        attack_id
+      }
+    }
+  }
+`
+
+export const GET_MITRE_ATLAS_MITIGATION = gql`
+  query GetMitreAtlasMitigation($atlas_id: String) {
+    mitreAtlasMitigations(where: { atlas_id: { eq: $atlas_id } }) {
+      id
+      name
+      description
+      atlas_id
+      techniquesMitigated {
+        id
+        name
+        atlas_id
+      }
+    }
+  }
+`

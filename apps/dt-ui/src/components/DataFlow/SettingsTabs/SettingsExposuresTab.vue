@@ -17,7 +17,7 @@
   //
   // `selectedItem` is the host element the exposures belong to — a canvas Node/Edge
   // (the SettingsWindow canvas selection) OR a minimal { id, data: { label } } shape
-  // (a Data entity opened from DataDialog).
+  // (a Data item opened from DataDialog).
   interface Props {
     selectedItem: Node | Edge | { id: string; data?: { label?: string | null } } | null;
     exposures: Exposure[];
@@ -63,7 +63,7 @@
     showExposuresDialog.value = false
     await nextTick()
     const name = id
-      ? [...(root.value?.querySelectorAll<HTMLElement>('.name-link[data-exposure-id]') ?? [])].find(el => el.dataset.exposureId === id)
+      ? [...(root.value?.querySelectorAll<HTMLElement>('.name-link[data-finding-id]') ?? [])].find(el => el.dataset.findingId === id)
       : undefined
     ;(name ?? root.value?.querySelector<HTMLElement>('.exposures-maximize'))?.focus()
   }

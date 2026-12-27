@@ -365,8 +365,10 @@ const applyDeferredUpdates = async (tempId: string, realId: string) => {
 `updateNodeClass` routes through `dtClass.changeElementBinding` — the single sanctioned write path for the
 `IS_INSTANCE_OF` / `REPRESENTS_MODEL` edges. A non-null `classId` binds
 (`{ kind: 'CLASS', classIds: [classId] }`); a null one unassigns (`{ kind: 'NONE' }`), which also sweeps
-SYSTEM-derived exposures server-side. On success the store writes the new `classId` into the local node
-(`writeLocalClassId`). The returned `ChangeElementBindingResult` — not a boolean — is what callers branch
+SYSTEM-derived exposures server-side and takes away a model link as well. `updateRepresentedModel` binds a
+model through the same mutation. On success both write the new binding into the local node
+(`writeLocalBinding`), which sets `classId` or `representedModelId` and clears the other, so the canvas mark
+for an element without a class follows at once. The returned `ChangeElementBindingResult` — not a boolean — is what callers branch
 on to drive snackbar feedback (see the Class-change feedback pattern in
 `Data architecture/IMPLEMENTATION_PATTERNS.md`).
 
@@ -695,7 +697,7 @@ entry of a node it no longer holds (deleted elsewhere) (see [Loads and Reloads](
 
 Three read-only getters expose a boundary's **zoning** — its declared trust `zone`, business
 `domains`, operational `planes`, and declared "approved channels" (conduits) — to the zoning
-surfaces (the Zoning tab, the peer picker drawer, the model-wide overview, and the diagram pill).
+surfaces (the Zoning tab, the approved-channel dialog, the model-wide overview, and the diagram pill).
 They are pure reads over `nodes.value` / `defaultBoundary.value`; no GraphQL is issued. Writes
 flow through the existing `updateNode` path — these getters never mutate.
 
@@ -852,7 +854,7 @@ A component flagged as a **crown jewel** (`data.crownJewel === true`) carries a
 `crown-jewel` CSS class on its Vue Flow wrapper, which `DataFlow/Style/main.css`
 renders as a discrete gold treatment (a south-east gold cast plus a gradient
 hairline that dissolves toward the top-left; gold is the `crownjewel` theme token in
-`plugins/vuetify.ts`). The General-tab crown toggle
+`plugins/vuetify.ts`). The General tab's **Crown jewel** button
 (`SettingsTabs/SettingsGeneralTab.vue`, gated to components only) persists the flag
 through `saveItem → updateNode → DtComponent.updateComponent`. Like every other field,
 it travels only when the edit names it: `saveItem` includes `crownJewel` in `updates`

@@ -1,9 +1,9 @@
 <script setup lang="ts">
   import { ref, watch } from 'vue'
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
-  import { Control, Model } from '@dethernety/dt-core'
+  import { Control } from '@dethernety/dt-core'
   import ControlDialog from '@/components/Dialogs/Control/ControlDialog.vue'
-  import ContentSelectDialog from '@/components/Dialogs/Browser/ContentSelectDialog.vue'
+  import ContentChooserDialog from '@/components/Dialogs/Browser/ContentChooserDialog.vue'
   import DescriptionCell from '@/components/DataFlow/SettingsTabs/DescriptionCell.vue'
   import SettingsTablePager from '@/components/DataFlow/SettingsTabs/SettingsTablePager.vue'
 
@@ -43,7 +43,7 @@
   // Control-related refs
   const selectedControlId = ref<string | null>(null)
   const showControlDialog = ref(false)
-  const showContentSelectDialog = ref(false)
+  const choosingControls = ref(false)
 
   // Initialize controls based on selectedControlIds
   const initializeControls = () => {
@@ -61,7 +61,7 @@
   }
 
   const addControl = () => {
-    showContentSelectDialog.value = true
+    choosingControls.value = true
   }
 
   const editControl = (id: string) => {
@@ -69,9 +69,9 @@
     showControlDialog.value = true
   }
 
-  const onSelectContent = (selectedModels: Model[], selectedControls: Control[]) => {
-    emit('update:addControls', selectedControls)
-    showContentSelectDialog.value = false
+  // Taken out as an untick in the table is: the host asks first, or keeps it as an edit to save.
+  const removeControl = (id: string) => {
+    updateSelectedControlIds(props.selectedControlIds.filter(other => other !== id))
   }
 
   // Initialize controls on component mount
@@ -81,19 +81,17 @@
 <template>
   <div>
     <!-- Laid out as the Data tab: a toolbar with the add button over the table, whose rows alone scroll, and the
-         shared pager. 40px round, a size in pixels, which the app's global density does not shrink. -->
+         shared pager. -->
     <div v-if="selectedItem" class="st-tab">
       <div class="st-main">
         <div class="st-toolbar">
           <v-btn
-            aria-label="Add controls"
             class="controls-add"
             color="secondary"
-            icon="mdi-shield-plus-outline"
-            size="40"
+            prepend-icon="mdi-shield-plus-outline"
             variant="outlined"
             @click="addControl"
-          />
+          >Add control</v-btn>
         </div>
         <v-data-table
           v-model:items-per-page="pageSize"
@@ -106,6 +104,7 @@
           item-key="id"
           :items="controls"
           :model-value="selectedControlIds"
+          no-data-text="No controls yet"
           show-select
           @update:model-value="updateSelectedControlIds"
         >
@@ -175,7 +174,7 @@
         </v-data-table>
       </div>
     </div>
-    <v-alert v-else dismissible type="info">No item selected.</v-alert>
+    <div v-else class="pa-4 text-body-medium text-medium-emphasis">Select an element on the canvas to see its settings.</div>
 
     <ControlDialog
       v-if="showControlDialog && selectedControlId !== null"
@@ -184,14 +183,14 @@
       :show-file-actions="false"
       @control:closed="showControlDialog = false; selectedControlId = null"
     />
-    <ContentSelectDialog
-      v-if="showContentSelectDialog"
-      content-type="Control"
-      enable-create
-      select-type="multiple"
-      :show="showContentSelectDialog"
-      @close="showContentSelectDialog = false"
-      @select="onSelectContent"
+    <ContentChooserDialog
+      v-if="choosingControls"
+      :added-ids="selectedControlIds"
+      kind="control"
+      title="Add controls"
+      @add="added => emit('update:addControls', added)"
+      @close="choosingControls = false"
+      @remove-request="removeControl"
     />
   </div>
 </template>
@@ -199,37 +198,12 @@
 <!-- The layout the settings tabs share: the 300px frame, the toolbar and the table at fixed widths. -->
 <style scoped src="./settingsTable.css"></style>
 
+<style scoped src="./nameLink.css"></style>
+
 <style scoped>
-  /* The control's name, a link to its dialog: in the secondary colour at 500, underlined only on hover and focus. */
-  .name-link {
-    max-width: 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: rgb(var(--v-theme-secondary));
-    font: inherit;
-    font-weight: 500;
-    text-align: start;
-    text-decoration: none;
-    text-underline-offset: 2px;
-    cursor: pointer;
-  }
-  .name-link:hover,
-  .name-link:focus-visible {
-    text-decoration: underline;
-  }
-  .name-link:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-primary));
-    outline-offset: 2px;
-  }
-  /* The light theme's secondary is a dark grey on a blue-grey surface: the on-surface colour, always underlined. */
-  .v-theme--light .name-link {
-    color: rgb(var(--v-theme-on-surface));
-    text-decoration: underline;
-  }
   /* A count takes focus for its tooltip: the ring is drawn inside its box, which the cut text clips. */
   .control-classes--count:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-primary));
+    outline: 2px solid rgb(var(--v-theme-on-surface));
     outline-offset: -2px;
   }
   /* The classes' tooltip: one class a line. Its content is teleported, so the rule is global and named. */

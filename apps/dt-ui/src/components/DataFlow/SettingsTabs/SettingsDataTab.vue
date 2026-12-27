@@ -284,17 +284,14 @@
             >{{ gapCount }} not recorded</v-btn>
           </template>
         </v-tooltip>
-        <!-- 40px round, as the expanded view's button beside the table: a size in pixels, which the app's global density
-             does not shrink. -->
         <v-btn
           aria-label="New data item"
           class="data-add"
           color="secondary"
-          icon="mdi-plus"
-          size="40"
+          prepend-icon="mdi-plus"
           variant="outlined"
           @click="addDataItem"
-        />
+        >New<span class="data-add-what">&nbsp;data item</span></v-btn>
       </div>
       <v-data-table
         v-model:items-per-page="pageSize"
@@ -421,13 +418,24 @@
      the read alert shown, three rows fit. -->
 <style scoped src="./settingsTable.css"></style>
 
+<style scoped src="./nameLink.css"></style>
+
 <style scoped>
+  .data-main {
+    container-type: inline-size;
+  }
   .data-search {
     flex: 1 1 auto;
-    min-width: 120px;
+    min-width: 96px;
   }
   .data-add {
     flex: none;
+  }
+  /* In a narrow window the toolbar's search, switch and count leave no room for the whole label: it reads "New". */
+  @container (max-width: 680px) {
+    .data-add-what {
+      display: none;
+    }
   }
   /* A tight chip, so a short class name shows whole in its column; the full name is in its tooltip. */
   .data-class-chip {
@@ -444,7 +452,7 @@
     outline: none;
   }
   .data-tab:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-primary));
+    outline: 2px solid rgb(var(--v-theme-on-surface));
     outline-offset: 2px;
   }
   /* The row a link landed on, until the next key or pointer press: a bar at its start and a tint, both in the
@@ -452,34 +460,6 @@
   .data-tab :deep(.data-row--linked) {
     background: rgba(var(--v-theme-on-surface), 0.12);
     box-shadow: inset 3px 0 0 rgb(var(--v-theme-on-surface));
-  }
-  /* The item's name, a link to its Data dialog: in the secondary colour at 500, underlined only on hover and focus. */
-  .name-link {
-    max-width: 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: rgb(var(--v-theme-secondary));
-    font: inherit;
-    font-weight: 500;
-    text-align: start;
-    text-decoration: none;
-    text-underline-offset: 2px;
-    cursor: pointer;
-  }
-  .name-link:hover,
-  .name-link:focus-visible {
-    text-decoration: underline;
-  }
-  .name-link:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-primary));
-    outline-offset: 2px;
-  }
-  /* The light theme's secondary is a dark grey on a blue-grey surface: there the name takes the on-surface colour,
-     underlined so it still reads as a link. */
-  .v-theme--light .name-link {
-    color: rgb(var(--v-theme-on-surface));
-    text-decoration: underline;
   }
   /* Untitled is not a name: medium emphasis, not the secondary colour, in either theme. */
   .name-link.name-link--untitled {

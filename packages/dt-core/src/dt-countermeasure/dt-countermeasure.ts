@@ -3,14 +3,63 @@ import { gql } from 'graphql-tag'
 import * as Apollo from '@apollo/client'
 import {
   Countermeasure,
+  COUNTERMEASURE_ACTIONS,
+  CountermeasureAct,
   COUNTERMEASURE_TECHNIQUE_LINK_FIELDS,
+  CountermeasureTechniqueLinkField,
   CountermeasureTechniqueLinks,
   DispositionKind,
   DispositionMutationResult,
+  TechniqueLink,
 } from '../interfaces/core-types-interface.js'
 import { fromLinkConnection, techniqueLinkConnect, TechniqueLinkConnection } from '../dt-utils/technique-links.js'
 import { buildLinkOps } from '../dt-utils/link-delta.js'
 import { CREATE_COUNTERMEASURE, GET_COUNTERMEASURES_FROM_CONTROL, GET_COUNTERMEASURE, GET_COUNTERMEASURE_TECHNIQUE_LINKS, GET_COUNTERMEASURE_RESPONSE_LINKS, UPDATE_COUNTERMEASURE, DELETE_COUNTERMEASURE, DISPOSE_COUNTERMEASURE, CLEAR_COUNTERMEASURE_DISPOSITION, FLIP_SUPERSEDED_COUNTERMEASURE_STALE } from './dt-countermeasure-gql.js'
+
+const FRAMEWORKS = ['ATTACK', 'ATLAS'] as const
+const actField = (act: Pick<CountermeasureAct, 'action' | 'framework'>) =>
+  (act.framework === 'ATLAS' ? `${act.action}Atlas` : act.action) as CountermeasureTechniqueLinkField
+
+type ActConnection = {
+  edges: Array<{
+    node: { id: string, name: string, description?: string | null, attack_id?: string, atlas_id?: string }
+    properties?: { justification?: string | null } | null
+  }>
+}
+
+/** A countermeasure as read with its technique connections, with them as one list, `actsOn`. */
+function withActsOn(row: Countermeasure): Countermeasure {
+  const { ...countermeasure } = row as Countermeasure & Record<string, unknown>
+  const actsOn: CountermeasureAct[] = []
+  for (const framework of FRAMEWORKS) {
+    for (const action of COUNTERMEASURE_ACTIONS) {
+      const key = `${actField({ action, framework })}Connection`
+      for (const { node, properties } of (countermeasure[key] as ActConnection | undefined)?.edges ?? []) {
+        actsOn.push({
+          action,
+          framework,
+          technique: { id: node.id, mitreId: node.attack_id ?? node.atlas_id ?? '', name: node.name, description: node.description },
+          justification: properties?.justification ?? null,
+        })
+      }
+      delete countermeasure[key]
+    }
+  }
+  return { ...countermeasure, actsOn }
+}
+
+/** The links to write for a list of techniques acted on: every field, so one whose last technique left is emptied. */
+function linksOfActs(actsOn: CountermeasureAct[]): CountermeasureTechniqueLinks {
+  const links: CountermeasureTechniqueLinks = {}
+  for (const framework of FRAMEWORKS) {
+    for (const action of COUNTERMEASURE_ACTIONS) {
+      links[actField({ action, framework })] = actsOn
+        .filter(act => act.action === action && act.framework === framework)
+        .map((act): TechniqueLink => ({ id: act.technique.id, justification: act.justification }))
+    }
+  }
+  return links
+}
 
 export class DtCountermeasure {
   private dtUtils: DtUtils
@@ -24,21 +73,23 @@ export class DtCountermeasure {
   /**
    * Get all countermeasures from a control
    * @param controlId - The ID of the control
+   * @param withActs - Read the techniques each acts on too, as `actsOn`
    * @returns An array of countermeasures or null if an error occurs
    */
   getCountermeasuresFromControl = async (
-    { controlId }: { controlId: string }
+    { controlId, withActs = false }: { controlId: string, withActs?: boolean }
   ): Promise<Countermeasure[] | null> => {
     try {
       const response = await this.dtUtils.performQuery<{ controls: Array<{ countermeasures: Countermeasure[] }> }>({
         query: GET_COUNTERMEASURES_FROM_CONTROL,
-        variables: { controlId },
+        variables: { controlId, withActs },
         action: 'getCountermeasuresFromControl',
         fetchPolicy: 'network-only'
       })
       
       if (response.controls && response.controls[0]?.countermeasures) {
-        return response.controls[0].countermeasures
+        const { countermeasures } = response.controls[0]
+        return withActs ? countermeasures.map(withActsOn) : countermeasures
       }
       return null
     } catch (error) {
@@ -49,21 +100,22 @@ export class DtCountermeasure {
   /**
    * Get a countermeasure by ID
    * @param countermeasureId - The ID of the countermeasure
+   * @param withActs - Read the techniques it acts on too, as `actsOn`
    * @returns The countermeasure or null if an error occurs
    */
   getCountermeasure = async (
-    { countermeasureId }: { countermeasureId: string }
+    { countermeasureId, withActs = false }: { countermeasureId: string, withActs?: boolean }
   ): Promise<Countermeasure | null> => {
     try {
       const response = await this.dtUtils.performQuery<{ countermeasures: Countermeasure[] }>({
         query: GET_COUNTERMEASURE,
-        variables: { countermeasureId },
+        variables: { countermeasureId, withActs },
         action: 'getCountermeasure',
         fetchPolicy: 'network-only'
       })
       
       if (response.countermeasures && response.countermeasures.length > 0) {
-        return response.countermeasures[0]
+        return withActs ? withActsOn(response.countermeasures[0]) : response.countermeasures[0]
       }
       return null
     } catch (error) {
@@ -100,7 +152,8 @@ export class DtCountermeasure {
    * @param controlId - The ID of the control
    * @param countermeasure - The countermeasure to create
    * @param techniqueLinks - MITRE links to create with their justification, by field; a field given
-   *   here replaces the countermeasure's own `mitigations` / `defendedTechniques` / `mitigationsAtlas` list
+   *   here replaces the countermeasure's own list for it (`mitigations`, `defendedTechniques`,
+   *   `mitigationsAtlas`, or its part of `actsOn`)
    * @returns The created countermeasure or false if an error occurs
    */
   createCountermeasure = async (
@@ -112,6 +165,7 @@ export class DtCountermeasure {
         mitigations: countermeasure.mitigations?.map(mitigation => ({ id: mitigation.id })),
         defendedTechniques: countermeasure.defendedTechniques?.map(technique => ({ id: technique.id })),
         mitigationsAtlas: countermeasure.mitigationsAtlas?.map(mitigation => ({ id: mitigation.id })),
+        ...(countermeasure.actsOn && linksOfActs(countermeasure.actsOn)),
         ...techniqueLinks,
       }
       const linkInput: Record<string, { connect: ReturnType<typeof techniqueLinkConnect>[] }> = {}
@@ -171,7 +225,7 @@ export class DtCountermeasure {
         // Read and write under one per-countermeasure mutex, as updateExposure does: two saves
         // in flight would otherwise both see a new id as missing and both connect it.
         const response = await this.dtUtils.performQuery<{ countermeasures: Array<Record<string, TechniqueLinkConnection>> }>({
-          query: GET_COUNTERMEASURE_RESPONSE_LINKS,
+          query: countermeasure.actsOn ? GET_COUNTERMEASURE_TECHNIQUE_LINKS : GET_COUNTERMEASURE_RESPONSE_LINKS,
           variables: { countermeasureId },
           action: 'updateCountermeasure',
           fetchPolicy: 'network-only'
@@ -180,16 +234,15 @@ export class DtCountermeasure {
         if (!current) {
           throw new Error(`updateCountermeasure: countermeasure ${countermeasureId} not found`)
         }
-        const delta = (
-          field: 'mitigations' | 'defendedTechniques' | 'mitigationsAtlas',
-          list: Array<{ id: string }> | undefined,
-        ) => list === undefined
+        const delta = (field: CountermeasureTechniqueLinkField, list: Array<{ id: string }> | undefined) => list === undefined
           ? undefined
           : buildLinkOps(list.map(item => item.id), fromLinkConnection(current[`${field}Connection`]).map(link => link.id))
+        const acts = countermeasure.actsOn ? linksOfActs(countermeasure.actsOn) : {}
         const links = {
           mitigations: delta('mitigations', countermeasure.mitigations),
           defendedTechniques: delta('defendedTechniques', countermeasure.defendedTechniques),
           mitigationsAtlas: delta('mitigationsAtlas', countermeasure.mitigationsAtlas),
+          ...Object.fromEntries(Object.entries(acts).map(([field, list]) => [field, delta(field as CountermeasureTechniqueLinkField, list)])),
         }
 
         // @neo4j/graphql v7 wraps every UPDATE-input field in a *Mutations

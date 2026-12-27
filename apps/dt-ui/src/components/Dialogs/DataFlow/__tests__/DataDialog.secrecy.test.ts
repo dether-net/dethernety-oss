@@ -138,7 +138,7 @@ describe('saving the secrecy', () => {
     expect(mocks.flow.updateDataItem).not.toHaveBeenCalled()
     expect(mocks.flow.setDataProtectionFacts).toHaveBeenCalledWith({ dataItemId: 'd1', secrecyPeriod: null, secretUntil: 2040 })
     expect(vm(w).isDirty).toBe(false)
-    expect(w.emitted('update:snackBar')).toEqual([[{ show: true, message: 'Data entity updated successfully', color: 'success' }]])
+    expect(w.emitted('update:snackBar')).toEqual([[{ show: true, message: 'Data item updated successfully', color: 'success' }]])
   })
 
   it('writes it after the item\'s other fields', async () => {
@@ -151,7 +151,7 @@ describe('saving the secrecy', () => {
     await vm(w).onSubmit()
     expect(order).toEqual(['item', 'facts'])
     expect(mocks.flow.setDataProtectionFacts).toHaveBeenCalledWith({ dataItemId: 'd1', secrecyPeriod: 'not_secret', secretUntil: null })
-    expect(w.emitted('update:snackBar')).toEqual([[{ show: true, message: 'Data entity updated successfully', color: 'success' }]])
+    expect(w.emitted('update:snackBar')).toEqual([[{ show: true, message: 'Data item updated successfully', color: 'success' }]])
   })
 
   it('says nothing was updated when only it changed and the write is refused', async () => {

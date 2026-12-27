@@ -1,0 +1,31 @@
+/*
+ * An item's name in a table, as a link that opens it: in the secondary colour at 500, underlined only on hover and
+ * focus. Included as a scoped style. It shrinks in its line, so what stands beside it always shows.
+ */
+.name-link {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(var(--v-theme-secondary));
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  text-decoration: none;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.name-link:hover,
+.name-link:focus-visible {
+  text-decoration: underline;
+}
+.name-link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-on-surface));
+  outline-offset: 2px;
+}
+/* The light theme's secondary is a dark grey on a blue-grey surface: the on-surface colour, always underlined. */
+.v-theme--light .name-link {
+  color: rgb(var(--v-theme-on-surface));
+  text-decoration: underline;
+}

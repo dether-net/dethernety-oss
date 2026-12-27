@@ -2,8 +2,8 @@
   // One folder, model or control in the Browser: its icon, its name and a line of facts, on a button that opens it. An
   // action of its own (a model's settings) goes in the slot, beside that button and not inside it, so each is reached
   // by keyboard. Every tile has the same height, so facts that come in later move nothing.
+  import FactsLine from '@/components/Browser/FactsLine.vue'
   import type { TileFact } from '@/utils/browserFacts'
-  import { SEVERITY_TEXT_CLASS } from '@/utils/issueSeverity'
 
   withDefaults(defineProps<{
     icon: string
@@ -21,12 +21,7 @@
       <v-icon color="tertiary" :icon="icon" size="small" />
       <span class="tile-text">
         <span class="tile-name">{{ name }}</span>
-        <span v-if="facts.length > 0" class="tile-facts">
-          <span v-for="fact in facts" :key="fact.key" class="tile-fact">
-            {{ fact.text }}
-            <span v-if="fact.worst">(<span :class="SEVERITY_TEXT_CLASS[fact.worst.severity]">{{ fact.worst.text }}</span>)</span>
-          </span>
-        </span>
+        <FactsLine v-if="facts.length > 0" class="tile-facts" :facts="facts" />
       </span>
       <v-tooltip activator="parent" location="bottom" max-width="60ch" open-delay="400">
         <div class="tip-name">{{ name }}</div>
@@ -75,13 +70,10 @@
     min-width: 0;
   }
   /* One line each; what is cut is in the tooltip. */
-  .tile-name,
-  .tile-fact {
+  .tile-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .tile-name {
     font-size: 0.875rem;
     line-height: 1.35;
   }
@@ -94,13 +86,6 @@
     font-size: 0.75rem;
     line-height: 1.35;
     color: rgba(var(--v-theme-on-surface), 0.7);
-  }
-  .tile-fact {
-    max-width: 100%;
-  }
-  .tile-fact + .tile-fact::before {
-    content: ' · ';
-    white-space: pre;
   }
   .tip-name {
     font-weight: 500;

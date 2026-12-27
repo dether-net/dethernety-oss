@@ -39,8 +39,8 @@ read as high severity next to the severity scale.
 
 **No green.** A green state reads as "safe" in a threat tool.
 
-> **Known gap:** about 25 files outside the Risks page and the risk dialog still use `success`: snackbars,
-> Save buttons, and health and status marks.
+> **Known gap:** `success` is still shown by the analysis question dialog, the "Create new class" dialog, the two module
+> dialogs (`Dialogs/Module/`), and the sign-in callback page.
 
 ### Severity
 
@@ -69,7 +69,8 @@ read as high severity next to the severity scale.
 - needs attention, paused or stale: `warning`;
 - failed: `error`.
 
-Success messages carry no colour.
+Success messages carry no colour. A snackbar whose state still names `success` or `info` passes it through
+`utils/snackbarColor.ts`, which gives no colour for the two and leaves `warning` and `error` as they are.
 
 ### Controls and states
 
@@ -97,7 +98,7 @@ Plain `secondary` text reads only about 3.6:1 on the page blue-grey.
   enough for white.
 
 > **Known gap:** the editor, the analysis results page and the dialogs do not use the secondary text colour yet, apart
-> from the shared segmented control.
+> from Cancel in the shared dialog foot (§4) and the shared segmented control.
 
 ### Light theme
 
@@ -167,40 +168,157 @@ Home is the one page without a shell; see §8.
 
 ## 4. Dialog frame
 
-- **Card:** `v-card class="pa-0 ma-0 rounded-lg overflow-hidden"`.
-- **Title banner:**
-  - `v-sheet color="primary" class="pa-2"`;
-  - the dialog's icon at `size="small"` in `tertiary`, then the title in `text-body-large`;
-  - a warning-coloured ● when there are unsaved changes;
-  - the close button: `icon="mdi-close" color="foreground" variant="text" size="medium"`.
-- **Body:** `px-4 py-3`.
-- **Dialogs with sections** (the data dialog): vertical `v-tabs` in `secondary` with a prepend icon per tab, beside
-  a content pane with `elevation-3`. The pane has one fixed height, from a single `clamp()`, so switching tabs never
-  resizes the dialog.
-- **Unsaved changes:** a dirty dialog is persistent. It asks through the shared unsaved-changes prompt before it
-  closes.
+A dialog is a card, `v-card class="pa-0 ma-0 rounded-lg overflow-hidden"`, with up to three shared parts from
+`components/Dialogs/General/`:
 
-### Footer
+| Part | Component | Holds |
+|---|---|---|
+| Title bar | `DialogBanner` | What the dialog is about, and what is done with that thing as a whole |
+| Body | `DialogBody` | One bordered box, with tabs or a list at its side |
+| Foot | `DialogFoot` | What is done with the edits, and Delete, Add issue and Add risk |
 
-Every dialog that saves or confirms has the same footer:
+```vue
+<v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+  <DialogBanner :dirty="isDirty" icon="mdi-cog-outline" title="Control: Edge firewall" @close="attemptClose" />
+  <DialogBody>
+    <template #side><v-tabs v-model="tab" color="secondary" direction="vertical">…</v-tabs></template>
+    …
+  </DialogBody>
+  <DialogFoot :hint="isDirty ? '' : 'No changes to save'" :main-disabled="!isDirty" @cancel="attemptClose" @main="save" />
+</v-card>
+```
 
-- a top border;
-- on the left, while the main action is disabled, a faint hint that says what Save still needs;
-- on the left, **Revert** as a labelled text button, where a dialog has it;
-- on the right, **Cancel** as a labelled text button;
-- then the main action as a labelled, **filled** button (`variant="flat"`) in `secondary`: Save, Create, Link, and
-  so on;
-- the main action stays disabled until the form is complete, and never fails silently;
-- no icon-only footer buttons.
+### Title bar
+
+- A `primary` bar with `pa-2`: the dialog's icon at `size="small"` in `tertiary`, then the title in
+  `text-body-large`. A long title is cut to one line, with the whole of it in a tooltip.
+- **The title names the thing:** "Control: Edge firewall", "Attributes of Orders API", "New data item".
+- A `warning` ● when there are unsaved changes (`dirty`).
+- **Actions on the thing as a whole** stand before Close, in the `actions` slot, as labelled `foreground` text buttons:
+  the model dialog's Open, Export and Move. When one of them saves first, its label says so: "Save and open".
+- Close is the last button. `closeLabel` names what it does when that is not closing: "Keep editing", "Back".
+
+### Body
+
+- A thin border with an 8px radius, `12px 16px` around it.
+- **`side`** holds what picks the content: vertical `v-tabs` in `secondary` with an icon for each tab, or a list. It is
+  at least 200px wide, with a border between it and the pane. A dialog with one part has no side.
+- The pane has `8px 12px` padding. `flush` takes it away for a table or a view with its own.
+- `fill` gives the box the height the dialog has left, for a dialog of a fixed height.
+- Switching tabs does not resize the dialog, so a dialog with tabs gives its pane one height.
+- A message or a short question needs no box: plain text with `px-4 py-3`.
+
+### List and details
+
+For a dialog that shows one of many things: an element's attributes (by category), its exposures, and a control's
+countermeasures. It is 85vh high and 90vw wide. Its box, in place of `DialogBody`, takes its styles from the shared
+`components/DataFlow/masterDetail.css`, included as a scoped style. The exposures and the countermeasures share the
+whole body and foot too, in `components/Disposition/FindingsView.vue`.
+
+- **The list** at the left is 300px wide, or 340px for findings, whose names are longer. Its head stays in view: the
+  count, an add button where things can be added, and a `SegmentedControl` that filters the list, with counts.
+- **A row** has the whole name, never cut, and a line under it: faint facts at the left, and at the right, in `warning`
+  with an icon, what still needs the person. The selected row has a `secondary` tint and a 3px `secondary` bar at its
+  left.
+- **The details** have the name, a faint line of facts under it, and a box of two equal panes: the main one, and an
+  aside with what explains it (the guide, the techniques). Headings in the panes are in the uppercase `tertiary` style.
+- The list and each pane scroll on their own.
+- **What can be done with the selected thing** is in the dialog's foot, not beside its name.
+
+A dialog about one entry, such as a MITRE technique (`components/Dialogs/Mitre/MitreDialog.vue`), has the details without
+the list: the facts line and the box of two panes, the main one wider (3 to 2). It is at most 1000px wide and keeps one
+height for every entry.
+
+### Choosing one out of many
+
+Choosing from a long list, such as a class, a MITRE entry, a boundary, a model or a control, is a dialog on the shared
+`components/Dialogs/General/ChooserDialog.vue`, with the look of list and details. It is at most 1160px wide and keeps
+one height for every list. The host filters the rows and draws the details, whose head is `ChooserDetail.vue`.
+
+- **Over the list** are the search, the filters (`FilterMultiSelect` with `searchable` and `block`), and the count: "249
+  classes", or "22 of 249 classes" while something is left out, with a "Clear filters" link.
+- **A filter by folder** (`ListPage/FolderFilter.vue`) takes one folder, which stands for the folders inside it too. Its
+  menu is the folder tree, with a count for each folder and without the empty ones; while it is typed into, it shows
+  whole paths.
+- **A row** has the name and a faint line under it, which can end with one short fact at the right: "opened 45m ago". A
+  model's other facts, as on its Browser tile (§8), are in the details only. A small grey badge marks what is in use: "Current", "Added". What
+  cannot be chosen has one that says why: "This model".
+- **Matches** come best first. What the platform finds similar follows under its own heading, "Similar", and is never
+  selected for the person.
+- **The keyboard:** focus starts in the search. The arrows move the selection, Enter in the search chooses, and Esc
+  clears the search, then closes. A double click on a row chooses too.
+- **The foot** has Cancel and Select where one is chosen. Where several can be, the dialog stays open, with Done and
+  Add. The hint says why the main action is off: "Select a class", "Already added". What was added is taken
+  back with Remove, beside its badge in the details: not on the main button, where a second click would undo the first.
+
+**Picking a place** in the folder tree, to move something (`components/Dialogs/Browser/FolderSelectDialog.vue`), is one
+list with every folder under the one it is in. The present place is marked "Here now" and cannot be picked; a click on
+another only selects it, the hint gives its full path, and nothing moves before the main button.
+
+### Foot
+
+Every dialog that saves or confirms has a foot, under a top border. From left to right:
+
+1. **What is done with the thing itself** (`start` slot), as labelled text buttons: Delete in `error`, then Add
+   issue and Add risk.
+2. **A faint hint**, while the main action is disabled, that says what it still needs: "Give it a name to save it",
+   "No changes to save". With nothing at the left the hint takes that place; otherwise it stands before the buttons at
+   the right.
+3. **Revert** (`end` slot), as a labelled text button, only while there is something to take back.
+4. **Cancel**, as a labelled text button.
+5. **The main action**, as a labelled, **filled** button (`variant="flat"`) in `secondary`: Save, Create, Select, and so
+   on.
+
+The main action stays disabled until the form is complete, and never fails silently. The foot has no icon-only buttons.
+
+**A dialog whose actions take effect at once,** such as an element's exposures or a control's countermeasures, has no
+main action and no Cancel (`main-label=""`, `cancel-label=""`); Close in the title bar closes it.
+
+- Its actions are in the `end` slot: the ways to somewhere else, and Customize, as text buttons, then the decisions,
+  outlined.
+- No decision is filled, so that the dialog does not lean towards one answer: Dispose and Affirm look the same. Review,
+  on a stale decision, is outlined in `warning`.
+- The hint says that nothing waits for a save: "Each decision is saved right away".
+
+### Unsaved changes
+
+A dirty dialog is persistent. Before it closes it asks through the shared `UnsavedChangesPrompt`:
+
+- its title and text say what is unsaved: "Unsaved changes to this control";
+- **Keep Editing** goes back, and so do Esc and Close; **Discard** closes without saving; **Save & Close** saves first,
+  and closes only when everything was saved;
+- when the edits cannot be saved, Save & Close is disabled and the prompt says why;
+- `saveLabel` renames Save & Close where something else follows the save.
 
 ### Confirmations
 
-Confirmations use the shared `ConfirmDeleteDialog`, with its labelled buttons and the same footer:
+Confirmations use the shared `ConfirmDeleteDialog`: the title bar, one question and the foot.
 
-- a delete's main action is filled `error`;
-- a reversible action, such as unlink, is filled `secondary`.
+- **A delete** is filled `error`. Its title names the kind and its question names the thing: "Delete exposure", "Delete
+  Weak encryption? This cannot be undone." For what leaves the model: "Delete Web server from the model? This cannot be
+  undone."
+- **A reversible action**, such as Unlink, is filled `secondary`.
+- A dialog that needs more than a question, such as typing the model's name to delete it, keeps the same title bar and
+  the same order of buttons.
 
-> **Known gap:** the data dialog has no unsaved-changes dot yet, and its Save and Revert are still icon-only.
+### The settings window
+
+The editor's settings window is the same frame in a panel over the canvas, not a dialog:
+
+- **Its title bar** is the header of an expansion panel, with the icon, the element's type and name, and the ●. In
+  place of Close it has an icon that folds and unfolds the panel.
+- **Its body** is a `flush` `DialogBody` with the tabs at its side. A tab with unsaved changes has a ● too.
+- **Its foot** has no Cancel, because the window stays open. An element that was just added has Discard in place of
+  Delete, and no Add issue or Add risk until it is saved.
+- **Leaving** it for another element while it is dirty asks through the same prompt, with **Save & Continue**.
+- The panel is solid `surface`, and its height does not change with the tab.
+
+> **Known gap:** some dialogs still draw their own title bar and foot.
+>
+> - With the look of the frame: the risk and issue dialogs, "Close duplicates", Data holdings and an element's holdings,
+>   and the report details dialog.
+> - Not on the frame yet: "Create new class", the analysis flow and question dialogs, and the module dialogs. Some of
+>   their buttons are round and icon-only.
 
 ## 5. Controls
 
@@ -215,7 +333,9 @@ Buttons take `secondary` and come in three variants:
 | **text** (`variant="text"`) | Inline and link-style actions: "Show all", "Try again" |
 
 - `tonal` and `elevated` are retired for buttons. `tonal` is still allowed for chips.
-- The editor's round raised buttons are the one exception; see §8.
+- An add button in a tab or a list is outlined and labelled: "Add control", "New exposure", "Add class".
+- **A mark that is on or off** is an outlined button with an icon and a label, such as the General tab's "Crown jewel".
+  While it is on, its icon is filled, the button has a light tint, and `aria-pressed` says so.
 
 **Text case:**
 
@@ -234,10 +354,26 @@ Buttons take `secondary` and come in three variants:
 
 ### One-of choices
 
-Status, group by, link vs new: use the shared `SegmentedControl`.
+Status, group by, link vs new, class or model: use the shared `SegmentedControl`.
 
 - 30px high, uppercase;
-- the selected option is a `secondary` tint with an inset outline.
+- the selected option is a `secondary` tint with an inset outline;
+- an option can have an `icon`, and `disabled` turns off the whole control.
+
+### The class box
+
+What defines an element, its class or the model it stands for, is in a box
+(`components/DataFlow/ClassPicker/DefinitionBox.vue`): a thin border with an 8px radius on a faint tint, filling the
+height of its column.
+
+- **Filled in**, it has the name, a faint line with the category and the module, and the description, which scrolls.
+- **Empty, or while the class is being changed**, it holds the search, with the list always under it. An element without
+  a model has "Choose a model" there instead.
+- **At its foot** are small text buttons for what can be done: "Change", "Remove", "Open", "Browse all classes".
+- **Over it** is a `SegmentedControl`, Class or Model, where both are possible; otherwise the heading "Class".
+
+The Zoning tab's approved channels are in the same box: a heading with the count and an add button, over rows that
+scroll. With no rows, a line of text and an outlined add button stand in the middle.
 
 ### Filters
 
@@ -263,7 +399,7 @@ A 2px solid `on-surface` outline with a 2px offset, on every custom control.
 
 ## 6. Tables
 
-There are two table forms. Not every list is a table.
+There are three table forms. Not every list is a table.
 
 ### The native table
 
@@ -285,12 +421,31 @@ kind).
 
 ### The paged table
 
-For a list inside a fixed-height pane, such as the editor's settings tabs. They use `v-data-table` with:
+For a list inside a fixed-height pane, such as the settings window's Data, Controls and Exposures tabs, and the control
+dialog's Classes and Countermeasures tabs. They use `v-data-table`, with the shared styles
+`components/DataFlow/SettingsTabs/settingsTable.css` and `nameLink.css`:
 
 - fixed layout;
-- 40px rows;
-- a toolbar at least 46px high;
-- the shared pager (`components/DataFlow/SettingsTabs/settingsTable.css`).
+- 40px rows, one line each;
+- a toolbar at least 46px high, with the labelled add button at its right end;
+- **the name is the link that opens the item**, so a row has no edit button: `secondary` at 500, underlined on hover and
+  focus. A name that cannot be opened yet is plain text with a small chip that says why, such as "Not saved" on a class
+  added to a control;
+- the shared pager, `SettingsTablePager.vue`.
+
+### The whole table
+
+For a list shown whole inside a fixed-height pane, without a pager: the Attributes tab of the settings window and of the
+Data dialog, with a row for each category of questions, and the Zoning overview, with a row for each boundary. They use
+`v-table` with a fixed layout and a fixed header, so only the rows scroll. The name in a row is the link.
+
+Where the cells are edited in place, as in the Zoning overview:
+
+- a field reads as plain text until its row is hovered or the field has focus;
+- a value the row does not hold itself, such as an inherited zone, is in italics;
+- a value that needs a dialog of its own, such as the channels, is a link: the count, or "Add" when there is none;
+- a row with unsaved changes has a 3px `warning` bar at its left, as in Data holdings, and the foot counts the changes;
+- nothing is stored before Save (§4).
 
 ### Lists that stay lists
 
@@ -326,23 +481,21 @@ A page's plain messages go through `composables/useSnackbar.ts`, with the snackb
 message gets its own 8 seconds. A page whose messages carry an action (Risks, Issues) keeps its own state, keyed the
 same way.
 
-> **Known gap:** the editor, the analysis results page and most dialogs still time out after 2.5 to 6 seconds.
+> **Known gap:** the analysis results page still times out after 5 seconds.
+
+> **Known gap:** an `info` notice is left in the "Create new class" dialog, and `info` marks in the two module dialogs.
 
 ## 8. Exceptions and judgement calls
 
-- **The editor's round raised buttons.** The element actions (add issue, add risk, save, delete) are raised, round,
-  outlined icon buttons.
-  - Each one has a tooltip and an `aria-label`.
-  - Add risk is built like the add-issue control it sits beside.
-  - Add risk gives its count of open risks in words, in its tooltip and accessible name. Never as a badge: "Add
-    risk · 2" would read as adding two.
-- **Round buttons stay in the editor.** Everywhere else the button rules in §5 apply.
+- **Add issue and Add risk** are labelled text buttons, built alike, and side by side where a place has both.
+  - Each gives its count, of unfinished issues or open risks, in words, in its tooltip and accessible name. Never as a
+    badge: "Add risk · 2" would read as adding two.
 - **The Browser** shows Folders, Models and Controls as titled sections in one scrolling box.
   - Tiles are neutral: a thin border, the icon in `tertiary`, the name, and one line of facts under it. Only hover
     tints them, in `secondary`.
   - Every tile has the same width and height. The name takes one line, and facts that do not fit are left out whole,
     the last ones first. The tooltip has the full name, the description and every fact in full.
-  - The facts, at `0.75rem`: a model's unfinished issues, open risks and when the user last opened it; what a folder
+  - The facts (`components/Browser/FactsLine.vue`), at `0.75rem`: a model's unfinished issues, open risks and when the user last opened it; what a folder
     holds; a control's class.
   - Only the count of critical, or else high, issues takes a colour, always with the word. Risks have no level, so
     their count has no colour.

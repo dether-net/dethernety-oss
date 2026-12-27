@@ -349,8 +349,11 @@ export interface MitreAttackTechnique extends Element {
   stix_spec_version?: string
   stix_type?: string
   subTechniques?: MitreAttackTechnique[]
-  parentTechniques?: MitreAttackTechnique[]
+  /** The technique it is a sub-technique of: none or one, as a list. */
+  parentTechnique?: MitreAttackTechnique[]
   tactics?: MitreAttackTactic[]
+  // eslint-disable-next-line no-use-before-define
+  mitigations?: MitreAttackMitigation[]
 }
 
 export interface Exposure extends Element {
@@ -454,6 +457,13 @@ export interface MitreAtlasTechnique extends Element {
   atlas_id: string
   ref_url?: string
   tactics?: MitreAtlasTactic[]
+  subTechniques?: MitreAtlasTechnique[]
+  /** The technique it is a sub-technique of: none or one, as a list. */
+  parentTechnique?: MitreAtlasTechnique[]
+  // eslint-disable-next-line no-use-before-define
+  mitigations?: MitreAtlasMitigation[]
+  /** The ATT&CK techniques it cites. */
+  attackTechniques?: MitreAttackTechnique[]
 }
 
 /** A MITRE ATLAS mitigation (AML.M0015). */
@@ -463,6 +473,7 @@ export interface MitreAtlasMitigation {
   description?: string
   atlas_id: string
   ref_url?: string
+  techniquesMitigated?: MitreAtlasTechnique[]
 }
 
 export interface MitreAttackMitigation {
@@ -490,7 +501,9 @@ export interface MitreDefendTechnique extends Element {
   uri: string;
   d3fendId: string;
   subTechniques?: MitreDefendTechnique[];
-  parentTechnique?: MitreDefendTechnique;
+  /** The technique it is a sub-technique of, as a list. */
+  parentTechnique?: MitreDefendTechnique[];
+  tactics?: MitreDefendTactic[];
   // eslint-disable-next-line no-use-before-define
   countermeasures?: Countermeasure[];
 }
@@ -533,6 +546,25 @@ export interface TechniqueLink {
 
 export type CountermeasureTechniqueLinks = Partial<Record<CountermeasureTechniqueLinkField, TechniqueLink[]>>
 
+/**
+ * What a countermeasure can do to a technique. Each is a relationship of its own to ATT&CK techniques, in the field of that
+ * name, and to ATLAS techniques, in the field with an `Atlas` suffix.
+ */
+export const COUNTERMEASURE_ACTIONS = [
+  'mitigates', 'protectsAgainst', 'isolates', 'detects', 'deceives', 'evicts', 'restores', 'respondsTo',
+] as const
+
+export type CountermeasureAction = (typeof COUNTERMEASURE_ACTIONS)[number]
+
+/** One technique a countermeasure acts on, how, and the reason recorded on the link, if any. */
+export interface CountermeasureAct {
+  action: CountermeasureAction
+  framework: 'ATTACK' | 'ATLAS'
+  /** `id` is the node's id, `mitreId` its MITRE id: T1190, AML.T0051. */
+  technique: { id: string, mitreId: string, name: string, description?: string | null }
+  justification?: string | null
+}
+
 /** The links of an exposure to the techniques that exploit it, by framework field. */
 export interface ExposureTechniqueLinks {
   exploitedBy: TechniqueLink[]
@@ -561,6 +593,8 @@ export interface Countermeasure extends Element {
   mitigations?: MitreAttackMitigation[];
   defendedTechniques?: MitreDefendTechnique[];
   mitigationsAtlas?: MitreAtlasMitigation[];
+  /** The techniques it acts on: read only when asked for, and written only when given, as the whole list. */
+  actsOn?: CountermeasureAct[];
   control?: Control;
   /** Authorship kind. SYSTEM = module-instantiated. USER = hand-authored. Nullable for legacy data. */
   createdBy?: 'SYSTEM' | 'USER';

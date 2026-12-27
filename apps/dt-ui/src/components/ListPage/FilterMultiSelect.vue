@@ -1,9 +1,10 @@
 <script setup lang="ts">
   // A filter bar's compact select of any number of values: "All" while none is chosen, else the first one and how many
-  // more. `searchable` lets a long list be typed into.
-  interface Item { value: string, title: string }
+  // more. `searchable` lets a long list be typed into, and there an item's `count` stands at the end of its line. `block`
+  // makes it as wide as its place.
+  interface Item { value: string, title: string, count?: number }
 
-  defineProps<{ modelValue: string[], items: Item[], label: string, searchable?: boolean }>()
+  defineProps<{ modelValue: string[], items: Item[], label: string, searchable?: boolean, block?: boolean }>()
   const emit = defineEmits<{ 'update:modelValue': [values: string[]] }>()
 </script>
 
@@ -11,7 +12,7 @@
   <v-autocomplete
     v-if="searchable"
     :aria-label="label"
-    class="filter-select"
+    :class="['filter-select', { 'filter-select--block': block }]"
     density="compact"
     hide-details
     :items="items"
@@ -26,11 +27,19 @@
       <span v-if="index === 0" class="text-truncate">{{ item.title }}</span>
       <span v-else-if="index === 1" class="filter-more">+{{ modelValue.length - 1 }}</span>
     </template>
+    <template v-if="items.some(item => item.count !== undefined)" #item="{ item, props: itemProps }">
+      <v-list-item v-bind="itemProps" role="option">
+        <template #prepend="{ isSelected }">
+          <v-checkbox-btn aria-hidden="true" :model-value="isSelected" :ripple="false" tabindex="-1" @click.prevent />
+        </template>
+        <template #append><span class="filter-count">{{ item.count }}</span></template>
+      </v-list-item>
+    </template>
   </v-autocomplete>
   <v-select
     v-else
     :aria-label="label"
-    class="filter-select"
+    :class="['filter-select', { 'filter-select--block': block }]"
     density="compact"
     hide-details
     :items="items"
@@ -48,36 +57,4 @@
   </v-select>
 </template>
 
-<style scoped>
-  /* As wide as its value needs, from a floor, so "All" never stretches across the bar. */
-  .filter-select {
-    flex: 0 1 auto;
-    min-width: 150px;
-    max-width: 240px;
-  }
-  .filter-select :deep(.v-field) {
-    --v-input-control-height: 30px;
-    font-size: 0.8125rem;
-  }
-  .filter-select :deep(.v-field__input) {
-    min-height: 30px;
-    padding-top: 0;
-    padding-bottom: 0;
-    flex-wrap: nowrap;
-  }
-  /* A select's input, which holds the "All" placeholder, is positioned absolutely at the top of the field (Vuetify's
-     select CSS), where the autocomplete's sits in the flow, centred: centring it lines the placeholders up. */
-  .filter-select :deep(.v-field__input > input) {
-    align-self: center;
-  }
-  .filter-select :deep(.v-field__append-inner) {
-    padding-top: 0;
-    align-items: center;
-  }
-  .filter-more {
-    margin-inline-start: 4px;
-    font-size: 0.8125rem;
-    white-space: nowrap;
-    opacity: 0.7;
-  }
-</style>
+<style scoped src="./filterSelect.css"></style>

@@ -27,11 +27,12 @@ const stubs = {
       + '<button class="stub-commit" @click="$emit(\'commit-request\', { classId: \'cls-new\' })">commit</button>'
       + '<button class="stub-focus" @click="$emit(\'picker:focus\')">focus</button>'
       + '<button class="stub-blur" @click="$emit(\'picker:blur\')">blur</button>'
-      + '<button class="stub-sheet-open" @click="$emit(\'picker:sheet-open\')">sheet-open</button>'
-      + '<button class="stub-sheet-close" @click="$emit(\'picker:sheet-close\')">sheet-close</button>'
+      + '<button class="stub-browse-open" @click="$emit(\'picker:browse-open\')">browse-open</button>'
+      + '<button class="stub-browse-close" @click="$emit(\'picker:browse-close\')">browse-close</button>'
+      + '<button class="stub-remove" @click="$emit(\'remove-request\')">remove</button>'
       + '</div>',
-    props: ['modelValue', 'classLabel', 'componentType', 'elementName', 'elementDescription', 'modelId', 'currentClassName', 'label', 'disabled'],
-    emits: ['commit-request', 'picker:focus', 'picker:blur', 'picker:sheet-open', 'picker:sheet-close'],
+    props: ['modelValue', 'classLabel', 'componentType', 'elementName', 'elementDescription', 'modelId', 'currentClassName', 'heading', 'loading', 'removable'],
+    emits: ['commit-request', 'remove-request', 'picker:focus', 'picker:blur', 'picker:browse-open', 'picker:browse-close'],
   },
   ConfirmClassOrModelChangeDialog: {
     name: 'ConfirmClassOrModelChangeDialog',
@@ -44,7 +45,7 @@ const stubs = {
     props: ['show', 'hasDirtyEdits', 'mode'],
     emits: ['commit-and-change', 'discard-and-change', 'cancel'],
   },
-  ContentSelectDialog: { template: '<div class="content-select-stub" />' },
+  ContentChooserDialog: { name: 'ContentChooserDialog', template: '<div class="content-select-stub" />', props: ['show'], emits: ['close', 'select'] },
   'v-card': { template: '<div class="v-card"><slot /></div>' },
   'v-container': { template: '<div class="v-container"><slot /></div>' },
   'v-row': { template: '<div class="v-row"><slot /></div>' },
@@ -63,16 +64,12 @@ const stubs = {
     props: ['modelValue', 'label', 'rules'],
     emits: ['blur', 'update:modelValue'],
   },
+  'v-tooltip': { template: '<div class="v-tooltip"><slot name="activator" :props="{}" /></div>' },
   'v-btn': {
     template: '<button class="v-btn" @click="$emit(\'click\')"><slot /></button>',
     emits: ['click'],
   },
-  'v-switch': {
-    template:
-      '<div class="v-switch"><input type="checkbox" :checked="modelValue" @change="$emit(\'update:modelValue\', $event.target.checked)" /></div>',
-    props: ['modelValue', 'label'],
-    emits: ['update:modelValue'],
-  },
+  'v-icon': true,
   'v-alert': { template: '<div class="v-alert"><slot /></div>' },
 }
 
@@ -133,9 +130,10 @@ describe('SettingsGeneralTab — commit-request flow (no prior class)', () => {
 
 describe('SettingsGeneralTab — commit-request flow (class still loading)', () => {
   // Whether the element has a class is not known yet, so a pick is a possible rebind: confirm it.
-  it('disables the picker, and a pick still asks for confirmation', async () => {
+  it('has the picker wait, and the class-or-model choice, and a pick still asks for confirmation', async () => {
     const wrapper = await mountAndSettle({ classLoading: true })
-    expect(wrapper.findComponent({ name: 'ClassPicker' }).props('disabled')).toBe(true)
+    expect(wrapper.findComponent({ name: 'ClassPicker' }).props('loading')).toBe(true)
+    expect(wrapper.findAll('.seg button').map(button => button.attributes('disabled'))).toEqual(['', ''])
 
     await wrapper.find('.stub-commit').trigger('click')
     await nextTick()
@@ -179,25 +177,11 @@ describe('SettingsGeneralTab — commit-request flow (prior class, dialog gated)
 })
 
 describe('SettingsGeneralTab — remove-class flow', () => {
-  // Icon-only button (mirror of the open-model button) — findable by aria-label.
-  const removeBtn = (wrapper: Awaited<ReturnType<typeof mountAndSettle>>) => {
-    const btn = wrapper.find('button[aria-label="Remove class"]')
-    return btn.exists() ? btn : undefined
-  }
-
-  it('button hidden when no class is bound', async () => {
-    const wrapper = await mountAndSettle() // itemClass: null
-    expect(removeBtn(wrapper)).toBeUndefined()
-  })
-
-  it('button hidden in represents-a-model mode even with a bound class', async () => {
-    const wrapper = await mountAndSettle({ ...propsWithPriorClass, isFromClass: false })
-    expect(removeBtn(wrapper)).toBeUndefined()
-  })
+  const removeBtn = (wrapper: Awaited<ReturnType<typeof mountAndSettle>>) => wrapper.find('.stub-remove')
 
   it('click opens the confirm dialog in remove mode without writing formData', async () => {
     const wrapper = await mountAndSettle(propsWithPriorClass)
-    await removeBtn(wrapper)!.trigger('click')
+    await removeBtn(wrapper).trigger('click')
     await nextTick()
     const dlg = wrapper.find('.confirm-dialog-stub')
     expect(dlg.exists()).toBe(true)
@@ -207,7 +191,7 @@ describe('SettingsGeneralTab — remove-class flow', () => {
 
   it('confirm clears formData.class and emits class-change-commit', async () => {
     const wrapper = await mountAndSettle(propsWithPriorClass)
-    await removeBtn(wrapper)!.trigger('click')
+    await removeBtn(wrapper).trigger('click')
     await wrapper.find('.stub-dlg-commit').trigger('click')
     await nextTick()
     const formDataEvents = wrapper.emitted('update:formData')
@@ -219,7 +203,7 @@ describe('SettingsGeneralTab — remove-class flow', () => {
 
   it('cancel is a no-op: no formData write, dialog reverts to change mode next open', async () => {
     const wrapper = await mountAndSettle(propsWithPriorClass)
-    await removeBtn(wrapper)!.trigger('click')
+    await removeBtn(wrapper).trigger('click')
     await wrapper.find('.stub-dlg-cancel').trigger('click')
     await nextTick()
     expect(wrapper.emitted('update:formData')).toBeFalsy()
@@ -233,7 +217,7 @@ describe('SettingsGeneralTab — remove-class flow', () => {
 
   it('discard-and-remove clears formData.class and emits class-change-discard', async () => {
     const wrapper = await mountAndSettle({ ...propsWithPriorClass, hasDirtyEdits: true })
-    await removeBtn(wrapper)!.trigger('click')
+    await removeBtn(wrapper).trigger('click')
     await wrapper.find('.stub-dlg-discard').trigger('click')
     await nextTick()
     const formDataEvents = wrapper.emitted('update:formData')
@@ -258,14 +242,14 @@ describe('SettingsGeneralTab — save-on-blur suppression', () => {
     expect(events!.length).toBe(1)
   })
 
-  it('sheet-open + name blur + sheet-close → exactly one saveItem (coalesced)', async () => {
+  it('browse-open + name blur + browse-close → exactly one saveItem (coalesced)', async () => {
     const wrapper = await mountAndSettle()
-    await wrapper.find('.stub-sheet-open').trigger('click')
+    await wrapper.find('.stub-browse-open').trigger('click')
     await wrapper.find('input.v-text-field').trigger('blur')
     await nextTick()
     expect(wrapper.emitted('saveItem')).toBeFalsy()
 
-    await wrapper.find('.stub-sheet-close').trigger('click')
+    await wrapper.find('.stub-browse-close').trigger('click')
     await nextTick()
     const events = wrapper.emitted('saveItem')
     expect(events).toBeTruthy()
@@ -368,20 +352,105 @@ describe('SettingsGeneralTab — isFromClass toggle memory', () => {
   })
 })
 
+describe('SettingsGeneralTab — a class or a model', () => {
+  const MODEL = { id: 'm-1', name: 'Payment service', description: 'The API and its database.' } as unknown as object
+  const withModel = {
+    ...defaultProps,
+    formData: { ...defaultProps.formData, model: 'm-1', modelName: 'Payment service' },
+    isFromClass: false,
+    representedModel: MODEL,
+  }
+  type Tab = Awaited<ReturnType<typeof mountAndSettle>>
+  const press = async (wrapper: Tab, text: string) => {
+    await wrapper.findAll('button').find(button => button.text() === text)!.trigger('click')
+  }
+  const select = async (wrapper: Tab, model: object) => {
+    wrapper.findComponent({ name: 'ContentChooserDialog' }).vm.$emit('select', model)
+    await nextTick()
+  }
+  const lastForm = (wrapper: Tab) => wrapper.emitted('update:formData')?.at(-1)?.[0]
+
+  it('shows both choices, and which one it is', async () => {
+    const wrapper = await mountAndSettle()
+    expect(wrapper.findAll('.seg button').map(button => [button.text(), button.attributes('aria-pressed')]))
+      .toEqual([['Class', 'true'], ['Model', 'false']])
+    await press(wrapper, 'Model')
+    expect(wrapper.emitted('update:isFromClass')).toEqual([[false]])
+  })
+
+  it('has no choice for a data flow: its class has a heading instead', async () => {
+    const wrapper = await mountAndSettle()
+    expect(wrapper.findComponent({ name: 'ClassPicker' }).props('heading')).toBe('')
+    mockStore.selectedItem = { id: 'f-1', source: 'a', target: 'b' }
+    await nextTick()
+    expect(wrapper.find('.seg').exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'ClassPicker' }).props('heading')).toBe('Class')
+  })
+
+  it('shows the class the element has, not one asked for and not saved yet', async () => {
+    const wrapper = await mountAndSettle({ ...propsWithPriorClass, formData: { ...defaultProps.formData, class: '' } })
+    expect(wrapper.findComponent({ name: 'ClassPicker' }).props()).toMatchObject({ modelValue: 'cls-old', currentClassName: 'OldAuth' })
+  })
+
+  it('shows the model, and opens it', async () => {
+    const wrapper = await mountAndSettle(withModel)
+    expect(wrapper.find('.definition-name').text()).toBe('Payment service')
+    expect(wrapper.find('.definition-text').text()).toBe('The API and its database.')
+    await press(wrapper, 'Open')
+    expect(wrapper.emitted('openModel')).toEqual([['m-1']])
+  })
+
+  it('asks before another model replaces it, and writes nothing until then', async () => {
+    const wrapper = await mountAndSettle(withModel)
+    await press(wrapper, 'Change')
+    await select(wrapper, { id: 'm-2', name: 'Shop' })
+    expect(wrapper.find('.confirm-dialog-stub').attributes('data-mode')).toBe('link-model')
+    expect(lastForm(wrapper)).toBeUndefined()
+    await wrapper.find('.stub-dlg-commit').trigger('click')
+    expect(lastForm(wrapper)).toMatchObject({ model: 'm-2', modelName: 'Shop' })
+    expect(wrapper.emitted('class-change-commit')).toHaveLength(1)
+  })
+
+
+  it('takes a first model without asking', async () => {
+    const wrapper = await mountAndSettle({ isFromClass: false })
+    await press(wrapper, 'Choose a model')
+    await select(wrapper, { id: 'm-2', name: 'Shop' })
+    expect(wrapper.find('.confirm-dialog-stub').exists()).toBe(false)
+    expect(lastForm(wrapper)).toMatchObject({ model: 'm-2', modelName: 'Shop' })
+    expect(wrapper.emitted('class-change-commit')).toHaveLength(1)
+  })
+
+  it('asks before the model is removed', async () => {
+    const wrapper = await mountAndSettle(withModel)
+    await press(wrapper, 'Remove')
+    expect(wrapper.find('.confirm-dialog-stub').attributes('data-mode')).toBe('remove-model')
+    await wrapper.find('.stub-dlg-commit').trigger('click')
+    expect(lastForm(wrapper)).toMatchObject({ model: '', modelName: '' })
+    expect(wrapper.emitted('class-change-commit')).toHaveLength(1)
+  })
+})
+
 describe('SettingsGeneralTab — crownJewel toggle', () => {
-  // The crown button is the only <v-btn> rendered in this config (the open-model
-  // button needs !isFromClass + a model; the default props have isFromClass: true).
-  // It only renders for components (componentType !== null) — the mock store's
-  // selectedItem is a PROCESS, so it shows.
+  // Only for components: the mock store's selectedItem is a PROCESS.
+  it('is a labelled button that says whether it is on, and is not there for a boundary', async () => {
+    const wrapper = await mountAndSettle({ crownJewel: true })
+    expect(wrapper.find('.general-crown').text()).toBe('Crown jewel')
+    expect(wrapper.find('.general-crown').attributes('aria-pressed')).toBe('true')
+    mockStore.selectedItem = { id: 'b-1', type: 'BOUNDARY', position: { x: 0, y: 0 } }
+    await nextTick()
+    expect(wrapper.find('.general-crown').exists()).toBe(false)
+  })
+
   it('emits update:crownJewel(true) when marking a non-crown component', async () => {
     const wrapper = await mountAndSettle({ crownJewel: false })
-    await wrapper.find('.v-btn').trigger('click')
+    await wrapper.find('.general-crown').trigger('click')
     expect(wrapper.emitted('update:crownJewel')).toEqual([[true]])
   })
 
   it('emits update:crownJewel(false) when unmarking an existing crown jewel', async () => {
     const wrapper = await mountAndSettle({ crownJewel: true })
-    await wrapper.find('.v-btn').trigger('click')
+    await wrapper.find('.general-crown').trigger('click')
     expect(wrapper.emitted('update:crownJewel')).toEqual([[false]])
   })
 })

@@ -123,7 +123,7 @@ This centralized approach provides:
 | **FlowStore** | Data flow diagram | Node/edge management, optimistic updates, undo/redo, Vue Flow integration |
 | **AnalysisStore** | AI analysis | Analysis execution, real-time result streaming via subscriptions, status tracking |
 | **ModelsStore** | Threat model CRUD | Model listing, creation, deletion, metadata management |
-| **FolderStore** | Folder hierarchy | Folder tree management, model organization, navigation state, the content index behind the [Browser search](#browser-search) (`fetchContentIndex`) |
+| **FolderStore** | Folder hierarchy | Folder tree management, model organization, navigation state, the content index behind the [Browser search](#browser-search) and the [model and control chooser](#choosing-a-model-or-controls) (`fetchContentIndex`) |
 | **IssuesStore** | Issues | The issue list, one issue's log, the issue classes, and every issue write (revision-guarded). See [Issues page](#12-issues-page) |
 | **IssueEditorStore** | Issue dialog | Opens the app-level `IssueEditorDialog` to create an issue, add something to one, or edit one; the call settles with what happened |
 | **RiskRegisterStore** | Risk register | The Risks page's cross-model rows, each held model's rows with evidence, and every register write (revision-guarded, never optimistic). See [Risks page](#11-risks-page) |
@@ -337,7 +337,7 @@ cycle-guarded, mirroring the server-side containment traversal ceiling.
 |--------|-------------|------|
 | `effectiveZone.ts` | `resolveEffectiveZone`, `EffectiveZone`, `DEFAULT_ZONE` (`INTERNAL`), `MAX_DEPTH` | Inheritance walk over the boundary graph. |
 | `boundaryTree.ts` | `buildBoundaryTree`, `flattenBoundaryTree`, `isAncestorBoundary` | Flat `Node[]` → containment forest; pre-order flatten with depth; cycle-safe ancestor test. |
-| `zoneColor.ts` | `ZONE_LABEL`, `ZONE_PILL_WORD`, `ZONE_HINT`, `ZONE_COLOR`, `zonePill`, `Role`, `planesToRole` / `roleToPlanes` | Display vocabulary: plain-language labels, short pill words, "reachable by" hints, the colour ramp, the pill decision, and the `planes` ↔ `Role` mapping. |
+| `zoneColor.ts` | `ZONE_LABEL`, `ZONE_PILL_WORD`, `ZONE_HINT`, `ZONE_COLOR`, `zonePill`, `ZONE_CHOICES`, `INHERIT`, `zoneOfChoice`, `Role`, `ROLE_LABEL`, `ROLE_HINT`, `planesToRole` / `roleToPlanes` | Display vocabulary: plain-language labels, short pill words, "reachable by" hints, the colour ramp, the pill decision, the choices of the zone field (with "Inherit from the parent" for no zone of its own), the roles with a hint each, and the `planes` ↔ `Role` mapping. |
 
 Colour is **reinforcement only** — the pill always shows a word, so the encoding stays colourblind-safe.
 
@@ -348,14 +348,15 @@ Colour is **reinforcement only** — the pill always shows a word, so the encodi
 | Component | File | Role |
 |-----------|------|------|
 | **Zone pill** | [`DataFlow/Nodes/BoundaryNode.vue`](../../../apps/dt-ui/src/components/DataFlow/Nodes/BoundaryNode.vue) | Renders the effective zone on the boundary in the diagram via `zonePill`: solid for `declared`, dimmed + italic for `inherited`, hidden for `default`. |
-| **Zoning tab** | [`DataFlow/SettingsTabs/SettingsZoningTab.vue`](../../../apps/dt-ui/src/components/DataFlow/SettingsTabs/SettingsZoningTab.vue) | Buffered authoring of `zone` / `domains` / role / conduits for one boundary; the parent owns the buffer and commits via the boundary's existing **Save**. |
-| **Peer picker** | [`DataFlow/BoundaryPicker/BoundaryPickerSheet.vue`](../../../apps/dt-ui/src/components/DataFlow/BoundaryPicker/BoundaryPickerSheet.vue) + [`BoundaryPeerPreview.vue`](../../../apps/dt-ui/src/components/DataFlow/BoundaryPicker/BoundaryPeerPreview.vue) | Drawer for declaring a directed conduit to a peer boundary; previews the peer's resolved zone/role/domains and warns (never blocks) on a structurally-nested pick. |
-| **Zoning overview** | [`DataFlow/BoundaryZoning/BoundaryZoningOverview.vue`](../../../apps/dt-ui/src/components/DataFlow/BoundaryZoning/BoundaryZoningOverview.vue) | Model-wide nesting tree with inline zone edit, bulk-set + Undo, an unclassified count/filter, and collapsed-parent roll-up badges. Opened from the canvas toolbar's shield button in [`DataFlow/DataFlowBackground.vue`](../../../apps/dt-ui/src/components/DataFlow/DataFlowBackground.vue). |
+| **Zoning tab** | [`DataFlow/SettingsTabs/SettingsZoningTab.vue`](../../../apps/dt-ui/src/components/DataFlow/SettingsTabs/SettingsZoningTab.vue) | Buffered authoring of `zone` / `domains` / role / conduits for one boundary; the parent owns the buffer and commits via the boundary's existing **Save**. See [Element Settings Window → The Zoning tab](./LLD/SETTINGS_WINDOW.md#the-zoning-tab). |
+| **Zone field** | [`DataFlow/BoundaryZoning/ZoneSelect.vue`](../../../apps/dt-ui/src/components/DataFlow/BoundaryZoning/ZoneSelect.vue) | The trust zone as a field, in the Zoning tab and in each row of the overview. It always shows a zone: the boundary's own with a filled square, an inherited or default one in italics with a dashed square. |
+| **Channel dialog** | [`DataFlow/BoundaryPicker/ChannelDialog.vue`](../../../apps/dt-ui/src/components/DataFlow/BoundaryPicker/ChannelDialog.vue) | Approves and removes the directed conduits of one boundary, on the shared [choosing dialog](./DESIGN_LANGUAGE.md#choosing-one-out-of-many). The Zoning tab and the Zoning overview both open it. It stays open and hands each change to its host at once (`add`, `remove`), which keeps it until Save. It filters the peers by **All** / **Approved**, shows a peer's resolved zone, role and domains, and warns (never blocks) on a structurally-nested pick. |
+| **Zoning overview** | [`DataFlow/BoundaryZoning/BoundaryZoningOverview.vue`](../../../apps/dt-ui/src/components/DataFlow/BoundaryZoning/BoundaryZoningOverview.vue) | Model-wide table of the boundaries, nested, or flat while filtered or searched: buffered editing of zones, roles and channels (the channel count, or **Add**, opens the channel dialog over it), a zone set on all the ticked rows, where each zone comes from, an **All** / **Not set** filter with counts, and a "not set" count on a folded parent. A boundary's name closes it and opens the boundary's Zoning tab. Opened from the canvas toolbar's shield button in [`DataFlow/DataFlowBackground.vue`](../../../apps/dt-ui/src/components/DataFlow/DataFlowBackground.vue). |
 
-The overview is an **immediate-persist** surface (each edit writes at once, with Undo as the safety net),
-whereas the tab is **buffered** (edits accumulate and commit on Save). Both write through the store's
-`updateNode`. See [Implementation Patterns — Boundary zoning](./LLD/Data%20architecture/IMPLEMENTATION_PATTERNS.md#4-boundary-zoning--buffered-tab-vs-immediate-persist-overview)
-for the buffer-vs-immediate-persist mechanics.
+The tab and the overview are both **buffered**: edits accumulate and are written on Save, through the store's
+`updateNode`. The tab's buffer holds one boundary; the overview's holds what changed on each boundary of the model
+(`composables/useZoningEdits.ts`). See [Implementation Patterns — Boundary zoning](./LLD/Data%20architecture/IMPLEMENTATION_PATTERNS.md#4-boundary-zoning--two-buffered-surfaces)
+for how each works.
 
 ### 4. Dynamic Module System
 
@@ -483,44 +484,90 @@ The page lazily loads admin data the first time the Operations tab is opened (`f
 
 ### 7. Finding Disposition Surface
 
-Users can record a structured decision on a SYSTEM-generated finding (an Exposure or a Countermeasure) instead of deleting it. The same surface renders in two venues; shared logic lives in a composable so they cannot drift.
+Users can record a structured decision on a SYSTEM-generated finding (an Exposure or a Countermeasure) instead of deleting it. The same surface renders in two venues: an element's or a data item's exposures, and a control's countermeasures. Each venue is a compact table and a full view, a dialog over it. The two share their logic (a composable) and their parts (components), so they cannot drift.
 
 | Piece | File | Role |
 |-------|------|------|
 | Composable | [`composables/useFindingDisposition.ts`](../../../apps/dt-ui/src/composables/useFindingDisposition.ts) | Provenance icon matrix, kind label (incl. `WAIVED`), active-before-disposed sort (`partitionAndSort`), stale `rowClass`, dialog-state shape + opener, shared `ERROR_MESSAGES` |
 | Dialog | [`components/Dialogs/Exposure/DispositionDialog.vue`](../../../apps/dt-ui/src/components/Dialogs/Exposure/DispositionDialog.vue) | Shared dialog; `findingType: 'EXPOSURE' \| 'COUNTERMEASURE'` prop drives pickable kinds, title, and Save/Clear dispatch |
-| Exposure venue | [`components/DataFlow/SettingsTabs/SettingsExposuresTab.vue`](../../../apps/dt-ui/src/components/DataFlow/SettingsTabs/SettingsExposuresTab.vue) | Exposures table: provenance chip-stack, asymmetric SYSTEM/USER actions, Supersede, stale Review, tab stale-count |
-| Countermeasure venue | [`components/Dialogs/Control/ControlDialog.vue`](../../../apps/dt-ui/src/components/Dialogs/Control/ControlDialog.vue) | Countermeasures sub-table mirrors the same treatment; `(N)` stale badge on the Countermeasures tab |
+| Full view | [`components/Disposition/FindingsView.vue`](../../../apps/dt-ui/src/components/Disposition/FindingsView.vue) | The body and the foot of both full views: the list with its **All** / **Pending** filter, the details of the selected finding, and its actions. It changes nothing itself: each action is an event for the venue |
+| Table cells | [`components/Disposition/FindingNameCell.vue`](../../../apps/dt-ui/src/components/Disposition/FindingNameCell.vue), [`TechniquesCell.vue`](../../../apps/dt-ui/src/components/Disposition/TechniquesCell.vue) | The name (provenance icon, link, lifecycle badge), and the first MITRE id with `+N` for the rest |
+| Row helpers | [`utils/findingRows.ts`](../../../apps/dt-ui/src/utils/findingRows.ts) | A finding's name in words (`findingName`), its facts (`findingFacts`), and its MITRE entries as `MitreRow`s: in titled groups for the full view's `mitreOf` prop (`groupsOfExposure`, `groupsOfCountermeasure`), and as one list for the table (`techniquesOfExposure`, `entriesOfCountermeasure`) |
+| Exposure venue | [`components/DataFlow/ExposuresPanel.vue`](../../../apps/dt-ui/src/components/DataFlow/ExposuresPanel.vue) | The table in the Exposures tab and the full view in `ExposuresDialog.vue`, with the exposure writes. See [The Exposures tab](./LLD/SETTINGS_WINDOW.md#the-exposures-tab) |
+| Countermeasure venue | [`components/Dialogs/Control/CountermeasuresTab.vue`](../../../apps/dt-ui/src/components/Dialogs/Control/CountermeasuresTab.vue) | The table in the control dialog's Countermeasures tab, the full view `Countermeasures of <control>`, and the countermeasure writes |
 
-**Asymmetric actions.** `isUserAuthored(item)` splits the per-row action column. SYSTEM findings cannot be edited or deleted directly — they offer **Customize as your own copy** (Supersede) plus **Dispose**; when a SYSTEM disposition has gone stale the dispose control becomes a visible **Review** button. USER findings (including Supersede clones) offer the normal **Edit** and **Delete**.
+**Actions by state.** The tables have no actions on their rows. The foot of the full view has them, by `isUserAuthored(item)` and the finding's state. USER findings (including Supersede clones) have **Edit** and **Delete**. SYSTEM findings cannot be edited or deleted: a stale one has **Review**, a pending one **Dispose** and **Affirm**, a confirmed one **Add note**, a disposed one **Edit disposition**, and a live one also **Customize** (Supersede). A venue adds its own buttons through the `start` and `first` slots, as the exposures do with **Add issue** and **Add risk**; the countermeasures add none.
 
-**Staleness.** Each venue computes a stale count (`dispositionStale === true`) and surfaces it as a tab badge — `(N)` next to the Countermeasures tab, an `update:staleCount` emit on the exposures tab. Stale rows render with a `row-stale` left-border treatment via the shared `rowClass` helper.
+**The countermeasures' venue.** `ControlDialog.vue` reads the list, passes it to `CountermeasuresTab.vue`, and reads it again when the tab emits `changed`.
 
-**Unlinked references.** [`components/Disposition/UnresolvedReferencesBadge.vue`](../../../apps/dt-ui/src/components/Disposition/UnresolvedReferencesBadge.vue) renders a finding's read-only `unresolvedReferences` as an outlined warning chip, "N unlinked", with the references listed in a tooltip. It sits next to the technique chips in the exposures table and the exposure detail view, and in the control dialog's countermeasure rows. It renders nothing when every reference linked. The backend sets the marker; see [Reference resolution](../backend/LLD/SET_INSTANTIATION_ATTRIBUTES.md#reference-resolution).
+- When the list cannot be read, the tab says so with **Try again** (the `failed` prop), in place of *No countermeasures yet*.
+- Each decision is written at once and does not make the control dialog dirty.
+- The tab is mounted `eager`, so the **Undo** in its message still works while another tab shows.
+- The full view lists the techniques the countermeasure acts on first, in a group for each action (**Mitigates**, **Detects** and so on), each with the link's `justification` (`MitreRow.reason`), in full, or else the technique's description. **Puts in place** follows: the ATT&CK mitigations, the D3FEND techniques, then the ATLAS mitigations. As for exposures, MITRE's own descriptions are cut to four lines; the MITRE dialog has all of the text. The table's **Technique** column has the same order, each entry once.
+- Creating or customizing a finding sets the filter back to **All** (`showAll`), as one of the person's own is never pending. The exposures' venue does the same.
 
-**Supersede (Fork) flow.** Selecting "Customize as your own copy" calls `flowStore.supersedeExposure` / `controlsStore.supersedeCountermeasure`, which delegate to the pure dt-core orchestrators (`executeSupersedeFlow` / `executeSupersedeCountermeasureFlow`). The flow clones the SYSTEM finding into an editable USER copy and disposes the original as `SUPERSEDED`. If the disposal half fails after the copy is created, the venue shows a `warning` snackbar with a **Retry** action. Stores are thin passthroughs to dt-core; the venue refetches after a successful write. See [Implementation Patterns — Shared Surface Patterns](./LLD/Data%20architecture/IMPLEMENTATION_PATTERNS.md#shared-surface-patterns) for the composable / dialog / passthrough / partial-failure mechanics, and the [dt-core disposition operations](../dt-core/GRAPHQL_OPERATIONS.md#disposition-operations) for the result-envelope contract.
+**Staleness.** Each venue has a stale count (`dispositionStale === true`) and a pending count, shown as `(N)` badges on its tab: `ControlDialog.vue` computes them for the Countermeasures tab, and `ExposuresPanel.vue` emits `update:staleCount` and `update:pendingCount`. Stale rows render with a `row-stale` left-border treatment via the shared `rowClass` helper.
+
+**Unlinked references.** [`components/Disposition/UnresolvedReferencesBadge.vue`](../../../apps/dt-ui/src/components/Disposition/UnresolvedReferencesBadge.vue) renders a finding's read-only `unresolvedReferences` as an outlined warning chip, "N unlinked", with the references listed in a tooltip. It sits after the technique ids in both tables (`TechniquesCell.vue`), and over the MITRE entries in the full view. It renders nothing when every reference linked. The backend sets the marker; see [Reference resolution](../backend/LLD/SET_INSTANTIATION_ATTRIBUTES.md#reference-resolution).
+
+**Supersede (Fork) flow.** **Customize** calls `flowStore.supersedeExposure` / `controlsStore.supersedeCountermeasure`, which delegate to the pure dt-core orchestrators (`executeSupersedeFlow` / `executeSupersedeCountermeasureFlow`). The flow clones the SYSTEM finding into an editable USER copy and disposes the original as `SUPERSEDED`. If the disposal half fails after the copy is created, the venue shows a `warning` snackbar with a **Retry** action. Stores are thin passthroughs to dt-core; the venue refetches after a successful write. See [Implementation Patterns — Shared Surface Patterns](./LLD/Data%20architecture/IMPLEMENTATION_PATTERNS.md#shared-surface-patterns) for the composable / dialog / passthrough / partial-failure mechanics, and the [dt-core disposition operations](../dt-core/GRAPHQL_OPERATIONS.md#disposition-operations) for the result-envelope contract.
 
 ### 8. MITRE Technique Picker
 
-A drawer / inline picker for attaching MITRE techniques, defenses, or mitigations to a finding. It blends instant local matching with server-side semantic search, and degrades gracefully when the semantic tier is unavailable.
+An inline picker, with a dialog to browse all entries, for attaching MITRE techniques, defenses, or mitigations to a finding. It blends instant local matching with server-side semantic search, and degrades gracefully when the semantic tier is unavailable.
 
 | Piece | File | Role |
 |-------|------|------|
-| Wrapper | [`components/Mitre/TechniquePicker/TechniquePicker.vue`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/TechniquePicker.vue) | Multi-bind `v-model: string[]` of `mitreId`s; composes chips + inline input + browse drawer; pushes recents on commit |
+| Wrapper | [`components/Mitre/TechniquePicker/TechniquePicker.vue`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/TechniquePicker.vue) | Multi-bind `v-model: string[]` of `mitreId`s; composes chips + inline input + browse dialog; pushes recents on commit |
 | Inline input | [`components/Mitre/TechniquePicker/TechniquePickerInline.vue`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/TechniquePickerInline.vue) | Typeahead with synchronous local tier and 300 ms-debounced vector tier; exposes `seedSearch()` for "Suggest matches" |
-| Result rows | [`components/Mitre/TechniquePicker/TechniquePickerResults.vue`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/TechniquePickerResults.vue) | Shared row: monospace ID + name + tactic + one-line description; 3-dot similarity meter for `VECTOR_SIMILARITY` |
-| Preview pane | [`components/Mitre/TechniquePicker/TechniquePreview.vue`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/TechniquePreview.vue) | Detail card for the browse drawer; kind-aware ID label, tactic row hidden for the mitigation kinds (`ATTACK_MITIGATION`, `ATLAS_MITIGATION`) |
-| Tactic facets | [`components/Mitre/TechniquePicker/tacticFacets.ts`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/tacticFacets.ts) | Browse-drawer tactic chips with entry counts, in matrix order: ATT&CK and ATLAS by each entry's `tacticOrder`, D3FEND by its own fixed order; a tactic without a position goes last; no facets for mitigation kinds |
+| Result rows | [`components/Mitre/TechniquePicker/TechniquePickerResults.vue`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/TechniquePickerResults.vue) | The dropdown's rows: monospace ID + name + tactic + one-line description; 3-dot similarity meter for `VECTOR_SIMILARITY` |
+| Browse dialog | [`components/Mitre/TechniquePicker/TechniqueChooserDialog.vue`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/TechniqueChooserDialog.vue) | All entries of one kind, searched and filtered by tactic, with the selected one's description and a link to its MITRE page; stays open for several. See [Browsing all entries](#browsing-all-entries) |
+| Tactic facets | [`components/Mitre/TechniquePicker/tacticFacets.ts`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/tacticFacets.ts) | The order of the browse dialog's **Tactic** filter, that of the matrix: ATT&CK and ATLAS by each entry's `tacticOrder`, D3FEND by its own fixed order; a tactic without a position goes last; no facets for mitigation kinds |
 | Store | [`stores/techniqueSuggestionsStore.ts`](../../../apps/dt-ui/src/stores/techniqueSuggestionsStore.ts) | Vector-tier match results + locally hydrated catalog, keyed by `MitreKind` (all five kinds, ATLAS included); tracks `vectorAvailable` + `vectorDisabledReason` |
 | Recents | [`composables/useRecentTechniques.ts`](../../../apps/dt-ui/src/composables/useRecentTechniques.ts) | Auth-scoped, model + kind scoped localStorage MRU list (max 8) |
 
 **Two-tier matching.** The inline input runs a synchronous scan over the store's hydrated catalog for the deterministic tiers (`EXACT_ID` / `PREFIX_ID` / `NAME_MATCH` / `DESCRIPTION_MATCH`), giving instant feedback. When the query is at least 4 characters and has no local exact-ID hit, it also fires a debounced server call to the vector tier (`VECTOR_SIMILARITY`) through `techniqueSuggestionsStore.matchTechniques` → `DtMitre.matchTechniques`. Vector results that duplicate a local row are suppressed.
 
-**Suggest matches.** Host dialogs ([`Dialogs/DataFlow/ExposureDialog.vue`](../../../apps/dt-ui/src/components/Dialogs/DataFlow/ExposureDialog.vue), [`Dialogs/Control/CounterMeasureDialog.vue`](../../../apps/dt-ui/src/components/Dialogs/Control/CounterMeasureDialog.vue)) expose a **Suggest matches** affordance that calls the picker's `seedSearch()` with the finding's description. This seeds the vector tier directly — bypassing the keystroke debounce — and widens the per-query budget (`topN = 10`) because description-seeded queries are diffuse and the genuinely relevant technique can rank below the typed-input default of 3.
+**The exposure dialog's tabs.** `ExposureDialog.vue` has a tab for each framework, **ATT&CK Techniques** and **ATLAS Techniques**. Each is a [`TechniqueTab.vue`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/TechniqueTab.vue): the picker for one kind, with **Suggest matches** over it. The ATLAS links are written only when that selection changed, so an exposure can be saved where the ATLAS data is not loaded.
+
+**The countermeasure dialog's tabs.** [`CounterMeasureDialog.vue`](../../../apps/dt-ui/src/components/Dialogs/Control/CounterMeasureDialog.vue) has a tab for each of the five kinds.
+
+- **ATT&CK Mitigations**, **D3FEND Techniques** and **ATLAS Mitigations** are each a `TechniqueTab.vue`.
+- **ATT&CK Techniques** and **ATLAS Techniques** are each a [`TechniqueActsTab.vue`](../../../apps/dt-ui/src/components/Mitre/TechniquePicker/TechniqueActsTab.vue): a `TechniqueTab.vue` with its chips off and, in its slot, a line for each technique with a menu of what the countermeasure does to it. A new one starts as `mitigates`, and a technique always keeps at least one action.
+- [`utils/countermeasureActs.ts`](../../../apps/dt-ui/src/utils/countermeasureActs.ts) has the labels, the hints and `COVERAGE_GROUPS`, how the coverage counts each action. Only the ATT&CK tab shows those groups, as ATLAS techniques are not in the coverage.
+- A save looks up only the kinds whose selection changed, so the MITRE data of the others need not be loaded. When an entry picked cannot be found, nothing is saved and a message says so.
+
+**Suggest matches.** `TechniqueTab.vue` has a **Suggest matches** button, off until the finding's description has 20 characters, that calls the picker's `seedSearch()` with the finding's description. This seeds the vector tier directly — bypassing the keystroke debounce — and widens the per-query budget (`topN = 10`) because description-seeded queries are diffuse and the genuinely relevant technique can rank below the typed-input default of 3.
 
 **Graceful degradation.** When the server reports `vectorAvailable: false`, the picker keeps the deterministic tiers working and shows a caption explaining why semantic search is unavailable — one of four messages mapped from `vectorDisabledReason` (`EMBEDDING_DISABLED`, `NO_VECTORS`, `MODEL_MISMATCH`, `EMBEDDER_BUSY`). For `EMBEDDING_DISABLED` (the embedder is off or not ready, or the database cannot run vector search) it reads *Semantic search is unavailable on this deployment right now — showing name-based matches.* For `EMBEDDER_BUSY` (the embedder was too busy to embed that request's query in time) it reads *Semantic search is busy right now — showing name-based matches. Try again in a moment.* The catalog is hydrated through the `DtMitreAttack` / `DtMitreDefend` / `DtMitreAtlas` surfaces; `DtMitre` is used only for the vector tier. For ATT&CK and ATLAS techniques each catalog entry carries its earliest tactic by `matrix_order`, with that position as `tacticOrder`, which the tactic facets sort by. See the [dt-core `DtMitre` operations](../dt-core/GRAPHQL_OPERATIONS.md#dtmitre) and the [MITRE technique matching types](../dt-core/DOMAIN_MODEL.md#mitre-technique-matching).
 
-**ATLAS links are display-only.** The exposures panel shows the ATLAS techniques that exploit an exposure, and the control dialog's countermeasures table shows the ATLAS mitigations a countermeasure implements, as chips next to the ATT&CK and D3FEND ones. Each ATLAS chip links to its atlas.mitre.org page ([`utils/mitreUrl.ts`](../../../apps/dt-ui/src/utils/mitreUrl.ts) builds ATT&CK and ATLAS page URLs from the id). The store knows the `ATLAS_TECHNIQUE` and `ATLAS_MITIGATION` kinds, but the exposure and countermeasure dialogs do not edit ATLAS links, and saving a dialog leaves them as they are.
+**ATLAS links.** The exposures' table and full view show the ATLAS techniques that exploit an exposure, and the countermeasures' ones the ATLAS techniques a countermeasure acts on and the ATLAS mitigations it implements. An ATLAS entry opens in the MITRE dialog, as the others do. Both dialogs edit these links.
+
+#### Browsing all entries
+
+The MITRE picker and the class picker each offer "Browse all", which opens a dialog with the whole catalogue: `TechniqueChooserDialog.vue`, and [`DataFlow/ClassPicker/ClassChooserDialog.vue`](../../../apps/dt-ui/src/components/DataFlow/ClassPicker/ClassChooserDialog.vue), which a control's **Add class** opens too. Both, the approved-channel dialog and the [model and control chooser](#choosing-a-model-or-controls) are built on the shared [`ChooserDialog.vue`](../../../apps/dt-ui/src/components/Dialogs/General/ChooserDialog.vue); see [Design Language → Choosing one out of many](./DESIGN_LANGUAGE.md#choosing-one-out-of-many).
+
+- **The whole catalogue is read and searched in the browser.** The classes come, each time the dialog opens, from `classSuggestionsStore.loadClasses`, which reads every page of `listClasses`; the MITRE entries from the hydrated catalog. [`utils/chooser.ts`](../../../apps/dt-ui/src/utils/chooser.ts) ranks the matches (`bestFirst`: name, then the line under it, then the description) and counts the filters' values (`filterOptions`).
+- **Similar ones** come from the server, a moment after the typing stops ([`composables/useSimilar.ts`](../../../apps/dt-ui/src/composables/useSimilar.ts)): at most ten that are not matches already, under the heading **Similar**. Classes come from `matchClasses`, by name or meaning, for a search of two characters or more. MITRE entries come from the vector tier, for four or more; the server uses that tier only when no text matches.
+- **One or several.** For an element, choosing a class closes the dialog. For a control's classes (`multiple`) and for MITRE entries it stays open, and what was added can be removed there too (`remove-request`).
+- **Events.** Both pickers emit `picker:browse-open`, with the search it opens with, and `picker:browse-close`.
+
+#### The MITRE dialog
+
+[`components/Dialogs/Mitre/MitreDialog.vue`](../../../apps/dt-ui/src/components/Dialogs/Mitre/MitreDialog.vue) shows one entry of the MITRE data: a technique or a mitigation of ATT&CK (`kind`: `technique`, `mitigation`) or ATLAS (`atlas-technique`, `atlas-mitigation`), or a D3FEND technique (`defend`), by its `mitreId`. It opens from the exposures (`ExposuresPanel.vue`), a control's countermeasures (`CountermeasuresTab.vue`), the picker's selected chips (`TechniquePickerChips.vue`) and the countermeasure dialog's technique lines (`TechniqueActsTab.vue`). The host mounts it anew for each entry, and gives focus back to what opened it.
+
+- **What it shows** is worked out by [`utils/mitreEntry.ts`](../../../apps/dt-ui/src/utils/mitreEntry.ts): what the entry is, its tactics, its description, and the entries it is related to.
+
+  | Kind | Related entries |
+  |------|-----------------|
+  | ATT&CK technique | The technique it is part of, its sub-techniques, its mitigations |
+  | ATLAS technique | The same, from ATLAS, and the ATT&CK techniques it cites (**Related ATT&CK techniques**) |
+  | ATT&CK or ATLAS mitigation | The techniques it works against |
+  | D3FEND technique | The technique it is part of, its sub-techniques |
+
+- **A related entry** opens in the same dialog, and **Back to `<id>`** returns to the one before. Only the latest read counts, so a slow one of an entry already left changes nothing.
+- **Open on attack.mitre.org** (or **atlas.mitre.org**, or **d3fend.mitre.org**) opens the public page in a new tab. In [`utils/mitreUrl.ts`](../../../apps/dt-ui/src/utils/mitreUrl.ts), `mitreUrl` builds an ATT&CK or ATLAS address from the id. A D3FEND page is named after the technique's `uri`, so `defendUrl` needs the entry read first.
+- **A failed read** says so in place of the description, with **Try again**.
 
 ### 9. Report Kit
 
@@ -551,7 +598,7 @@ The dialog edits the client, the author and the project, each with a counter, an
 
 `pages/browser.vue` (`/browser?dir=<folder id>`, `dir=root` for Home) shows one folder: its subfolders, then its models and controls as tiles. The header holds the [folder path](#folder-path) with the folder's own buttons after it, then the [Browser search](#browser-search) and the **New** menu. The folder shown is also `folderStore.selectedFolder`, which is persisted, so the left rail's **Browser** link, which names no `dir`, returns to it.
 
-Each tile has a line of facts, built in `utils/browserFacts.ts`. When it opens, the page reads the issue list and the whole risk list (`issuesStore.fetchAll()`, `riskRegisterStore.fetchAll()`) and counts each model's unfinished issues and open risks from them. A list that failed, was cut short or covers only some models gives no counts. What a folder holds comes from the folder list, which is read again after a model or control is created, moved or deleted.
+Each tile has a line of facts, built in `utils/browserFacts.ts` and drawn by `components/Browser/FactsLine.vue`. A model's facts come from `composables/useModelFacts.ts`, which the [model chooser](#choosing-a-model-or-controls) uses too. When the page opens, it reads the issue list and the whole risk list (`issuesStore.fetchAll()`, `riskRegisterStore.fetchAll()`) and counts each model's unfinished issues and open risks from them. A list that failed, was cut short or covers only some models gives no counts. When a model was last opened comes from `useRecentModels`, which keeps the last 8 models the user opened in this browser. What a folder holds comes from the folder list, which is read again after a model or control is created, moved or deleted.
 
 #### Browser search
 
@@ -579,6 +626,24 @@ The header's breadcrumbs show the path from Home to the folder shown. A trail of
 
 **Source:** `apps/dt-ui/src/utils/breadcrumbs.ts` (`folderAncestors`, `collapseTrail`, both also used for the search's paths), applied in `pages/browser.vue` (`buildBreadcrumbs`, `trail`). Tests: `utils/__tests__/breadcrumbs.test.ts`, `pages/__tests__/browser.search.test.ts`.
 
+#### Choosing a model or controls
+
+`components/Dialogs/Browser/ContentChooserDialog.vue` chooses out of all models or all controls (`kind`), whatever folder they are in. It is built on the shared `ChooserDialog.vue`; see [Design Language → Choosing one out of many](./DESIGN_LANGUAGE.md#choosing-one-out-of-many).
+
+| Opened from | Title | Takes |
+|---|---|---|
+| Home, **Open model** (`pages/index.vue`) | *Open a model* | One model (`select`), and opens it in the editor |
+| An element's General tab, **Choose a model** or **Change** (`SettingsGeneralTab.vue`) | *Choose a model: &lt;element&gt;* | One model (`select`). `ownModelId`, the model being edited, cannot be picked |
+| A Controls tab, **Add control** (`SettingsControlsTab.vue`: an element, a data item, a model) | *Add controls* | Several controls (`add`) |
+
+- **What it reads.** On opening, the content index and the folder list. A model or a control itself is read only when its row has been selected for 150 ms, for the details, and when it is added.
+- **A model's facts.** The details show the same line of facts as the model's [tile in the Browser](#10-browser): unfinished issues, open risks and when it was opened. A row shows only when it was opened, at the end of its folder line (`lineEnd` of `ChooserRow`). With `link-facts`, which only Home sets, the issues and the risks are links to [`/issues?model=<id>`](#linking-to-the-issues-page) and [`/risks?model=<id>`](#linking-to-the-risks-page). In the editor they are plain text, as a link would leave it with unsaved edits.
+- **Search and folder.** The search goes through the name and the folder path (`bestFirst`: names first). `components/ListPage/FolderFilter.vue` offers the folders that hold a match, counted with the folders inside them (`countByFolder` in `utils/folderTree.ts`); `HOME_ONLY` stands for what is in no folder.
+- **Several controls are handed over together.** The hosts save at once, and one save at a time, so the added controls go out in one `add` when the dialog closes, in whatever way. Taking back a control the host had before is a `remove-request`, which the host handles as an untick.
+- **New control** creates one in the chosen folder, or in Home, and opens it in `ControlDialog.vue`. When that closes, the list is read again with the new control selected. It is not added by itself.
+
+**Source:** as above. Tests: `components/Dialogs/Browser/__tests__/ContentChooserDialog.test.ts`, `components/ListPage/__tests__/FolderFilter.test.ts`.
+
 ### 11. Risks page
 
 The UI of the platform's [risk register](../backend/LLD/RISK_REGISTER.md): the **Risks** page (nav item before Issues), the app-level risk dialog, and the **Add risk** buttons. What users see is in [Managing Risks](../../user/MANAGING_RISKS.md).
@@ -595,12 +660,12 @@ The UI of the platform's [risk register](../backend/LLD/RISK_REGISTER.md): the *
 
 | Where | Subject |
 |-------|---------|
-| Exposures panel, in the expanded exposure's action row | The exposure |
-| Element settings window, under the Add issue button in the button column (not before the element is saved) | The element |
-| Data item dialog, bottom right (an existing item only) | The data item, as an element |
-| Model dialog, the **Add Risk** card | The model (no evidence is linked) |
+| Exposures dialog, at the left of the foot | The exposure |
+| Element settings window, at the left of the foot, after Add issue (not before the element is saved) | The element |
+| Data item dialog, at the left of the foot, after Add issue (an existing item only) | The data item, as an element |
+| Model dialog, at the left of the foot, after Add issue | The model (no evidence is linked) |
 
-The button has two looks (`look`): `text`, the labelled secondary text button in the exposure's action row, at the size and case of its neighbours, and `icon`, a raised `v-fab` built as the add-issue control beside it (secondary, outlined, elevation 4, x-large) in the element settings window, the data item dialog and the model dialog. `v-fab` gives its attributes to its wrapper and its default slot to its button, so the `icon` look is named by hidden text inside the button (`d-sr-only`), not by an `aria-label`. On an element or exposure the button reads its model's rows once and counts the open risks whose evidence names the element (`anchorIds`). The count is never drawn on the button: both looks say it in words in their tooltip and accessible name. In the settings window's button column and the data item dialog's footer, a divider separates the issue and risk controls from Save.
+The button is a labelled `secondary` text button, at the size and case of its neighbours. On an element or exposure it reads its model's rows once and counts the open risks whose evidence names the element (`anchorIds`). The count is never drawn on the button: it is said in words, in the button's tooltip and accessible name. With nothing to count there is no tooltip, and the label is the name.
 
 **Page layout.** `pages/risks.vue` is one card over the canvas, filled with the page's `background` at 85% so only the fill lets the dotted page through (see [Design language](DESIGN_LANGUAGE.md) §3; the light theme keeps the surface, §1), with the table's sticky header on the solid `background`. It is as tall as the window leaves under the app bar (`100dvh` less `--v-layout-top`, `--v-layout-bottom` and its margins, ending 16px above the window's foot), so the document itself never scrolls; the confirm dialogs' roots are `display: contents`, taking no room beside it. Inside: the filter bar on top, then a bordered split with the matrix as a 300px column beside one native `<table>` with a sticky header and one `<tbody>` per group, so the columns line up across the groups. The CSS sizes it by content, with no pixel widths, so it follows the table's font: `table-layout: auto`; ref, rating, treatment, due and the expand chevron on one line at their content's width (the ref never cut; only an "Almost certain" rating may wrap, after its "·": the copy's no-break spaces keep each label whole); owner and model cut at `14ch` with their tooltips; the evidence count breaking only between its parts, one part per line when it has several (the statement's `width: 100%` keeps the other columns at their least width); and the statement cells at `width: 100%; max-width: 0; min-width: 16ch`, so the statement takes the rest and is cut, the floor on the cell itself (on its content the cell's `max-width` would clamp it). When the columns need more than the box, the table is wider than its box, which scrolls sideways; the Model column shows only when the list holds more than one model and the table is not grouped by model. A change of grouping opens every folded group. Only the matrix column and the table scroll. The page owns whether the column is open (`v-model:open` on `RiskMatrix`, kept in `localStorage` as `dt-ui:risks:matrix-open`): collapsed, the column is a 40px rail holding one button that brings it back, and the table takes the width. Below 960px the column stacks above the table, and starts collapsed, as a strip across. Collapsed or not, the matrix cell filter stays on, with its chip in the filter bar. A row's reference id is a button, the row's one tab stop, that expands it (`aria-expanded`); the row keeps its pointer click. The table sorts by ref within each group until a column heading is chosen (`sortRiskRows`).
 
@@ -637,14 +702,14 @@ The dialog owns the write path and tells the outcome itself, with a link to the 
 
 | Where | Subject |
 |-------|---------|
-| Exposures panel, in the expanded exposure's action row | The exposure |
-| Element settings window, in the button column (not before the element is saved) | The element |
-| Data item dialog, bottom right (an existing item only) | The data item |
-| Model dialog, the **Add Issue** card | The model |
+| Exposures dialog, at the left of the foot | The exposure |
+| Element settings window, at the left of the foot, after Delete (not before the element is saved) | The element |
+| Data item dialog, at the left of the foot, after Delete (an existing item only) | The data item |
+| Model dialog, at the left of the foot, after Delete where it is shown | The model |
 | Attributes dialog, in each guide entry | The element, with the attribute in the issue's name |
 | Risk detail, the **Issues** section | The risk |
 
-The button has the two looks of the Add risk button. It says how many unfinished issues are there already, in words, in its tooltip and accessible name only.
+The button is built like the Add risk button. It says how many unfinished issues are there already, in words, in its tooltip and accessible name only.
 
 **Parts.** `components/Issues/` holds the page's filter bar, table, expanded row and its bands, and the close-as-duplicates dialog. `IssueClassFields.vue` renders a class's own fields from its template. The pure logic is in `utils/issues/`:
 
@@ -778,7 +843,7 @@ Routes auto-generated from `pages/` directory:
 | `pages/index.vue` | `/` | Yes |
 | `pages/dataflow.vue` | `/dataflow?id=<model>&element=<id>&tab=<name>`: `id` opens the model; `element` and `tab` are optional, see [Linking to an element](#linking-to-an-element) | Yes |
 | `pages/browser.vue` | `/browser?dir=<folder>`: `dir` is a folder id, or `root` for Home; without it the remembered folder opens, see [Browser](#10-browser) | Yes |
-| `pages/issues.vue` | `/issues?severity=<level>&issue=<id>`: both optional, see [Linking to the Issues page](#linking-to-the-issues-page) | Yes |
+| `pages/issues.vue` | `/issues?model=<id>&severity=<level>&issue=<id>`: all optional, see [Linking to the Issues page](#linking-to-the-issues-page) | Yes |
 | `pages/risks.vue` | `/risks?model=<id>&risk=<riskId>`: both optional, see [Linking to the Risks page](#linking-to-the-risks-page) | Yes |
 | `pages/modules.vue` | `/modules` | Yes |
 | `pages/login.vue` | `/login` | No |
@@ -812,19 +877,21 @@ Routes auto-generated from `pages/` directory:
 
 ### Linking to the Issues page
 
-The home page's **Unfinished issues** card, the issue dialog's **View in Issues** and a risk's list of issues link into the Issues page with two optional parameters.
+The home page's **Unfinished issues** card and its **Open a model** dialog, the issue dialog's **View in Issues** and a risk's list of issues link into the Issues page with three optional parameters, alone or together.
 
+- `/issues?model=<id>` opens the page filtered to that model (it sets the Model filter).
 - `/issues?severity=<critical|high|medium|low>` opens the page filtered to that severity. The value is not case-sensitive; any other value is ignored.
-- `/issues?issue=<id>` opens the page with that issue expanded and scrolled into view. When the filters hide it, a closed issue for example, they are widened and the page says so. When the list does not hold it, the page reads the issue by its id. A deleted issue shows a message, and an id that is empty or longer than 128 characters is ignored.
-- A repeated parameter uses its first value.
-- The link is applied once, when the page opens or when a link is followed while it is open. Both parameters are then removed from the address, valid or not, so a reload shows the page's default view and a later filter change does not bring them back.
+- With a model or a severity, every other filter goes to its default, so the list shows unfinished issues.
+- `/issues?issue=<id>` opens the page with that issue expanded and scrolled into view. When the filters hide it, a closed issue for example, they are widened and the page says so. When the list does not hold it, the page reads the issue by its id. A deleted issue shows a message.
+- An id, of a model or an issue, that is empty or longer than 128 characters is ignored. A repeated parameter uses its first value.
+- The link is applied once, when the page opens or when a link is followed while it is open. The parameters are then removed from the address, valid or not, so a reload shows the page's default view and a later filter change does not bring them back.
 - The page's own filters are not in the address.
 
 **Source:** `apps/dt-ui/src/utils/issuesDeepLink.ts` (`parseIssuesDeepLink`, `hasIssuesDeepLink`), applied by `applyDeepLink` in `pages/issues.vue`.
 
 ### Linking to the Risks page
 
-The risk dialog's **View in Risks** action links to a risk with two optional parameters:
+The risk dialog's **View in Risks** action links to a risk, and Home's **Open a model** dialog to a model's risks, with two optional parameters:
 
 - `/risks?model=<id>` reads that model's risks only (it sets the Model filter).
 - `&risk=<riskId>` opens that risk's row and scrolls it into view, when it is in the list. A closed risk switches the Status filter from Open to All so that its row shows.

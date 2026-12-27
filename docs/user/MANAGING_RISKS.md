@@ -44,13 +44,13 @@ Every place below has an **Add risk** button with a scale icon. It opens the **A
 
 | Start from | Where the button is | The dialog says | Evidence linked |
 |---|---|---|---|
-| An exposure | Open an element's settings window, go to the **Exposures** tab and click the exposure's name. The button is in the exposure's action row, after **Add issue** | *On {exposure} · {element}* | The exposure |
-| An element | The element's settings window (double-click the node or the flow on the canvas): in the column of buttons on the right, under **Add issue** | *On {element}* | The element |
-| A data item | The data item's **Data** dialog, at the bottom right after **Add issue**, for a data item that already exists. See [Edit, Classify and Delete a Data Item](data-items/EDITING_DATA_ITEMS.md) | *On {data item}* | The data item |
-| The model | The **Model** dialog's footer, in the **Add Risk** card (right-click a model card in the Browser, or click **Model settings**) | *On the model {name}* | None |
+| An exposure | Open an element's settings window, go to the **Exposures** tab and click the exposure's name. The button is at the bottom left of the dialog that opens, after **Add issue** | *On {exposure} · {element}* | The exposure |
+| An element | The element's settings window (double-click the node or the flow on the canvas), at the bottom left after **Add issue**. The element must be saved | *On {element}* | The element |
+| A data item | The data item's **Data** dialog, at the bottom left after **Add issue**, for a data item that already exists. See [Edit, Classify and Delete a Data Item](data-items/EDITING_DATA_ITEMS.md) | *On {data item}* | The data item |
+| The model | The **Model** dialog, at the bottom left after **Add issue** (right-click a model card in the Browser, or click **Model settings**) | *On the model {name}* | None |
 | The Risks page | **New risk** | *On the model {name}*, or a **Model** field to pick one | None |
 
-In the element settings window, the data item dialog and the model dialog, the button is a round teal scales icon, raised like the **Add issue** button next to it; in the settings window and the data item dialog a thin line sets the two apart from the Save button. In the exposure's action row the button is labelled **Add risk**. On an element, an exposure or a data item, the button counts the open risks already on that element and gives the count in its tooltip, such as *2 open risks already on this element*; the button itself shows no number. On an exposure the count is its element's: *…already on this exposure's element*.
+On an element, an exposure or a data item, the button counts the open risks already on that element and gives the count in its tooltip, such as *2 open risks already on this element*; the button itself shows no number. On an exposure the count is its element's: *…already on this exposure's element*.
 
 ### Write the statement
 
@@ -112,6 +112,8 @@ Click **Reload** to load the latest version, then make your change again. If the
 ## Review risks on the Risks page
 
 Click **Risks** in the navigation, before **Issues**. The page lists risks across your models: open risks only by default (set **Status** to **All** to see closed ones too). The filter bar is on top; under it, the **Risk matrix** is a column on the left beside the table of risks. On a screen narrower than 960 pixels the matrix sits above the table and starts collapsed.
+
+![The Risks page with the Model filter set to Online shop. The filter bar is at the top. The risk matrix is on the left, with three risks placed and one unassessed. The table on the right lists four risks; the first is expanded and shows its statement, its fields, and the Evidence and Issues boxes, with Edit, Close risk, Open model and Delete under them.](images/risks/risks-page.webp)
 
 ### Filters
 
@@ -205,7 +207,7 @@ Deleting a model deletes its risks with it.
 
 ## Link to a risk
 
-The **View in Risks** button, and any address of the form `/risks?model={model id}&risk={risk id}`, opens the Risks page on that model with the risk expanded. A closed risk switches **Status** to **All** so that it shows. The page applies the link once and then removes it from the address, so a reload shows the page as usual.
+The **View in Risks** button, and any address of the form `/risks?model={model id}&risk={risk id}`, opens the Risks page on that model with the risk expanded. A closed risk switches **Status** to **All** so that it shows. Without the risk, `/risks?model={model id}` opens the page on that model's open risks. The page applies the link once and then removes it from the address, so a reload shows the page as usual.
 
 ## Troubleshooting
 

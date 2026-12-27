@@ -5,9 +5,10 @@
   import type { UISchemaElement } from '@jsonforms/core'
   import { flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
   import { Exposure, ORIGIN_LEVELS, RECOMMENDED_REGULATORY_FLAGS } from '@dethernety/dt-core'
-  import AttributesForm from '@/components/DataFlow/AttributesForm.vue'
+  import { focusOpener } from '@/utils/focusable'
   import AttributesDialog from '@/components/DataFlow/AttributesDialog.vue'
   import ClassPicker from '@/components/DataFlow/ClassPicker/ClassPicker.vue'
+  import SettingsAttributesTab from '@/components/DataFlow/SettingsTabs/SettingsAttributesTab.vue'
   import SettingsExposuresTab from '@/components/DataFlow/SettingsTabs/SettingsExposuresTab.vue'
   import SettingsControlsTab from '@/components/DataFlow/SettingsTabs/SettingsControlsTab.vue'
   import StaleBadge from '@/components/Disposition/StaleBadge.vue'
@@ -20,6 +21,9 @@
   import SegmentedControl from '@/components/DataFlow/SegmentedControl.vue'
   import AddIssueButton from '@/components/Issues/AddIssueButton.vue'
   import AddRiskButton from '@/components/Risks/AddRiskButton.vue'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
+  import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
   import type { IssueSubject } from '@/utils/issues/issueForm'
   import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
   import type { RiskSubject } from '@/utils/riskRegister/riskForm'
@@ -48,8 +52,8 @@
   const sensitivity = ref<string | null>(null)
   const regulatoryFlags = ref<string[]>([])
   const sensitivityOptions = [
-    { value: 'PUBLIC', title: 'Public', color: 'success' },
-    { value: 'INTERNAL', title: 'Internal', color: 'info' },
+    { value: 'PUBLIC', title: 'Public', color: undefined },
+    { value: 'INTERNAL', title: 'Internal', color: undefined },
     { value: 'CONFIDENTIAL', title: 'Confidential', color: 'warning' },
     { value: 'RESTRICTED', title: 'Restricted', color: 'error' },
   ]
@@ -117,7 +121,7 @@
 
   // Attributes — buffered model matching SettingsWindow's pattern.
   // lastLoadedAttributes is the backend snapshot; pendingAttributes is the UI buffer that
-  // AttributesForm / AttributesDialog bind to; commits flow back into lastLoadedAttributes
+  // the Attributes tab and AttributesDialog bind to; commits flow back into lastLoadedAttributes
   // via saveAttributes. attributesDirty signals the Attributes-tab portion of isDirty.
   const lastLoadedAttributes = ref<object>({})
   // The stored keys as loaded, flat. A save clears every one it no longer sends, so an answer the form cannot show (a
@@ -129,6 +133,8 @@
   const attributesUiSchema = shallowRef<UISchemaElement | null>(null)
   const attributesLoading = ref(false)
   const attributesTemplateWarning = ref(false)
+  // The item's stored answers could not be read: the tab says so in place of its table, and nothing of it is saved.
+  const attributesFailed = ref(false)
 
   // `delete-data`: the item's Delete; the host confirms, deletes the item from the model, and closes the dialog.
   const emit = defineEmits(['update:show', 'data-added', 'cancel-data', 'update:snackBar', 'delete-data', 'open-holding'])
@@ -235,7 +241,21 @@
     void readOwnExposures()
     if (exposuresShow.value === 'about') void readAbout()
   })
+  // The attributes dialog, where the item's questions are answered: at a category, from its row in the tab, or where it
+  // opens by itself. Closed, focus goes back to what opened it; a row clicked with the mouse takes none, so to the tab.
   const showAttributesDialog = ref(false)
+  const attributesStart = ref<{ category: number } | null>(null)
+  const attributesTab = ref<{ $el?: unknown } | null>(null)
+  let attributesOpener: Element | { $el?: unknown } | null = null
+  const openAttributes = (category?: number) => {
+    attributesOpener = document.activeElement?.closest('.attributes-overview') ? document.activeElement : attributesTab.value
+    attributesStart.value = category === undefined ? null : { category }
+    showAttributesDialog.value = true
+  }
+  const closeAttributes = () => {
+    showAttributesDialog.value = false
+    void focusOpener(attributesOpener)
+  }
 
   // Dirty tracking — initialState mirrors the persisted (or default-empty) state of the General-tab
   // fields; attributesDirty (declared above) signals the Attributes-tab portion. isDirty drives
@@ -328,6 +348,7 @@
     pendingAttributes.value = {}
     attributesDirty.value = false
     attributesTemplateWarning.value = false
+    attributesFailed.value = false
 
     // Add defensive check - wait a tick to ensure data is stable
     await nextTick()
@@ -367,14 +388,24 @@
       attributesDirty.value = false
     } catch (e) {
       console.error('DataDialog: Failed to fetch attributes data', e)
-      attributesTemplateWarning.value = true
+      // Said as what it is: the answers could not be read. The schema warning is for a class without a usable form.
+      attributesFailed.value = true
+      // The attributes dialog would show empty questions to type over the unread answers: it closes.
+      showAttributesDialog.value = false
     } finally {
       attributesLoading.value = false
     }
   }
+  // Try again goes with its line once the answers are read: focus goes to the tab's first button, or back to Try again.
+  const attributesRoot = ref<HTMLElement | null>(null)
+  const retryAttributes = async () => {
+    await initializeAttributes()
+    await nextTick()
+    attributesRoot.value?.querySelector<HTMLElement>('button')?.focus()
+  }
 
   const saveAttributes = async () => {
-    if (!dataId.value || !dataClass.value || attributesLoading.value) return
+    if (!dataId.value || !dataClass.value || attributesLoading.value || attributesFailed.value) return
     if (!attributesDirty.value) return
 
     // The item and class this save is for: the dialog may show another while it runs.
@@ -433,6 +464,23 @@
     attributesDirty.value = true
   }
 
+  // The expanded view's Save: the answers alone. A save that fails leaves them unsaved here, and the dialog open.
+  const attributesSaving = ref(false)
+  const onAttributesDialogSave = async (data: object): Promise<boolean> => {
+    if (attributesSaving.value) return false
+    attributesSaving.value = true
+    try {
+      onAttributesChanged(data)
+      await saveAttributes()
+      return !attributesDirty.value
+    } finally {
+      attributesSaving.value = false
+    }
+  }
+  const onAttributesDialogSaveAndClose = async (data: object) => {
+    if (await onAttributesDialogSave(data)) closeAttributes()
+  }
+
   const revertPending = () => {
     name.value = initialState.value.name
     description.value = initialState.value.description
@@ -462,7 +510,7 @@
   }
 
   // Reactive reference to store the full class object — consumed by initializeAttributes
-  // (template) and currentItemClass-driven children (AttributesForm, AttributesDialog).
+  // (template) and currentItemClass-driven children (SettingsAttributesTab, AttributesDialog).
   const currentItemClass = ref<any>(null)
   // The secrecy fields' guides: the platform's text, then the data class's entry for each.
   const secrecyGuide = computed(() =>
@@ -543,7 +591,7 @@
     }
   }
 
-  // The host element passed to the reused <SettingsExposuresTab>. A Data entity
+  // The host element passed to the reused <SettingsExposuresTab>. A Data item
   // surfaces exposures the same way a component does; only `id` (the supersede/create
   // target) and the display name are read. Exposure CRUD + the full disposition /
   // affirmation lifecycle now live in that shared component.
@@ -587,7 +635,7 @@
     selectedControlIds.value = [...controlIds.value]
     emit('update:snackBar', {
       show: true,
-      message: 'A save of this data entity is still running. Try again when it is done; if it does not finish, reload the page.',
+      message: 'A save of this data item is still running. Try again when it is done; if it does not finish, reload the page.',
       color: 'warning',
     })
   }
@@ -618,8 +666,8 @@
     if (removed.length === 0) return
     pendingRemovedIds.value = removed
     removeControlMessage.value = removed.length === 1
-      ? `Remove control '${cachedControls.value.find(c => c.id === removed[0])?.name ?? removed[0]}' from this data entity?`
-      : `Remove ${removed.length} controls from this data entity?`
+      ? `Remove control '${cachedControls.value.find(c => c.id === removed[0])?.name ?? removed[0]}' from this data item?`
+      : `Remove ${removed.length} controls from this data item?`
     showRemoveControlDialog.value = true
   }
 
@@ -637,7 +685,22 @@
     selectedControlIds.value = [...controlIds.value]
   }
 
+  // One press, one save: a second one while the first is on its way would create the item twice.
+  const saving = ref(false)
   const onSubmit = async () => {
+    if (saving.value) {
+      // Save shows it is busy; a class picked meanwhile stays in the form, and is told why it was not saved.
+      if (action.value === 'edit') refuseWhileSaving()
+      return
+    }
+    saving.value = true
+    try {
+      await submit()
+    } finally {
+      saving.value = false
+    }
+  }
+  const submit = async () => {
     if (!name.value) {
       return
     }
@@ -658,7 +721,7 @@
             ...edit,
           })
           if (!success) {
-            emit('update:snackBar', { show: true, message: 'Failed to update data entity', color: 'error' })
+            emit('update:snackBar', { show: true, message: 'Failed to update data item', color: 'error' })
             return
           }
           // Refresh the snapshot so the dirty bit reads clean after a successful save.
@@ -679,14 +742,14 @@
         const facts = factsEdit()
         if (facts && !secretUntilError.value && await saveFacts(dataId.value, facts)) saved = true
         // One message for the item's fields and its secrecy; a refused secrecy says so under its fields.
-        if (saved) emit('update:snackBar', { show: true, message: 'Data entity updated successfully', color: 'success' })
+        if (saved) emit('update:snackBar', { show: true, message: 'Data item updated successfully', color: 'success' })
 
         if (attributesDirty.value) {
           await saveAttributes()
         }
       } catch (error) {
-        console.error('Failed to update data entity', error)
-        emit('update:snackBar', { show: true, message: 'Failed to update data entity', color: 'error' })
+        console.error('Failed to update data item', error)
+        emit('update:snackBar', { show: true, message: 'Failed to update data item', color: 'error' })
       }
     } else if (action.value === 'create' && flowStore.selectedItem !== null) {
       // Create new DataItem first (without attributes)
@@ -704,7 +767,7 @@
         })
         
         if (!newDataItem) {
-          emit('update:snackBar', { show: true, message: 'Failed to create data entity', color: 'error' })
+          emit('update:snackBar', { show: true, message: 'Failed to create data item', color: 'error' })
           return
         }
         
@@ -717,7 +780,7 @@
           dataClass.value = newDataItem.dataClass.id
         }
         
-        emit('update:snackBar', { show: true, message: 'Data entity created successfully - now in edit mode', color: 'success' })
+        emit('update:snackBar', { show: true, message: 'Data item created successfully - now in edit mode', color: 'success' })
 
         // The secrecy is not written on create: it follows, once the item exists (Save is disabled while the year is
         // out of range). Refused, it is put back in the form after the refresh, with the refusal under it.
@@ -734,8 +797,8 @@
         // Don't emit 'data-added' for create action to keep dialog open
         // The parent will be notified when the dialog is finally closed or when editing is done
       } catch (error) {
-        console.error('Failed to create data entity', error)
-        emit('update:snackBar', { show: true, message: 'Failed to create data entity', color: 'error' })
+        console.error('Failed to create data item', error)
+        emit('update:snackBar', { show: true, message: 'Failed to create data item', color: 'error' })
       }
     }
   }
@@ -791,6 +854,17 @@
     showDiscardChangesDialog.value = false
     pendingHolding = null
   }
+
+  const onSaveAndClose = async () => {
+    await onSubmit()
+    if (!isDirty.value) onDiscardConfirmed()
+  }
+  /** What Save still needs, said while it is off. */
+  const footHint = computed(() => {
+    if (!name.value) return 'Give it a name to save it'
+    if (secretUntilError.value) return 'Correct the year to save it'
+    return action.value === 'edit' && !isDirty.value ? 'No changes to save' : ''
+  })
 
   const onPickerCommitRequest = (payload: { classId: string }) => onClassPickerChange(payload.classId)
 
@@ -890,25 +964,14 @@
   >
     <v-form @submit.prevent="onSubmit">
       <v-card class="overflow-hidden pa-0 ma-0 rounded-lg">
-        <v-card-title class="pa-0">
-          <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-            <div>
-              <v-icon color="tertiary" size="small">mdi-vector-polyline</v-icon>
-              <span class="ml-2 text-body-large">{{ action === 'create' ? 'Create New Data Entity' : 'Edit Data Entity' }}</span>
-            </div>
-            <v-btn
-              color="foreground"
-              icon="mdi-close"
-              size="medium"
-              variant="text"
-              @click="onAttemptClose"
-            />
-          </v-sheet>
-        </v-card-title>
-        <v-card-text>
-          <v-container class="pa-0" fluid>
-            <v-row class="ma-2" no-gutters>
-              <v-col cols="2">
+        <DialogBanner
+          :dirty="isDirty"
+          icon="mdi-database-outline"
+          :title="action === 'create' ? 'New data item' : `Data item: ${initialState.name || 'Untitled data item'}`"
+          @close="onAttemptClose"
+        />
+        <div class="data-body">
+              <div class="data-tabs">
                 <v-tabs
                   v-model="tab"
                   background-color="transparent"
@@ -916,7 +979,7 @@
                   direction="vertical"
                 >
                   <v-tab prepend-icon="mdi-cog-outline" text="General" value="general" />
-                  <v-tab prepend-icon="mdi-tune-vertical" text="Attributes" value="attributes" />
+                  <v-tab ref="attributesTab" prepend-icon="mdi-tune-vertical" text="Attributes" value="attributes" />
                   <!-- A data item that does not exist yet has no controls to edit; the tab appears once it is created. -->
                   <v-tab
                     v-if="action === 'edit' && dataId"
@@ -928,14 +991,14 @@
                     Exposures<StaleBadge :count="exposureStaleCount" /><PendingBadge :count="exposurePendingCount" />
                   </v-tab>
                 </v-tabs>
-              </v-col>
-              <v-col cols="10">
+              </div>
+              <div class="data-pane">
                 <!-- Who holds the item, read-only, for an item that exists: above the tabs' pane, which scrolls, so no
                      field pushes it out of sight, and on every tab, as a fact of the item. -->
                 <div v-if="action === 'edit' && dataId" class="data-holders-top">
                   <DataItemHolders :holding-links="holdingLinks" :item-id="dataId" @open="openHolding" />
                 </div>
-                <v-tabs-window v-model="tab" class="data-window elevation-3">
+                <v-tabs-window v-model="tab" class="data-window">
 
                   <v-tabs-window-item value="general">
                     <v-container class="data-general">
@@ -1068,7 +1131,7 @@
                             :current-class-module-name="currentItemClass?.module?.name ?? null"
                             :element-description="description"
                             :element-name="name"
-                            label="Class"
+                            heading="Class"
                             :model-id="flowStore.modelId"
                             :model-value="dataClass"
                             @commit-request="onPickerCommitRequest"
@@ -1079,34 +1142,22 @@
                   </v-tabs-window-item>
 
                   <v-tabs-window-item value="attributes">
-                    <div class="attributes-row">
-                      <v-sheet class="pa-4 attributes-form">
-                        <AttributesForm
-                          :item-id="dataId"
-                          :item-class="currentItemClass"
-                          :attributes-data="pendingAttributes"
-                          :schema="attributesSchema"
-                          :uischema="attributesUiSchema"
-                          :is-loading="attributesLoading"
-                          :template-warning="attributesTemplateWarning"
-                          @attributes:changed="onAttributesChanged"
-                        />
-                      </v-sheet>
-                      <!-- The expanded view, as the Exposures tab opens its own: beside the panels, so it can't cover them. -->
-                      <div class="attributes-expand pt-3 pr-2">
-                        <v-tooltip text="Open expanded view" location="top">
-                          <template #activator="{ props: tProps }">
-                            <v-btn
-                              v-bind="tProps"
-                              aria-label="Open expanded view"
-                              color="secondary"
-                              icon="mdi-window-maximize"
-                              variant="text"
-                              @click="showAttributesDialog = true"
-                            />
-                          </template>
-                        </v-tooltip>
+                    <div ref="attributesRoot">
+                      <div v-if="attributesFailed" class="attributes-error d-flex align-center ga-2 text-body-small" role="alert">
+                        <span class="text-error">Could not read the attributes of this item</span>
+                        <v-btn color="secondary" size="small" variant="text" @click="retryAttributes">Try again</v-btn>
                       </div>
+                      <SettingsAttributesTab
+                        v-else
+                        :answers="pendingAttributes"
+                        :item-class="currentItemClass"
+                        :loading="attributesLoading"
+                        :notice="dataId ? '' : 'Save the data item first. Its attributes can be answered after that.'"
+                        :schema="attributesSchema"
+                        :template-warning="attributesTemplateWarning"
+                        :uischema="attributesUiSchema"
+                        @open="openAttributes"
+                      />
                     </div>
                   </v-tabs-window-item>
 
@@ -1121,7 +1172,7 @@
                   </v-tabs-window-item>
 
                   <v-tabs-window-item value="exposures" :class="{ 'exposures-held': isHeld }">
-                    <!-- Reuse the shared exposures component so a Data entity's
+                    <!-- Reuse the shared exposures component so a Data item's
                          exposures get the same disposition / affirmation lifecycle
                          (provenance, affirm, dispose, supersede, lifecycle badge,
                          2×2 actions, pending/stale badges) as component exposures. -->
@@ -1175,68 +1226,47 @@
                     </template>
                   </v-tabs-window-item>
                 </v-tabs-window>
-              </v-col>
-            </v-row>
-          </v-container>
-        </v-card-text>
-        <v-card-actions class="data-dialog-foot pb-5 mx-6 d-flex justify-end">
-          <!-- Delete, at the foot's start and apart from Save, for an item that exists: it deletes the item from the
-               model, after the host's confirm. -->
-          <v-btn
-            v-if="action === 'edit' && dataId"
-            ref="deleteButton"
-            :aria-label="`Delete ${initialState.name || 'Untitled data item'} from the model`"
-            class="data-dialog-delete"
-            color="error"
-            icon
-            size="x-large"
-            variant="outlined"
-            @click="emit('delete-data', dataId)"
-          >
-            <v-icon icon="mdi-trash-can" />
-            <v-tooltip activator="parent" location="top" text="Delete this data item from the model" />
-          </v-btn>
-          <v-spacer />
-          <div class="d-flex align-center">
-            <!-- Only for a data item that exists: an issue or a risk links to its id. -->
-            <AddIssueButton v-if="issueSubject" look="icon" :subject="issueSubject" />
-            <AddRiskButton
-              v-if="riskSubject"
-              class="ml-3"
-              look="icon"
-              :subject="riskSubject"
-            />
-            <!-- Apart from the commit buttons after it: the issue and risk controls add to other records. -->
-            <v-divider v-if="action === 'edit' && dataId" class="ml-3" vertical />
-            <v-btn
-              v-if="isDirty"
-              class="ml-3"
-              color="warning"
-              size="x-large"
-              variant="text"
-              @click="revertPending"
-            >
-              Revert
-            </v-btn>
-            <v-btn
-              class="ml-3"
-              color="secondary"
-              :disabled="(action === 'edit' && !isDirty) || secretUntilError !== null"
-              icon="mdi-content-save"
-              size="x-large"
-              type="submit"
-              variant="outlined"
-            />
-          </div>
-        </v-card-actions>
+              </div>
+        </div>
+        <DialogFoot
+          :hint="footHint"
+          :main-disabled="!name || (action === 'edit' && !isDirty) || secretUntilError !== null"
+          main-icon="mdi-content-save-outline"
+          :main-label="action === 'create' ? 'Create' : 'Save'"
+          main-type="submit"
+          :saving="saving"
+          @cancel="onAttemptClose"
+        >
+          <template #start>
+            <!-- Delete is apart from Save, for an item that exists: it deletes the item from the model, after the host's
+                 confirm. The issue and risk buttons add to other records, so they stand with it. -->
+            <template v-if="action === 'edit' && dataId">
+              <v-btn
+                ref="deleteButton"
+                :aria-label="`Delete ${initialState.name || 'Untitled data item'} from the model`"
+                class="data-dialog-delete"
+                color="error"
+                prepend-icon="mdi-trash-can-outline"
+                variant="text"
+                @click="emit('delete-data', dataId)"
+              >Delete</v-btn>
+            </template>
+            <AddIssueButton v-if="issueSubject" :subject="issueSubject" />
+            <AddRiskButton v-if="riskSubject" :subject="riskSubject" />
+          </template>
+          <template #end>
+            <v-btn v-if="isDirty" color="secondary" prepend-icon="mdi-undo" variant="text" @click="revertPending">Revert</v-btn>
+          </template>
+        </DialogFoot>
       </v-card>
     </v-form>
   </v-dialog>
 
   <ConfirmDeleteDialog
     v-if="showRemoveControlDialog"
-    confirm-color="warning"
+    confirm-color="secondary"
     confirm-icon="mdi-link-variant-off"
+    confirm-label="Unlink"
     icon="mdi-shield-remove-outline"
     :message="removeControlMessage"
     :show="showRemoveControlDialog"
@@ -1244,18 +1274,14 @@
     @delete:canceled="onRemoveControlCanceled"
     @delete:confirmed="onRemoveControlConfirmed"
   />
-  <ConfirmDeleteDialog
-    v-if="showDiscardChangesDialog"
-    cancel-label="Keep Editing"
-    confirm-color="warning"
-    confirm-icon="mdi-close-circle-outline"
-    confirm-label="Discard"
-    icon="mdi-pencil-off-outline"
-    message="Discard unsaved changes?"
+  <UnsavedChangesPrompt
+    changes="changes to this data item"
+    :save-blocked-reason="name ? (secretUntilError ?? undefined) : 'It needs a name before it can be saved.'"
+    :saving="saving"
     :show="showDiscardChangesDialog"
-    title="Discard unsaved changes?"
-    @delete:canceled="onDiscardCanceled"
-    @delete:confirmed="onDiscardConfirmed"
+    @discard="onDiscardConfirmed"
+    @keep-editing="onDiscardCanceled"
+    @save-and-close="onSaveAndClose"
   />
   <ConfirmClassOrModelChangeDialog
     v-if="showClassChangeDialog"
@@ -1276,25 +1302,51 @@
     :attributes-ui-schema="attributesUiSchema"
     :attributes-loading="attributesLoading"
     :attributes-template-warning="attributesTemplateWarning"
-    @attributes:changed="onAttributesChanged"
-    @close="showAttributesDialog = false"
+    :saving="attributesSaving"
+    :start="attributesStart"
+    :unsaved="attributesDirty"
+    @attributes:save="onAttributesDialogSave"
+    @attributes:save-and-close="onAttributesDialogSaveAndClose"
+    @close="closeAttributes"
   />
 </template>
 
 <style scoped>
-  /* As high as the window leaves room for, up to the General tab's whole content; 360px is the rest of the dialog and
-     its margins. One number sets every tab: the shared Controls and Exposures tables take it through
-     --settings-tab-height, and the Attributes form and the General tab's class card from --data-window-height. */
+  /* The bordered box under the title: the tabs beside their pane. */
+  .data-body {
+    display: flex;
+    margin: 12px 16px;
+    border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .data-tabs {
+    flex: 0 0 auto;
+    min-width: 200px;
+    border-right: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  .data-pane {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 8px 12px;
+  }
+  /* In a low window the box shrinks so that the foot stays in view: its content scrolls. */
+  .data-tabs,
+  .data-pane {
+    overflow-y: auto;
+  }
+  /* As high as the window leaves room for, up to the General tab's whole content; 300px is the rest of the dialog and
+     its margins. One number sets every tab: the shared Attributes, Controls and Exposures tables take it
+     through --settings-tab-height, and the General tab's class box from --data-window-height. */
   .data-window {
-    --data-window-height: clamp(260pt, calc(100vh - 360px), 460px);
+    --data-window-height: clamp(260pt, calc(100vh - 300px), 480px);
     --settings-tab-height: var(--data-window-height);
     height: var(--data-window-height);
     overflow-y: auto;
   }
 
-  /* General: at least the pane's height, so the class card on the right reaches its foot and its description scrolls
-     inside the card. The card is the shared ClassPicker's, capped at 200px elsewhere; here it fills the column. Fields
-     taller than the pane scroll it, as before, and the card stretches with them. */
+  /* General: at least the pane's height, so the class box on the right, which fills its column, reaches the pane's foot
+     and its description scrolls inside it. Fields taller than the pane scroll it, and the box stretches with them. */
   .data-general {
     min-height: var(--data-window-height);
     display: flex;
@@ -1306,20 +1358,6 @@
   .data-general-class {
     display: flex;
     flex-direction: column;
-  }
-  .data-general-class :deep(.class-picker),
-  .data-general-class :deep(.current-class-preview) {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  /* Basis 0: the description's length adds nothing to the column's height, so a long one scrolls inside the card
-     instead of growing the row and scrolling the pane. */
-  .data-general-class :deep(.current-class-preview__box) {
-    flex: 1 1 0;
-    min-height: 0;
-    max-height: none;
   }
 
   /* A held item's Exposures tab has the Show row over its table: the control's 30px buttons inside a 1px border top
@@ -1336,36 +1374,6 @@
   }
   .data-holders-top:not(:empty) {
     margin-bottom: 8px;
-  }
-
-  /* The panels and, beside them, the button that opens the expanded view. */
-  .attributes-row {
-    display: flex;
-  }
-  /* The panels fill the pane; their inner caps keep the same distances below its height as before. */
-  .attributes-form {
-    flex: 1 1 auto;
-    min-width: 0;
-    height: var(--data-window-height) !important;
-    overflow-y: auto;
-  }
-  .attributes-expand {
-    flex: 0 0 auto;
-  }
-
-  .attributes-form :deep(.json-forms) {
-    max-height: calc(var(--data-window-height) - 40px) !important;
-    overflow-y: auto;
-  }
-
-  .attributes-form :deep(.v-col) {
-    max-height: calc(var(--data-window-height) - 50px) !important;
-    overflow-y: auto;
-  }
-
-  .attributes-form :deep(.v-container) {
-    max-height: calc(var(--data-window-height) - 40px) !important;
-    overflow-y: hidden;
   }
 
   /* Regulatory-flags tag input: small chips wrap and grow the field naturally

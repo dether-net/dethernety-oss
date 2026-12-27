@@ -47,3 +47,16 @@ describe('DispositionDialog — affirm-edit variant (locked AFFIRMED)', () => {
       .toContain('Dispose Exposure')
   })
 })
+
+describe('DispositionDialog — what Save still needs', () => {
+  const hint = (props: Record<string, unknown>) => mountDialog(props).find('.dialog-foot-hint').text()
+
+  it.each([
+    ['no disposition', { initialKind: null }, 'Pick a disposition'],
+    ['no reason', { initialKind: 'FALSE_POSITIVE', initialReason: ' ' }, 'Give a reason'],
+    ['a reason that is too long', { initialKind: 'FALSE_POSITIVE', initialReason: 'x'.repeat(2001) }, 'The reason is too long'],
+    ['nothing missing', { initialKind: 'FALSE_POSITIVE', initialReason: 'A test host' }, ''],
+  ])('with %s', (_, props, expected) => {
+    expect(hint(props)).toBe(expected)
+  })
+})

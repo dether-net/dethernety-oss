@@ -38,33 +38,34 @@ A **crown jewel** is a high-value asset — a component holding the data or capa
 
 ### Where to find the crown button
 
-The crown toggle lives on the **General** tab of a component's settings dialog. It is the **crown icon button** at the left of the row that holds the **"Inherited from a Class" / "Represents a Model"** switch.
+The **Crown jewel** button is on the **General** tab of a component's settings window, under the description.
 
 The button appears **only for components** — Process, Data Store, and External Entity. It does not appear for security boundaries, data flows, or data items, which have no crown-jewel field.
 
+![The settings window of Customer Database on its General tab, with the Crown jewel button under the description switched on. On the canvas behind it, the Customer Database node has a gold outline.](images/first-model/crown-jewel.webp)
+
 ### Marking and unmarking a component
 
-1. Open the component's settings dialog and stay on the **General** tab
-2. Locate the **crown button** to the left of the inheritance switch
-3. Click it to toggle the crown-jewel state:
+1. Open the component's settings window and stay on the **General** tab
+2. Click **Crown jewel**, under the description:
    - **Off**: an outlined crown
-   - **On**: a filled gold crown
-4. The change **persists immediately** — there is no separate Save step
+   - **On**: a filled crown, on a gold tint
+3. The change **persists immediately** — there is no separate Save step
 
-Clicking the crown again clears the flag and removes the visual treatment.
+Clicking the button again clears the flag and removes the visual treatment.
 
 ### What the gold treatment means
 
 When a component is marked as a crown jewel, its node on the canvas receives a **discrete gold treatment** — a soft gold cast and a thin gold edge — so crown jewels stand out at a glance among ordinary components. Toggling the flag off restores the node's normal appearance.
 
-**Note**: The crown toggle and the AI/classify workflow set the **same** underlying field on a component. Whether a crown jewel is declared during AI scope definition or toggled here by hand, it is the one crown-jewel mark on that component.
+**Note**: The **Crown jewel** button and the AI/classify workflow set the **same** underlying field on a component. Whether a crown jewel is declared during AI scope definition or toggled here by hand, it is the one crown-jewel mark on that component.
 
 ## Filling In the Same Connection Answers on Other Flows
 
-Some data flow classes ask on the **Attributes** tab how the connection is protected. Flows to the same server often share those answers, so when you save them on one flow, you can fill them in on the others.
+Some data flow classes ask how the connection is protected. Flows to the same server often share those answers, so when you save them on one flow, you can fill them in on the others.
 
-1. Open the flow's settings and its **Attributes** tab, change a connection answer, and save.
-2. If other flows to the same element have no connection answers, an offer appears above the form, for example *2 other flows to Ledger have no connection answers: Query, Import. Fill in the same answers?*
+1. Open the flow's settings and its **Attributes** tab, and click the category that asks about the connection. In the dialog, change an answer, click **Save**, and close the dialog.
+2. If other flows to the same element have no connection answers, an offer appears on the **Attributes** tab, above the table, for example *2 other flows to Ledger have no connection answers: Query, Import. Fill in the same answers?*
 3. Click **Fill in** to save the answers on those flows, or **Not now** to leave them as they are.
 
 The line then names the flows that were filled in. It also names any that could not be, and any that someone answered in the meantime, which are left as they are.
@@ -144,40 +145,60 @@ Every element in a model — component, data flow, security boundary, and data i
 | Data flow | **General** tab of the settings window, right-hand column |
 | Data item | **General** tab of the **Data** dialog, right-hand column |
 
-Open a component, boundary, or data flow's settings window by double-clicking the node or the flow arrow on the canvas. For components and boundaries the picker is shown only while the inheritance switch reads **"Inherited from a Class"**; flipping it to **"Represents a Model"** replaces the picker with the **Represented Model** field.
+Open a component, boundary, or data flow's settings window by double-clicking the node or the flow arrow on the canvas. The picker is a box. For components and boundaries, two buttons over it, **Class** and **Model**, choose what defines the element: with **Model**, the box holds [the model the element represents](#representing-a-model) instead. Switching between the two changes nothing until you pick something.
 
-A node with no class carries a warning marker on the canvas — hover it for *No class assigned. Open Settings to assign one.*
+A node with no class and no model carries a warning marker on the canvas — hover it for *No class assigned. Open Settings to assign one.*
 
 ### Picking a class
 
-1. **Click the class field.** It is labelled **Component Class**, **Boundary Class**, or **Data Flow Class** on the settings window, and **Class** on the Data dialog. A dropdown opens.
-2. **Take a suggestion, or search.** With the field empty the dropdown offers **Recently used in this model** and **Suggested for this element**. Type into the field to search the catalogue by name — results update as you type.
-3. **Or browse the whole catalogue.** Click **Browse all classes →** at the foot of the dropdown to open the **Browse classes** drawer. Narrow the list with the **Category** and **Module** facet chips, click a row to read its full description in the preview pane, then click **Select** — or double-click the row.
-4. **Confirm the change.** If the element already has a class (or represents a model), a confirmation appears first: *Changing the class will clear this element's attributes. Threats and exposures will be recomputed on the next analysis run.* When you also have unsaved name or description edits, it offers **Commit & change** and **Discard & change** alongside **Cancel**. An element with no class yet is bound immediately, with no confirmation.
-5. **Check the result.** The bound class appears in a preview card below the field, showing its **Category**, source **Module**, and description. The **Attributes** tab now loads that class's configuration form, and the class's policies start evaluating what you enter there.
+1. **Open the search.** Without a class, the box shows a **Search classes** field with a list under it. If the element has a class, click **Change** at the foot of the box. **Keep the class**, or Esc in an empty search, goes back.
+2. **Take a suggestion, or search.** While the search is empty, the list offers **Suggested for this element**, which follows the name and description as you type them, and **Recently used in this model**. When nothing suits the element, it lists **Classes of this type**. Type into the search to look through the catalogue: classes with a matching name come first, then **Similar** ones. Click a class to pick it.
+3. **Or browse the whole catalogue.** Click **Browse all classes** at the foot of the box. A dialog titled **Choose a class** and the element's name opens, with what you typed already in its search. The search reads the name, category, module and description of every class. Narrow the list with the **Category** and **Module** filters: you can type into each, and tick several values. Click a row to read its description beside the list, then click **Select** — or double-click the row, or press Enter in the search.
+
+   ![The Choose a class dialog of Web Server. On the left are the search field, the Category and Module filters, and the list of 16 classes, each with its category and module; Web Server is marked Current, and Reverse Proxy / WAF Appliance is selected. Its description is on the right. Cancel and Select are at the bottom right.](images/element-settings/class-chooser.webp)
+
+   Under the matches, **Similar** lists up to ten more classes with a name like what you typed or, where the deployment has an embedding backend, a meaning like it.
+4. **Confirm the change.** If the element already has a class (or represents a model), a confirmation appears first: *Changing the class will clear this element's attributes. Threats and exposures will be recomputed on the next analysis run.* When you also have unsaved name or description edits, it offers **Commit & change** and **Discard & change** alongside **Cancel**. An element with no class and no model yet is bound immediately, with no confirmation.
+5. **Check the result.** The box shows the class's name, its category and module, and its description. The **Attributes** tab lists the categories of that class's questions: click one to answer them. The class's policies evaluate the answers you save (see [The element settings window → Attributes](ELEMENT_SETTINGS.md#attributes)).
 
 ### What the picker offers you
 
-- **Component classes are type-scoped.** Every component class is written for exactly one type, so a class written for a **Store** is never offered to a **Process** — not in the suggestions, not in the search results, not in the browse drawer. If a class you expect is missing, check the component's type first.
-- **Suggestions read the element's name and description.** Write a real description before opening the picker. With the description empty the dropdown says *Add a description above to get semantic suggestions* and matches on the name alone.
+- **Component classes are type-scoped.** Every component class is written for exactly one type, so a class written for a **Store** is never offered to a **Process** — not in the suggestions, not in the search results, not in the **Choose a class** dialog. If a class you expect is missing, check the component's type first.
+- **Suggestions read the element's name and description.** Write a real description before picking. With the description empty the picker says *Add a description to the element to get better suggestions.* and matches on the name alone. Once you type, only what you type is searched for.
 - **Semantic matching needs an embedding backend.** On a deployment without one the picker says *Semantic search is unavailable on this deployment — showing name-based matches* and keeps working on names and descriptions.
-- **Every row names its source.** Results and browse rows are subtitled with the class's category and the module that provides it, so you can always tell where a class came from.
+- **Every row names its source.** Rows in the box and in the dialog are subtitled with the class's category and the module that provides it, so you can always tell where a class came from.
 
 ### Replacing and removing a class
 
-Pick a different class at any time — the new pick replaces the old one, through the same confirmation as above.
+Click **Change** and pick a different class at any time — the new pick replaces the old one, through the same confirmation as above.
 
-To leave a component, boundary, or data flow unclassified, click the **Remove class** button — the broken-link icon at the right of the inheritance-switch row or, on a data flow, at the right under **Description**. It confirms first: *Removing the class will delete its auto-generated exposures and clear this element's attributes. Exposures you created yourself are kept.*
+To leave a component, boundary, or data flow unclassified, click **Remove** at the foot of the box. A data item's class can be changed, but not removed. Removing asks first: *Removing the class will delete its auto-generated exposures and clear this element's attributes. Exposures you created yourself are kept.*
 
-If a module upgrade withdraws a class that is still in use, the element keeps pointing at it and the picker flags the break: the field shows **Unknown class** with a **retired** chip and the prompt *Pick a replacement.* Choose a live class to repair the binding.
+If a module upgrade withdraws a class that is still in use, the element keeps pointing at it and the picker flags the break: over the search it shows **Unknown class** with a **retired** chip and the prompt *Pick a replacement.* Choose a live class to repair the binding.
+
+### Representing a model
+
+A component or a boundary can stand for another threat model instead of having a class. Use it to draw a large system as linked models.
+
+1. Click **Model** over the box, then **Choose a model**.
+2. The dialog lists all models from every folder, by name. Type in **Search name or folder**, or choose a **Folder**, to narrow the list.
+3. Select a model to see its folder, its unfinished issues and open risks, and its description on the right, then click **Select**. The model you are editing is marked **This model** and can't be chosen; the one the element represents already is marked **Current**.
+
+The box then shows the model's name and description, with three buttons at its foot:
+
+- **Open** opens the model.
+- **Change** picks another one.
+- **Remove** takes the link away. The model itself is kept.
+
+An element has a class or a model, never both. The first one you give it applies at once. Replacing or removing one asks first. When a model takes the place of a class, the class goes with its auto-generated exposures and the element's attributes; exposures you created yourself are kept.
 
 ### One class per element, several per control
 
-An element carries **one** class at a time, which is why a pick is always a replacement and the browse drawer closes as soon as you select. Controls work differently: a control binds **several** control classes at once, so the same drawer stays open for repeat picks and marks classes already bound with an **Added** chip. See [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md).
+An element carries **one** class at a time, which is why a pick is always a replacement and the dialog closes as soon as you select. Controls work differently: a control binds **several** control classes at once, so the same dialog, titled **Add classes**, stays open for repeat picks and marks the classes the control already has as **Added**. See [Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md).
 
 ## Answering Yes-or-No Attributes
 
-On an **Attributes** form — of a component, boundary, data flow, data item, control class, or issue — a yes/no attribute is a three-way choice: **Yes**, **No**, or **Not answered**.
+In an attributes form — of a component, boundary, data flow, data item, control class, or issue — a yes/no attribute is a three-way choice: **Yes**, **No**, or **Not answered**.
 
 - Click **Yes** or **No** to answer.
 - To take an answer back, click **Not answered**. Saving then removes the stored answer; it is not kept as **No**.
@@ -187,9 +208,9 @@ On an **Attributes** form — of a component, boundary, data flow, data item, co
 
 ## Operation & version
 
-Once a component or a security boundary has a class, its **Attributes** tab starts with a panel the platform adds, whichever module the class comes from: **Operation & version** on a component, **Operation** on a boundary. It is closed by default. It records who runs the element and which software it is. Click the panel's information icon for guidance on each field.
+Once a component or a security boundary has a class, its attributes have a category the platform adds, whichever module the class comes from: **Operation & version** on a component, **Operation** on a boundary. It records who runs the element and which software it is. Click its row on the **Attributes** tab to fill it in. The **Guide** beside the fields explains each of them.
 
-The panel is missing where the tab shows no form split into panels, for example a read-only notice in place of the class's attributes.
+The category is missing where the class's attributes are not split into categories, for example when a read-only notice stands in place of them.
 
 - Every field is optional. Clearing a field removes its value when you save, as with any attribute.
 - The values belong to the element's class binding: replacing or removing the class clears them, together with the class's other attributes.
@@ -264,21 +285,16 @@ Web applications are the most common entry points into systems and require caref
 Components can be configured in two ways:
 
 **Option 1: Class Assignment**
-1. In the component's settings window, leave the switch on **"Inherited from a Class"**
+1. On the **General** tab of the component's settings window, keep **Class** selected over the box
 2. Pick a component class from the catalogue your installed modules provide (e.g., "Web Server", "Relational Database") — the full workflow is in [How an Element Gets Its Class](#how-an-element-gets-its-class)
 
-**Note**: The classes offered for a component are narrowed by the component's own type. Every component class is written for exactly one type, so a class written for a **Store** is never offered to a **Process** component: not in the suggestions, not in the search results, not in the browse drawer, and not in the recently used list. If you don't see a class you expect, check whether it was written for this component's type (**Process**, **Store**, or **External Entity**), then whether the module that provides it is installed on your instance. A class written for a different type cannot be used on this component — choose one that matches its type instead.
+**Note**: The classes offered for a component are narrowed by the component's own type. Every component class is written for exactly one type, so a class written for a **Store** is never offered to a **Process** component: not in the suggestions, not in the search results, not in the **Choose a class** dialog, and not in the recently used list. If you don't see a class you expect, check whether it was written for this component's type (**Process**, **Store**, or **External Entity**), then whether the module that provides it is installed on your instance. A class written for a different type cannot be used on this component — choose one that matches its type instead.
 
 **Option 2: Model Reference**
-1. In the component settings dialog, toggle to **"Represents a Model"**
-2. Click the **magnifier button** next to the "Represented Model" field
-3. Browse the model selection dialog:
-   - **Left panel**: Folder structure for organizing models
-   - **Right panel**: Available models in the selected folder
-4. Select the model you want this component to represent
-5. Click **"Select"** to establish the reference
+1. On the same tab, click **Model** over the box
+2. Click **Choose a model** and select the model this component represents — see [Representing a model](#representing-a-model)
 
-**Important**: Switching between class assignment and model reference will **clear all existing settings, attributes, and exposures**.
+**Important**: Replacing a class with a model, or a model with a class, **clears the element's attributes and its auto-generated exposures**. Exposures you created yourself are kept.
 
 
 #### Security Configuration (after class assignment or model reference)
@@ -308,7 +324,7 @@ CORS Policy: [Restrictive | Permissive | Custom]
 Rate Limiting: [Enabled | Disabled]
 ```
 
-How a connection is encrypted belongs to the data flow that makes it, not to the web application. On the **Attributes** tab of an **HTTP/S Request** flow, answer **Encryption in transit** first. **Optional** or **Required** opens the other questions: **Minimum version**, **Key exchange**, **Server certificate**, **Mutual TLS** and **HSTS**. **Ciphers** opens for any minimum version but TLS 1.3. To reuse the answers, see [Filling In the Same Connection Answers on Other Flows](#filling-in-the-same-connection-answers-on-other-flows).
+How a connection is encrypted belongs to the data flow that makes it, not to the web application. In the attributes of an **HTTP/S Request** flow, answer **Encryption in transit** first. **Optional** or **Required** opens the other questions: **Minimum version**, **Key exchange**, **Server certificate**, **Mutual TLS** and **HSTS**. **Ciphers** opens for any minimum version but TLS 1.3. To reuse the answers, see [Filling In the Same Connection Answers on Other Flows](#filling-in-the-same-connection-answers-on-other-flows).
 
 **Input Handling:**
 
@@ -815,7 +831,7 @@ Search, browse, and confirmation work the same as for every other element — se
 
 ### Configuring Data Attributes and Exposures
 
-Once the data item has a class, the **Attributes** tab shows that class's configuration form. The attributes come from the class, so they differ from class to class. For example, the **Customer & Personal Data** class asks, among others:
+Once the data item is saved and has a class, the **Attributes** tab lists the categories of that class's questions. Click one to open the [attributes dialog](ELEMENT_SETTINGS.md#attributes) and answer them. The attributes come from the class, so they differ from class to class. For example, the **Customer & Personal Data** class asks, among others:
 
 ```
 Least Privilege Access Enforced: [Yes | No | Not answered]

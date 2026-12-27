@@ -66,7 +66,7 @@ describe('the Data dialog\'s Delete', () => {
     const button = deleteButton(w)
     expect(button.attributes('aria-label')).toBe('Delete Cards from the model')
     // Delete, then the spacer, then Save: at the foot's start, apart from Save.
-    const html = w.find('.data-dialog-foot').html()
+    const html = w.find('.dialog-foot').html()
     const at = (text: string) => html.indexOf(text)
     expect(at('data-dialog-delete')).toBeGreaterThan(-1)
     expect(at('data-dialog-delete')).toBeLessThan(at('v-spacer'))
@@ -102,6 +102,23 @@ describe('the Data dialog\'s Delete', () => {
     expect(deleteButton(w).attributes('aria-label')).toBe('Delete Tokens from the model')
     await deleteButton(w).trigger('click')
     expect(w.emitted('delete-data')).toEqual([['d9']])
+  })
+
+  it('creates one item for two presses of Create, and shows it is busy until it exists', async () => {
+    let created: (item: { id: string }) => void = () => {}
+    mocks.flow.createDataItem.mockClear()
+    mocks.flow.createDataItem.mockReturnValueOnce(new Promise(resolve => { created = resolve }))
+    const w = await mountDialog({ action: 'create', id: null })
+    const vm = w.vm as unknown as { name: string, onSubmit: () => Promise<void> }
+    vm.name = 'Tokens'
+    const first = vm.onSubmit()
+    await vm.onSubmit()
+    expect(w.findComponent({ name: 'DialogFoot' }).props('saving')).toBe(true)
+    created({ id: 'd9' })
+    await first
+    await flushPromises()
+    expect(mocks.flow.createDataItem).toHaveBeenCalledTimes(1)
+    expect(w.findComponent({ name: 'DialogFoot' }).props('saving')).toBe(false)
   })
 
   it('takes focus when its host asks for it', async () => {

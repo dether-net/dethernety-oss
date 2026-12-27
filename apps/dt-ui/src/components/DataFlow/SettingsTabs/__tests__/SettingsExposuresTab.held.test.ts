@@ -19,11 +19,11 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), currentRoute: 
 vi.mock('@/stores/flowStore', () => ({ useFlowStore: () => mocks.flow }))
 vi.mock('@/stores/authStore', () => ({ useAuthStore: () => ({ user: null }) }))
 const { stub } = vi.hoisted(() => ({
-  stub: (name: string) => ({ default: { name, props: ['id', 'show', 'attackId'], render: () => null } }),
+  stub: (name: string) => ({ default: { name, props: ['id', 'show', 'kind', 'mitreId'], render: () => null } }),
 }))
 vi.mock('@/components/Dialogs/DataFlow/ExposureDialog.vue', () => stub('ExposureDialog'))
 vi.mock('@/components/Dialogs/Exposure/DispositionDialog.vue', () => stub('DispositionDialog'))
-vi.mock('@/components/Dialogs/Mitre/AttackTechniqueDialog.vue', () => stub('AttackTechniqueDialog'))
+vi.mock('@/components/Dialogs/Mitre/MitreDialog.vue', () => stub('MitreDialog'))
 vi.mock('@/components/Dialogs/General/ConfirmDeleteDialog.vue', () => stub('ConfirmDeleteDialog'))
 // Add issue and Add risk: only the subject each is given is read.
 vi.mock('@/components/Issues/AddIssueButton.vue', () => ({ default: { name: 'AddIssueButton', props: ['subject'], render: () => null } }))
@@ -155,7 +155,7 @@ describe('on a holder', () => {
       await openExpanded(w, 'e1')
       expect(answers(w).exists()).toBe(false)
       await w.setProps({ openAnswers: false } as any)
-      await w.find('.stub-dialog [data-exposure-id="e2"]').trigger('click')
+      await w.find('.stub-dialog [data-finding-id="e2"]').trigger('click')
       expect(answers(w).exists()).toBe(false)
     })
   })
@@ -173,8 +173,8 @@ describe('on a holder', () => {
   it('keeps the open finding through a re-read by its id, and shows no other in its place once it is gone', async () => {
     const w = await mountTab({ selectedItem: HOLDER, exposures: [HELD, HELD_TWO] })
     await openExpanded(w, 'h2')
-    const detail = () => w.find('.stub-dialog .exposures-detail')
-    const active = () => w.findAll('.stub-dialog [data-exposure-id][data-active="true"]').map(el => el.attributes('data-exposure-id'))
+    const detail = () => w.find('.stub-dialog .findings-detail')
+    const active = () => w.findAll('.stub-dialog [data-finding-id][aria-current="true"]').map(el => el.attributes('data-finding-id'))
     await w.setProps({ exposures: [PLAIN, { ...HELD_TWO }, HELD] } as any)
     await flushPromises()
     expect(active()).toEqual(['h2'])
@@ -187,7 +187,7 @@ describe('on a holder', () => {
     await w.setProps({ exposures: [HELD, PLAIN] } as any)
     await flushPromises()
     expect(active()).toEqual([])
-    await w.find('.stub-dialog [data-exposure-id="e1"]').trigger('click')
+    await w.find('.stub-dialog [data-finding-id="e1"]').trigger('click')
     expect(active()).toEqual(['e1'])
     expect(detail().text()).not.toContain('no longer listed')
   })
@@ -196,19 +196,19 @@ describe('on a holder', () => {
     const w = await mountTab({ selectedItem: HOLDER, exposures: [HELD, HELD_TWO, PLAIN] })
     await openExpanded(w, 'h2')
     // The line is there before its text, so a screen reader hears the change.
-    const line = w.find('.stub-dialog .exposures-detail [role="status"]').element
+    const line = w.find('.stub-dialog .findings-detail [role="status"]').element
     expect(line.textContent).toBe('')
-    const focused = () => (document.activeElement as HTMLElement | null)?.dataset?.exposureId
-    ;(w.find('.stub-dialog .exposures-detail button').element as HTMLElement).focus()
+    const focused = () => (document.activeElement as HTMLElement | null)?.dataset?.findingId
+    ;(w.find('.stub-dialog .findings-foot button').element as HTMLElement).focus()
     await w.setProps({ exposures: [HELD, PLAIN] } as any)
     await flushPromises()
-    expect(w.find('.stub-dialog .exposures-detail [role="status"]').element).toBe(line)
+    expect(w.find('.stub-dialog .findings-detail [role="status"]').element).toBe(line)
     expect(line.textContent).toBe('This finding is no longer listed. Select another one.')
-    const first = w.find('.stub-dialog [data-exposure-id]').attributes('data-exposure-id')
+    const first = w.find('.stub-dialog [data-finding-id]').attributes('data-finding-id')
     expect(focused()).toBe(first)
     // Focus elsewhere in the view stays where it is.
-    await w.find('.stub-dialog [data-exposure-id="h1"]').trigger('click')
-    const add = w.find('.stub-dialog [aria-label="Add exposure"]').element as HTMLElement
+    await w.find('.stub-dialog [data-finding-id="h1"]').trigger('click')
+    const add = w.find('.stub-dialog .findings-add').element as HTMLElement
     add.focus()
     await w.setProps({ exposures: [PLAIN] } as any)
     await flushPromises()
@@ -236,7 +236,7 @@ describe('on a holder', () => {
     const bar = record(w).element.parentElement!
     expect(bar.firstElementChild).toBe(record(w).element)
     expect(record(w).text()).toBe('Record protection for this holding')
-    expect(w.find('.stub-dialog .exposure-list-about').text()).toBe('About Card')
+    expect(w.find('.stub-dialog .findings-line').text()).toBe('About Card')
     await record(w).trigger('click')
     await flushPromises()
     expect(w.find('.stub-dialog').exists()).toBe(false)
@@ -246,12 +246,12 @@ describe('on a holder', () => {
   it('names the items in the detail too, under the finding\'s name, and nothing there for another finding', async () => {
     const w = await mountTab({ selectedItem: HOLDER, exposures: [HELD_TWO, PLAIN], recordHoldings: true })
     await openExpanded(w, 'h2')
-    expect(w.find('.stub-dialog .exposures-detail-about').text()).toBe('About Card, Mail')
+    expect(w.find('.stub-dialog .findings-detail-line').text()).toBe('About Card, Mail')
     w.unmount()
     const other = await mountTab({ selectedItem: HOLDER, exposures: [HELD_TWO, PLAIN], recordHoldings: true })
     await openExpanded(other, PLAIN.id)
-    expect(other.find('.stub-dialog .exposures-detail').exists()).toBe(true)
-    expect(other.find('.stub-dialog .exposures-detail-about').exists()).toBe(false)
+    expect(other.find('.stub-dialog .findings-detail').exists()).toBe(true)
+    expect(other.find('.stub-dialog .findings-detail-line').exists()).toBe(false)
   })
 
   it('makes it a menu of the items for a finding about several', async () => {
@@ -301,8 +301,8 @@ describe('the findings about an item, on its holders', () => {
     expect(cell(w, 'h3', 'holder').text()).toBe('Cache')
     expect(w.find('.exposures-add').exists()).toBe(false)
     await openExpanded(w, 'h3')
-    expect(w.find('.stub-dialog [data-exposure-id="h3"] .exposure-list-holder').text()).toBe('On Cache')
-    expect(w.find('.stub-dialog [aria-label="Add exposure"]').exists()).toBe(false)
+    expect(w.find('.stub-dialog [data-finding-id="h3"] .findings-line').text()).toBe('On Cache')
+    expect(w.find('.stub-dialog .findings-add').exists()).toBe(false)
   })
 
   it('record this item\'s holding on the row\'s holder, only this item, as a single action', async () => {
@@ -345,7 +345,7 @@ describe('the findings about an item, on its holders', () => {
     const w = await mountTab({ selectedItem: ITEM, exposures: [{ ...ON_CACHE, holder: null }], about: true, recordHoldings: true })
     expect(cell(w, 'h3', 'holder').text()).toBe('')
     await openExpanded(w, 'h3')
-    expect(w.find('.stub-dialog [data-exposure-id="h3"] .exposure-list-holder').exists()).toBe(false)
+    expect(w.find('.stub-dialog [data-finding-id="h3"] .findings-line').text()).toBe('About Card')
     expect(record(w).exists()).toBe(false)
     expect(customizeButton(w)).toBeUndefined()
   })

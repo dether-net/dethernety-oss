@@ -4,6 +4,7 @@
   // the values are read; its list follows the store as the read answers.
   import { computed, nextTick, ref, watch } from 'vue'
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
   import { useFlowStore } from '@/stores/flowStore'
   import { holderTypeOf, useLinkValuesStore } from '@/stores/linkValuesStore'
 
@@ -74,7 +75,7 @@
   const title = computed(() => (props.mode === 'untick' ? (props.itemIds.length === 1 ? 'Remove data item' : 'Remove data items') : 'Delete data item'))
 
   const question = computed((): string => {
-    if (props.mode === 'delete') return `Are you sure you want to delete this Data Item: ${itemName(props.itemIds[0] ?? '')}?`
+    if (props.mode === 'delete') return `Delete ${itemName(props.itemIds[0] ?? '')} from the model? This cannot be undone.`
     if (props.itemIds.length === 1) return `Remove data item ${quoted(props.itemIds)} from this element?`
     if (props.itemIds.length <= 3) return `Remove data items ${quoted(props.itemIds)} from this element?`
     return `Remove these ${props.itemIds.length} data items from this element?`
@@ -174,16 +175,14 @@
     @after-enter="focusCancel"
     @keydown.esc="cancel"
   >
-    <v-card class="pa-0 ma-0 rounded-lg">
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-          <div>
-            <v-icon color="foreground" size="small">{{ mode === 'delete' ? 'mdi-trash-can-outline' : 'mdi-database-remove-outline' }}</v-icon>
-            <span class="ml-2 text-body-large">{{ title }}</span>
-          </div>
-        </v-sheet>
-      </v-card-title>
-      <v-card-text class="pa-0 px-5 pt-5 ma-2 unlink-body">
+    <v-card class="pa-0 ma-0 rounded-lg overflow-hidden">
+      <DialogBanner
+        close-label="Cancel"
+        :icon="mode === 'delete' ? 'mdi-trash-can-outline' : 'mdi-database-remove-outline'"
+        :title="title"
+        @close="cancel"
+      />
+      <v-card-text class="px-4 py-3 unlink-body">
         <p class="text-body-large unlink-question">{{ question }}</p>
 
         <!-- The one live region: the line that says where the check stands. The lists below are not announced. -->
@@ -227,14 +226,14 @@
           </ul>
         </div>
       </v-card-text>
-      <v-card-actions class="py-4 px-6 justify-end">
+      <v-card-actions class="px-4 py-2 border-t-thin justify-end">
         <v-btn ref="cancelButton" class="unlink-cancel" color="secondary" variant="text" @click="cancel">Cancel</v-btn>
         <v-btn
           class="unlink-confirm"
-          :color="mode === 'delete' ? 'error' : 'warning'"
+          :color="mode === 'delete' || hasValues || failed ? 'error' : 'secondary'"
           :disabled="waiting"
           :prepend-icon="mode === 'delete' ? 'mdi-trash-can-outline' : 'mdi-link-variant-off'"
-          variant="tonal"
+          variant="flat"
           @click="confirm"
         >{{ confirmLabel }}</v-btn>
       </v-card-actions>

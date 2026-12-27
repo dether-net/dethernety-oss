@@ -19,6 +19,8 @@ The tab is powered by the **Coverage Tools** module. If that module is not deplo
 
 The matrix charts your model's **live** (untriaged **or** affirmed) exposures against the MITRE ATT&CK techniques they map to. Each **row** is a technique that one or more of your exposures actually exploits; each **column** is a tactic those techniques reach. An **affirmed** exposure is a reviewed-and-confirmed risk, so it stays on the live grid; only the muting dispositions take an exposure off it.
 
+![The Coverage & Gaps tab with its legend open. The legend explains the marks for Direct, Mitigation, D3FEND and Uncovered, and for prevent and detect. Under it are the off-grid note, 25 unmapped and 3 structural gaps, and the matrix: a row for each technique, with the elements it is found on, and a column for each tactic. Every technique shown is uncovered.](../images/threat-report/coverage-matrix.webp)
+
 > **This is not the full ATT&CK matrix.** It shows only the techniques your model's exposures map to — never the entire framework. A technique you don't see is one your model doesn't currently expose, not a silent gap. Gaps that the model *does* expose appear as uncovered cells; gaps it can't chart appear in the off-grid notes below the controls.
 
 What the matrix deliberately does **not** claim:

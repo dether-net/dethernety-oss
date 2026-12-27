@@ -124,8 +124,8 @@ export const useFolderStore = defineStore('folder', () => {
   }
 
   /**
-   * Every model and control across all folders (id, name, folder), for the Browser's search. Kept out of the store's
-   * state: the search holds what it last fetched. Resolves null when the fetch fails, with the reason logged.
+   * Every model and control across all folders (id, name, folder), for searches and choosers. Kept out of the store's
+   * state: each caller holds what it last fetched. Resolves null when the fetch fails, with the reason logged.
    */
   const fetchContentIndex = async (): Promise<ContentIndex | null> => {
     try {
@@ -277,6 +277,7 @@ export const useFolderStore = defineStore('folder', () => {
 
     // Actions
     fetchFolders, fetchContentIndex, createFolder, deleteFolder, updateFolder,
+    validateFolder,
   }
 }, {
   persist: {

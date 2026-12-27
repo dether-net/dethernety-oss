@@ -228,6 +228,15 @@ describe('emitBindingChangeFeedback', () => {
   })
 })
 
+describe('a model linked or unlinked, with no findings to count', () => {
+  it.each([
+    [{ transition: 'model-removed' as const }, 'Model link removed. This element no longer represents any model.'],
+    [{ transition: 'class-to-model' as const, modelName: 'Shop' }, 'This element is now linked to the Shop model.'],
+  ])('is confirmed: %o', (ctx, message) => {
+    expect(emitBindingChangeFeedback(success(ZERO, 'none'), { kind: 'exposures', ...ctx })).toMatchObject({ kind: 'delta', color: 'success', message })
+  })
+})
+
 describe('formatDeltaCopy direct callers', () => {
   it('honours the countermeasures kind even when called directly', () => {
     expect(

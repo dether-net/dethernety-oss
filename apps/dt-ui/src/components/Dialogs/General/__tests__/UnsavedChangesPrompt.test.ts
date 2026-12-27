@@ -55,7 +55,7 @@ describe('the unsaved changes prompt', () => {
   it('keeps editing on Esc and on its close button, which says so', async () => {
     const w = mountPrompt()
     await w.find('[role="dialog"]').trigger('keydown', { key: 'Escape' })
-    const close = w.find('.unsaved-keep-x')
+    const close = w.find('.dialog-banner-close')
     expect(close.attributes('aria-label')).toBe('Keep editing')
     await close.trigger('click')
     expect(w.emitted('keep-editing')).toHaveLength(2)

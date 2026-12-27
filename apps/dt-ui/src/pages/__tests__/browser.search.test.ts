@@ -44,6 +44,7 @@ const folderStore = reactive({
   fetchFolders: vi.fn(async () => {}),
   fetchContentIndex: vi.fn(),
   deleteFolder: vi.fn(async () => {}),
+  updateFolder: vi.fn(async (_folder: unknown) => {}),
 })
 const modelsStore = reactive({
   models: [] as { id: string, name: string }[],
@@ -110,6 +111,7 @@ const mountPage = async () => {
           props: ['message', 'confirmLabel'],
           template: '<button class="confirm-delete" @click="$emit(\'delete:confirmed\')" />',
         },
+        FolderSelectDialog: { name: 'FolderSelectDialog', props: ['kind', 'itemId', 'itemName', 'moving'], emits: ['move', 'close'], template: '<div />' },
         ControlDialog: { props: ['id', 'show'], template: '<div class="control-dialog" :data-id="id" />' },
       },
     },
@@ -280,6 +282,34 @@ describe('Browser: deleting a folder', () => {
     await flushPromises()
     expect(modelsStore.fetchModels).toHaveBeenCalledWith({ folderId: undefined })
     expect(w.find('v-snackbar').text()).toBe('Folder deleted')
+  })
+})
+
+describe('Browser: moving a folder', () => {
+  it('leaves the dialog open when the move fails, and closes it once the folder is moved', async () => {
+    route.query = { dir: 'pci' }
+    const w = await mountPage()
+    await w.findAll('.browser-folder-actions v-btn')[1].trigger('click')
+    const move = () => w.findComponent({ name: 'FolderSelectDialog' })
+    expect(move().props()).toMatchObject({ kind: 'folder', itemId: 'pci', itemName: 'PCI scope', moving: false })
+
+    folderStore.updateFolder.mockRejectedValueOnce(new Error('network'))
+    folderStore.error = 'Connection failed'
+    move().vm.$emit('move', 'root')
+    await flushPromises()
+    expect(w.find('v-snackbar').text()).toBe('Connection failed')
+    expect(move().props('moving')).toBe(false)
+
+    let done = () => {}
+    folderStore.updateFolder.mockImplementationOnce(() => new Promise<void>(resolve => { done = resolve }))
+    move().vm.$emit('move', 'root')
+    await flushPromises()
+    expect(folderStore.updateFolder).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'pci', parentFolder: undefined }))
+    expect(move().props('moving')).toBe(true)
+    done()
+    await flushPromises()
+    expect(move().exists()).toBe(false)
+    expect(w.find('v-snackbar').text()).toBe('Folder moved to Home')
   })
 })
 

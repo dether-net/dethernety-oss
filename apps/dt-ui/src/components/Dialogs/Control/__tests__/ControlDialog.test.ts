@@ -2,15 +2,13 @@
 /**
  * Control dialog family lifecycle guards.
  *
- * 1. A failed countermeasure save must NOT close the parent dialog (the child stays
- *    mounted so the user's input survives); a successful save still closes it.
- * 2. Switching the tuned class must reset the attribute buffer/schema BEFORE loading and
- *    open the dialog only once the new class's data has arrived — so a prior class's
- *    values can never bleed into (or be saved onto) the new class. An invalid/missing
- *    template warns and clears the schema instead of showing the previous class's form.
+ * Switching the tuned class must reset the attribute buffer/schema BEFORE loading and
+ * open the dialog only once the new class's data has arrived — so a prior class's
+ * values can never bleed into (or be saved onto) the new class. An invalid/missing
+ * template warns and clears the schema instead of showing the previous class's form.
  *
  * Precedent: DispositionDialog.test.ts / TechniquePickerInline.test.ts — no Pinia, mock
- * the stores directly, shallowMount auto-stubs children (incl. CounterMeasureDialog,
+ * the stores directly, shallowMount auto-stubs children (incl. CountermeasuresTab,
  * AttributesDialog, Vuetify). Internals are reached via ControlDialog's defineExpose seam.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -28,28 +26,34 @@ const mocks = vi.hoisted(() => ({
     getAttributesFromClassRelationship: vi.fn().mockResolvedValue(null),
     // handler-only methods — safe no-op defaults so any stray reference is inert
     deleteControl: vi.fn(),
-    deleteCountermeasure: vi.fn(),
-    disposeCountermeasure: vi.fn(),
-    clearCountermeasureDisposition: vi.fn(),
     setInstantiationAttributes: vi.fn(),
-    supersedeCountermeasure: vi.fn(),
     updateControl: vi.fn(),
     controls: [] as unknown[],
   },
   classStore: { listResults: [] as unknown[], matchResults: [] as unknown[] },
   auth: { user: { id: 'u1' } },
+  focus: { focusName: vi.fn(), focusRemove: vi.fn() },
 }))
 
 vi.mock('@/stores/controlsStore', () => ({ useControlsStore: () => mocks.store }))
 vi.mock('@/stores/classSuggestionsStore', () => ({ useClassSuggestionsStore: () => mocks.classStore }))
 vi.mock('@/stores/authStore', () => ({ useAuthStore: () => mocks.auth }))
+// Its focus calls are recorded. Named, so that shallowMount, told not to stub it, renders it as it is.
+vi.mock('@/components/Dialogs/Control/ClassesTab.vue', () => ({
+  default: {
+    name: 'ClassesTab',
+    props: ['classes', 'savedIds'],
+    emits: ['add', 'open', 'remove'],
+    setup: (_: unknown, { expose }: { expose: (exposed: object) => void }) => {
+      expose(mocks.focus)
+      return () => null
+    },
+  },
+}))
 
 import ControlDialog from '../ControlDialog.vue'
 
 interface Exposed {
-  onCountermeasureFailed: () => void
-  onCountermeasureCreated: () => void
-  showCountermeasureDialog: boolean
   showClassControl: (classId: string) => Promise<void>
   showClassControlDialog: boolean
   lastLoadedAttributes: object
@@ -65,33 +69,13 @@ interface Exposed {
 const mountDialog = () =>
   shallowMount(ControlDialog, {
     props: { show: true, id: 'ctrl-1', showFileActions: false },
+    global: { stubs: { ClassesTab: false } },
   })
 
-const vm = (wrapper: ReturnType<typeof mountDialog>) => wrapper.vm as unknown as Exposed
+const vm= (wrapper: ReturnType<typeof mountDialog>) => wrapper.vm as unknown as Exposed
 
 beforeEach(() => {
   vi.clearAllMocks()
-})
-
-describe('ControlDialog — countermeasure failed-save lifecycle', () => {
-  it('keeps the countermeasure dialog open on a failed save (input survives)', () => {
-    const wrapper = mountDialog()
-    vm(wrapper).showCountermeasureDialog = true
-
-    vm(wrapper).onCountermeasureFailed()
-
-    // Regression: the wipe used to set this false, unmounting the v-if child.
-    expect(vm(wrapper).showCountermeasureDialog).toBe(true)
-  })
-
-  it('still closes the dialog on a successful save (happy path unchanged)', () => {
-    const wrapper = mountDialog()
-    vm(wrapper).showCountermeasureDialog = true
-
-    vm(wrapper).onCountermeasureCreated()
-
-    expect(vm(wrapper).showCountermeasureDialog).toBe(false)
-  })
 })
 
 describe('ControlDialog — attribute class-bleed guard (showClassControl)', () => {
@@ -501,6 +485,112 @@ describe('ControlDialog — saving attributes', () => {
   })
 })
 
+describe('ControlDialog — classes', () => {
+  const TLS = { id: 'tls', name: 'Encryption in Transit', category: 'Data Security', module: { name: 'general' } }
+  const WAF = { id: 'waf', name: 'Firewall Rules', module: { name: 'general' } }
+  const open = async () => {
+    mocks.store.getControl.mockResolvedValue({ id: 'ctrl-1', name: 'Gateway', description: '', controlClasses: [TLS, WAF] })
+    // Only the first has stored answers.
+    mocks.store.getAttributesFromClassRelationship.mockImplementation(({ classId }: { classId: string }) =>
+      Promise.resolve(classId === 'tls' ? { mtls: true } : {}))
+    const w = mountDialog()
+    await flushPromises()
+    const tab = w.findComponent({ name: 'ClassesTab' })
+    return { w, tab, listed: () => (tab.props('classes') as { id: string }[]).map(c => c.id) }
+  }
+
+  it('removes a class without stored answers from the draft only: it stays among the saved ones until Save', async () => {
+    const { tab, listed } = await open()
+    expect(listed()).toEqual(['tls', 'waf'])
+    await tab.vm.$emit('remove', 'waf')
+    await flushPromises()
+    expect(listed()).toEqual(['tls'])
+    expect(tab.props('savedIds')).toEqual(['tls', 'waf'])
+    expect(mocks.store.updateControl).not.toHaveBeenCalled()
+  })
+
+  it('asks first for one with stored answers, and gives focus back to its button when it is kept', async () => {
+    const { w, tab, listed } = await open()
+    await tab.vm.$emit('remove', 'tls')
+    await flushPromises()
+    expect(listed()).toEqual(['tls', 'waf'])
+    ;(w.vm as unknown as { onClassRemovalCanceled: () => Promise<void> }).onClassRemovalCanceled()
+    await flushPromises()
+    expect(listed()).toEqual(['tls', 'waf'])
+    expect(mocks.focus.focusRemove).toHaveBeenCalledWith('tls')
+    expect(mocks.store.updateControl).not.toHaveBeenCalled()
+  })
+
+  it('removes a class from the dialog that adds them the same way, and asks first there too', async () => {
+    const { w, tab, listed } = await open()
+    await tab.vm.$emit('add')
+    await flushPromises()
+    const chooser = w.findComponent({ name: 'ClassChooserDialog' })
+    chooser.vm.$emit('remove-request', 'waf')
+    await flushPromises()
+    expect(listed()).toEqual(['tls'])
+    expect(chooser.props('addedIds')).toEqual(['tls'])
+    chooser.vm.$emit('remove-request', 'tls')
+    await flushPromises()
+    expect(listed()).toEqual(['tls'])
+    expect((w.vm as unknown as { showClassRemovalConfirmDialog: boolean }).showClassRemovalConfirmDialog).toBe(true)
+  })
+
+  it('saves only the removal that was confirmed, and leaves the other class changes for Save', async () => {
+    mocks.store.updateControl.mockResolvedValue({ residualOk: true, bindingResult: null })
+    const { w, tab, listed } = await open()
+    // A removal that waits for Save, then the confirmed one.
+    await tab.vm.$emit('remove', 'waf')
+    await tab.vm.$emit('remove', 'tls')
+    ;(w.vm as unknown as { onClassRemovalConfirmed: () => void }).onClassRemovalConfirmed()
+    await flushPromises()
+    expect(mocks.store.updateControl).toHaveBeenCalledWith(expect.objectContaining({ controlClasses: ['waf'] }))
+    expect(tab.props('savedIds')).toEqual(['waf'])
+    expect(listed()).toEqual([])
+    expect((w.vm as unknown as { isDirty: boolean }).isDirty).toBe(true)
+  })
+
+  it('asks first for a class whose answers could not be read', async () => {
+    mocks.store.getControl.mockResolvedValue({ id: 'ctrl-1', name: 'Gateway', description: '', controlClasses: [TLS] })
+    mocks.store.getAttributesFromClassRelationship.mockRejectedValue(new Error('network'))
+    const w = mountDialog()
+    await flushPromises()
+    const tab = w.findComponent({ name: 'ClassesTab' })
+    await tab.vm.$emit('remove', 'tls')
+    await flushPromises()
+    expect(tab.props('classes')).toHaveLength(1)
+    expect((w.vm as unknown as { showClassRemovalConfirmDialog: boolean }).showClassRemovalConfirmDialog).toBe(true)
+  })
+
+  it('takes the classes as saved when only the name or description could not be', async () => {
+    mocks.store.updateControl.mockResolvedValue({ residualOk: false, bindingResult: { errorCode: null, deltas: {} } })
+    mocks.store.getControl.mockResolvedValue({ id: 'ctrl-1', name: 'Gateway', description: '', controlClasses: [TLS, WAF] })
+    mocks.store.getAttributesFromClassRelationship.mockResolvedValue({})
+    const w = shallowMount(ControlDialog, {
+      props: { show: true, id: 'ctrl-1', showFileActions: false },
+      global: { stubs: { ClassesTab: false, VForm: { template: '<form><slot /></form>', methods: { validate: () => Promise.resolve({ valid: true }) } } } },
+    })
+    await flushPromises()
+    const tab = w.findComponent({ name: 'ClassesTab' })
+    await tab.vm.$emit('remove', 'waf')
+    const dialog = w.vm as unknown as { newName: string, isDirty: boolean, onSubmit: () => Promise<void> }
+    dialog.newName = 'Edge gateway'
+    await dialog.onSubmit()
+    expect(tab.props('savedIds')).toEqual(['tls'])
+    expect(dialog.isDirty).toBe(true)
+  })
+
+  it('gives focus back to the name of the class when its attributes close', async () => {
+    const { w, tab } = await open()
+    await tab.vm.$emit('open', 'tls')
+    await flushPromises()
+    expect(vm(w).showClassControlDialog).toBe(true)
+    vm(w).showClassControlDialog = false
+    await flushPromises()
+    expect(mocks.focus.focusName).toHaveBeenCalledWith('tls')
+  })
+})
+
 describe('ControlDialog — title', () => {
   // The Browser's search opens a control from any folder, so the control need not be in the store's folder list.
   it('names a control that is not in the folder list from the control it loaded', async () => {
@@ -525,5 +615,89 @@ describe('ControlDialog — title', () => {
     ;(w.vm as unknown as { initialState: { name: string } }).initialState.name = 'New name'
     await flushPromises()
     expect(w.text()).toContain('Control: New name')
+  })
+})
+
+describe('ControlDialog — saving', () => {
+  let valid = true
+  beforeEach(() => { valid = true })
+  const NOTHING_CHANGED = { errorCode: null, deltas: { deletedDerivedExposures: 0, instantiatedDerivedExposures: 0, preservedCustomExposures: 0, deletedDerivedCountermeasures: 0, instantiatedDerivedCountermeasures: 0, preservedCustomCountermeasures: 0 } }
+  const open = async () => {
+    mocks.store.getControl.mockResolvedValue({ id: 'ctrl-1', name: 'Old name', description: '', controlClasses: [] })
+    const w = shallowMount(ControlDialog, {
+      props: { show: true, id: 'ctrl-1', showFileActions: false },
+      global: {
+        stubs: {
+          VForm: { template: '<form><slot /></form>', methods: { validate: () => Promise.resolve({ valid }) } },
+          FolderSelectDialog: { name: 'FolderSelectDialog', props: ['kind', 'itemId', 'itemName', 'moving'], emits: ['move', 'close'], template: '<div />' },
+        },
+      },
+    })
+    await flushPromises()
+    return w
+  }
+  const state = (w: Awaited<ReturnType<typeof open>>) => w.vm as unknown as {
+    newName: string, isDirty: boolean, snackBar: { message: string }, onSubmit: () => Promise<void>, onSaveAndClose: () => Promise<void>
+  }
+
+  it('shows the field that is not valid, with a message, when it stops Save & Close', async () => {
+    valid = false
+    const w = await open()
+    const dialog = w.vm as unknown as { tab: string }
+    state(w).newName = 'Ne'
+    dialog.tab = 'countermeasures'
+    await state(w).onSaveAndClose()
+    expect(dialog.tab).toBe('general')
+    expect(state(w).snackBar.message).toBe('Please fix the highlighted fields before saving.')
+    expect(mocks.store.updateControl).not.toHaveBeenCalled()
+    expect(w.emitted('control:closed')).toBeUndefined()
+  })
+
+  it('says that the control was saved when only its name changed, not that nothing did', async () => {
+    mocks.store.updateControl.mockResolvedValue({ residualOk: true, bindingResult: NOTHING_CHANGED })
+    const w = await open()
+    state(w).newName = 'New name'
+    await state(w).onSubmit()
+    expect(state(w).snackBar.message).toBe('Control updated')
+    expect(state(w).isDirty).toBe(false)
+  })
+
+  it('leaves a name typed while the save ran unsaved, and Save & Close stays open for it', async () => {
+    let answer = (_: unknown) => {}
+    mocks.store.updateControl.mockReturnValue(new Promise(resolve => { answer = resolve }))
+    const w = await open()
+    state(w).newName = 'New name'
+    const saved = state(w).onSaveAndClose()
+    await flushPromises()
+    state(w).newName = 'Newer name'
+    answer({ residualOk: true, bindingResult: NOTHING_CHANGED })
+    await saved
+    expect(mocks.store.updateControl).toHaveBeenCalledWith(expect.objectContaining({ name: 'New name' }))
+    expect(state(w).isDirty).toBe(true)
+    expect(w.emitted('control:closed')).toBeUndefined()
+  })
+
+  it.each([
+    ['refuses it', () => mocks.store.updateControl.mockResolvedValueOnce({ residualOk: false, bindingResult: null })],
+    ['cannot be reached', () => mocks.store.updateControl.mockRejectedValueOnce(new Error('network'))],
+  ])('leaves the move dialog open when the server %s, and closes it once the control is moved', async (_, failOnce) => {
+    const w = await open()
+    ;(w.vm as unknown as { showFolderSelectDialog: boolean }).showFolderSelectDialog = true
+    await flushPromises()
+    const move = () => w.findComponent({ name: 'FolderSelectDialog' })
+    expect(move().props()).toMatchObject({ kind: 'control', itemId: 'ctrl-1', itemName: 'Old name', moving: false })
+
+    failOnce()
+    move().vm.$emit('move', 'f1')
+    await flushPromises()
+    expect(state(w).snackBar.message).toBe('Failed to move control to folder')
+    expect(move().props('moving')).toBe(false)
+    expect(w.emitted('control:moved')).toBeUndefined()
+
+    mocks.store.updateControl.mockResolvedValueOnce({ residualOk: true, bindingResult: NOTHING_CHANGED })
+    move().vm.$emit('move', 'f1')
+    await flushPromises()
+    expect(w.emitted('control:moved')).toEqual([['f1']])
+    expect(move().exists()).toBe(false)
   })
 })

@@ -7,6 +7,7 @@
   import { useFlowStore } from '@/stores/flowStore'
   import type { LinkEditEntry } from '@/composables/useLinkEdits'
   import type { ItemFieldEntry } from '@/composables/useItemFieldEdits'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
   import { fieldText, fieldTitle } from '@/utils/itemFields'
   import { fieldChoices, fullLabelOf } from '@/utils/linkLabels'
 
@@ -156,10 +157,15 @@
 
 <template>
   <v-dialog :aria-labelledby="titleId" max-width="720" :model-value="show" persistent>
-    <v-card class="lvr pa-0 ma-0 rounded-lg" @keydown.esc.stop="emit('back')">
-      <div class="lvr-head">
-        <span :id="titleId" class="lvr-title">{{ title }}</span>
-      </div>
+    <v-card class="lvr pa-0 ma-0 rounded-lg overflow-hidden" @keydown.esc.stop="emit('back')">
+      <DialogBanner
+        :close-disabled="saving"
+        close-label="Back"
+        icon="mdi-content-save-outline"
+        :title="title"
+        :title-id="titleId"
+        @close="emit('back')"
+      />
       <div ref="list" aria-label="What will be saved" class="lvr-list" role="region" tabindex="-1">
         <div v-for="group in groups" :key="group.id" class="lvr-group">
           <button
@@ -186,15 +192,15 @@
           </ul>
         </div>
       </div>
-      <div class="lvr-foot">
-        <v-btn class="lvr-back" color="grey" :disabled="saving" variant="text" @click="emit('back')">Back</v-btn>
+      <div class="lvr-foot border-t-thin">
+        <v-btn class="lvr-back" color="secondary" :disabled="saving" variant="text" @click="emit('back')">Back</v-btn>
         <v-btn
           class="lvr-save"
-          color="success"
+          color="secondary"
           :disabled="saving || !canSave || entries.length + itemEntries.length === 0"
           :loading="saving"
           prepend-icon="mdi-content-save-outline"
-          variant="outlined"
+          variant="flat"
           @click="emit('save')"
         >Save</v-btn>
       </div>
@@ -203,10 +209,6 @@
 </template>
 
 <style scoped>
-  .lvr-head {
-    padding: 8px 16px;
-    background: rgb(var(--v-theme-primary));
-  }
   .lvr-list {
     max-height: 50vh;
     overflow-y: auto;

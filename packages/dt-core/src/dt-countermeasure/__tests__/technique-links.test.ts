@@ -280,3 +280,77 @@ describe('update flows write only the links that changed', () => {
     expect(performMutation).not.toHaveBeenCalled()
   })
 })
+
+describe('the techniques a countermeasure acts on', () => {
+  const inWhere = (...ids: string[]) => ({ where: { node: { id: { in: ids } } } })
+  const act = (action: string, framework: string, id: string, justification: string | null = null) => ({
+    action, framework, technique: { id, mitreId: id.toUpperCase(), name: id, description: 'd' }, justification,
+  })
+  const edges = (key: 'attack_id' | 'atlas_id', id: string, justification: string | null) => ({
+    edges: [{ node: { id, name: id, description: 'd', [key]: id.toUpperCase() }, properties: { justification } }],
+  })
+  const READ = {
+    ...CM,
+    id: 'cm-1',
+    detectsConnection: edges('attack_id', 't1', 'sees it'),
+    protectsAgainstAtlasConnection: edges('atlas_id', 'a1', null),
+    mitigatesConnection: { edges: [] },
+  }
+
+  it('are read as one list when asked for, from a control and one by one', async () => {
+    const dt = new DtCountermeasure({} as Apollo.ApolloClient)
+    const { performQuery } = harness(dt)
+    const actsOn = [act('detects', 'ATTACK', 't1', 'sees it'), act('protectsAgainst', 'ATLAS', 'a1')]
+
+    performQuery.mockResolvedValueOnce({ countermeasures: [READ] })
+    expect(await dt.getCountermeasure({ countermeasureId: 'cm-1', withActs: true })).toEqual({ ...CM, id: 'cm-1', actsOn })
+    expect(performQuery.mock.calls[0][0].variables).toEqual({ countermeasureId: 'cm-1', withActs: true })
+
+    performQuery.mockResolvedValueOnce({ controls: [{ countermeasures: [READ] }] })
+    expect((await dt.getCountermeasuresFromControl({ controlId: 'ctl-1', withActs: true }))![0].actsOn).toEqual(actsOn)
+  })
+
+  it('are not read, nor given as an empty list, when not asked for', async () => {
+    const dt = new DtCountermeasure({} as Apollo.ApolloClient)
+    const { performQuery } = harness(dt)
+    performQuery.mockResolvedValueOnce({ countermeasures: [CM] })
+
+    expect(await dt.getCountermeasure({ countermeasureId: 'cm-1' })).not.toHaveProperty('actsOn')
+    expect(performQuery.mock.calls[0][0].variables.withActs).toBe(false)
+  })
+
+  it('are linked on create, each in the field of what it does and its framework, with the reason', async () => {
+    const dt = new DtCountermeasure({} as Apollo.ApolloClient)
+    const { performMutation } = harness(dt)
+
+    await dt.createCountermeasure({
+      controlId: 'ctl-1',
+      countermeasure: { ...CM, actsOn: [act('detects', 'ATTACK', 't1', 'sees it'), act('detects', 'ATLAS', 'a1')] as any },
+    })
+
+    const input = performMutation.mock.calls[0][0].variables.input[0]
+    expect(input.detects).toEqual({ connect: [{ where: { node: { id: { eq: 't1' } } }, edge: { justification: 'sees it' } }] })
+    expect(input.detectsAtlas).toEqual({ connect: [{ where: { node: { id: { eq: 'a1' } } } }] })
+    expect(input).not.toHaveProperty('mitigates')
+  })
+
+  it('are written on update as what changed: a kept link is left alone, one that does something else now moves', async () => {
+    const dt = new DtCountermeasure({} as Apollo.ApolloClient)
+    const { performMutation, performQuery } = harness(dt)
+    const row = Object.fromEntries(COUNTERMEASURE_TECHNIQUE_LINK_FIELDS.map(field => [`${field}Connection`, connection()]))
+    row.protectsAgainstConnection = connection(['kept', 'policy reason'], ['moved', null])
+    row.detectsAtlasConnection = connection(['gone', null])
+    performQuery.mockResolvedValueOnce({ countermeasures: [row] })
+
+    await dt.updateCountermeasure({
+      countermeasureId: 'cm-1',
+      countermeasure: { ...CM, mitigations: undefined, actsOn: [act('protectsAgainst', 'ATTACK', 'kept'), act('detects', 'ATTACK', 'moved')] as any },
+    })
+
+    const input = performMutation.mock.calls[0][0].variables.input
+    expect(input.protectsAgainst).toEqual({ disconnect: [inWhere('moved')] })
+    expect(input.detects).toEqual({ connect: [inWhere('moved')] })
+    expect(input.detectsAtlas).toEqual({ disconnect: [inWhere('gone')] })
+    expect(input).not.toHaveProperty('mitigates')
+  })
+})

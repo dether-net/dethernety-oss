@@ -19,6 +19,9 @@ vi.mock('@dethernety/dt-core', () => ({
   DtAnalysis: class { findAnalyses = findAnalysesMock; findAnalysisClasses = findAnalysisClassesMock },
   DtMitreAttack: class {},
   DtMitreDefend: class {},
+  DtMitreAtlas: class {},
+  DtExportSplit: class {},
+  DtImportSplit: class {},
   DtModel: class { getModels = getModelsMock },
   DtModule: class { getModules = getModulesMock },
 }))

@@ -10,6 +10,9 @@ export type ClassCandidate = MatchClassesResult['matches'][number]['candidates']
 type ListClassesInput = Parameters<DtClass['listClasses']>[0]
 export type ListClassesResult = Awaited<ReturnType<DtClass['listClasses']>>
 
+/** The most one read of the catalogue returns. */
+const PAGE = 200
+
 const keyOf = (classLabel: string, componentType?: string): string =>
   `${classLabel}:${componentType ?? '_'}`
 
@@ -53,19 +56,35 @@ export const useClassSuggestionsStore = defineStore('classSuggestions', () => {
     }
   }
 
-  async function listClasses(input: ListClassesInput): Promise<void> {
+  /**
+   * Reads the whole catalogue of one kind of class, page by page. What was read before stays until the last page is in,
+   * and when a page fails. A later read of the same kind takes over from an earlier one.
+   */
+  const listReads = new Map<string, number>()
+  async function loadClasses(input: Pick<ListClassesInput, 'classLabel' | 'componentType'>): Promise<void> {
     const stateKey = keyOf(input.classLabel, input.componentType)
     const loadingKey = `list:${stateKey}`
+    const read = (listReads.get(stateKey) ?? 0) + 1
+    listReads.set(stateKey, read)
+    const isLatest = () => listReads.get(stateKey) === read
     isLoading.value[loadingKey] = true
     listError.value = ''
     try {
-      const result = await dtClass.listClasses(input)
-      listResults.value.set(stateKey, result)
+      const items = new Map<string, ListClassesResult['items'][number]>()
+      let offset = 0
+      let page: ListClassesResult
+      do {
+        page = await dtClass.listClasses({ ...input, offset, limit: PAGE })
+        if (!isLatest()) return
+        for (const item of page.items) items.set(item.classId, item)
+        offset += page.items.length
+      } while (page.items.length > 0 && offset < page.totalCount)
+      listResults.value.set(stateKey, { ...page, items: [...items.values()] })
     } catch (err) {
-      if (err instanceof CancelledError) return
+      if (err instanceof CancelledError || !isLatest()) return
       listError.value = handleApiError(err as Error, 'list classes')
     } finally {
-      isLoading.value[loadingKey] = false
+      if (isLatest()) isLoading.value[loadingKey] = false
     }
   }
 
@@ -77,6 +96,6 @@ export const useClassSuggestionsStore = defineStore('classSuggestions', () => {
     matchError: readonly(matchError),
     listError: readonly(listError),
     matchClasses,
-    listClasses,
+    loadClasses,
   }
 })

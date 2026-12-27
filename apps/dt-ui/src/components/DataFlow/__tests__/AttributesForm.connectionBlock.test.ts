@@ -11,6 +11,7 @@ import { connectionClass } from './connectionBlock'
  * their titles, the questions its rules ask, and its warnings where two answers contradict each other.
  */
 
+import { useAttributeCategories } from '@/composables/useAttributeCategories'
 import AttributesForm from '../AttributesForm.vue'
 
 const vuetify = createVuetify({ components })
@@ -25,72 +26,30 @@ afterEach(() => {
 })
 
 const form = async (attributesData: object) => {
-  const { template } = connectionClass()
+  const { schema, uischema } = connectionClass().template as { schema: object, uischema: any }
+  const { allCategories } = useAttributeCategories(schema, uischema, attributesData)
   wrapper = mount(AttributesForm, {
-    props: { itemId: 'F1', itemClass: connectionClass() as any, attributesData, schema: template.schema, uischema: template.uischema as any },
+    props: { attributesData, schema, uischema: allCategories.value[0].uischema },
     global: { plugins: [vuetify] },
     attachTo: document.body,
   })
-  await flushPromises()
-  await wrapper.findAll('.v-expansion-panel-title')[0].trigger('click')
   await flushPromises()
   return wrapper
 }
 const labels = (w: VueWrapper) => [...new Set(w.findAll('label').map(label => label.text()).filter(Boolean))]
 
-describe('a question asked for by its key', () => {
-  const ask = async (attributesData: object, key: string, shut = true) => {
-    const w = await form(attributesData)
-    if (shut) await w.findAll('.v-expansion-panel-title')[0].trigger('click')
-    await w.setProps({ question: { key } } as any)
-    await flushPromises()
-    return w
-  }
-  const open = (w: VueWrapper) => w.findAll('.v-expansion-panel').map(panel => panel.classes().includes('v-expansion-panel--active'))
-  const focusedLabel = () => document.activeElement?.closest('.v-input')?.querySelector('label')?.textContent
-  const ENCRYPTED = { encryption_in_transit: 'required', min_version: 'tls1_3' }
-
-  it('opens its category and takes focus, and says so', async () => {
-    const w = await ask(ENCRYPTED, 'min_version')
-    expect(open(w)).toEqual([true, false])
-    expect(focusedLabel()).toBe('Minimum version')
-    expect(w.emitted('question:opened')).toHaveLength(1)
-  })
-
-  it('leaves an open category open, and the others as they are', async () => {
-    const w = await ask({ ...ENCRYPTED, path_logged: true }, 'path_logged', false)
-    expect(open(w)).toEqual([true, true])
-  })
-
-  it('gives focus to the first question when it is not asked, or the form does not have it', async () => {
-    await ask({ encryption_in_transit: 'none' }, 'min_version')
-    expect(focusedLabel()).toBe('Encryption in transit')
-    wrapper?.unmount()
-    await ask({}, 'from_another_version')
-    expect(focusedLabel()).toBe('Encryption in transit')
-  })
-
-  it('changes no answer', async () => {
-    const w = await ask(ENCRYPTED, 'min_version')
-    expect(w.emitted('attributes:changed')).toBeUndefined()
-  })
-
-  it('waits for a form still loading', async () => {
-    const { template } = connectionClass()
-    wrapper = mount(AttributesForm, {
-      props: { itemId: 'F1', itemClass: connectionClass() as any, attributesData: ENCRYPTED, isLoading: true, question: { key: 'min_version' }, schema: template.schema, uischema: template.uischema as any },
-      global: { plugins: [vuetify] },
-      attachTo: document.body,
-    })
-    await flushPromises()
-    expect(wrapper.emitted('question:opened')).toBeUndefined()
-    await wrapper.setProps({ isLoading: false } as any)
-    await flushPromises()
-    expect(focusedLabel()).toBe('Minimum version')
-  })
-})
-
 describe('the connection block in the form', () => {
+  it('says an answer was changed, with the other answers kept, and nothing for only showing them', async () => {
+    const w = await form({ encryption_in_transit: 'required', min_version: 'tls1_2', path_logged: true })
+    expect(w.emitted('attributes:changed')).toBeUndefined()
+    const field = w.findAllComponents(components.VAutocomplete)[1]
+    field.vm.$emit('update:modelValue', 'tls1_3')
+    await flushPromises()
+    await vi.waitFor(() => expect(w.emitted('attributes:changed')?.at(-1)).toEqual([
+      { encryption_in_transit: 'required', min_version: 'tls1_3', path_logged: true },
+    ]))
+  })
+
   it('asks only the first question until it is answered with some encryption', async () => {
     expect(labels(await form({}))).toEqual(['Encryption in transit'])
   })
