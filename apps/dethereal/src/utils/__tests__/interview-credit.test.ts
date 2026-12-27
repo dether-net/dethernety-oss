@@ -101,6 +101,19 @@ describe('the credit of a recorded value', () => {
     // Without the class read, the table's rows as they are.
     expect([...conceptCredit(record({ values }), modules, () => secure).credited(cache)].sort()).toEqual(['monitoring', 'transit'])
   })
+
+  it('credits an answered "required" on a mail flow, and not where it accepts null or anonymous ciphers', () => {
+    const mail = { id: 'f-1', classData: { id: 'cls-mail', name: 'Mail Submission' } }
+    const named = new Map([['cls-mail', { id: 'm', name: 'dethernety-general' }]])
+    const templates = new Map([['cls-mail', {
+      fields: ['encryption_in_transit', 'min_version', 'cipher_policy'],
+      schema: { encryption_in_transit: { type: 'string', enum: ['none', 'optional', 'required', 'unknown'] } },
+    }]])
+    const credited = (now: Record<string, unknown>) =>
+      [...conceptCredit(record({ values: { 'f-1': { encryption_in_transit: recorded('required') } } }), named, () => now, templates).credited(mail)]
+    expect(credited({ encryption_in_transit: 'required' })).toEqual(['transit'])
+    expect(credited({ encryption_in_transit: 'required', cipher_policy: 'null_or_anonymous_accepted', min_version: 'tls1_2' })).toEqual([])
+  })
 })
 
 describe('C8, quality and coverage of a model the interview built', () => {

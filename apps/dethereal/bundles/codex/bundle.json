@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "codex",
   "version": "0.12.1",
-  "generatedFrom": "f684fe71a6be64516c2f5dd1ad7ff9e0151b1ef2e09cac6ae1fdc8d115af7348",
-  "contentHash": "36841451ed71f9d81aa5b108c16b656296fdf188f7cc9c13c8ee53b8918b929a",
+  "generatedFrom": "2169099e797cda83f16bc9d267198ba184edeab51a23ba24393ea0da3df28484",
+  "contentHash": "40c53f522e5703e9a4fb10b1d8b4aff8b2b16f6c8a0e95e1ffd7d0a538052ffb",
   "files": [
     {
       "path": "bundles/codex/.agents/plugins/marketplace.json",
@@ -275,7 +275,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/interview/interview.md",
-      "sha256": "ee639bf25c8abbcd35433fc6a56f6cf6486ba619c154b62d0421c02981492461"
+      "sha256": "ee931aa7b8027c7de8560ccfa829ca1c026e9156dc0959b1408909904742d249"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/interview/secret-files.md",

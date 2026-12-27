@@ -1275,6 +1275,16 @@ describe('the interview\'s checks', () => {
     expect(part5).toContain('A line handed to a role because the part is theirs ("hand them to the network team, they run the firewalls") hands that part\'s later lines to the same role: each goes as `handed:<role>` in the turn that would ask it, said back as handed on, never asked.')
   })
 
+  it('asks a mail flow\'s transit line of the senders, never of the receiving server', () => {
+    expect(part5).toContain('ask "Does every sender refuse to send without TLS?": a yes is `enum:required`')
+    // The receiver's published policy decides only for other organisations' mail: people submitting mail come from the
+    // internet too, and the plan puts every flow of one class on one line.
+    expect(part5).toContain('For a Mail Relay flow that brings in other organisations\' mail from the internet, ask instead "Does your domain publish MTA-STS in enforce mode, or DANE records signed with DNSSEC?": a yes is `enum:required`')
+    expect(part5).toContain('Never ask that of a Mail Submission flow, wherever its senders are.')
+    expect(part5).toContain('When one line names flows of both kinds, ask both questions, each for its own flows, with an entry for each.')
+    expect(part5).toContain('That the receiving server or its provider demands TLS never answers this line, said now or earlier, and is never offered as a provider\'s default.')
+  })
+
   it('asks nothing when the plan gives no checks, and counts nothing it could not count', () => {
     expect(part5).toContain('When the plan gives none, no check is asked, and those settings stay not assessed.')
     expect(part(6)).toContain('When `unchecked_risks` is `null`, leave the risks left unchecked out of the line, never "0", never "could not be counted": a person can do nothing with that.')
