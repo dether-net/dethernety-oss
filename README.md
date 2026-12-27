@@ -22,9 +22,9 @@ Draw your system, or let your coding agent draft it from your repository. Dether
 
 Rules compute the findings, not an AI: the same model and the same rules give the same result. The platform runs on your laptop, and keeps your models there.
 
-![A small shop in the editor. The customer browses a web app and sends orders to the Orders API, both inside the company network. The web app also calls the Orders API, which is the only component that talks to the orders database. The database has the gold outline of a crown jewel.](docs/assets/readme/model.webp)
+![The editor with a model named OrderDesk: customers on the internet, a cloud network with a Kubernetes cluster, and three vendors. The Orders API is selected. Its data flows and the components at their other ends are bright, and the other components and flows are dimmed. Below, the settings window lists its exposures, such as server-side request forgery and broken access control, with their ATT&CK techniques. At the right is the palette of elements to draw with.](docs/assets/readme/editor.webp)
 
-In this small shop, every route from the customer to the orders database passes through the Orders API. Dethernety finds that for you, and lists what is exposed on the way.
+OrderDesk, a small online shop, in the editor. Select its Orders API, and you see what connects to it and how it is exposed, with the ATT&CK techniques that exploit it.
 
 ## Ask your model
 
@@ -35,7 +35,7 @@ A diagram shows what you drew. A Dethernety model is a graph, so you can ask it 
 - [If this one falls, what else is within reach?](docs/user/threat-report/REACHABILITY.md#blast-radius)
 - [Which of the techniques I am exposed to have no control?](docs/user/threat-report/UNDERSTANDING_COVERAGE.md)
 
-The **Threat Report**, which comes with the platform, answers all four. This is its answer to the second one, for the shop above:
+The **Threat Report**, which comes with the platform, answers all four. This is its answer to the second one, for a small shop:
 
 ![The Threat Report's routes from Customer to Orders DB. "Every modeled route passes through: Orders API." Two flow routes are found: one of 2 hops through the Orders API, and one of 3 hops through the web app and the Orders API. Red dots mark critical findings along the way.](docs/assets/readme/routes.webp)
 
