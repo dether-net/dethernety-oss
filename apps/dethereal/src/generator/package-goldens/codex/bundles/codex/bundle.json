@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "codex",
   "version": "<VERSION>",
-  "generatedFrom": "2169099e797cda83f16bc9d267198ba184edeab51a23ba24393ea0da3df28484",
-  "contentHash": "6cf0ce27cdb2c838b217281a7f25c049abb9eefca4c044fd9d7abcc6fead6110",
+  "generatedFrom": "efb542559430af41f8fb33c9f34abf7558a1c17ccd6e9c603a3882f650622448",
+  "contentHash": "fca421ad8928683e95f3c642ce23f92641d1855383b937e78985436c73e66017",
   "files": [
     {
       "path": "bundles/codex/.agents/plugins/marketplace.json",
@@ -375,7 +375,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/threat-model/guided-publish.md",
-      "sha256": "b6887ef724c6c261f3000061dc0db3125254b3a1fa020330a708a09801132b61"
+      "sha256": "6b540beaa517b92334000f5d836082fe3cf2b6c93ae2c4d074495896e5006307"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/threat-model/guided-review-quick.md",
@@ -415,11 +415,11 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/triage/triage-evidence.md",
-      "sha256": "e5b5fa37682cf27d3ab6648f16642ffa71fbce78a50fe962035d9248e1668d2d"
+      "sha256": "d8be9303e4fb17cc4bb4fd393409418d47615631873ad2f78ed2154ee0d9c78d"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/triage/triage-review.md",
-      "sha256": "260432def22bde4ede211eb3fa56075f637d865ea5474d22ccf7ca8f6e337508"
+      "sha256": "e3c51201837512183fab75234947265febb37eeca9781669365e052b36ab45d0"
     },
     {
       "path": "bundles/codex/plugins/dethereal/skills/triage/triage-stale.md",

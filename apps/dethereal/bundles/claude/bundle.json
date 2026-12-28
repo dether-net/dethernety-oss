@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "claude",
   "version": "0.12.1",
-  "generatedFrom": "2169099e797cda83f16bc9d267198ba184edeab51a23ba24393ea0da3df28484",
-  "contentHash": "dbc0eff841bd33f36fc970deef9f62706367b9e54ddf4e80bd1a6e0ffc7cb791",
+  "generatedFrom": "efb542559430af41f8fb33c9f34abf7558a1c17ccd6e9c603a3882f650622448",
+  "contentHash": "a5ac378bbc2ab106c753ea24bb3eb7b4876b4dd30f2b2479560420e4a20867b0",
   "files": [
     {
       "path": ".claude-plugin/plugin.json",
@@ -335,7 +335,7 @@
     },
     {
       "path": "bundles/claude/skills/threat-model/guided-publish.md",
-      "sha256": "244e8eb4c62ce9be1bcf9fb8facef569df701356100c327c751efebc46aae4cd"
+      "sha256": "32170e486de42e9384078f5b51abc5b4e321c602e56fe241d9b0c788fd248181"
     },
     {
       "path": "bundles/claude/skills/threat-model/guided-review-quick.md",
@@ -375,11 +375,11 @@
     },
     {
       "path": "bundles/claude/skills/triage/triage-evidence.md",
-      "sha256": "d1a836bf9476eff4753c104217dcdeb0c3d5422765ccd1b7f00c8791b088d538"
+      "sha256": "49fab59821ee7d5bf24cacfdb5c5a04bd03b1ad25a402ace5021b97a75b3559c"
     },
     {
       "path": "bundles/claude/skills/triage/triage-review.md",
-      "sha256": "e353a83c38640aadc04d08d14d0aa5284398548f2a57e2fb9ef9d8d3370f37f2"
+      "sha256": "84559468195f5c09361a570943e63d16281dcb741dd1901cc322ca415ac90458"
     },
     {
       "path": "bundles/claude/skills/triage/triage-stale.md",

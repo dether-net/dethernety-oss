@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "harness": "opencode",
   "version": "0.12.1",
-  "generatedFrom": "2169099e797cda83f16bc9d267198ba184edeab51a23ba24393ea0da3df28484",
-  "contentHash": "9c2d75b31195fb717f944e9ad129f7391d1eb76415fc2ab0189bc561032be067",
+  "generatedFrom": "efb542559430af41f8fb33c9f34abf7558a1c17ccd6e9c603a3882f650622448",
+  "contentHash": "c99c01ca2b450c2c6868ef19c1aaa974ed7aeeb2952b3a25ad0a308573da1cfe",
   "files": [
     {
       "path": "bundles/opencode/agents/dethereal-enrichment-applier.md",
@@ -411,7 +411,7 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-threat-model/guided-publish.md",
-      "sha256": "e6b2b7c88e5828c85e96cd90b554d2104e047789e0fd5191e9afc917fd28697c"
+      "sha256": "e5c11f8cef396ad109884f39e58b723038c111e116171b215302ccad0ba09a81"
     },
     {
       "path": "bundles/opencode/skills/dethereal-threat-model/guided-review-quick.md",
@@ -451,11 +451,11 @@
     },
     {
       "path": "bundles/opencode/skills/dethereal-triage/triage-evidence.md",
-      "sha256": "2a7d35f0a7c14021eb0a9f62048fea143070b9f1152f4cade2aacbe74da4fa1e"
+      "sha256": "5c6e364e3c3de64752056753a169fe99b464ce131b6430fb910e36f1693ff50b"
     },
     {
       "path": "bundles/opencode/skills/dethereal-triage/triage-review.md",
-      "sha256": "30e51327afffa0982ae297d9f96977c74d9c46453c238f0ac35969ac82ce8e1e"
+      "sha256": "8888695d93bac068fa61a528b7c5cece1cf9a38864e80ddf19c84917da7dc21b"
     },
     {
       "path": "bundles/opencode/skills/dethereal-triage/triage-stale.md",

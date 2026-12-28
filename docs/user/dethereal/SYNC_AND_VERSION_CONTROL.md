@@ -126,7 +126,7 @@ The first push only writes the new ids back, so the files keep these values as t
 
 Push before you pull again.
 
-**A file that names a class is not kept this way.** When your files give an element a class and the platform's element has none, its values are not kept: the class may have been removed in the editor, with **Remove class**.
+**A file that names a class is not kept this way.** When your files give an element a class and the platform's element has none, its values are not kept: the class may have been removed in the editor, with **Remove** beside the class.
 
 ### Pushing a Quick Model
 
