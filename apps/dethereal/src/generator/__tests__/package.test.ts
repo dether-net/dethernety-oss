@@ -1902,7 +1902,7 @@ describe('enrichment and classification quality: what they write', () => {
       return statSync(p).isDirectory() ? walk(p, name) : n === name ? [p] : []
     })
     const USER_ONLY = 'Linking an existing countermeasure is an update with exposure_ids, and update, like delete, works only on a USER countermeasure: the tool refuses a SYSTEM one'
-    const COPY = 'tell the operator to supersede it into an editable copy in the platform (Customize as an editable copy), then link the copy.'
+    const COPY = 'tell the operator to supersede it into an editable copy in the platform (Customize), then link the copy.'
     for (const harness of GOLDEN_HARNESSES) {
       const files = walk(path.join(PACKAGE_GOLDENS, harness), 'guided-publish.md')
       expect(files.length, harness).toBeGreaterThan(0)

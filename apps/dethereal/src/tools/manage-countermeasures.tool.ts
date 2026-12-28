@@ -85,7 +85,7 @@ export function systemCountermeasureRefusal(countermeasureId: string, name?: str
   return `Countermeasure ${which} is derived from its control's class policy (createdBy SYSTEM). ` +
     'The platform rewrites it from that policy on every save of the control, so an update here would be undone. ' +
     'To change it, supersede it into a USER copy (in the platform, the countermeasure\'s ' +
-    '"Customize as an editable copy" action), then update the copy with this tool.'
+    '"Customize" action), then update the copy with this tool.'
 }
 
 /** Why a delete of a SYSTEM countermeasure is refused, and what to do instead. */
@@ -94,7 +94,7 @@ export function systemCountermeasureDeleteRefusal(countermeasureId: string, name
   return `Countermeasure ${which} is derived from its control's class policy (createdBy SYSTEM). ` +
     'The platform re-creates it from that policy on the next save of the control, so a delete here would be undone. ' +
     'To remove it, change the control\'s attribute answers so its policy no longer derives it, or supersede it into a ' +
-    'USER copy (in the platform, the countermeasure\'s "Customize as an editable copy" action) and change that copy.'
+    'USER copy (in the platform, the countermeasure\'s "Customize" action) and change that copy.'
 }
 
 export class ManageCountermeasuresTool extends ClientDependentTool<ManageCountermeasuresInput, unknown> {

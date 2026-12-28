@@ -79,6 +79,22 @@ questions can now show help from the classes at both ends of the flow.
 3. Check the answers about patches, versions and published container ports against the new texts.
 4. Decide on the new and renamed findings, and review the flagged decisions. Then run the hidden-edge review again.
 
+### Fixed
+
+These fixes are in version 0.12.1 of the Dethereal plugin:
+
+- **Dethereal: the secret guard checks PowerShell commands.** On Claude Code, a PowerShell command that printed a secret
+  file was never checked. Commands are now judged by the names in their text; the guide lists what this misses.
+- **Dethereal: the secret guard checks what a container command mounts.** A secret file, a sign-in, or a folder above
+  a sign-in is refused as a mount on a docker, podman or nerdctl command line. A project folder may still be mounted and
+  is not searched, and mounts written in a compose file are not checked.
+- **Dethereal: only a mail flow's senders decide that TLS is required.** Saying that a mail or file server takes
+  connections "only over TLS" no longer answers *required* on the mail and file share flows into it. For mail, the
+  interview asks about the senders instead. A *required* that an earlier version filled in this way is cleared.
+- **Dethereal: a way out of a half-finished supersede.** Triage told you to mark the original as superseded on the
+  platform, which offers no such choice. It now says to check the original and, if it is still live, to delete the copy
+  and run triage again.
+
 ## [0.22.0] - 2026-12-22
 
 **Before you upgrade: this release deletes findings, with the decisions people recorded on them.** The

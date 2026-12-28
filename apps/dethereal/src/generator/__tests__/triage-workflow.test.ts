@@ -445,6 +445,10 @@ describe('findings about stored data', () => {
     expect(review.indexOf("error_code: 'held_copy_left'")).toBeLessThan(review.indexOf('any other partial without a kind'))
     expect(review).toContain('any other partial without a kind, with the copy\'s clone_id: show its error, then')
     expect(review).toContain('If the finding is about stored data, the platform refuses SUPERSEDED: delete the copy instead and decide the original with another kind.')
+    // The platform UI cannot mark an original SUPERSEDED: a half-finished supersede is checked, then its copy deleted.
+    expect(review).toContain('If it is live, delete the copy there, then run triage again')
+    expect(review).not.toContain('dispose it as SUPERSEDED')
+    expect(evidence).toContain('since deleting it cannot be undone, delete it, then run triage again. The platform UI has no way to mark the original SUPERSEDED by hand: never tell the operator to do so.')
     // The orphan probe's recovery for such a member deletes the copy.
     expect(evidence).toContain('When the member\'s evidence has held_data: true, the recovery is instead: delete the copy, then decide the original with another kind; the platform refuses SUPERSEDED on such a finding.')
   })

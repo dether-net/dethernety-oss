@@ -231,7 +231,7 @@ describe('ManageCountermeasuresTool.execute — a SYSTEM countermeasure is not u
       expect(result.error).toContain('"Inventory" (cm-sys)')
       expect(result.error).toContain('createdBy SYSTEM')
       expect(result.error).toContain('supersede it into a USER copy')
-      expect(result.error).toContain('"Customize as an editable copy"')
+      expect(result.error).toContain('"Customize"')
       expect(mockUpdateCountermeasure).not.toHaveBeenCalled()
     })
   }
@@ -414,7 +414,7 @@ describe('ManageCountermeasuresTool — a SYSTEM countermeasure is not deleted',
     expect(res.error).toContain('createdBy SYSTEM')
     expect(res.error).toContain('re-creates it')
     expect(res.error).toContain('attribute answers')
-    expect(res.error).toContain('"Customize as an editable copy"')
+    expect(res.error).toContain('"Customize"')
     expect(mockDeleteCountermeasure).not.toHaveBeenCalled()
   })
 
