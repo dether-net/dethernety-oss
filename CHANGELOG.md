@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-28
+
 **Before you upgrade: this release deletes findings, with the decisions people recorded on them.** The rules of
 `dethernety-general` have changed (see *Changed*). When the platform evaluates your elements again after the upgrade, it
 deletes each finding that no longer applies or has a new name. A finding with a new name starts without a decision.
@@ -19,12 +21,136 @@ decisions on findings, such as *Risk accepted*:
 
 The saved report is not enough: a new run after the upgrade replaces it, without these decisions.
 
+**Before you upgrade: issues are not carried over.** Issues have a new format. The ones you have now are not converted:
+they stay in the database, but neither the **Issues** page nor the API shows them any more. There is no export for
+issues. To keep what is in them, do this **on the version you run now**:
+
+1. Open the **Issues** page and set **Issue Status** to **All Issues**. The page starts with the open ones only.
+2. Open each issue you still need, and copy what is on its **General**, **Attributes**, **Associated Elements** and
+   **Comments** tabs. With many issues, an API client can read them with the `issues` query.
+3. After the upgrade, create the issues you still need again.
+
+The old issues are not deleted by themselves. See *Operators* for how to remove them.
+
 `dethernety-general` 3.0.0 asks about the encryption of mail and file share connections on the data flow, and says more
 exactly what counts as an answer. `dethernety-hidden-edges` 0.4.0 follows these changes. In the editor, a data flow's
 questions can now show help from the classes at both ends of the flow.
 
+Issues are rebuilt: a new **Issues** page, one dialog to raise an issue from the place you found the problem, reasons
+for closing, links that show how the linked thing stands now, and a log with notes. The Home, Browser and Modules pages
+and the editor's dialogs have one common look. Exposures and countermeasures can be linked to MITRE ATLAS techniques,
+and a countermeasure of your own can say what it does to each technique. See *Added*, *Changed* and *Fixed*.
+
+**Upgrading:** from 0.14.0, 0.15.0, 0.16.0, 0.17.0, 0.18.0, 0.19.0, 0.19.2, 0.20.0, 0.21.0 or 0.22.0, `./byodt upgrade`
+does it (see the operator guide's Operations, *Upgrade with `./byodt upgrade`*). A deployment whose upgrade to 0.19.1
+stopped drops that upgrade first, as 0.19.2's *Operators* note says. A 0.13.0 or 0.12.x deployment upgrades once with
+this release's installer, naming the deployment's folder (see Operations, *Upgrading from 0.13.0* and *Upgrading from
+0.12.x*):
+
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://github.com/dether-net/dethernety-oss/releases/download/v0.23.0/get-byodt.sh \
+  | sh -s -- --upgrade --dir /path/to/your/deployment
+```
+
+A deployment that skips releases reads the notes at the head of each skipped release in this changelog, so 0.21.0 to
+0.23.0 also reads 0.22.0's. The deployment's compose files and settings do not change in this release. The upgrade moves
+`dethernety-general` to 3.0.0 and `dethernety-hidden-edges` to 0.4.0; it adds no module. After it, follow *What to do
+after the upgrade* under *Changed*.
+
+**Module authors:** `@dethernety/dt-module` is 0.23.0. A module whose manifest declares `compatibility.dtModule` must
+move it to `^0.23.0` to be packaged against it: a caret on a 0.x version pins the minor, so `scripts/package-module.js`
+refuses `^0.22.0`. The host API stays 2, so a module frontend built for 0.22.0 still loads. One that works with issues
+can need an edit, because these are gone or different:
+
+- The optional method `getSyncedIssueAttributes` is gone from `DTModule`. The platform no longer calls it.
+- `stores.issueStore` is gone from the host context, and so are the shared components `IssueDialog` and `IssueSelector`.
+  Open the platform's dialog with `openFindingIssueSelector` instead.
+- `openFindingIssueSelector` now answers `{ created: true }`, `{ linked: true }` or `null`. `{ copied }` is gone. The
+  dialog tells the user the outcome itself, so a message of your own would be a second one. `elementId` is now optional,
+  and the new optional `suggestedClass: { category, fields? }` says which issue class the dialog starts with.
+- An issue class no longer needs a `severity` or `status` field of its own: every issue has both.
+- dt-core: `DtIssues` replaces `DtIssue`, and the types `Issue` and `IssueElement` are gone. On `MitreAttackTechnique`,
+  `parentTechniques` is now `parentTechnique`. On `MitreDefendTechnique`, `parentTechnique` is now a list.
+- If your policy or query names a `dethernety-general` finding or attribute, check it against 3.0.0: some are gone or
+  renamed.
+
+**Operators:** after the upgrade, the first start evaluates the models again in the background, so findings change for
+some time after the platform answers. Four more things to know:
+
+- **Issues from before the upgrade stay in the database** until someone with the `admin` role removes them. To remove
+  all of them, call the mutation `sweepOrphans`; there is no button for it. By default it only counts; with
+  `dryRun: false` it deletes, and there is no undo. It also removes other leftovers whose owner is gone. If you already
+  run it on a schedule with `dryRun: false`, its first run after the upgrade deletes the old issues.
+- **Deleting a retired issue class deletes its old issues too.** If you have issues of *Architecture anti-pattern* or
+  *Threat Vector*, these classes are listed after the upgrade on the **Modules** page, under **Operations**,
+  **Orphaned classes**. Deleting one there also deletes its issues, with no undo. This needs the `admin` role too,
+  and is refused for a class with more than 1000 issues.
+- **Who has the `admin` role.** Without sign-in, everyone has this role. With your own identity provider, a user has it
+  when the token's `roles` or `cognito:groups` claim contains `admin`. A BYODt deployment connected to the cloud gives
+  it to nobody yet, so there the old issues stay in the database, hidden.
+- **`ISSUE_SYNC_TIMEOUT_MS` is gone.** If you set it, you can remove it.
+
+**API callers:** the generated `Issue` type is gone, with its queries and mutations (`issues`, `createIssues`,
+`updateIssues`, `deleteIssues` and the rest), and so are `addElementsToIssue`, `removeElementFromIssue` and the types
+`IssueElement` and `AddElementsToIssueResult`. The field `issues` is gone from `Model`, `Component`, `DataFlow`,
+`SecurityBoundary`, `Data`, `Control`, `Exposure`, `Countermeasure`, `Analysis` and `IssueClass`. A query that names one
+of these is refused. In their place:
+
+| To | Use |
+|----|-----|
+| List issues, all or one model's | `issueList(modelId)` |
+| Read one issue with its log | `issueDetail(id)` |
+| Create, edit or delete an issue | `issueCreate`, `issueUpdate`, `issueDelete` |
+| Set the status, or close as duplicates | `issueSetStatus`, `issueCloseAsDuplicates` |
+| Link and unlink | `issueLink`, `issueUnlink` |
+| See what an id would link to | `issueLinkTargets(ids)` |
+| Write notes | `issueAddNote`, `issueUpdateNote`, `issueDeleteNote` |
+
+`issueUpdate`, `issueSetStatus` and `issueDelete` take the revision you read as `expectedRev`, and
+`issueCloseAsDuplicates` takes one for each issue it closes. They answer `false` when a revision is stale or an issue to
+change does not exist. When the issue that stays does not exist, `issueCloseAsDuplicates` is refused with
+`ISSUE_DUPLICATE_INVALID`. Three existing mutations behave differently:
+
+- `deleteModel` also deletes the issues that belong to no other model. `issueModelDeleteCount(modelId)` says how many.
+- `setInstantiationAttributes` refuses an issue. Use `issueUpdate`.
+- `sweepOrphans` also removes issues from before this release (see *Operators*).
+
 ### Added
 
+- **A new Issues page.** It lists the issues of all models, starting with the unfinished ones, the most severe first.
+  Search with plain words; filter by status, model, class, severity and owner, or to overdue issues and those with **No
+  live exposure**; and group by severity, model or class. **Issue counts**, a panel beside the table, shows how the
+  issues spread. A row opens into the whole issue, with its links and its log. The page lists up to 2000 issues. See the
+  user guide, *Issue Management Guide*.
+- **Issues have a severity, an owner, a due date and an external link,** whatever their class. A person judges the
+  severity; an exposure's score is shown for reference and never sets it.
+- **Four statuses, and a reason for closing.** An issue is open, in progress, on hold or closed. It is closed as
+  **Fixed**, **Won't do**, which asks why, or **Duplicate**. Closing an issue changes no exposure and no risk.
+- **Links that show how things stand.** An issue can link to exposures, risks, components, data flows, boundaries, data
+  items and models, and through the API also to controls, countermeasures and analyses. Each link shows the current
+  state, such as an exposure's disposition. When the linked thing is deleted, the link keeps its name and reads *Gone*,
+  which does not mean fixed.
+- **A log on every issue.** It records who changed what and when. You can add notes, and edit or delete your own.
+- **A change does not overwrite somebody else's.** When an issue changed after you opened it, the dialog offers
+  **Reload** and keeps what you typed.
+- **Close as duplicates.** Tick 2 to 51 issues and choose the one that stays. It gains the links of the others, which
+  are closed and keep their links, log and other fields. There is no undo.
+- **MITRE ATLAS techniques on exposures.** The dialog of your own exposure has a tab for ATLAS techniques, for attacks
+  on AI systems, beside the one for ATT&CK.
+- **A countermeasure of your own can say what it acts on.** Link it to ATT&CK and ATLAS techniques, and choose what it
+  does to each: mitigates, protects against, isolates, detects, deceives, evicts, restores or responds to. It can also
+  name ATLAS mitigations. The coverage in the Threat Report counts the first four, on ATT&CK techniques only. See the
+  user guide, *Working with Security Controls*, *Choosing what it does to a technique*.
+- **ATT&CK, ATLAS and D3FEND entries open in one dialog,** with the description, the related entries and a link to the
+  public page. An ATLAS technique used to open the public site only.
+- **GraphQL: the issue service.** Four queries and ten mutations read and write issues (see *API callers*). Refusals
+  carry the codes `ISSUE_INPUT_INVALID`, `ISSUE_CLASS_NOT_FOUND`, `ISSUE_TARGET_NOT_FOUND` and
+  `ISSUE_DUPLICATE_INVALID`. See the architecture docs, *Issue Service*.
+- **dt-core: `DtIssues`, and the techniques a countermeasure acts on.** `DtIssues` is the client of the issue service.
+  `getCountermeasure` and `getCountermeasuresFromControl` take `withActs` and then fill `Countermeasure.actsOn`; the
+  create and update calls write it. `getMitreAtlasTechnique` and `getMitreAtlasMitigation` read one ATLAS entry.
+- **Font licence texts.** The platform and operator console images now include the licence texts of the fonts they ship,
+  and the deployment's `NOTICE` lists them.
 - **`dethernety-general`: three data flow classes,** *File Share Access*, *Mail Submission* and *Mail Relay*. They ask
   how the connection is protected, as most other flows do. Use *Mail Submission* where the sender signs in to the mail
   server, and *Mail Relay* where one server hands mail to the next without signing in.
@@ -70,6 +196,46 @@ questions can now show help from the classes at both ends of the flow.
 - **`dethernety-hidden-edges`: some paths are new, and some are no longer proposed.** The module reads the three new
   flow classes and follows the corrected links. For mail and file shares, a credential capture now mostly needs a drawn
   flow. A hidden edge you accepted stays in the model as a flow.
+- **Raising an issue: one dialog, and nothing is saved before Create.** **Add issue** is on an exposure, an element, a
+  question's guide, a data item, a model and a risk. Create a new issue there, or choose **Add to existing**. This
+  replaces the clipboard, which held one thing at a time. The issue links to the one thing you started from; before, an
+  exposure's element and model were linked too.
+- **Closing as duplicates replaces merging.** A merge made a new issue, without the attributes of the old ones.
+- **The Issues page has no query language any more.** The search box takes plain words.
+- **Deleting a model deletes the issues that belong to no other model.** The dialog says how many before you confirm.
+  Issues used to stay behind. Deleting an element, an exposure or a risk deletes no issue.
+- **`dethernety-general`: five issue classes in place of six.**
+  - *Vulnerability*, *Missing Security Control* and *Configuration Error* stay, with changed fields.
+  - *Design Flaw* takes the place of *Architecture anti-pattern*, and *Other* is now *General*, with no fields of its
+    own.
+  - *Threat Vector* is gone. Record a threat as a risk.
+- **The Browser shows Folders, Models and Controls in three sections.** One **New** menu creates or imports. The buttons
+  to edit, move and delete a folder are beside its path. Each tile has a line of facts, such as a model's unfinished
+  issues and open risks. The dialog that deletes a folder says that its models and controls move to **Home**.
+- **The Modules page lists the modules that have settings first,** and only those open, to a form with **Reset** and
+  **Save**. For administrators, **Operations** shows one part at a time, with counts.
+- **One font everywhere.** The app now ships its font, JetBrains Mono. Before, it named the font without shipping it, so
+  the text looked different from one computer to the next.
+- **The editor's dialogs work alike.** The dialogs for elements, data items, findings, models, controls and folders have
+  labelled buttons in the same places. **Save** is disabled while there is nothing to save. Closing with unsaved changes
+  asks whether to keep editing, discard them or save them; the **Model** and folder dialogs used to close without
+  asking.
+- **The link from an element to a model can be removed.** On the **General** tab, choose **Remove** under the model.
+- **Attributes: a summary first.** The **Attributes** tab lists the categories of questions, with your answers and how
+  many are open. A click opens the questions in a dialog, with the categories on the left and the **Guide** on the
+  right.
+- **Reviewing findings.** The expanded view of an element's exposures can list only the pending ones. A control's
+  countermeasures now have the same view, and **Affirm**, **Dispose** and **Customize** moved there from the rows. The
+  **In place** badge is grey, no longer green.
+- **Choosing works the same way everywhere.** Classes, MITRE entries, approved channels, models and controls are chosen
+  in a dialog with a search, filters and the details beside the list. It replaces the side drawers, and the folder tree
+  for models and controls: these are now in one list from all folders.
+- **The Zoning overview is a table you save.** Set zones, roles and approved channels there, or one zone on many
+  boundaries, and click **Save**. Before, only zones could be changed there, and each change was stored at once.
+  **Not set**, which was called *unclassified*, lists the boundaries that have no zone of their own and inherit none. On
+  the **Zoning** tab, **Business function** offers the names already used on other boundaries.
+- **Import says where the model goes, and offers to open it.** The dialog names the folder, stays open while the import
+  runs, and offers **Open model** at the end. On the Home page, closing the dialog no longer opens the model.
 
 **What to do after the upgrade:**
 
@@ -80,6 +246,21 @@ questions can now show help from the classes at both ends of the flow.
 4. Decide on the new and renamed findings, and review the flagged decisions. Then run the hidden-edge review again.
 
 ### Fixed
+
+- **Import reads a model folder of the Dethereal plugin.** A compressed plugin folder was refused. Compress the folder
+  itself, so that the scope of the model comes along. When a file in an archive cannot be read, the message names it.
+- **An import that failed in part says so.** The dialog showed only the errors, although the model was there, and a
+  second **Import** made another copy. It now says that the model is there, and lists what is missing.
+- **Failures on the Home, Browser and Modules pages are no longer silent.** In 0.22.0, nothing was shown when:
+  - the server refused to create, save or delete a model;
+  - a folder could not be created, changed, moved or deleted;
+  - the folders could not be read: the page looked empty. It now offers to try again;
+  - a module did not load again after a reset.
+- **A failed move of a model is no longer treated as done.** In the Browser, the model's dialog closed as if the model
+  had been moved. It now stays open, with a message.
+- **The left menu stays in a narrow window.** Once it was closed there, nothing opened it again.
+- **Deleting a retired class deletes only what was counted.** An element or issue given the class at that same moment
+  was deleted too, without being counted. The delete is now refused, with a request to try again.
 
 These fixes are in version 0.12.1 of the Dethereal plugin:
 
@@ -6288,6 +6469,7 @@ greenfield ID rebinding, and append-only audit log (#104).
 - GraphQL API with real-time subscriptions
 - OIDC/JWT authentication support
 
+[0.23.0]: https://github.com/dether-net/dethernety-oss/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/dether-net/dethernety-oss/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/dether-net/dethernety-oss/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/dether-net/dethernety-oss/compare/v0.19.2...v0.20.0
