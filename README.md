@@ -67,7 +67,7 @@ Not ready to install? [Watch the demo](https://www.youtube.com/watch?v=0k337GVo1
 You need Linux, macOS or WSL, Docker with the Compose plugin or Podman 4.1+ with a Compose provider, and Node.js 18+ for the installer. On Docker Desktop or a Podman machine, give the virtual machine more than 4 GB of memory.
 
 ```bash
-npx @dether.net/byodt@0.22.0
+npx @dether.net/byodt@0.23.0
 ```
 
 Answer the questions, and say `y` to **Start the stack now?**. The first install downloads a few GB: allow 30 minutes to an hour, most of it unattended. Then open **<http://127.0.0.1:3000>**; the first time, it can take a few minutes to answer. There is no sign-in, and only your own machine can reach it.
@@ -83,7 +83,7 @@ bundle, checks its SHA-256 and, when cosign is installed, its signature, unpacks
 inside WSL).
 
 ```bash
-VERSION=0.22.0
+VERSION=0.23.0
 curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/dether-net/dethernety-oss/releases/download/v${VERSION}/get-byodt.sh" | sh
 ```
 
@@ -110,11 +110,11 @@ Options such as `--dir` go after `sh -s --`; see
 <details>
 <summary><strong>By hand: the release tarball</strong></summary>
 
-Download `byodt-0.22.0.tar.gz` from the release, extract it somewhere durable — the
+Download `byodt-0.23.0.tar.gz` from the release, extract it somewhere durable — the
 directory becomes the deployment — and start the stack:
 
 ```bash
-VERSION=0.22.0
+VERSION=0.23.0
 curl -fsSLO "https://github.com/dether-net/dethernety-oss/releases/download/v${VERSION}/byodt-${VERSION}.tar.gz"
 tar xzf "byodt-${VERSION}.tar.gz"
 cd "byodt-${VERSION}"
