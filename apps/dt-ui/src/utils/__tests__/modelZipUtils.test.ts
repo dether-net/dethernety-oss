@@ -69,6 +69,96 @@ describe('modelZipUtils', () => {
 
       expect(() => zipToSplitModel(incompleteZip)).toThrow('Missing required file')
     })
+
+    // A model folder as the Dethereal plugin writes it, compressed by hand.
+    const pluginFolder = (over: Record<string, string> = {}, folder = '') => {
+      const files: Record<string, string> = {
+        'manifest.json': JSON.stringify(minimalModel.manifest),
+        'structure.json': JSON.stringify(minimalModel.structure),
+        'dataflows.json': JSON.stringify({ dataFlows: minimalModel.dataFlows }),
+        'data-items.json': JSON.stringify({ dataItems: minimalModel.dataItems }),
+        'attributes/components/c-1.json': JSON.stringify(minimalModel.attributes.components['c-1']),
+        '.dethereal/state.json': '{}',
+        ...over,
+      }
+      return Object.fromEntries(Object.entries(files).map(([name, text]) => [folder + name, strToU8(text)]))
+    }
+
+    it('reads the lists of a model folder the Dethereal plugin wrote', () => {
+      expect(zipToSplitModel(zipSync(pluginFolder()))).toEqual(minimalModel)
+    })
+
+    it('reads a compressed folder, with the extra files macOS adds', () => {
+      const zip = zipSync({
+        ...pluginFolder({}, 'my shop/'),
+        '__MACOSX/my shop/._manifest.json': strToU8('not json'),
+        '__MACOSX/._my shop': strToU8('not json'),
+        'my shop/attributes/components/._c-1.json': strToU8('not json'),
+      })
+      expect(zipToSplitModel(zip)).toEqual(minimalModel)
+    })
+
+    it('takes the scope from where the plugin keeps it, without the plugin\'s own keys', () => {
+      const scope = { depth: 'deep', compliance_drivers: ['PCI DSS'], exclusions: ['Payroll'] }
+      const saved = JSON.stringify({ ...scope, crown_jewels: ['c-1'] })
+      const zip = zipSync(pluginFolder({ '.dethereal/scope.json': saved }, 'shop/'))
+      expect(zipToSplitModel(zip).manifest.model.scope).toEqual(scope)
+    })
+
+    it('keeps the scope of an exported model', () => {
+      const model = { ...minimalModel.manifest.model, scope: { depth: 'deep' } }
+      const zip = splitModelToZip({ ...minimalModel, manifest: { ...minimalModel.manifest, model } })
+      expect(zipToSplitModel(zip).manifest.model.scope).toEqual({ depth: 'deep' })
+    })
+
+    it('refuses an attribute file in the older format, whose values it would lose', () => {
+      const old = JSON.stringify({ componentId: 'c-1', name: 'App', authentication: 'none' })
+      const zip = zipSync(pluginFolder({ 'attributes/components/c-1.json': old }))
+      expect(() => zipToSplitModel(zip)).toThrow('attributes/components/c-1.json is in an older format')
+    })
+
+    it('reads an archive with Windows path separators', () => {
+      const files = Object.entries(pluginFolder({}, 'shop/')).map(([name, data]) => [name.replaceAll('/', '\\'), data])
+      expect(zipToSplitModel(zipSync(Object.fromEntries(files)))).toEqual(minimalModel)
+    })
+
+    it('counts a stored file by its size in the archive, not by the size it declares', () => {
+      const name = 'manifest.json'
+      const zip = zipSync({ [name]: strToU8(' '.repeat(5000)) }, { level: 0 })
+      // The central directory entry: 46 bytes, then the name. Its declared size is at byte 24.
+      const entry = zip.length - 22 - name.length - 46
+      const view = new DataView(zip.buffer, zip.byteOffset)
+      expect(view.getUint32(entry + 24, true)).toBe(5000)
+      view.setUint32(entry + 24, 0, true)
+      const limits = { maxCompressedBytes: 1e9, maxEntries: 10, maxEntryBytes: 10, maxTotalBytes: 10 }
+      expect(() => zipToSplitModel(zip, limits)).toThrow(/is too large/)
+    })
+
+    it('refuses a ZIP with two model folders', () => {
+      const zip = zipSync({ ...pluginFolder({}, 'one/'), ...pluginFolder({}, 'two/') })
+      expect(() => zipToSplitModel(zip)).toThrow('more than one model')
+    })
+
+    it('counts the files of a compressed folder against the size limit', () => {
+      const limits = { maxCompressedBytes: 1e9, maxEntries: 1e6, maxEntryBytes: 1e9, maxTotalBytes: 1 }
+      expect(() => zipToSplitModel(zipSync(pluginFolder({}, 'shop/')), limits)).toThrow(/total uncompressed size/)
+    })
+
+    it.each([
+      ['dataflows.json', '{"flows": []}', 'dataflows.json does not hold a list of data flows.'],
+      ['data-items.json', '{}', 'data-items.json does not hold a list of data items.'],
+      ['manifest.json', 'null', 'manifest.json is empty.'],
+      ['dataflows.json', '[{', 'dataflows.json is not valid JSON.'],
+      ['attributes/components/c-1.json', '{', 'attributes/components/c-1.json is not valid JSON.'],
+    ])('names the file that is wrong: %s with %s', (name, text, message) => {
+      expect(() => zipToSplitModel(zipSync(pluginFolder({ [name]: text })))).toThrow(message)
+    })
+
+    it('does not pollute Object.prototype from a compressed folder', () => {
+      const zip = zipSync(pluginFolder({ 'attributes/components/__proto__.json': '{"polluted":true}' }, 'shop/'))
+      expect(Object.keys(zipToSplitModel(zip).attributes.components!)).toEqual(['c-1'])
+      expect('polluted' in {}).toBe(false)
+    })
   })
 
   describe('empty attributes', () => {

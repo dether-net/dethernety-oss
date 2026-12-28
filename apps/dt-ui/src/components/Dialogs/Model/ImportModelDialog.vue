@@ -203,7 +203,7 @@
                 @click="triggerFileInput"
               >{{ importedFile ? 'Choose another' : 'Choose file' }}</v-btn>
               <span v-if="importedFile" class="import-file text-body-medium text-truncate" :title="importedFile.name">{{ importedFile.name }}</span>
-              <span v-else class="import-faint text-body-medium">A model exported as a .zip archive</span>
+              <span v-else class="import-faint text-body-medium">A model or model folder as a .zip</span>
             </div>
             <input
               ref="fileInput"
