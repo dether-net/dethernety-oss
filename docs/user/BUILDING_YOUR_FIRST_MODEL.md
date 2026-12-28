@@ -412,7 +412,7 @@ This is the same split-file format the [Dethereal plugin](dethereal/README.md) f
 ### Import a model
 
 1. In the Browser, open the folder to import into. Click **New** and choose **Import model**. The title of the dialog names the folder.
-2. Click **Choose file** and choose a `.zip` archive.
+2. Click **Choose file** and choose a `.zip` archive: an exported model, or a model folder of the Dethereal plugin that you compressed yourself. Compress the folder, not the files in it, so that the scope of the model comes along. An archive holds one model.
 3. Check the **Model name** field. It is filled in with the model's name from the archive. If the folder already holds a model with that name, the field suggests the next free one, such as *`<name> (2)`* or *`<name> (3)`*, and a hint under the field says why. Only models in the same folder count. If the folder's models can't be listed, the field keeps the archive's name, and the hint says the name couldn't be checked. You can type a different name, but the field can't be empty.
 4. Click **Import**. A progress bar steps through the eight stages of the import, and the dialog stays open until it finishes.
 5. When the dialog says that the model is now in the folder, click **Open model** to open it in the editor, or **Close** to stay in the Browser.
