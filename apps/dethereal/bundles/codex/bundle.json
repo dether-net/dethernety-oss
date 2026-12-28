@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "harness": "codex",
-  "version": "0.12.1",
+  "version": "0.12.2",
   "generatedFrom": "efb542559430af41f8fb33c9f34abf7558a1c17ccd6e9c603a3882f650622448",
   "contentHash": "fca421ad8928683e95f3c642ce23f92641d1855383b937e78985436c73e66017",
   "files": [
@@ -51,7 +51,7 @@
     },
     {
       "path": "bundles/codex/plugins/dethereal/.codex-plugin/plugin.json",
-      "sha256": "14de24d2c66ac2fd65b62caa538fac4925e8438968c8beb53b7651e2b61ee1fa"
+      "sha256": "22d6a8ef20c25cc184b6fb999323c15d7d1ed9b5643bdff53b09546e7ca35cca"
     },
     {
       "path": "bundles/codex/plugins/dethereal/bin/hook-deadlines.json",
