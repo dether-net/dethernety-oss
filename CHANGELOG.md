@@ -95,6 +95,8 @@ These fixes are in version 0.12.1 of the Dethereal plugin:
   platform, which offers no such choice. It now says to check the original and, if it is still live, to delete the copy
   and run triage again.
 
+Version 0.12.2 of the plugin only updates libraries that are built into it.
+
 ## [0.22.0] - 2026-12-22
 
 **Before you upgrade: this release deletes findings, with the decisions people recorded on them.** The
