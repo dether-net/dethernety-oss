@@ -821,10 +821,13 @@ Available Classes:
 ├── Authentication Tokens
 ├── Business Records
 ├── Customer & Personal Data
+├── Local Account Credential
 ├── Security Logs
 ├── System Configuration
+├── Token-Signing Key
 ├── User Credentials
-└── User Input
+├── User Input
+└── Web Application Validation Key
 ```
 
 Search, browse, and confirmation work the same as for every other element — see [How an Element Gets Its Class](#how-an-element-gets-its-class). If none of the available classes describes your data, the class you need has to come from a module: see [Understanding Modules](UNDERSTANDING_MODULES.md).

@@ -164,6 +164,11 @@
         "type": "boolean",
         "title": "Provider Security Monitoring Enabled",
         "description": "Whether the provider's security advisories, release notes, and breach/dark-web signals are continuously monitored (CIS 15.6 continuous monitoring). Secure value is true; when false, provider incidents and known-vulnerable integration code go unnoticed."
+      },
+      "controls_organisation_dns": {
+        "type": "boolean",
+        "title": "Controls the Organisation's DNS",
+        "description": "True when this service is the registrar of the organisation's public domains, a reseller or registry where the organisation has an account for them, or their hosted DNS provider. An account with such a service can change the name servers or the records of these domains. False only when the domain's owner confirms that there is no such account with this service, and neither the registrar nor the name servers belong to it for any public domain. This says what the service does. True is not a weakness, and the answer raises no finding by itself."
       }
     },
     "required": [
@@ -192,7 +197,8 @@
       "graceful_degradation_enabled",
       "third_party_interaction_logging_enabled",
       "secrets_masked_in_logs",
-      "provider_security_monitoring_enabled"
+      "provider_security_monitoring_enabled",
+      "controls_organisation_dns"
     ]
   },
   "uiSchema": {
@@ -372,13 +378,17 @@
               },
               {
                 "type": "Control",
-                "scope": "#/properties/installed_integrations_reviewed_approved"
+                "scope": "#/properties/controls_organisation_dns"
               }
             ]
           },
           {
             "type": "HorizontalLayout",
             "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/installed_integrations_reviewed_approved"
+              },
               {
                 "type": "Control",
                 "scope": "#/properties/provider_security_monitoring_enabled"

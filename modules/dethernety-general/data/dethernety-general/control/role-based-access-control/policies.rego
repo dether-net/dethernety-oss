@@ -366,16 +366,6 @@ _periodic_access_recertification_with_centralized_authority_def := {
             }
         }
     ],
-    "protects_against": [
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1078",
-            "attributes": {
-                "justification": "Valid Accounts \u2014 bounded-cadence recertification revokes access that outlives its need, shrinking the standing-access foothold."
-            }
-        }
-    ],
     "attack_vector": "NETWORK"
 }
 

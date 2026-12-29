@@ -29,7 +29,8 @@
       "graceful_degradation_enabled": false,
       "third_party_interaction_logging_enabled": false,
       "secrets_masked_in_logs": false,
-      "provider_security_monitoring_enabled": false
+      "provider_security_monitoring_enabled": false,
+      "controls_organisation_dns": false
     },
     "expectedExposures": [
       "Stolen or over-scoped API credential abuse",
@@ -71,7 +72,8 @@
       "graceful_degradation_enabled": true,
       "third_party_interaction_logging_enabled": true,
       "secrets_masked_in_logs": true,
-      "provider_security_monitoring_enabled": true
+      "provider_security_monitoring_enabled": true,
+      "controls_organisation_dns": true
     },
     "expectedExposures": []
   },
@@ -105,7 +107,8 @@
       "graceful_degradation_enabled": true,
       "third_party_interaction_logging_enabled": true,
       "secrets_masked_in_logs": true,
-      "provider_security_monitoring_enabled": true
+      "provider_security_monitoring_enabled": true,
+      "controls_organisation_dns": true
     },
     "expectedExposures": [
       "Over-broad outbound token scope",

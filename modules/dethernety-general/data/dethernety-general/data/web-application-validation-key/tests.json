@@ -1,0 +1,42 @@
+[
+  {
+    "name": "All Insecure",
+    "description": "All attributes set to insecure values — maximum exposures should fire",
+    "input": {
+      "key_exposure_status": "not_rotated_after_exposure",
+      "unique_to_this_deployment": false
+    },
+    "expectedExposures": [
+      "Validation key copied from a public source or reused in another deployment",
+      "Validation key not rotated after a suspected exposure"
+    ]
+  },
+  {
+    "name": "All Secure",
+    "description": "All attributes set to secure values — no exposures should fire",
+    "input": {
+      "key_exposure_status": "no_known_exposure",
+      "unique_to_this_deployment": true
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Mixed Typical",
+    "description": "Typical deployment: secure booleans, weak enum choices",
+    "input": {
+      "key_exposure_status": "not_rotated_after_exposure",
+      "unique_to_this_deployment": true
+    },
+    "expectedExposures": [
+      "Validation key not rotated after a suspected exposure"
+    ]
+  },
+  {
+    "name": "Minimal Input",
+    "description": "Empty input — tests default value handling",
+    "input": {},
+    "expectedExposures": [
+      "Validation key copied from a public source or reused in another deployment"
+    ]
+  }
+]

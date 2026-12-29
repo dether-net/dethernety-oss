@@ -1,0 +1,45 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "unpatched_known_rce_cve": {
+        "type": "boolean",
+        "title": "Unpatched Remote Code Execution Flaw",
+        "description": "True (insecure) when a published flaw lets a caller without valid credentials run code on the backup service, and the running version doesn't have the fix. Example: CVE-2024-40711 in the version 12 builds of Veeam Backup & Replication before 12.2.0.334. The management server and its separate web consoles all count: one with such a flaw means true. Flaws that work together count as one: a sign-in bypass plus a flaw that then runs code means true, such as CVE-2021-27877 with CVE-2021-27878 in Backup Exec before 21.2. A flaw that only bypasses the sign-in counts only in such a chain. Sort a flaw by what the advisory says it gives directly: code execution counts here, the stored credentials in \"Unpatched Credential Disclosure Flaw\". True also when the version is out of the vendor's support, and such a flaw is published for it without a fix for that version. A flaw that is fixed on the running version doesn't count, also on an unsupported version. False when every such published flaw is fixed, and all the versions are supported. If a version is out of support and no such flaw is known for it, leave the question open, because vendors often don't assess old versions. Any published flaw counts, not only one that is known to be exploited, so a new flaw can change the answer."
+      },
+      "unpatched_credential_disclosure_cve": {
+        "type": "boolean",
+        "title": "Unpatched Credential Disclosure Flaw",
+        "description": "True (insecure) when a published flaw lets a caller without valid credentials obtain the credentials that the backup service stores, and the running version doesn't have the fix. Example: CVE-2023-27532 in Veeam Backup & Replication, which is fixed in 12.0.0.1420 P20230223 and in 11.0.1.1261 P20230227. Every older version has it. The management server and its separate web consoles all count: one with such a flaw means true. Flaws that work together count as one: a sign-in bypass plus a flaw that then discloses the stored credentials means true. A flaw that only bypasses the sign-in counts only in such a chain. Sort a flaw by what the advisory says it gives directly: the stored credentials counts here, code execution in \"Unpatched Remote Code Execution Flaw\". True also when the version is out of the vendor's support, and such a flaw is published for it without a fix for that version. A flaw that is fixed on the running version doesn't count, also on an unsupported version. False when every such published flaw is fixed, and all the versions are supported. If a version is out of support and no such flaw is known for it, leave the question open, because vendors often don't assess old versions. Any published flaw counts, not only one that is known to be exploited, so a new flaw can change the answer."
+      }
+    },
+    "required": [
+      "unpatched_known_rce_cve",
+      "unpatched_credential_disclosure_cve"
+    ]
+  },
+  "uiSchema": {
+    "type": "Categorization",
+    "elements": [
+      {
+        "type": "Category",
+        "label": "Supply Chain Integrity",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/unpatched_credential_disclosure_cve"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/unpatched_known_rce_cve"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

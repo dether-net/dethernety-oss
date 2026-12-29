@@ -1,0 +1,98 @@
+[
+  {
+    "option_name": "unpatched_known_rce_cve",
+    "option_description": "Whether a published flaw, or a chain of them, lets a caller without valid credentials run code on the backup service, and is not fixed on the running version.",
+    "security_impact": "The exposure \"Unauthenticated code execution on the backup service\" fires when \"Unpatched Remote Code Execution Flaw\" is true. While this question is unanswered, it doesn't fire.",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Veeam Backup & Replication: read the build and the patch level in the Veeam PowerShell module on the backup server. If the command doesn't exist in your version, read them in the console, in the main menu under Help > About.",
+        "command": "Get-VBRBackupServerInfo | Select-Object Build, PatchLevel",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The build and the patch level. For CVE-2024-40711, any version 12 build before 12.2.0.334: set true. This is one flaw only: before you set false, compare the build with all of Veeam's security advisories, as in the last step. An error or no output: the build was not read, so this step gives no answer.",
+        "source": "Veeam PowerShell Reference: Get-VBRBackupServerInfo; Veeam KB4649"
+      },
+      {
+        "type": "gui",
+        "instruction": "Commvault: read the installed release of the CommServe, the web servers and the Command Center.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Command Center > Manage > Servers > Version column",
+        "expected_output": "One version per server. Compare each one with the resolved releases in Commvault's security advisories. The release number alone may not show an additional update that a fix needs: open the server's list of additional updates too. The last step says how to answer. A server without a version was not read: don't set false.",
+        "source": "Commvault 11.40: View the MediaAgent Version; Commvault Security Advisories"
+      },
+      {
+        "type": "gui",
+        "instruction": "Backup Exec: read the version in the console.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Backup Exec button > Help and Documentation > About Backup Exec",
+        "expected_output": "The version, for example Version 20.3 Rev. 1188. A version before 21.2 has CVE-2021-27877 and CVE-2021-27878, which together let a caller without valid credentials run commands: set true. For a later version, compare it with the vendor's security advisories. The last step says how to answer. If you can't read the version, this step gives no answer.",
+        "source": "Backup Exec article 100034012; CVE records CVE-2021-27877 and CVE-2021-27878"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Any product: ask the owner for the version of the backup server and of every separate web console, such as Veeam Backup Enterprise Manager. Then look up each version in the vendor's security advisories and support lifecycle.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Count a flaw only if the advisory says that it gives code execution directly, to a caller without valid credentials. Flaws that work together count as one: a sign-in bypass counts only with a flaw that then runs code. Such a flaw or chain is not fixed on one of the versions: set true, also when that version is out of support and gets no fix. Every such flaw is fixed, and all the versions are supported: set false. A version is out of support, and no unfixed flaw of this kind is known for it: leave the question open. A flaw that needs an account doesn't count. If you can't tell a version or a fix, leave the question open, unless another flaw already means true.",
+        "source": "Vendor security advisories and support lifecycle pages"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "false",
+      "true"
+    ]
+  },
+  {
+    "option_name": "unpatched_credential_disclosure_cve",
+    "option_description": "Whether a published flaw, or a chain of them, gives the stored credentials to a caller without valid credentials, and is not fixed on the running version.",
+    "security_impact": "The exposure \"Unauthenticated disclosure of stored credentials from the backup service\" fires when \"Unpatched Credential Disclosure Flaw\" is true. While this question is unanswered, it doesn't fire.",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Veeam Backup & Replication: read the build and the patch level in the Veeam PowerShell module on the backup server. If the command doesn't exist in your version, read them in the console, in the main menu under Help > About.",
+        "command": "Get-VBRBackupServerInfo | Select-Object Build, PatchLevel",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The build and the patch level. CVE-2023-27532 is fixed in 12.0.0.1420 P20230223, in 11.0.1.1261 P20230227 and in every later version. One of these two builds with an older patch level or none, or any older version: set true. This is one flaw only: before you set false, compare the build with all of Veeam's security advisories, as in the last step. An error or no output: the build was not read, so this step gives no answer.",
+        "source": "Veeam PowerShell Reference: Get-VBRBackupServerInfo; Veeam KB4424"
+      },
+      {
+        "type": "gui",
+        "instruction": "Commvault: read the installed release of the CommServe, the web servers and the Command Center.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Command Center > Manage > Servers > Version column",
+        "expected_output": "One version per server. Compare each one with the resolved releases in Commvault's security advisories. The release number alone may not show an additional update that a fix needs: open the server's list of additional updates too. The last step says how to answer. A server without a version was not read: don't set false.",
+        "source": "Commvault 11.40: View the MediaAgent Version; Commvault Security Advisories"
+      },
+      {
+        "type": "gui",
+        "instruction": "Backup Exec: read the version in the console.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Backup Exec button > Help and Documentation > About Backup Exec",
+        "expected_output": "The version, for example Version 20.3 Rev. 1188. Compare it with the vendor's security advisories. The last step says how to answer. If you can't read the version, this step gives no answer.",
+        "source": "Backup Exec article 100034012"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Any product: ask the owner for the version of the backup server and of every separate web console, such as Veeam Backup Enterprise Manager. Then look up each version in the vendor's security advisories and support lifecycle.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Count a flaw only if the advisory says that it gives the stored credentials directly, to a caller without valid credentials. Flaws that work together count as one: a sign-in bypass counts only with a flaw that then discloses the stored credentials. Such a flaw or chain is not fixed on one of the versions: set true, also when that version is out of support and gets no fix. Every such flaw is fixed, and all the versions are supported: set false. A version is out of support, and no unfixed flaw of this kind is known for it: leave the question open. A flaw that needs an account doesn't count. If you can't tell a version or a fix, leave the question open, unless another flaw already means true.",
+        "source": "Vendor security advisories and support lifecycle pages"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "false",
+      "true"
+    ]
+  }
+]

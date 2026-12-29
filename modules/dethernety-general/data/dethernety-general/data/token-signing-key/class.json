@@ -1,0 +1,9 @@
+{
+  "id": "e168ee7d-48de-4fb3-9a2f-a3bd56984980",
+  "name": "Token-Signing Key",
+  "classType": "data",
+  "type": "data",
+  "description": "The private key or secret with which an identity provider or token service signs SAML assertions, ID tokens or access tokens. Examples: an AD FS token-signing certificate, an OpenID Connect signing key, a Keycloak realm key. Every service that trusts the issuer accepts what this key signs, so whoever has it can make valid tokens for any user. Draw it on the issuer and on every store that keeps a copy: a key service, a backup, an exported certificate file. If a key service or HSM signs without giving out the key, answer \"Encryption at rest\" for that copy with \"Secret manager\". Not here: the tokens themselves, which are Authentication Tokens, and other passwords and keys, which are User Credentials.",
+  "category": "Access Credentials",
+  "status": "reviewed"
+}

@@ -207,6 +207,14 @@ _no_mfa_bypass_fail_closed_legacy_auth_blocked_exclusions_minimized_def := {
             "attributes": {
                 "justification": "ATT&CK Mitigation\u2192Technique relation: M1032/M1047 mitigate Modify Authentication Process: MFA. Fail-closed config defeats fail-open exploitation, blocked legacy auth closes the MFA-skip path, and minimized audited CA exclusions deny the conditional-access carve-out bypass."
             }
+        },
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1078",
+            "attributes": {
+                "justification": "Where MFA is required, an adversary who has a valid password can't use it alone through the common ways around the second factor: legacy protocols are blocked, sign-in doesn't fall back to the password when the MFA service fails, and exclusions are kept to a minimum. Accounts that are still left out are not covered."
+            }
         }
     ],
     "protects_against": [

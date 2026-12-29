@@ -3,12 +3,12 @@
   "name": "dethernety-general",
   "displayName": "Dethernety General",
   "description": "General, technology agnostic classes for everyday threat modeling. It contains general networking, computing and storage classes, external entities, data flows and controls for services that are typical for both could or on-premises deployments.",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "tags": [
     "studio"
   ],
   "exportedAt": "2026-06-08T20:48:48.519Z",
   "exportedFrom": "studio",
-  "classCount": 87,
-  "contentHash": "sha256:9a83ade3f84092b6a9688b50da6ed7de815671077dbd8f6e4a58818388c84660"
+  "classCount": 91,
+  "contentHash": "sha256:c0ed85648d702fc6d9786d69fd25bfa7d0fb712b81123a1a05e0f89907673194"
 }

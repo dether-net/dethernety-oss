@@ -223,6 +223,11 @@
         "type": "boolean",
         "title": "Artifact Supply-Chain Signed Provenance Verified",
         "description": "Attests that deployed artifacts/images are obtained from official sources over secure (TLS) links and their signatures/provenance (SLSA in-toto / cosign / signed packages) are verified against a pinned identity before deployment. Insecure (false) when artifacts are pulled unsigned/unverified, permitting malicious substitution (A06:2021, SLSA v1.0)."
+      },
+      "unpatched_known_rce_cve": {
+        "type": "boolean",
+        "title": "Unpatched Remote Code Execution Flaw",
+        "description": "True (insecure) when a published flaw that lets a caller without valid credentials run code is not fixed on the running version. The flaw can be in the application itself or in the platform it runs on. What is installed and updated separately from the application's own code counts here, such as SharePoint Server, Tomcat or WebLogic. What is built into the application as a dependency, a web framework such as Struts or Spring included, belongs in \"Known-Vulnerable Dependencies Present\". A flaw in an application server can make both answers true, and one patch closes both. A flaw that runs code only together with an authentication bypass counts too. False when every such published flaw is fixed on the running version. A version out of support that the advisory doesn't name isn't shown to be fixed: leave the question open, unless a known flaw already means true. Any published flaw counts, not only one that is known to be exploited."
       }
     },
     "required": [
@@ -263,7 +268,8 @@
       "hardened_baseline_documented",
       "dependency_vulnerability_scanning_enabled",
       "known_vulnerable_dependencies_present",
-      "artifact_supply_chain_signed_provenance_verified"
+      "artifact_supply_chain_signed_provenance_verified",
+      "unpatched_known_rce_cve"
     ]
   },
   "uiSchema": {
@@ -498,6 +504,10 @@
           {
             "type": "HorizontalLayout",
             "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/unpatched_known_rce_cve"
+              },
               {
                 "type": "Control",
                 "scope": "#/properties/artifact_supply_chain_signed_provenance_verified"

@@ -1,0 +1,9 @@
+{
+  "id": "e3d8e5dc-4f51-4245-9938-b1efd34e137d",
+  "name": "Backup Server",
+  "classType": "component",
+  "type": "PROCESS",
+  "description": "A backup and replication server, also called a backup management server or media server. It runs backup jobs against the hosts it protects, stores the credentials it uses on them, and controls the backup repositories. Examples: Veeam Backup & Replication, Commvault, NetBackup, Backup Exec, Acronis Cyber Protect. Whoever controls it can reach the hosts it protects, read their data from the backups and delete the backups. Not here: the storage that holds the backup files, and a cloud provider's managed backup vault. Draw the credentials it stores as a data item on it.",
+  "category": "Infrastructure Services",
+  "status": "reviewed"
+}

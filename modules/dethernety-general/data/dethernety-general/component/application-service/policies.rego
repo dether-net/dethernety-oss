@@ -417,3 +417,31 @@ security_misconfiguration_verbose_errors_debug_defaults_unpatched_components[_se
 exposures contains _security_misconfiguration_verbose_errors_debug_defaults_unpatched_components_def if {
     count(security_misconfiguration_verbose_errors_debug_defaults_unpatched_components) > 0
 }
+
+_application_or_platform_rce_unpatched_known_cve_def := {
+    "name": "Application or platform RCE (unpatched known CVE)",
+    "description": "The application, or the platform it runs on, has a published flaw that lets a caller without valid credentials run code, and the running version doesn't have the fix. Anyone who can reach the application can take over the process, the data it handles and the secrets it holds. The attacks on SharePoint Server in July 2025 (CVE-2025-53770) used such a flaw.",
+    "type": "misconfiguration",
+    "category": "",
+    "criticality": "critical",
+    "score": 9.8,
+    "exploited_by": [
+        {
+            "label": "MitreAttackTechnique",
+            "property": "attack_id",
+            "value": "T1190",
+            "attributes": {
+                "justification": "An adversary can exploit the unpatched flaw in the application or its platform over the network and run code without credentials."
+            }
+        }
+    ],
+    "attack_vector": "NETWORK"
+}
+
+application_or_platform_rce_unpatched_known_cve[_application_or_platform_rce_unpatched_known_cve_def] if {
+    input.unpatched_known_rce_cve == true
+}
+
+exposures contains _application_or_platform_rce_unpatched_known_cve_def if {
+    count(application_or_platform_rce_unpatched_known_cve) > 0
+}

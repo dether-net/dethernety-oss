@@ -1,0 +1,38 @@
+[
+  {
+    "name": "All Insecure",
+    "description": "All attributes set to insecure values — maximum exposures should fire",
+    "input": {
+      "unpatched_known_rce_cve": true,
+      "unpatched_credential_disclosure_cve": true
+    },
+    "expectedExposures": [
+      "Unauthenticated disclosure of stored credentials from the backup service",
+      "Unauthenticated code execution on the backup service"
+    ]
+  },
+  {
+    "name": "All Secure",
+    "description": "All attributes set to secure values — no exposures should fire",
+    "input": {
+      "unpatched_known_rce_cve": false,
+      "unpatched_credential_disclosure_cve": false
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Mixed Typical",
+    "description": "Typical deployment: secure booleans, weak enum choices",
+    "input": {
+      "unpatched_known_rce_cve": false,
+      "unpatched_credential_disclosure_cve": false
+    },
+    "expectedExposures": []
+  },
+  {
+    "name": "Minimal Input",
+    "description": "Empty input — tests default value handling",
+    "input": {},
+    "expectedExposures": []
+  }
+]

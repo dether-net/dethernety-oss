@@ -1,0 +1,35 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "retired_key_removed_from_published_keys": {
+        "type": "boolean",
+        "title": "Retired Key Removed from Published Keys",
+        "description": "True (secure) when the issuer no longer publishes any retired key beyond the overlap, in its key set or its federation metadata. A retired key is one that the issuer no longer signs with. The overlap lasts until the last token that the key signed has expired, or at most as long as the product's documentation advises (Keycloak: up to two months). True also when no key has been retired yet. A new key that is published before its first use is fine. False when a retired key is still published after the overlap. There is no overlap for a key that was replaced because it leaked or may have leaked: if it is still published, the answer is false. A shared signing secret is never published: answer true when no service accepts the old secret after the overlap, and false when one still does. The question doesn't cover a service that keeps its own copy of an old certificate."
+      }
+    },
+    "required": [
+      "retired_key_removed_from_published_keys"
+    ]
+  },
+  "uiSchema": {
+    "type": "Categorization",
+    "elements": [
+      {
+        "type": "Category",
+        "label": "Authentication & Access",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/retired_key_removed_from_published_keys"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
