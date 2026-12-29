@@ -1002,7 +1002,7 @@ Result of runIdentityMigration. Counts are 'planned' if dryRun=true, 'applied' o
 
 ### RebindConflictDetail
 
-Per-class strict-mode rebind conflict detail. Surfaces the diff between the module's declared id at last install and the DB-resident id, so an operator can pick a resolution direction in `ConflictResolutionDialog`.
+Per-class strict-mode rebind conflict detail. Surfaces the diff between the module's declared id at last install and the DB-resident id, so an operator can pick the classes to update to the module's id in `ConflictResolutionDialog`.
 
 | Field | Type | Description |
 |-------|------|-------------|

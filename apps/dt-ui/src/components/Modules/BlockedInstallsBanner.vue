@@ -26,14 +26,11 @@
     variant="tonal"
   >
     <p class="font-weight-medium mb-1">
-      {{ blockedModules.length }}
-      {{ blockedModules.length === 1 ? 'module has' : 'modules have' }}
-      blocked installs
-      ({{ totalBlockedClasses }} class{{ totalBlockedClasses === 1 ? '' : 'es' }} conflicting)
+      {{ totalBlockedClasses }} {{ totalBlockedClasses === 1 ? 'class has' : 'classes have' }} another id in the
+      database than in {{ blockedModules.length === 1 ? 'the module' : `${blockedModules.length} modules` }}
     </p>
     <p class="text-body-medium mb-2">
-      Modules with strict-mode rebind conflicts cannot complete install until the
-      operator aligns the class id.
+      When the module was installed, such a class was left as it was. Review the ids to update it.
     </p>
     <div class="d-flex flex-wrap ga-2">
       <v-btn

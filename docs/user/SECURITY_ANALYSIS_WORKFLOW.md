@@ -67,7 +67,9 @@ Each row shows a **phase**, not a raw status, and the row's single primary butto
 
 **Done, not "idle".** A finished analysis reads **Done** and offers **View results**; a never-run one reads **Ready**. The overflow menu (⋮) holds the rest: **Re-run** once a run is Done or Failed, and **Delete**, which asks first and is hidden while a run is in flight (Working or Paused).
 
-**Progress and questions are module capabilities.** Clicking **View progress** opens the **Analysis Flow** dialog, which lists the messages the running module streams back, newest first — for an AI module that is its reasoning trail; for a module that streams nothing, it says *Waiting for analysis responses...*. If a module pauses a run to ask you something, the row goes to **Paused** and a question dialog is offered; answering it resumes the run.
+**Progress and questions are module capabilities.** Clicking **View progress** opens a dialog named after the analysis. It says how the run stands and lists the messages the running module streams back, newest first — for an AI module that is its reasoning trail; for a module that streams nothing, it says *No messages yet*. You can close it at any time: the run goes on.
+
+If a module pauses a run to ask you something, the row goes to **Paused**. Click **Answer**: the same dialog shows the question above the messages. Choose or type your answer and click **Send answer**, and the run goes on. With **Answer later** the run stays paused. Some modules ask in a workspace of their own; **Answer** then takes you there. If a run fails while the dialog is open, it shows the reason and offers **Retry**.
 
 Neither surface does anything for the OSS **Threat Report** analysis, which runs to completion without streaming messages or asking questions.
 

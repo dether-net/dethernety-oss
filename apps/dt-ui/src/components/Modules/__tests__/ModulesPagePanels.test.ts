@@ -125,9 +125,9 @@ describe('OrphanedClassesPanel', () => {
 })
 
 describe('BlockedInstallsBanner', () => {
-  it('names each blocked module and hands it on for review', async () => {
+  it('counts the classes with two ids, and hands each module on for review', async () => {
     const w = mount(BlockedInstallsBanner, { props: { modules } })
-    expect(w.text().replace(/\s+/g, ' ')).toContain('1 module has blocked installs (2 classes conflicting)')
+    expect(w.text().replace(/\s+/g, ' ')).toContain('2 classes have another id in the database than in the module')
     await w.find('v-btn').trigger('click')
     expect(w.emitted('review-conflicts')).toEqual([[modules[0]]])
   })
