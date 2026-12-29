@@ -122,14 +122,6 @@ _least_privilege_entitlement_with_periodic_recertification_def := {
             "attributes": {
                 "justification": "Account Manipulation \u2014 least-privilege scoping limits what privileges an identity can hold, and periodic recertification reviews and removes added/unjustified entitlements, countering privilege accumulation used to maintain or escalate access."
             }
-        },
-        {
-            "label": "MitreAttackTechnique",
-            "property": "attack_id",
-            "value": "T1078",
-            "attributes": {
-                "justification": "Valid Accounts \u2014 recertification shrinks the pool of over-privileged standing access an abused valid account can leverage, and least privilege bounds the impact of any single compromised identity."
-            }
         }
     ],
     "attack_vector": "NETWORK"

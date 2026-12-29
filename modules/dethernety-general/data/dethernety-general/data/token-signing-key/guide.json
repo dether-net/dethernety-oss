@@ -1,0 +1,77 @@
+[
+  {
+    "option_name": "retired_key_removed_from_published_keys",
+    "option_description": "Whether the issuer no longer publishes any retired key beyond the overlap of the rotation.",
+    "security_impact": "The exposure \"Retired signing key still trusted\" fires when \"Retired Key Removed from Published Keys\" is false or unanswered.",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "OpenID Connect issuer: read the address of its key set from the discovery document. The address is printed in quotes.",
+        "command": "curl -sS -- 'https://<issuer>/.well-known/openid-configuration' | jq -r '.jwks_uri | strings | select(test(\"\\\\Ahttps://[A-Za-z0-9._~:/?&=%+-]+\\\\z\")) | @sh'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The address of the key set, in quotes. The next step reads it. No output: the address is missing or unusual. Don't paste such an address into the next step. Ask the issuer's owner. An error: not read. Check the issuer's address.",
+        "source": "OpenID Connect Discovery 1.0"
+      },
+      {
+        "type": "command",
+        "instruction": "List the IDs of the published keys. In place of <jwks_uri>, paste the address with its quotes, exactly as the first step printed it. Then ask the issuer's owner which key signs now, when it took over, and how long tokens are valid.",
+        "command": "curl -sS -- <jwks_uri> | jq -r '.keys[] | [.kid, .use, .alg] | @json'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "One line per key: its ID, its use and its algorithm. Entries with the use enc are for encryption and don't count. The key in use and a key prepared for the next rotation are fine. A retired key is fine until the last token it signed has expired, or at most as long as the product's documentation advises. Only these: set true. A retired key after that: set false. A key that was replaced because it leaked or may have leaked has no overlap: if it is still published, set false. If nobody can say what a key is for or when it was retired, leave the question open. No output or an error: not read. If a provider runs the issuer, use the step for providers instead: such an issuer can publish several valid keys at all times.",
+        "source": "OpenID Connect Core 1.0, rotation of signing keys"
+      },
+      {
+        "type": "command",
+        "instruction": "AD FS: list the token-signing certificates. In a farm, run the command on the primary federation server. Then ask the owner when the certificate in use took over, and how long tokens are valid.",
+        "command": "Get-AdfsCertificate -CertificateType Token-Signing | Select-Object IsPrimary, Thumbprint, @{n='NotBefore';e={$_.Certificate.NotBefore}}, @{n='NotAfter';e={$_.Certificate.NotAfter}}",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The certificate with IsPrimary True signs now. A newer one is the next certificate and is fine. An older one is fine until the last token it signed has expired, or at most as long as the product's documentation advises. Only these: set true. An older certificate that is still listed after that: set false. AD FS can keep it in the list until somebody removes it. A key that was replaced because it leaked or may have leaked has no overlap: if it is still published, set false. An older certificate is listed, and nobody knows when the current one took over: leave the question open. No output or an error: not read.",
+        "source": "Microsoft Learn: Obtain and configure token signing and token decryption certificates for AD FS; Emergency rotation of the AD FS certificates"
+      },
+      {
+        "type": "gui",
+        "instruction": "Keycloak: read the keys of the realm, their use, their state and the priority of their providers. Use the filter to show the passive keys too. Don't open a provider's private key. Then ask the owner when the key in use took over, and how long tokens are valid.",
+        "command": null,
+        "file_path": null,
+        "navigation": "Admin console > the realm > Realm settings > Keys",
+        "expected_output": "Only keys with the use SIG and a public key count. For each algorithm, the active key with the highest priority signs. The other active and passive ones no longer sign, but Keycloak still publishes them. Disabled keys are not published. No other key, or only a new one for the next rotation: set true. A retired key is fine until the last token it signed has expired, or for at most two months, as Keycloak's guide advises: set true. A retired key that is still active or passive after that: set false. The question \"Signing Key Rotation Enabled\" on Identity Provider accepts a passive key, but this one doesn't after the overlap. A key that was replaced because it leaked or may have leaked has no overlap: if it is still published, set false. An older key is listed, and nobody knows when the current one took over: leave the question open. If you can't open the page, or can't tell which key signs, leave it open too.",
+        "source": "Keycloak Server Administration Guide: Configuring realm keys"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "An issuer that a provider runs, such as Microsoft Entra ID, Okta or Auth0: ask the owner who rotates the keys, and whether somebody has to remove or revoke the old key by hand. In Auth0, look under Dashboard > Settings > Signing Keys. In Okta, a custom authorization server can be set to manual rotation. In Entra ID, each SAML application has its own signing certificate, which your administrators renew.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The provider rotates all the keys and removes the old ones: set true. If your organisation has to remove or revoke the old key: it is fine until the last token it signed has expired, or at most as long as the product's documentation advises. It is removed or revoked, or still in that overlap: set true. It is still accepted after that: set false. Auth0 accepts the previous key until somebody revokes it. A key that was replaced because it leaked or may have leaked has no overlap: if it is still published, set false. If nobody can say, leave the question open.",
+        "source": "Microsoft Learn: Signing key rollover in the Microsoft identity platform; Microsoft Learn: Tutorial: Manage federation certificates; Okta: Key rotation; Auth0: Rotate Signing Keys; Auth0: Revoke Signing Keys"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Any other issuer: ask the owner for the certificates or keys that it publishes in its metadata or key set, the key it signs with now, the date when it switched to that key, and how long tokens are valid.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The key in use and a key prepared for the next rotation are fine. A retired key is fine until the last token it signed has expired, or at most as long as the product's documentation advises. Only these: set true. A retired key that is still published after that: set false. A key that was replaced because it leaked or may have leaked has no overlap: if it is still published, set false. If one of these facts is unknown, leave the question open.",
+        "source": "OpenID Connect Core 1.0, rotation of signing keys"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "A shared signing secret, for example with the algorithm HS256: ask the owner of every service that checks these tokens whether it still accepts the old secret.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "No service accepts the old secret any more, only for as long as its tokens can still be valid, or the secret was never replaced: set true. One service still accepts it after that, or accepts one that may have leaked: set false. If one of the owners can't say, leave the question open, unless another service already means false.",
+        "source": "RFC 8725: JSON Web Token Best Current Practices"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
+    ]
+  }
+]

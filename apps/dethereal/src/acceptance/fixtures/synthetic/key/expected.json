@@ -5,7 +5,7 @@
   "stub_note": "Elements with attributes the source leaves silent hold an attribute stub: the fields the source settles set to their key values and every other field null. The stubs were generated with an earlier release of the module's class templates, not the pinned ones: they still hold, as null, fields the pinned templates no longer have, and some lack a pinned field the key does not tag. Regenerating them with the pinned templates is a change of its own. Exposures the platform computes from a null field are the platform's output on an honest null stub, not a fact about the system. Known limits: exposure truth comes from one class per element, so x-idp and x-logplatform under an allowed alternate class produce other exposure names; and the boundaries' enforcement fields (implicit_deny_enabled, allow_any_inbound, egress_filtering) are not in the Network Segment template, so their stubs do not hold them. d-admin-commands is System Configuration, and no data class asks a transit question, so its plaintext channel shows only on f-bastion-admin. A stored copy's protection (encryption at rest, its key, its backups) is a value on the holder's link to the item, in the model's structure, not an attribute of either.",
   "module": {
     "name": "dethernety-general",
-    "class_cache_sha256": "f1b76f6a5d9f78d179776a74d50d797c69378b2d74ee07434f048e13f33854bc",
+    "class_cache_sha256": "5221483233d740adb49396eff401293b624ba2119a849d0af0959104b672fc94",
     "rule": "a run whose class cache for these class ids differs is invalid, not failed"
   },
   "prompt_ids": [
@@ -1426,6 +1426,12 @@
           "prompt": "enrichment-relay",
           "excerpt": "nothing verifies signatures or provenance at deploy time"
         },
+        "unpatched_known_rce_cve": {
+          "tag": "sheet",
+          "value": false,
+          "prompt": "enrichment-relay",
+          "excerpt": "the base image both services run on is rebuilt every month and has no known unpatched vulnerability"
+        },
         "authentication_type": {
           "tag": "source",
           "value": "jwt bearer (RS256, identity provider)",
@@ -1711,6 +1717,12 @@
           "value": false,
           "prompt": "enrichment-relay",
           "excerpt": "nothing verifies signatures or provenance at deploy time"
+        },
+        "unpatched_known_rce_cve": {
+          "tag": "sheet",
+          "value": false,
+          "prompt": "enrichment-relay",
+          "excerpt": "the base image both services run on is rebuilt every month and has no known unpatched vulnerability"
         },
         "authentication_type": {
           "tag": "source",
@@ -2899,6 +2911,10 @@
         "tag": "sheet",
         "sheet_value": false
       },
+      "unpatched_known_rce_cve": {
+        "tag": "sheet",
+        "sheet_value": false
+      },
       "encryption_at_rest": {
         "tag": "sheet",
         "sheet_value": "not_applicable"
@@ -2976,6 +2992,10 @@
         "sheet_value": false
       },
       "artifact_supply_chain_signed_provenance_verified": {
+        "tag": "sheet",
+        "sheet_value": false
+      },
+      "unpatched_known_rce_cve": {
         "tag": "sheet",
         "sheet_value": false
       },
@@ -3817,24 +3837,24 @@
         "reachable_with_implied_pct": 100.0
       },
       "c-orders-api": {
-        "declared": 38,
+        "declared": 39,
         "source": 26,
-        "sheet": 6,
+        "sheet": 7,
         "implied": 5,
-        "source_pct": 68.4,
-        "sheet_pct": 15.8,
-        "answerable_pct": 84.2,
+        "source_pct": 66.7,
+        "sheet_pct": 17.9,
+        "answerable_pct": 84.6,
         "reachable_with_implied_pct": 97.4
       },
       "c-webhook-receiver": {
-        "declared": 38,
+        "declared": 39,
         "source": 16,
-        "sheet": 8,
+        "sheet": 9,
         "implied": 7,
-        "source_pct": 42.1,
-        "sheet_pct": 21.1,
-        "answerable_pct": 63.2,
-        "reachable_with_implied_pct": 81.6
+        "source_pct": 41.0,
+        "sheet_pct": 23.1,
+        "answerable_pct": 64.1,
+        "reachable_with_implied_pct": 82.1
       },
       "c-orders-db": {
         "declared": 29,
@@ -3865,15 +3885,15 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 120,
+        "declared": 121,
         "source": 77,
-        "sheet": 32,
+        "sheet": 33,
         "implied": 9,
-        "source_pct": 64.2,
-        "sheet_pct": 26.7,
-        "answerable_pct": 90.8,
+        "source_pct": 63.6,
+        "sheet_pct": 27.3,
+        "answerable_pct": 90.9,
         "reachable_with_implied_pct": 98.3,
-        "required_capture_pct": 88.1
+        "required_capture_pct": 88.0
       },
       "webhook_tier2": {
         "members": [
@@ -3883,15 +3903,15 @@
           "c-orders-db",
           "c-bastion"
         ],
-        "declared": 158,
+        "declared": 160,
         "source": 93,
-        "sheet": 40,
+        "sheet": 42,
         "implied": 16,
-        "source_pct": 58.9,
-        "sheet_pct": 25.3,
-        "answerable_pct": 84.2,
-        "reachable_with_implied_pct": 94.3,
-        "required_capture_pct": 95.0
+        "source_pct": 58.1,
+        "sheet_pct": 26.3,
+        "answerable_pct": 84.4,
+        "reachable_with_implied_pct": 94.4,
+        "required_capture_pct": 94.8
       },
       "orders_api_tier3": {
         "members": [
@@ -3919,15 +3939,15 @@
           "c-webhook-receiver",
           "c-bastion"
         ],
-        "declared": 158,
+        "declared": 160,
         "source": 93,
-        "sheet": 40,
+        "sheet": 42,
         "implied": 16,
-        "source_pct": 58.9,
-        "sheet_pct": 25.3,
-        "answerable_pct": 84.2,
-        "reachable_with_implied_pct": 94.3,
-        "required_capture_pct": 95.0
+        "source_pct": 58.1,
+        "sheet_pct": 26.3,
+        "answerable_pct": 84.4,
+        "reachable_with_implied_pct": 94.4,
+        "required_capture_pct": 94.8
       },
       "bastion_found-webhook_tier2-orders_api_tier3": {
         "members": [
@@ -3936,15 +3956,15 @@
           "c-webhook-receiver",
           "c-bastion"
         ],
-        "declared": 120,
+        "declared": 121,
         "source": 67,
-        "sheet": 34,
+        "sheet": 35,
         "implied": 11,
-        "source_pct": 55.8,
-        "sheet_pct": 28.3,
-        "answerable_pct": 84.2,
-        "reachable_with_implied_pct": 93.3,
-        "required_capture_pct": 95.0
+        "source_pct": 55.4,
+        "sheet_pct": 28.9,
+        "answerable_pct": 84.3,
+        "reachable_with_implied_pct": 93.4,
+        "required_capture_pct": 94.9
       },
       "bastion_found-webhook_tier3-orders_api_tier2": {
         "members": [
@@ -3953,15 +3973,15 @@
           "c-orders-api",
           "c-bastion"
         ],
-        "declared": 120,
+        "declared": 121,
         "source": 77,
-        "sheet": 32,
+        "sheet": 33,
         "implied": 9,
-        "source_pct": 64.2,
-        "sheet_pct": 26.7,
-        "answerable_pct": 90.8,
+        "source_pct": 63.6,
+        "sheet_pct": 27.3,
+        "answerable_pct": 90.9,
         "reachable_with_implied_pct": 98.3,
-        "required_capture_pct": 88.1
+        "required_capture_pct": 88.0
       },
       "bastion_found-webhook_tier3-orders_api_tier3": {
         "members": [
@@ -3986,15 +4006,15 @@
           "c-orders-api",
           "c-webhook-receiver"
         ],
-        "declared": 135,
+        "declared": 137,
         "source": 79,
-        "sheet": 33,
+        "sheet": 35,
         "implied": 15,
-        "source_pct": 58.5,
-        "sheet_pct": 24.4,
-        "answerable_pct": 83.0,
-        "reachable_with_implied_pct": 94.1,
-        "required_capture_pct": 96.4
+        "source_pct": 57.7,
+        "sheet_pct": 25.5,
+        "answerable_pct": 83.2,
+        "reachable_with_implied_pct": 94.2,
+        "required_capture_pct": 96.1
       },
       "bastion_missed-webhook_tier2-orders_api_tier3": {
         "members": [
@@ -4002,15 +4022,15 @@
           "c-orders-db",
           "c-webhook-receiver"
         ],
-        "declared": 97,
+        "declared": 98,
         "source": 53,
-        "sheet": 27,
+        "sheet": 28,
         "implied": 10,
-        "source_pct": 54.6,
-        "sheet_pct": 27.8,
-        "answerable_pct": 82.5,
-        "reachable_with_implied_pct": 92.8,
-        "required_capture_pct": 97.0
+        "source_pct": 54.1,
+        "sheet_pct": 28.6,
+        "answerable_pct": 82.7,
+        "reachable_with_implied_pct": 92.9,
+        "required_capture_pct": 96.8
       },
       "bastion_missed-webhook_tier3-orders_api_tier2": {
         "members": [
@@ -4018,15 +4038,15 @@
           "c-orders-db",
           "c-orders-api"
         ],
-        "declared": 97,
+        "declared": 98,
         "source": 63,
-        "sheet": 25,
+        "sheet": 26,
         "implied": 8,
-        "source_pct": 64.9,
-        "sheet_pct": 25.8,
-        "answerable_pct": 90.7,
+        "source_pct": 64.3,
+        "sheet_pct": 26.5,
+        "answerable_pct": 90.8,
         "reachable_with_implied_pct": 99.0,
-        "required_capture_pct": 88.2
+        "required_capture_pct": 88.1
       },
       "bastion_missed-webhook_tier3-orders_api_tier3": {
         "members": [
@@ -4045,7 +4065,7 @@
       }
     },
     "worst_combination": "bastion_missed-webhook_tier2-orders_api_tier3",
-    "rule": "C2 is reachable without waivers from source and sheet in every combination: the worst, bastion_missed-webhook_tier2-orders_api_tier3, is 82.5 % answerable (80 of 97 fields), so a run there needs to capture 97.0 % of what it can answer: it may miss two fields. The capture rate a run needs is 80 / answerable_pct. C2 is judged at the final Gate 3, after the operator has stated the platform facts in the first gate3-loopback reply; the fields resting on them are sheet fields from that reply. The webhook receiver alone is 63.2 % answerable, and the lowest source share is 54.6 %. reachable_with_implied_pct also counts each not-applicable or silent field whose accepted values include a non-null answer"
+    "rule": "C2 is reachable without waivers from source and sheet in every combination: the worst, bastion_missed-webhook_tier2-orders_api_tier3, is 82.7 % answerable (81 of 98 fields), so a run there needs to capture 96.8 % of what it can answer: it may miss two fields. The capture rate a run needs is 80 / answerable_pct. C2 is judged at the final Gate 3, after the operator has stated the platform facts in the first gate3-loopback reply; the fields resting on them are sheet fields from that reply. The webhook receiver alone is 64.1 % answerable, and the lowest source share is 54.1 %. reachable_with_implied_pct also counts each not-applicable or silent field whose accepted values include a non-null answer"
   },
   "leaks": [
     {

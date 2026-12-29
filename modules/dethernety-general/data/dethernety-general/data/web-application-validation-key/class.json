@@ -1,0 +1,9 @@
+{
+  "id": "8eb870b7-7ede-462b-b813-eb43329fb611",
+  "name": "Web Application Validation Key",
+  "classType": "data",
+  "type": "data",
+  "description": "The symmetric key with which a web application signs or encrypts the state and session data that it hands to clients. Examples: the ASP.NET machine keys (validationKey and decryptionKey), the ASP.NET Core key ring, a Django SECRET_KEY, a Laravel APP_KEY, a Rails secret_key_base. The application trusts whatever comes back with a valid signature. Whoever has the key can forge sessions and, in some frameworks, run code on the server. Every server of a farm holds the same key: draw it on each of them. Does the application sign tokens with a secret of its own? If it is this same key, draw it here. Otherwise answer for it on Authentication Tokens. Not here: the keys of an identity provider, which are a Token-Signing Key, and other secrets of the application, which are System Configuration.",
+  "category": "Access Credentials",
+  "status": "reviewed"
+}

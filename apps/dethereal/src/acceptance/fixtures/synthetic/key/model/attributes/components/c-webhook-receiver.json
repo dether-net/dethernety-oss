@@ -31,6 +31,7 @@
     "dependency_vulnerability_scanning_enabled": true,
     "known_vulnerable_dependencies_present": false,
     "artifact_supply_chain_signed_provenance_verified": false,
+    "unpatched_known_rce_cve": false,
     "authentication_type": "HMAC-SHA256 request signature",
     "encryption_in_transit": "TLS",
     "encryption_at_rest": "not_applicable",

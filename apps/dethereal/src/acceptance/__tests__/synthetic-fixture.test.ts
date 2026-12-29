@@ -410,21 +410,21 @@ describe('synthetic fixture: the key model passes the gates without waivers', ()
     expect(Object.keys(c2.combinations).length).toBe(8)
     for (const [name, v] of Object.entries({ ...c2.variants, ...c2.combinations })) {
       expect(v.answerable_pct, name).toBeGreaterThanOrEqual(80)
-      // The fields resting on platform facts are the operator's, from the first loop-back reply: the lowest source share is 54.6 %.
-      expect(v.source_pct, name).toBeGreaterThanOrEqual(54.6)
+      // The fields resting on platform facts are the operator's, from the first loop-back reply: the lowest source share is 54.1 %.
+      expect(v.source_pct, name).toBeGreaterThanOrEqual(54.1)
       expect(v.source_pct, name).toBeLessThan(80)
       expect(v.sheet_pct, name).toBeGreaterThanOrEqual(12)
       // The operator's loop-back facts add sheet fields (the role, the credential storage, the platform's enforcement).
       expect(v.sheet_pct, name).toBeLessThanOrEqual(32.2)
       expect(v.reachable_with_implied_pct, name).toBeGreaterThanOrEqual(v.answerable_pct)
     }
-    // The worst combination: the bastion missed, the webhook receiver in Tier 2, the orders API in Tier 3. At 80 of 97
+    // The worst combination: the bastion missed, the webhook receiver in Tier 2, the orders API in Tier 3. At 81 of 98
     // fields, a correct run there may miss two and still pass.
     const worst = c2.combinations[c2.worst_combination]!
     expect(Math.min(...Object.values(c2.combinations).map((v) => v.answerable_pct))).toBe(worst.answerable_pct)
-    expect([worst.answerable_pct, worst.reachable_with_implied_pct]).toEqual([82.5, 92.8])
-    // The webhook receiver alone is 63.2 % answerable (implicit_deny_enabled is a floor key, outside C2).
-    for (const [id, p] of Object.entries(c2.per_component)) expect(p.answerable_pct, id).toBeGreaterThanOrEqual(id === 'c-webhook-receiver' ? 63.2 : 60)
+    expect([worst.answerable_pct, worst.reachable_with_implied_pct]).toEqual([82.7, 92.9])
+    // The webhook receiver alone is 64.1 % answerable (implicit_deny_enabled is a floor key, outside C2).
+    for (const [id, p] of Object.entries(c2.per_component)) expect(p.answerable_pct, id).toBeGreaterThanOrEqual(id === 'c-webhook-receiver' ? 64.1 : 60)
 
     // The recorded shares are recomputed from the tags. A not-applicable or silent field counts as implied when its
     // accepted values include a non-null answer: null answers nothing. The workflow's floor keys are outside C2.

@@ -21,6 +21,9 @@ dethernety-general/component/application-service/policies.rego:213 T1059.007,T15
 dethernety-general/component/application-service/policies.rego:257 T1539,T1550.004 -> credential-reuse/cr-1
 dethernety-general/component/application-service/policies.rego:321 T1552.001,T1552,T1078 -> credential-reuse/cr-1
 dethernety-general/component/application-service/policies.rego:369 T1190 -> -
+dethernety-general/component/application-service/policies.rego:421 T1190 -> -
+dethernety-general/component/backup-server/policies.rego:5 T1210 -> -
+dethernety-general/component/backup-server/policies.rego:33 T1212,T1555 -> credential-reuse/cr-1s
 dethernety-general/component/cache-in-memory-store/policies.rego:5 T1190 -> -
 dethernety-general/component/cache-in-memory-store/policies.rego:37 T1005,T1552 -> credential-reuse/cr-1
 dethernety-general/component/cache-in-memory-store/policies.rego:70 T1210 -> remote-service/rs-3
@@ -527,6 +530,9 @@ dethernety-general/data/customer-personal-data/policies.rego:153 T1213.006 -> -
 dethernety-general/data/customer-personal-data/policies.rego:189 T1654 -> -
 dethernety-general/data/customer-personal-data/policies.rego:221 T1567 -> -
 dethernety-general/data/customer-personal-data/policies.rego:304 T1070 -> -
+dethernety-general/data/local-account-credential/policies.rego:5 T1003 -> -
+dethernety-general/data/local-account-credential/policies.rego:44 T1003 -> -
+dethernety-general/data/local-account-credential/policies.rego:111 T1078.003,T1550.002 -> credential-reuse/cr-1
 dethernety-general/data/security-logs/policies.rego:35 T1005 -> -
 dethernety-general/data/security-logs/policies.rego:102 T1070,T1685 -> -
 dethernety-general/data/security-logs/policies.rego:139 T1070,T1685 -> -
@@ -543,6 +549,10 @@ dethernety-general/data/system-configuration/policies.rego:236 T1565.001 -> -
 dethernety-general/data/system-configuration/policies.rego:269 T1555.006,T1565 -> credential-reuse/cr-1s
 dethernety-general/data/system-configuration/policies.rego:313 T1078.001 -> credential-reuse/cr-1
 dethernety-general/data/system-configuration/policies.rego:381 T1593.003,T1552.001 -> credential-reuse/cr-1
+dethernety-general/data/token-signing-key/policies.rego:5 T1552.004 -> credential-reuse/cr-1
+dethernety-general/data/token-signing-key/policies.rego:44 T1552.004 -> credential-reuse/cr-1
+dethernety-general/data/token-signing-key/policies.rego:83 T1552.004 -> credential-reuse/cr-1
+dethernety-general/data/token-signing-key/policies.rego:162 T1606 -> -
 dethernety-general/data/user-credentials/policies.rego:5 T1552.001,T1213.006 -> credential-reuse/cr-1
 dethernety-general/data/user-credentials/policies.rego:52 T1552.001 -> credential-reuse/cr-1
 dethernety-general/data/user-credentials/policies.rego:91 T1552.001 -> credential-reuse/cr-1
@@ -564,3 +574,8 @@ dethernety-general/data/user-input/policies.rego:259 T1190,T1499 -> -
 dethernety-general/data/user-input/policies.rego:293 T1190,T1552.005 -> credential-reuse/cr-1
 dethernety-general/data/user-input/policies.rego:331 T1505.003,T1190 -> -
 dethernety-general/data/user-input/policies.rego:369 T1499.003,T1190 -> -
+dethernety-general/data/web-application-validation-key/policies.rego:5 T1552.001 -> credential-reuse/cr-1
+dethernety-general/data/web-application-validation-key/policies.rego:44 T1552.001 -> credential-reuse/cr-1
+dethernety-general/data/web-application-validation-key/policies.rego:83 T1552.001 -> credential-reuse/cr-1
+dethernety-general/data/web-application-validation-key/policies.rego:162 T1606 -> -
+dethernety-general/data/web-application-validation-key/policies.rego:190 T1606 -> -

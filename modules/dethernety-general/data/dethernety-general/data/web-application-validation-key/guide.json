@@ -1,0 +1,108 @@
+[
+  {
+    "option_name": "key_exposure_status",
+    "option_description": "Whether the key was possibly exposed, and whether it was replaced after the exposure was over.",
+    "security_impact": "The exposure \"Validation key not rotated after a suspected exposure\" fires when \"Key Exposure Status\" is \"Not rotated after an exposure\". While this question is unanswered, it doesn't fire.",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "Ask the owner three things. Was a server or store that holds the key ever compromised? Was a flaw open on one of them that can give the key away? Was the key ever in a place that outsiders can read, such as a repository, a container image or a log? For SharePoint Server, CVE-2025-53770 is such a flaw: ask when its update was installed on every server.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The owner checked, and none of these happened: choose No known exposure. The flaw is still open, the attacker still has access or the key can still be read there: choose Not rotated after an exposure. Otherwise write down the reference date: the day when the flaw was closed on the last server, or when the attacker's access or the publication was ended, whichever is later. The next steps compare the key with this date. If nobody can say, leave the question open.",
+        "source": "Microsoft: Customer guidance for SharePoint vulnerability CVE-2025-53770"
+      },
+      {
+        "type": "command",
+        "instruction": "ASP.NET, with the key written in a configuration file: read when that file was last changed. The command prints the date only. For SharePoint Server, use the next step instead.",
+        "command": "(Get-Item -LiteralPath '<path to web.config>').LastWriteTime",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A date before the reference date: the key in this file was not replaced since, so choose Not rotated after an exposure. A later date proves nothing alone, because any edit moves it: ask for the change record of the rotation. If the record shows for every server that the key was replaced after the reference date, choose Rotated after an exposure. If the framework generates the key, the date of the file says nothing. Such a key doesn't change by itself, so ask for the change record too. No record, or an error: leave the question open.",
+        "source": "PowerShell reference: Get-Item"
+      },
+      {
+        "type": "command",
+        "instruction": "SharePoint Server: read the last runs of the job that replaces the machine keys.",
+        "command": "Get-SPTimerJob | Where-Object { $_.Name -eq 'job-config-machine-key-rotation' -or $_.DisplayName -like '*Machine Key Rotation*' } | Select-Object -ExpandProperty HistoryEntries | Sort-Object EndTime -Descending | Select-Object -First 5 Status, EndTime",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The newest runs, with their status and end time. A successful run after the reference date, and IIS was restarted on every server after that run: choose Rotated after an exposure. No output, or no successful run after the reference date: somebody can still have replaced the keys by hand, so ask for the change record. The record shows no change after the reference date: choose Not rotated after an exposure. No record, or an error: leave the question open.",
+        "source": "Microsoft Learn: Improved ASP.NET view state security and key management; Microsoft Learn: Get-SPTimerJob; Stefan Gossner: Understanding Machine Key Rotation using the new automatic SharePoint timerjob"
+      },
+      {
+        "type": "command",
+        "instruction": "ASP.NET Core, with the key ring in a folder: read the ID and the date of each key and of each revocation. The command prints no key. If the servers don't share one folder, run it on each server. If the ring is in a database or another store, or the server has no grep, ask the owner for the same dates.",
+        "command": "grep -oE '<(creationDate|revocationDate)>[^<]+|<key id=\"[^\"]*\"' -- '<key directory>'/*.xml",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A key file shows the key's ID and creation date. A revocation file shows a revocation date and the ID of the revoked key. The ID * there means every key created before that date. The application still accepts an old key until it is revoked, also when the key has expired. Every key from before the reference date is revoked or no longer in the ring, on every server, and the application was restarted after that: choose Rotated after an exposure. One key from before the reference date is not revoked: choose Not rotated after an exposure. No output or an error: not read.",
+        "source": "Microsoft Learn: Key management in ASP.NET Core; Microsoft Learn: Key storage format in ASP.NET Core"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Django, Laravel and Rails: ask for the date of the last key change. Ask also whether the application still accepts the old key, through SECRET_KEY_FALLBACKS in Django, APP_PREVIOUS_KEYS in Laravel or a cookie rotation in Rails.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The key was changed after the reference date, and the old key is no longer accepted: choose Rotated after an exposure. The key wasn't changed after the reference date, or the old one is still accepted: choose Not rotated after an exposure. If nobody can say, leave the question open.",
+        "source": "Django settings reference; Laravel encryption documentation; Rails security guide"
+      }
+    ],
+    "value_type": "enum",
+    "typical_values": [
+      "no_known_exposure",
+      "rotated_after_exposure",
+      "not_rotated_after_exposure"
+    ]
+  },
+  {
+    "option_name": "unique_to_this_deployment",
+    "option_description": "Whether the key was generated for this deployment and is used nowhere else.",
+    "security_impact": "The exposure \"Validation key copied from a public source or reused in another deployment\" fires when \"Key Unique to This Deployment\" is false or unanswered.",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "ASP.NET on the .NET Framework, not ASP.NET Core: find out whether the framework generates the keys or somebody wrote them in a file. The command prints no key. Run it on the web.config of the application, on each web.config in the folders above it, and on the root web.config and machine.config of the .NET Framework.",
+        "command": "try{$x=[xml](Get-Content -Raw -ErrorAction Stop -LiteralPath '<path to web.config>'); $m=@($x.SelectNodes('//*[local-name()=\"machineKey\"]')); if(!$m.Count){'no machineKey element'}; foreach($k in $m){if($k.configProtectionProvider){'encrypted section'}elseif($k.configSource){'in another file'}else{foreach($n in 'validationKey','decryptionKey'){$v=$k.$n; if(!$v){\"${n}: not set\"}elseif($v -match 'AutoGenerate'){\"${n}: generated\"}else{\"${n}: explicit\"}}}}}catch{'not read'}",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Every file shows only generated, not set or no machineKey element: the framework makes the keys for this server. Set true, unless the server was copied from an image on which the application had already run. Then ask the owner, as in the next step. explicit in one of the files: the key is written there, and the next step decides. encrypted section: ask the owner where the key came from, as in the next step. in another file: run the command on the file that configSource names. not read, for any of the files: the file is missing or can't be opened, so don't set true from this step.",
+        "source": "Microsoft Learn: machineKey element"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the owner how the key was made and where else it is used. The owner can compare it with known public keys by a hash, and must never show the key itself. Microsoft publishes the SHA-256 hashes of ASP.NET machine keys that it found in public code. Its scan script prints the key when it finds a match, so don't use the script where the output is kept. For a packaged product, read the vendor's advisory on sample keys, such as Sitecore's for CVE-2025-53690.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Generated for this deployment and used nowhere else: set true. Copied from documentation, a sample, a repository, a product's default or another deployment, or shared by test and production: set false. The hash is in Microsoft's list: set false. A hash that isn't in the list proves nothing alone. If nobody can say where the key came from, leave the question open. The exposure then fires.",
+        "source": "Microsoft Security Blog: Code injection attacks using publicly disclosed ASP.NET machine keys; Sitecore security bulletin SC2025-005"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "ASP.NET Core: ask the owner which applications and environments share the key ring, and whether the ring was ever copied with a project or an image.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Only this deployment uses the ring, and it was not copied: set true. Another deployment uses the same ring or a copy of it, or test and production share it: set false. If nobody can say, leave the question open. The exposure then fires.",
+        "source": "Microsoft Learn: Configure ASP.NET Core Data Protection"
+      },
+      {
+        "type": "command",
+        "instruction": "Laravel: compare the key with the one in the product's sample file. Run the command in the application's directory. It prints no key.",
+        "command": "grep -q '^APP_KEY=.' .env && { [ \"$(grep '^APP_KEY=.' .env)\" = \"$(grep '^APP_KEY=.' .env.example)\" ] && echo same || echo different; } || echo 'no key in .env'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "same: the key from the sample file is in use, so set false. different: this doesn't mean true, because the key can come from another public source. Ask the owner where it came from, as in the step about how the key was made. no key in .env: the key is set in another place, such as an environment variable. Ask the owner there too. An error message, also next to one of these words: not read.",
+        "source": "Synacktiv: Laravel APP_KEY leakage analysis"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
+    ]
+  }
+]

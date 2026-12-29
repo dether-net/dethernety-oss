@@ -1,0 +1,59 @@
+[
+  {
+    "option_name": "password_unique_per_host",
+    "option_description": "Whether every host that has this local account has its own password for it.",
+    "security_impact": "The exposure \"Local account password shared across hosts\" fires when \"Password Unique per Host\" is false or unanswered.",
+    "how_to_obtain": [
+      {
+        "type": "process_audit",
+        "instruction": "Ask the owner which mechanism sets the account's password on each host, and whether it covers every host that has the account. Ask also whether the account is disabled anywhere. Never compare the passwords themselves.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "Windows LAPS, a vault or a setup manages this account and has set a separate password on every host that has it: set true. Only one host has the account: set true. The account is disabled, or its password is locked, on every host: set true. An image, a script, a playbook or a Group Policy preference that sets one password on two or more hosts: set false, unless something replaced it on each host later. Two or more hosts have the account without a password: set false. If nobody can say, leave the question open. The exposure then fires.",
+        "source": "CISA advisory AA25-212A"
+      },
+      {
+        "type": "command",
+        "instruction": "Windows: check whether a policy turns on Windows LAPS. Run both commands on the host, in PowerShell. The first one reads the policy from Intune, the second one the Group Policy.",
+        "command": "reg query HKLM\\Software\\Microsoft\\Policies\\LAPS /v BackupDirectory; reg query HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\LAPS /v BackupDirectory",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "0x1 (Entra ID) or 0x2 (Active Directory): LAPS is on for one local administrator account. The next step shows which one, and whether it works. The first policy wins as soon as it has any LAPS setting, even if BackupDirectory is missing there, so don't set true from this step alone. 0x0, or the message that the value was not found, from both commands: these two policies don't turn it on. The older Microsoft LAPS isn't shown here. The first step decides. Any other error: not read.",
+        "source": "Microsoft Learn: Windows LAPS policy settings"
+      },
+      {
+        "type": "command",
+        "instruction": "Windows: check which account LAPS manages, and that it really set a new password. Run PowerShell as administrator. The events hold no password.",
+        "command": "Get-WinEvent -FilterHashtable @{ LogName='Microsoft-Windows-LAPS/Operational'; Id=10005,10018,10020,10029 } -MaxEvents 10 | Format-List TimeCreated, Id, Message",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "10020 names the managed account and says that LAPS gave it a new password. The account with the RID 500 is the built-in Administrator, whatever its name is. 10018 (Active Directory) or 10029 (Entra ID) says that the directory has the new password. 10020 for this account: its password on this host is its own. Set true if the same holds on every host with the account. 10005 means that a run failed. Only 10005: nothing here shows a new password, so the old, possibly shared one can still be in use. The first step decides. No events or an error: this shows no new password either, so don't set true.",
+        "source": "Microsoft Learn: Windows LAPS event log"
+      },
+      {
+        "type": "command",
+        "instruction": "Active Directory: look for a password in Group Policy preferences, on a domain controller. The command prints file names only. Keep /m: without it, the output shows a password that anyone can decrypt. If SYSVOL is in another folder, change the path.",
+        "command": "findstr /s /i /m cpassword C:\\Windows\\SYSVOL\\domain\\*.xml",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "A file name: its policy can set one password on every host in its scope. Ask the policy's owner which account it sets. If it is this one, on two or more hosts, set false. No output and no error: no such policy in this folder. This doesn't mean true, so the first step decides. An error, such as Cannot open: not read.",
+        "source": "Microsoft KB 2962486 (MS14-025)"
+      },
+      {
+        "type": "command",
+        "instruction": "Linux: read the state of the account's password and the date of its last change. Run the command as root, on several hosts. In place of <account>, write the account that you model, such as root. It prints no hash.",
+        "command": "passwd -S -- '<account>' | awk '{print $2, $3}'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "P or PS: a password is set. The same date on many hosts, on or before the date of the image: the password probably came from the image, so set false unless the owner shows that each host has its own. Different dates don't prove different passwords: the first step decides. NP: the account has no password. On two or more hosts, set false. L or LK: the password is locked, so nobody can sign in with it. If this holds on every host with the account, set true. An SSH key that several hosts accept isn't part of this question. No output or an error: not read.",
+        "source": "passwd(1) manual page"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      "true",
+      "false"
+    ]
+  }
+]

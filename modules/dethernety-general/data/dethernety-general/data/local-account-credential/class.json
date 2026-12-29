@@ -1,0 +1,9 @@
+{
+  "id": "75b91510-67b7-4c5c-a9fb-9677e593177f",
+  "name": "Local Account Credential",
+  "classType": "data",
+  "type": "data",
+  "description": "The password of an account that is defined on a host and not in a directory, or the hash of that password. Examples: the built-in Administrator or another local administrator on Windows, root on Linux, a local service account. It signs in only to hosts that have the same account. Draw it on every host and workstation that has the account, not on a network or an office boundary. Draw a plaintext copy, for example in a script on a file share, as a further holder. This class doesn't report who can read the copy there. Not here: directory, cloud and application accounts, and SSH private keys, which are User Credentials. Draw an SSH private key where it is kept: a host normally holds only the public half.",
+  "category": "Sensitive Information",
+  "status": "reviewed"
+}

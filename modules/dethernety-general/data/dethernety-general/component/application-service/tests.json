@@ -40,11 +40,13 @@
       "hardened_baseline_documented": false,
       "dependency_vulnerability_scanning_enabled": false,
       "known_vulnerable_dependencies_present": true,
-      "artifact_supply_chain_signed_provenance_verified": false
+      "artifact_supply_chain_signed_provenance_verified": false,
+      "unpatched_known_rce_cve": true
     },
     "expectedExposures": [
       "Broken access control (IDOR / BOLA / missing function-level authz)",
       "Insecure deserialization & RCE",
+      "Application or platform RCE (unpatched known CVE)",
       "Injection (SQLi / NoSQLi / OS command / LDAP)",
       "Hardcoded / leaked secrets & over-privileged service identity",
       "Security misconfiguration — verbose errors, debug, defaults & unpatched components",
@@ -95,7 +97,8 @@
       "hardened_baseline_documented": true,
       "dependency_vulnerability_scanning_enabled": true,
       "known_vulnerable_dependencies_present": false,
-      "artifact_supply_chain_signed_provenance_verified": true
+      "artifact_supply_chain_signed_provenance_verified": true,
+      "unpatched_known_rce_cve": false
     },
     "expectedExposures": []
   },
@@ -140,7 +143,8 @@
       "hardened_baseline_documented": true,
       "dependency_vulnerability_scanning_enabled": true,
       "known_vulnerable_dependencies_present": false,
-      "artifact_supply_chain_signed_provenance_verified": true
+      "artifact_supply_chain_signed_provenance_verified": true,
+      "unpatched_known_rce_cve": false
     },
     "expectedExposures": [
       "Hardcoded / leaked secrets & over-privileged service identity"

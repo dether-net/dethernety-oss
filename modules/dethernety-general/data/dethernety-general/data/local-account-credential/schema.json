@@ -1,0 +1,35 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "password_unique_per_host": {
+        "type": "boolean",
+        "title": "Password Unique per Host",
+        "description": "True (secure) when no two hosts have the same password for this account, however the password is set. True also when only one host has the account, or when the account is disabled or its password is locked on every host. False when two or more hosts share the password, for example from a golden image, a setup script or a Group Policy preference. False also when two or more hosts have the account without a password. The question is only about uniqueness, not about strength or rotation. SSH keys aren't part of it."
+      }
+    },
+    "required": [
+      "password_unique_per_host"
+    ]
+  },
+  "uiSchema": {
+    "type": "Categorization",
+    "elements": [
+      {
+        "type": "Category",
+        "label": "Authentication & Access",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/password_unique_per_host"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

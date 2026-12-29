@@ -1,0 +1,64 @@
+{
+  "schema": {
+    "type": "object",
+    "properties": {
+      "key_exposure_status": {
+        "type": "string",
+        "enum": [
+          "no_known_exposure",
+          "rotated_after_exposure",
+          "not_rotated_after_exposure"
+        ],
+        "oneOf": [
+          {
+            "const": "no_known_exposure",
+            "title": "No known exposure"
+          },
+          {
+            "const": "rotated_after_exposure",
+            "title": "Rotated after an exposure"
+          },
+          {
+            "const": "not_rotated_after_exposure",
+            "title": "Not rotated after an exposure"
+          }
+        ],
+        "title": "Key Exposure Status",
+        "description": "Whether an attacker could know the key in use because of a past exposure. An exposure is one of three things: a compromise of a server or store that holds the key; a flaw open on one of them that can give the key away, such as CVE-2025-53770 on SharePoint Server; or a publication of the key in a place that outsiders can read, such as a repository, a container image or a log. No known exposure: the owner checked, and none of these happened. If nobody can say, leave the question open. Rotated after an exposure: one of them happened, and the key was replaced after it was over. Not rotated after an exposure: one of them happened, and the key in use is still the one from before, or it was replaced only while the flaw was still open. An old key that the application still accepts counts as in use. A patch alone doesn't change the key, so a stolen key stays valid."
+      },
+      "unique_to_this_deployment": {
+        "type": "boolean",
+        "title": "Key Unique to This Deployment",
+        "description": "True (secure) when the key was generated for this deployment and is used nowhere else. All servers of one farm are one deployment. False when the key was copied from documentation, a sample, a public repository, a product's default configuration or another deployment. False also when test and production share the key."
+      }
+    },
+    "required": [
+      "key_exposure_status",
+      "unique_to_this_deployment"
+    ]
+  },
+  "uiSchema": {
+    "type": "Categorization",
+    "elements": [
+      {
+        "type": "Category",
+        "label": "Secrets & Credentials",
+        "elements": [
+          {
+            "type": "HorizontalLayout",
+            "elements": [
+              {
+                "type": "Control",
+                "scope": "#/properties/key_exposure_status"
+              },
+              {
+                "type": "Control",
+                "scope": "#/properties/unique_to_this_deployment"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

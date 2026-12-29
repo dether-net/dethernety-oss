@@ -812,5 +812,44 @@
       true,
       false
     ]
+  },
+  {
+    "option_name": "controls_organisation_dns",
+    "option_description": "Whether this service is the registrar of the organisation's public domains, a reseller or registry where the organisation has an account for them, or their hosted DNS provider.",
+    "security_impact": "This answer raises no finding by itself, and true is not a weakness. It marks the registrar of the organisation's public domains, a reseller or registry where the organisation has an account for them, or their hosted DNS provider: through such a service, somebody could redirect the organisation's domains.",
+    "how_to_obtain": [
+      {
+        "type": "command",
+        "instruction": "Find the registrar of the domain. Do this and the next steps for each public domain of the organisation.",
+        "command": "whois -- '<domain>' | grep -iE -m1 -o 'Registrar: .+$'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The registrar's name. If it is this service: set true. Any other name: go on with the next steps. This doesn't mean false, because the domain can be bought through a reseller. No output or an error: not read. The registry can use another format, so ask the domain's owner.",
+        "source": "whois(1) manual page"
+      },
+      {
+        "type": "command",
+        "instruction": "Find the name servers of the domain. Run the command from outside the company network, because an internal resolver can answer differently.",
+        "command": "dig +short -t NS -q '<domain>'",
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "The names of the domain's name servers. If they belong to this service: set true. Names in the organisation's own domain, or names that you don't know, don't show who runs the servers: ask the domain's owner where the records are changed. Names of another provider: go on with the next step. A line that starts with ;;, no output or an error: not read. In the model, draw a DNS server that you run yourself as a DNS Server, not as a Third-Party Service.",
+        "source": "dig(1) manual page"
+      },
+      {
+        "type": "process_audit",
+        "instruction": "Ask the domain's owner where the organisation has an account for its domains: with a registrar, a reseller, a registry or a DNS provider. Ask also where the DNS records are changed.",
+        "command": null,
+        "file_path": null,
+        "navigation": null,
+        "expected_output": "One of these accounts is with this service, or the records are changed there: set true. The owner confirms that there is no such account with this service, and neither the registrar nor the name servers belong to it for any public domain: set false. If nobody can say, or a registrar or name server was not read, leave the question open, unless something else already means true.",
+        "source": "Owner of the organisation's domains"
+      }
+    ],
+    "value_type": "boolean",
+    "typical_values": [
+      false,
+      true
+    ]
   }
 ]
