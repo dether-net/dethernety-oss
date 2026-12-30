@@ -30,10 +30,10 @@ OrderDesk, a small online shop, in the editor. Select its Orders API, and you se
 
 A diagram shows what you drew. A Dethernety model is a graph, so you can ask it questions:
 
-- [Which crown jewels can be reached from outside?](docs/user/threat-report/REACHABILITY.md#to-a-crown-jewel)
-- [Which component does every route pass through?](docs/user/threat-report/REACHABILITY.md#between-two-components)
-- [If this one falls, what else is within reach?](docs/user/threat-report/REACHABILITY.md#from-one-component)
-- [Which of the techniques I am exposed to have no control?](docs/user/threat-report/UNDERSTANDING_COVERAGE.md)
+- [Which crown jewels can be reached from outside?](docs/user/threat-report/ROUTES.md#how-can-a-crown-jewel-be-reached)
+- [Which component does every route pass through?](docs/user/threat-report/ROUTES.md#how-are-two-components-connected)
+- [If this one falls, what else is within reach?](docs/user/threat-report/ROUTES.md#what-can-one-component-reach)
+- [Which of the techniques I am exposed to have no control?](docs/user/threat-report/TECHNIQUES.md)
 
 The **Threat Report**, which comes with the platform, answers all four. This is its answer to the first two, for OrderDesk:
 
