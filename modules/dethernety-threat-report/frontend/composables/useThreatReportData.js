@@ -3,10 +3,23 @@
 // The single place the report reads the graph, always through the host's
 // dtUtils (useHostContext().utils.dtUtils) — never a module-private Apollo
 // client and never a hand-rolled fetch. Holds the live structural fingerprint
-// (for staleness) and the live graded-coverage fetch; both share the same
-// dedup/cancel discipline.
+// (for staleness), the live graded-coverage fetch, and ATT&CK's own notes on
+// the techniques; the first two share the same dedup/cancel discipline.
 
-import { THREAT_REPORT_FINGERPRINT, GRADED_COVERAGE } from '../graphql/queries.js'
+import { THREAT_REPORT_FINGERPRINT, GRADED_COVERAGE, TECHNIQUE_NOTES } from '../graphql/queries.js'
+
+// A superseded call is expected churn, not an error.
+const isCancelled = (err) => err?.name === 'CancelledError' || err?.constructor?.name === 'CancelledError'
+
+/**
+ * Whether the server refused a query because its schema does not hold the field. Nothing else in the fixed queries here
+ * can fail the validation, and the server masks the message, so the code tells. It stands on the platform's own error,
+ * on the client's GraphQL error, or in the body of a refused HTTP request, by how the client was built.
+ */
+const isUnknownField = (err) => {
+  const code = 'GRAPHQL_VALIDATION_FAILED'
+  return err?.code === code || (err?.errors ?? []).some((e) => e?.extensions?.code === code) || String(err?.bodyText ?? '').includes(`"${code}"`)
+}
 
 /**
  * Fetch the live structural fingerprint for a model.
@@ -36,10 +49,7 @@ export async function fetchLiveFingerprint(dtUtils, modelId) {
     )
     return data?.threatReportFingerprint ?? null
   } catch (err) {
-    // A superseded call is expected churn, not an error — swallow to null.
-    if (err?.name === 'CancelledError' || err?.constructor?.name === 'CancelledError') {
-      return null
-    }
+    if (isCancelled(err)) return null
     // A real failure: don't fabricate staleness — log and fall back to null
     // (deriveLifecycle treats null live as "assume fresh").
     console.error('[threat-report] live fingerprint fetch failed:', err)
@@ -48,55 +58,54 @@ export async function fetchLiveFingerprint(dtUtils, modelId) {
 }
 
 /**
- * Fetch + parse the graded MITRE coverage facts for a model.
+ * Fetch and parse the graded coverage facts of a model, and say why there are none:
+ *  - 'ready': `facts` holds them;
+ *  - 'absent': the platform does not know the field, because the coverage module is not installed;
+ *  - 'failed': the read or its answer failed, so trying again can help.
+ * Null when a newer read replaced this one, whose answer counts.
  *
- * Returns the parsed CoverageResult object (see dethernety-coverage-tools'
- * aggregateCoverage), or null when coverage is UNAVAILABLE — which is a normal,
- * non-error state, not a failure:
- *   - the `gradedCoverage` field is absent (coverage-tools not deployed) → the
- *     query errors and we degrade to null so the report ships without the
- *     Coverage & Gaps matrix (never a silent-green empty grid; the caller renders the
- *     "coverage module not available" / never-generated affordance instead);
- *   - the resolver returns null (no/empty modelId);
- *   - a superseded call (CancelledError) — only the latest answer drives the UI.
- * A parse failure is logged and also degrades to null (never a torn matrix).
- *
- * Same withCancellableLatest + performQuery(network-only) discipline as the
- * fingerprint fetch.
- *
- * @param {object} dtUtils  host dtUtils (useHostContext().utils.dtUtils)
+ * @param {object} dtUtils  host dtUtils
  * @param {string} modelId  the model (analysis scope) id
- * @returns {Promise<object|null>} the parsed coverage facts, or null if unavailable
+ * @returns {Promise<{ state: 'ready'|'absent'|'failed', facts: object|null }|null>}
  */
 export async function fetchGradedCoverage(dtUtils, modelId) {
-  if (!dtUtils || !modelId) return null
-  let raw
+  if (!dtUtils || !modelId) return { state: 'failed', facts: null }
   try {
-    const data = await dtUtils.withCancellableLatest(
-      `threat-report-coverage:${modelId}`,
-      () =>
-        dtUtils.performQuery({
-          query: GRADED_COVERAGE,
-          variables: { modelId },
-          action: 'gradedCoverage',
-          fetchPolicy: 'network-only',
-        }),
+    const data = await dtUtils.withCancellableLatest(`threat-report-coverage:${modelId}`, () =>
+      dtUtils.performQuery({ query: GRADED_COVERAGE, variables: { modelId }, action: 'gradedCoverage', fetchPolicy: 'network-only' }),
     )
-    raw = data?.gradedCoverage ?? null
+    const facts = data?.gradedCoverage ? JSON.parse(data.gradedCoverage) : null
+    return facts ? { state: 'ready', facts } : { state: 'failed', facts: null }
   } catch (err) {
-    if (err?.name === 'CancelledError' || err?.constructor?.name === 'CancelledError') {
-      return null
-    }
-    // Field-absent (coverage-tools not deployed) or a network failure: degrade
-    // to null — the report renders its no-coverage affordance, never a fake grid.
+    if (isCancelled(err)) return null
     console.error('[threat-report] graded coverage fetch failed:', err)
-    return null
+    return { state: isUnknownField(err) ? 'absent' : 'failed', facts: null }
   }
-  if (raw == null) return null
+}
+
+/**
+ * What ATT&CK says on each of the techniques: { parentName, mitigations: [{ id, name }] } by technique id. Null when it
+ * could not be read, which the report says rather than showing a technique as if ATT&CK listed nothing.
+ *
+ * @param {object} dtUtils  host dtUtils
+ * @param {string[]} ids    ATT&CK technique ids
+ * @returns {Promise<Map<string, object>|null>}
+ */
+export async function fetchTechniqueNotes(dtUtils, ids) {
+  if (!dtUtils || ids.length === 0) return null
   try {
-    return JSON.parse(raw)
+    const data = await dtUtils.performQuery({ query: TECHNIQUE_NOTES, variables: { ids }, action: 'threatReportTechniqueNotes', fetchPolicy: 'cache-first' })
+    return new Map(
+      (data?.mitreAttackTechniques ?? []).map((t) => [
+        t.attack_id,
+        {
+          parentName: t.parentTechnique?.[0]?.name ?? null,
+          mitigations: (t.mitigations ?? []).map((m) => ({ id: m.attack_id, name: m.name })).sort((a, b) => a.name.localeCompare(b.name)),
+        },
+      ]),
+    )
   } catch (err) {
-    console.error('[threat-report] graded coverage parse failed:', err)
+    console.error('[threat-report] technique notes fetch failed:', err)
     return null
   }
 }

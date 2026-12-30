@@ -24,7 +24,14 @@ import { clampToCap } from './riskStatement'
 /** What a risk is raised on. A model subject from the Risks page has no model yet: the dialog asks for one. */
 export type RiskSubject =
   | { kind: 'model'; modelId: string | null; modelName?: string }
-  | { kind: 'element'; modelId: string; elementId: string; elementLabel: string }
+  | {
+      kind: 'element'
+      modelId: string
+      elementId: string
+      elementLabel: string
+      /** Where the cause starts, when the caller knows more than the element's name. */
+      cause?: string
+    }
   | {
       kind: 'exposure'
       modelId: string
@@ -112,7 +119,7 @@ export function emptyForm(subject: RiskSubject): RiskForm {
   if (subject.kind === 'exposure') {
     cause = `${subject.exposure.name.replaceAll('_', ' ')} on ${subject.elementLabel}`
   } else if (subject.kind === 'element') {
-    cause = subject.elementLabel
+    cause = subject.cause ?? subject.elementLabel
   }
   return {
     modelId: subject.modelId,

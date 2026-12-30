@@ -82,7 +82,8 @@ apps/dt-ui/src/
 │   ├── issuesStore.ts          # Issue reads and writes
 │   ├── issueEditorStore.ts     # Opens the app-level issue dialog
 │   ├── riskRegisterStore.ts    # Risk register reads and writes
-│   └── riskDialogStore.ts      # Opens the app-level risk dialog
+│   ├── riskDialogStore.ts      # Opens the app-level risk dialog
+│   └── mitreDialogStore.ts     # Opens the MITRE dialog for a module's view
 │
 ├── plugins/                     # Vue plugins
 │   ├── apolloClient.ts         # GraphQL client setup
@@ -554,7 +555,7 @@ The MITRE picker and the class picker each offer "Browse all", which opens a dia
 
 #### The MITRE dialog
 
-[`components/Dialogs/Mitre/MitreDialog.vue`](../../../apps/dt-ui/src/components/Dialogs/Mitre/MitreDialog.vue) shows one entry of the MITRE data: a technique or a mitigation of ATT&CK (`kind`: `technique`, `mitigation`) or ATLAS (`atlas-technique`, `atlas-mitigation`), or a D3FEND technique (`defend`), by its `mitreId`. It opens from the exposures (`ExposuresPanel.vue`), a control's countermeasures (`CountermeasuresTab.vue`), the picker's selected chips (`TechniquePickerChips.vue`) and the countermeasure dialog's technique lines (`TechniqueActsTab.vue`). The host mounts it anew for each entry, and gives focus back to what opened it.
+[`components/Dialogs/Mitre/MitreDialog.vue`](../../../apps/dt-ui/src/components/Dialogs/Mitre/MitreDialog.vue) shows one entry of the MITRE data: a technique or a mitigation of ATT&CK (`kind`: `technique`, `mitigation`) or ATLAS (`atlas-technique`, `atlas-mitigation`), or a D3FEND technique (`defend`), by its `mitreId`. It opens from the exposures (`ExposuresPanel.vue`), a control's countermeasures (`CountermeasuresTab.vue`), the picker's selected chips (`TechniquePickerChips.vue`) and the countermeasure dialog's technique lines (`TechniqueActsTab.vue`), and from a module's view through [`openMitreDialog`](LLD/MODULE_SYSTEM.md#exposed-services) (`mitreDialogStore`, mounted in `layouts/default.vue`). The host mounts it anew for each entry, and gives focus back to what opened it.
 
 - **What it shows** is worked out by [`utils/mitreEntry.ts`](../../../apps/dt-ui/src/utils/mitreEntry.ts): what the entry is, its tactics, its description, and the entries it is related to.
 

@@ -40,5 +40,5 @@ Data items and holdings are part of every model. Holding details exist only when
 
 - [Component Configuration Guide → Classifying Data Items](../COMPONENT_CONFIGURATION_GUIDE.md#classifying-data-items): sensitivity, regulatory flags, origin and credential.
 - [Component Configuration Guide → Configuring Data Attributes and Exposures](../COMPONENT_CONFIGURATION_GUIDE.md#configuring-data-attributes-and-exposures): what a data item's class asks, and the exposures it raises.
-- [Threat Report → Working with Findings](../threat-report/WORKING_WITH_FINDINGS.md): where the report shows the data each element handles.
+- [Threat Report → Working with Exposures](../threat-report/WORKING_WITH_FINDINGS.md): the window of an element shows the data it holds.
 - [Understanding Modules](../UNDERSTANDING_MODULES.md): where classes, and holding details, come from.

@@ -71,7 +71,7 @@ The mechanics of each tier, the prevent/detect classification rules, and why the
 
 Coverage facts are genuinely multi-consumer, which is why this logic lives in its own module rather than being inlined into any single tool. The element-support join and the DIRECT/Mitigation reasoning mirror the platform's own control-gap analysis; this module generalizes that into a standalone, gradable primitive and adds the DIRECT and D3FEND tiers.
 
-The primary consumer today is the **Dethernety Threat Report** module, whose Coverage & Gaps surface reads these raw facts and then applies its own live-only disposition filter, its tier-segregated presentation, the detect-only reduction, and any percentage it chooses to show. See the [Dethernety Threat Report architecture](../dethernety-threat-report/README.md).
+The primary consumer today is the **Dethernety Threat Report** module, whose **Techniques** tab reads these raw facts and then applies its own rules: only live exposures count, each element is judged by itself, a D3FEND link alone is only a loose one, noticing is kept apart from preventing, and no percentage is shown. See the [Dethernety Threat Report architecture](../dethernety-threat-report/README.md).
 
 Keeping coverage as a primitive means each consumer applies its own interpretation policy over one consistent set of facts, instead of every consumer re-deriving the graph traversal.
 

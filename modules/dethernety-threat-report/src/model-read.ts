@@ -12,7 +12,7 @@
  * - the RAW ids, every node the walk and its reads returned, feed the fingerprint and the ledger. An unchanged model
  *   hashes as it did before the shared read, and a finding on an element the fold drops is still listed;
  * - the FOLDED graph, with malformed elements and flows dropped and counted, feeds the model graph, and so the
- *   minimap, crossings, zoning, operation and reachability. What it drops is reported (`readGaps`), never hidden.
+ *   map, crossings, zoning, operation and reachability. What it drops is reported (`readGaps`), never hidden.
  */
 import { createHash } from 'node:crypto';
 import type {
@@ -89,9 +89,9 @@ export interface LedgerElement {
 }
 
 /** A security boundary with its canvas geometry + nesting parent. The geometry
- *  (parent-relative positionX/Y + width/height) lets the minimap reproduce the
- *  hand-laid layout; parentBoundaryId drives both the minimap's nesting and the
- *  Boundary Crossings engine's ancestor-stack walk. */
+ *  (parent-relative positionX/Y + width/height) lets the map reproduce the
+ *  hand-laid layout; parentBoundaryId drives both the map's nesting and the
+ *  boundary-crossings engine's ancestor-stack walk. */
 export interface ModelGraphBoundary {
   id: string;
   name: string;
@@ -115,7 +115,7 @@ export interface ModelGraphBoundary {
   conduits: { peerId: string; direction: 'OUTBOUND'; justification: string | null }[];
 }
 
-/** A component with its canvas geometry, DFD type (lower-cased for the minimap),
+/** A component with its canvas geometry, DFD type (lower-cased for the map),
  *  parent boundary, and crown-jewel flag. */
 export interface ModelGraphComponent {
   id: string;
@@ -160,7 +160,7 @@ export interface ModelGraphFlow {
 
 /** A Data node with its author-asserted sensitivity and the ids of the elements
  *  that HANDLE it (Component / DataFlow / SecurityBoundary). `sensitivity` is
- *  null ⇒ unclassified (never coerced to a level). Feeds the Component Profile
+ *  null ⇒ unclassified (never coerced to a level). Feeds the element window
  *  data-handled sub-block: the frontend reverse-indexes `handledBy` to list, per
  *  element, the Data it handles, then joins each `id` to its existing `ledger`
  *  entry for that Data's own exposures (a Data element's own controls are its
@@ -177,14 +177,14 @@ export interface ModelGraphDataNode {
   handledBy: string[]; // ids of the model graph's elements with (el)-[:HANDLES]->(this Data)
 }
 
-/** The positional model graph — the minimap's `modelGraph` contract and the
- *  Boundary Crossings engine's structural input. Gathered at generate time so the
+/** The positional model graph — the map's `modelGraph` contract and the
+ *  boundary-crossings engine's structural input. Gathered at generate time so the
  *  report is snapshot-faithful (same as-of-generation model as the ledger). */
 export interface ModelGraph {
   boundaries: ModelGraphBoundary[];
   components: ModelGraphComponent[];
   flows: ModelGraphFlow[];
-  /** Data nodes + their HANDLES topology, for the Component Profile data-handled
+  /** Data nodes + their HANDLES topology, for the element window data-handled
    *  sub-block. The sensitivity + handler ids the raw `ledger` doesn't carry;
    *  Data's own exposures still come from the ledger (Data is a first-class ledger
    *  element). */
@@ -642,10 +642,10 @@ export function fingerprintOf(s: StructureSigs): string {
     b: [...s.boundaryIds].sort(),
     c: [...s.componentIds].sort(),
     d: [...s.dataIds].sort(),
-    ds: [...s.dataSigs].sort(), // Data id|sensitivity — Boundary Crossings / Component Profile render sensitivity
+    ds: [...s.dataSigs].sort(), // Data id|sensitivity — the Zone rules tab and the element window show sensitivity
     f: [...s.dataFlowIds].sort(),
     e: [...s.exposureSigs].sort(),
-    h: [...s.handlesSigs].sort(), // HANDLES edges — Component Profile data sub-block
+    h: [...s.handlesSigs].sort(), // HANDLES edges — element window data sub-block
     bz: boundaryZoningSigs, // boundary zone/planes/domains + parent — tiers/mgmt-plane/domain findings + nesting
     cj: [...s.cjSigs].sort(), // crownJewel flags + component→boundary + class (unclassified: name, type) — assets, containment, forwarders
     dr: dataRegulatorySigs, // Data regulatory flags — a flag alone makes data an asset
@@ -653,7 +653,7 @@ export function fingerprintOf(s: StructureSigs): string {
     fe: [...s.flowEndpointSigs].sort(), // flow endpoints — adjacency → tiers/ingress findings
     // Who runs each element, only when something declares: with nothing declared, the op key is left out.
     ...(s.operationSigs.length ? { op: s.operationSigs } : {}),
-    // The controls on each element: Residual Risk, the crossings, the posture and the coverage join read them from the
+    // The controls on each element: the Exposures tab, the crossings, the posture and the coverage join read them from the
     // snapshot. With no control anywhere, the ct key is left out.
     ...(s.controlSigs.length ? { ct: [...s.controlSigs].sort() } : {}),
     // Since 2.6.0, each only when the model has any: exposure score and category (bands, the set-apart rule),

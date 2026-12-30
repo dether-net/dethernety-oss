@@ -4,6 +4,8 @@ import { useAnalysisStore } from '@/stores/analysisStore'
 import { useFlowStore } from '@/stores/flowStore'
 import { useDispositionDialogStore, type OpenDispositionArgs } from '@/stores/dispositionDialogStore'
 import { useIssueEditorStore } from '@/stores/issueEditorStore'
+import { useRiskDialogStore } from '@/stores/riskDialogStore'
+import { useMitreDialogStore, type MitreDialogArgs } from '@/stores/mitreDialogStore'
 import {
   useClassifyDataItemStore,
   type ClassifyDataItemArgs,
@@ -34,6 +36,19 @@ interface FindingRef {
 /** What became of a finding's issue dialog: a new issue, the finding added to an existing one, or nothing. */
 export type FindingIssueResult = { created: true } | { linked: true } | null
 
+/** An exposure a risk is raised on, with the decision on it as the caller knows it. */
+export interface RiskExposureRef {
+  id: string
+  name?: string | null
+  score?: number | null
+  dispositionKind?: string | null
+  dispositionedBy?: string | null
+  dispositionedAt?: string | null
+}
+
+/** What became of the risk dialog: a new risk, the exposure or element added to an open one, or nothing. */
+export type FindingRiskResult = { created: true } | { linked: true } | null
+
 import {
   resolveComponent, 
   ref, 
@@ -56,6 +71,8 @@ export function useHostContext() {
   const flowStore = useFlowStore()
   const dispositionDialogStore = useDispositionDialogStore()
   const issueEditorStore = useIssueEditorStore()
+  const riskDialogStore = useRiskDialogStore()
+  const mitreDialogStore = useMitreDialogStore()
   const classifyDataItemStore = useClassifyDataItemStore()
 
   const safeResolveComponent = (name: string) => {
@@ -136,14 +153,17 @@ export function useHostContext() {
       // names something in the graph, else to the element, and the dialog says which. Resolves with { created: true }
       // or { linked: true }, or null on cancel. The dialog tells the user the outcome itself, and focus goes back to
       // the button it was opened with. `suggestedClass` is where a new issue starts: a class by its category, and
-      // values for its own fields. The person can change both.
+      // values for its own fields. The person can change both. An issue about the element itself names the element as
+      // its finding too. `topic` says what it is about when that is no finding of the graph, such as a rule a flow
+      // breaks: the issue is named after it and linked to the element, and the dialog looks for no finding.
       openFindingIssueSelector: async (
-        { finding, elementId, modelId, elementLabel, suggestedClass }:
-        { finding: FindingRef, elementId?: string, modelId: string, elementLabel?: string, suggestedClass?: SuggestedClass },
+        { finding, elementId, modelId, elementLabel, suggestedClass, topic }:
+        { finding: FindingRef, elementId?: string, modelId: string, elementLabel?: string, suggestedClass?: SuggestedClass, topic?: string },
       ): Promise<FindingIssueResult> => {
         const opener = document.activeElement === document.body ? null : document.activeElement
         const result = await issueEditorStore.openFor({
-          finding: { id: finding.id, name: finding.name ?? '' },
+          finding: topic || finding.id === elementId ? null : { id: finding.id, name: finding.name ?? '' },
+          topic,
           element: elementId ? { id: elementId, name: elementLabel ?? '' } : null,
           modelId,
           // A module may raise a finding on the model itself.
@@ -155,6 +175,50 @@ export function useHostContext() {
         if (!issueEditorStore.show) await focusOpener(opener)
         if (!result) return null
         return result.done === 'linked' ? { linked: true } : { created: true }
+      },
+
+      // Open the platform's risk dialog for an exposure on an element, or for the element itself, from anywhere (incl.
+      // module bundles): the editor's own, for a new risk or an open one to add the exposure or element to. A new risk
+      // starts with its cause alone, from the names here, or for an element from `cause`; the person writes and judges
+      // the rest. Resolves with { created: true } or { linked: true }, or null on cancel. The dialog tells the user the
+      // outcome itself, and focus goes back to the button it was opened with. Optional for modules: check for it.
+      openRiskDialog: async (
+        { modelId, elementId, elementLabel, exposure, cause }:
+        { modelId: string, elementId: string, elementLabel?: string, exposure?: RiskExposureRef, cause?: string },
+      ): Promise<FindingRiskResult> => {
+        const opener = document.activeElement === document.body ? null : document.activeElement
+        const element = { modelId, elementId, elementLabel: elementLabel ?? '' }
+        const result = await riskDialogStore.open({
+          mode: 'add',
+          subject: exposure
+            ? {
+                kind: 'exposure',
+                ...element,
+                exposure: {
+                  id: exposure.id,
+                  name: exposure.name ?? '',
+                  score: exposure.score ?? null,
+                  dispositionKind: exposure.dispositionKind ?? null,
+                  dispositionedBy: exposure.dispositionedBy ?? null,
+                  dispositionedAt: exposure.dispositionedAt ?? null,
+                },
+              }
+            : { kind: 'element', ...element, cause },
+        })
+        // Unless the dialog now shows something else.
+        if (!riskDialogStore.show) await focusOpener(opener)
+        if (!result) return null
+        return 'linked' in result ? { linked: true } : { created: true }
+      },
+
+      // Open the platform's MITRE dialog on one entry (a technique or a mitigation of ATT&CK or ATLAS, or a D3FEND
+      // technique) from anywhere, incl. module bundles. It reads the entry itself, and only shows. Resolves when it
+      // closes, with focus back on the button it was opened with. Optional for modules: check for it before use.
+      openMitreDialog: async ({ kind, mitreId }: MitreDialogArgs): Promise<void> => {
+        const opener = document.activeElement === document.body ? null : document.activeElement
+        await mitreDialogStore.open({ kind, mitreId })
+        // Unless the dialog now shows something else.
+        if (!mitreDialogStore.entry) await focusOpener(opener)
       },
 
       // Open the platform's classification dialog for a data item (its class picker, with similarity search) from

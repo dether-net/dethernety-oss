@@ -1,6 +1,6 @@
 // coverageMatrix.test.js — the coverage presentation/honesty lib.
 import { describe, it, expect } from 'vitest'
-import { buildCoverageView, buildExposureTechniqueIndex, coverageSummaryLines, filterByTier } from '../lib/coverageMatrix.js'
+import { buildCoverageView, buildExposureTechniqueIndex } from '../lib/coverageMatrix.js'
 
 // --- fixture builders -------------------------------------------------------
 const tier = (t, fn, cms = ['cm1'], controls = ['k1']) => ({
@@ -143,13 +143,13 @@ describe('buildCoverageView — element-scope routing', () => {
     expect(v.offGrid.dataMapped).toEqual([])
     expect(v.offGrid.dispositionedExcluded).toBe(1)
   })
-  it('SecurityBoundary exposures fold into Posture Summary counts but get no matrix row', () => {
+  it('SecurityBoundary exposures fold into first tab counts but get no matrix row', () => {
     const v = buildCoverageView(coverage([
       exposure({ exposureId: 'b1', elementId: 'bnd1', elementKind: 'SecurityBoundary',
         techniques: [technique('T1190', [TACTIC['Initial Access']], [tier('INDIRECT_MITIGATION', 'PREVENT')])] }),
     ]), [{ id: 'bnd1', type: 'SecurityBoundary', findings: [{ id: 'b1', dispositionKind: null }], supportingControls: [] }])
     expect(v.rows).toEqual([]) // no boundary row
-    expect(v.summary.mitigation).toBe(1) // but counted in the Posture Summary
+    expect(v.summary.mitigation).toBe(1) // but counted in the first tab
   })
 })
 
@@ -178,11 +178,10 @@ describe('buildCoverageView — detect-only reduction + best tier', () => {
   })
   it('a covered pair never returns the impossible covered+UNCOVERED state (unknown function ⇒ detect-only, never over-claims prevent)', () => {
     // a future/foreign function value must default to detect-only (seen-not-stopped),
-    // never silently fall out of every Posture Summary bucket.
+    // never silently fall out of every first tab bucket.
     const v = buildCoverageView(coverage([
       exposure({ techniques: [technique('T1', [TACTIC['Execution']], [{ tier: 'INDIRECT_D3FEND', function: 'RESPOND', countermeasureIds: ['c'], controlIds: ['k'] }])] }),
     ]), [ledgerEl({ findings: [{ id: 'e1', dispositionKind: null }] })])
-    expect(v.rows[0].covered).toBe(true)
     expect(v.rows[0].status).toBe('DETECT_ONLY')
     expect(v.summary.detectOnly).toBe(1)
     expect(v.summary.uncovered).toBe(0) // not silently dropped, not double-counted
@@ -201,21 +200,6 @@ describe('buildCoverageView — residual element breakdown (cell title)', () => 
     const row = v.rows.find((r) => r.techniqueId === 'T1190')
     expect(row.elementsTotal).toBe(2)
     expect(row.elementsCovered).toBe(1)
-  })
-  it('names each impacted element with its covered status (gaps first), each a drill target', () => {
-    const v = buildCoverageView(coverage([
-      exposure({ exposureId: 'e1', elementId: 'c1', techniques: [technique('T1190', [TACTIC['Initial Access']], [tier('DIRECT', 'PREVENT')])] }),
-      exposure({ exposureId: 'e2', elementId: 'c2', techniques: [technique('T1190', [TACTIC['Initial Access']], [])] }),
-    ]), [
-      ledgerEl({ id: 'c1', name: 'API Gateway', findings: [{ id: 'e1', dispositionKind: null }] }),
-      ledgerEl({ id: 'c2', name: 'Redis', findings: [{ id: 'e2', dispositionKind: null }] }),
-    ])
-    const row = v.rows.find((r) => r.techniqueId === 'T1190')
-    // uncovered (Redis) leads; covered (API Gateway) follows; names resolved from the ledger
-    expect(row.elements).toEqual([
-      { id: 'c2', name: 'Redis', covered: false },
-      { id: 'c1', name: 'API Gateway', covered: true },
-    ])
   })
 })
 
@@ -279,40 +263,13 @@ describe('buildCoverageView — soft / structural / defense-in-depth honesty', (
   })
 })
 
-describe('buildCoverageView — Residual Risk configured-mismatch', () => {
+describe('buildCoverageView — Exposures tab configured-mismatch', () => {
   it('a control supporting an element but covering none of its gaps is mismatched', () => {
     const v = buildCoverageView(coverage([
       exposure({ exposureId: 'e1', elementId: 'c1',
         techniques: [technique('T1', [TACTIC['Execution']], [tier('DIRECT', 'PREVENT', ['cm1'], ['kCover'])])] }),
     ]), [ledgerEl({ id: 'c1', findings: [{ id: 'e1', dispositionKind: null }], supportingControls: [{ id: 'kCover' }, { id: 'kMismatch' }] })])
     expect(v.mismatchByElement.c1).toEqual(['kMismatch'])
-  })
-})
-
-describe('filterByTier — the Tier control partitions rows (parts sum to "all")', () => {
-  const rows = [
-    { techniqueId: 'T1', covered: true, bestTier: 'DIRECT' },
-    { techniqueId: 'T2', covered: true, bestTier: 'DIRECT' },
-    { techniqueId: 'T3', covered: true, bestTier: 'INDIRECT_MITIGATION' },
-    { techniqueId: 'T4', covered: true, bestTier: 'INDIRECT_D3FEND' },
-    { techniqueId: 'T5', covered: false, bestTier: null },
-    { techniqueId: 'T6', covered: false, bestTier: null },
-    { techniqueId: 'T7', covered: false, bestTier: null },
-  ]
-  it("'all' returns every row", () => {
-    expect(filterByTier(rows, 'all')).toHaveLength(7)
-  })
-  it('each tier option selects only its best-tier rows; uncovered selects the rest', () => {
-    expect(filterByTier(rows, 'DIRECT').map((r) => r.techniqueId)).toEqual(['T1', 'T2'])
-    expect(filterByTier(rows, 'INDIRECT_MITIGATION').map((r) => r.techniqueId)).toEqual(['T3'])
-    expect(filterByTier(rows, 'INDIRECT_D3FEND').map((r) => r.techniqueId)).toEqual(['T4'])
-    expect(filterByTier(rows, 'UNCOVERED').map((r) => r.techniqueId)).toEqual(['T5', 'T6', 'T7'])
-  })
-  it('the four parts sum to "all" with no overlap and no orphan (the reported bug)', () => {
-    const parts = ['DIRECT', 'INDIRECT_MITIGATION', 'INDIRECT_D3FEND', 'UNCOVERED']
-      .flatMap((t) => filterByTier(rows, t).map((r) => r.techniqueId))
-    expect(parts.length).toBe(filterByTier(rows, 'all').length) // 7 = 7, not 4 ≪ 7
-    expect(new Set(parts).size).toBe(parts.length) // no row counted twice
   })
 })
 
@@ -323,12 +280,6 @@ describe('coverage view — no percentage / no rollup (honesty lint)', () => {
     ]), [ledgerEl({ findings: [{ id: 'e1', dispositionKind: null }] })])
     const json = JSON.stringify(v)
     expect(json).not.toMatch(/coveragePct|percent|"covered"\s*:\s*\d/i)
-  })
-  it('coverageSummaryLines is tier-segregated with D3FEND flagged broad/inferred', () => {
-    const lines = coverageSummaryLines({ directPrevent: 3, directDetect: 1, mitigation: 5, d3fend: 6, detectOnly: 2, uncovered: 4, soft: 3 })
-    const d3 = lines.find((l) => l.key === 'd3fend')
-    expect(d3.note).toBe('broad/inferred')
-    expect(lines.some((l) => /covered:\s*\d/i.test(l.label))).toBe(false)
   })
 })
 
@@ -343,15 +294,13 @@ describe('buildExposureTechniqueIndex — per-exposure technique chips', () => {
     expect(buildExposureTechniqueIndex({})).toEqual({})
   })
 
-  it('resolves each exposure to its techniques with name + tactics + description', () => {
+  it('resolves each exposure to its techniques, by id and name', () => {
     const cov = coverage(
       [exposure({ exposureId: 'x1', techniques: [technique('T1190', [TACTIC['Initial Access']])] })],
       { techniques: { T1190: { name: 'Exploit Public-Facing Application', description: 'desc-1190' } } },
     )
     const idx = buildExposureTechniqueIndex(cov)
-    expect(idx.x1).toEqual([
-      { techniqueId: 'T1190', name: 'Exploit Public-Facing Application', tactics: [TACTIC['Initial Access']], description: 'desc-1190' },
-    ])
+    expect(idx.x1).toEqual([{ techniqueId: 'T1190', name: 'Exploit Public-Facing Application' }])
   })
 
   it('is disposition-AGNOSTIC — a dispositioned exposure still gets its techniques (a mapping is a fact about the exposure)', () => {
@@ -378,9 +327,9 @@ describe('buildExposureTechniqueIndex — per-exposure technique chips', () => {
     expect(idx.none1).toBeUndefined()
   })
 
-  it('missing technique-dict entry ⇒ name/description null (id + tactics still usable)', () => {
+  it('missing technique-dict entry ⇒ name null (the id is still usable)', () => {
     const cov = coverage([exposure({ exposureId: 'x1', techniques: [technique('T9999', [TACTIC['Impact']])] })], { techniques: {} })
-    expect(buildExposureTechniqueIndex(cov).x1[0]).toEqual({ techniqueId: 'T9999', name: null, tactics: [TACTIC['Impact']], description: null })
+    expect(buildExposureTechniqueIndex(cov).x1[0]).toEqual({ techniqueId: 'T9999', name: null })
   })
 })
 

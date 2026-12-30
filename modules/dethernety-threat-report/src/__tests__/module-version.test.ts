@@ -13,8 +13,8 @@ const MODULE = path.resolve(__dirname, '../..');
 const read = (file: string) => JSON.parse(fs.readFileSync(path.join(MODULE, file), 'utf8'));
 
 describe('the module version', () => {
-  it('is 2.7.0 in the package, the manifest, the metadata and the exports', () => {
+  it('is 2.8.0 in the package, the manifest, the metadata and the exports', () => {
     const metadata = new DethernetyThreatReportModule({} as never, logger as never).getMetadata();
-    expect([read('package.json').version, read('manifest.json').version, metadata.version, MODULE_VERSION]).toEqual(['2.7.0', '2.7.0', '2.7.0', '2.7.0']);
+    expect([read('package.json').version, read('manifest.json').version, metadata.version, MODULE_VERSION]).toEqual(['2.8.0', '2.8.0', '2.8.0', '2.8.0']);
   });
 });

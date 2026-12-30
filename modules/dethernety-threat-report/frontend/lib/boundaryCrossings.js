@@ -6,7 +6,7 @@
 // on-flow and crossed-boundary posture, so this engine needs no separate posture
 // query). No Vue, no network — pure functions, unit-tested with fixtures.
 //
-// Boundary Crossings has TWO layers, kept distinct:
+// The crossings have TWO layers, kept distinct:
 //   - STRUCTURAL (membranes): the symmetric difference of the two endpoints'
 //     ancestor-boundary stacks. Direction is containment (EXIT/ENTER), never a
 //     trust comparison; membranes carry the crossed boundary's own posture.
@@ -19,7 +19,7 @@
 //     sensitivity + boundary posture as secondary signals. Still no single risk
 //     score, no coverage %.
 
-import { isHiddenEdgeFlow, isLive, isSetApart, markSetApart, scoreBand } from './aggregateLedger.js'
+import { BAND_RANK, isHiddenEdgeFlow, isLive, isSetApart, markSetApart, scoreBand } from './aggregateLedger.js'
 import { evaluateDataFlowPolicy } from './zoningPolicy.js'
 
 // SensitivityLevel ordering (schema enum). null/absent ⇒ unknown (rank 0) —
@@ -32,8 +32,6 @@ export const SENSITIVITY_LABELS = {
   CONFIDENTIAL: 'Confidential',
   RESTRICTED: 'Restricted',
 }
-
-const BAND_RANK = { critical: 4, high: 3, medium: 2, low: 1, unknown: 0 }
 
 // Synthetic root sentinel: every ancestor stack terminates here (orphan ⇒
 // [ROOT]) so the symmetric diff is well-defined for orphan↔nested and
@@ -74,9 +72,9 @@ export function maxSensitivity(sensitivities) {
  * is the single source for the diff; a silent corruption would hit every
  * consumer identically).
  *
- * Exported so the Component Profile reuses the EXACT same ancestor walk (cycle /
+ * Exported so the element window reuses the EXACT same ancestor walk (cycle /
  * dangling-parent handling included) rather than re-implementing it — the stack
- * is the single structural truth shared by the Boundary Crossings and Component
+ * is the single structural truth shared by the crossings and the element
  * Profile engines.
  */
 export function makeStackResolver(modelGraph) {
@@ -123,7 +121,7 @@ export function makeStackResolver(modelGraph) {
   return {
     stackOfComponent,
     // Ancestor stack starting AT a boundary (the boundary itself + its ancestors,
-    // innermost-first, ROOT last) — the Component Profile uses this for a
+    // innermost-first, ROOT last) — the element window uses this for a
     // SecurityBoundary target's own boundary context.
     stackOfBoundary: stackOfBoundaryId,
     boundaryById,
@@ -184,22 +182,6 @@ function flowRankKey(g) {
   ]
 }
 
-// Does the worklist carry ANY signal that the ranking tuple can actually order
-// by (a known sensitivity, an on-flow/boundary exposure, or a control)? If not
-// — e.g. a model where data is modeled but unclassified and no exposures exist —
-// every tuple is identical and the "ranked" order is just the flow-name
-// tiebreaker. The view uses this to drop the misleading ranked framing.
-function worklistHasDifferentiator(crossings) {
-  return crossings.some(
-    (g) =>
-      (g.verdictRank ?? 0) > 0 ||
-      (SENSITIVITY_RANK[g.maxSensitivity] ?? 0) > 0 ||
-      g.flowLiveCount > 0 ||
-      g.flowHasControl ||
-      g.membranes.some((m) => m.boundaryLiveCount > 0 || m.boundaryHasControl),
-  )
-}
-
 function byFlowRankDesc(a, b) {
   const ka = flowRankKey(a)
   const kb = flowRankKey(b)
@@ -227,11 +209,10 @@ function byFlowRankDesc(a, b) {
  * @param {{boundaries:Array,components:Array,flows:Array}} modelGraph
  * @param {Array} ledger  the RAW snapshot `ledger` (LedgerElement[])
  * @param {{effectiveZones?:Object}} [zoning]  the snapshot zoning block (declared effective zones)
- * @returns {{ crossings, underModeled, underModeledCount, worklistUnranked, totals, flags,
+ * @returns {{ crossings, underModeled, underModeledCount, totals, flags,
  *             conduitErrors, deadConduits, policy }}
  *   crossings: worklist flow groups (signal- OR verdict-bearing), ranked desc.
  *   underModeled: allowed + zero-signal flow groups (one muted tail).
- *   worklistUnranked: worklist exists but nothing differentiates its ranking.
  *   totals: { crossingFlows, membranes, signalFlows, underModeledFlows, hiddenByCap,
  *     hiddenEdgeFlowsSetApart } — a hidden-edge flow is an inferred attack path, not a
  *     declared flow, so it is never a crossing; the last count says how many were set apart.
@@ -403,10 +384,6 @@ export function computeCrossings(modelGraph, ledger, zoning) {
     crossings,
     underModeled,
     underModeledCount: underModeled.length,
-    // True when the worklist exists but nothing in it can be meaningfully ranked
-    // (no verdict, no known sensitivity, no exposures, no controls anywhere) — the
-    // view drops the "ranked" framing and states the order is just by name.
-    worklistUnranked: crossings.length > 0 && !worklistHasDifferentiator(crossings),
     // Declared conduits authorizing an illegal crossing (dead or live) — the
     // fail-closed allowlist surface, rendered separately from the per-flow worklist.
     conduitErrors: conduitErrors ?? [],
@@ -431,20 +408,4 @@ export function computeCrossings(modelGraph, ledger, zoning) {
 export function sensitivityLabel(level) {
   if (level == null) return 'unknown'
   return SENSITIVITY_LABELS[level] ?? level
-}
-
-/**
- * Sensitivity chip for a DATA ITEM that exists (a named Data node, or the data a
- * flow/element handles). Because the item is definitely present, a null/absent
- * level is an UNCLASSIFIED modeling gap — surfaced as the amber "unclassified"
- * chip, NOT the neutral grey "unknown" (which means "no information"). This mirrors
- * the Boundary Crossings "unclassified data in motion" treatment so every per-item
- * sensitivity chip reads consistently across the report.
- *
- * @param {?string} level a SensitivityLevel value, or null/undefined
- * @returns {{ label: string, key: string }} key feeds the `.trd-sens--<key>` class
- */
-export function dataItemSensitivity(level) {
-  if (level == null) return { label: 'unclassified', key: 'unclassified' }
-  return { label: sensitivityLabel(level), key: String(level).toLowerCase() }
 }

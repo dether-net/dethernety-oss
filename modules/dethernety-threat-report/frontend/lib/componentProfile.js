@@ -1,78 +1,35 @@
-// frontend/lib/componentProfile.js — the Component Profile synthesis.
+// frontend/lib/componentProfile.js: all the report knows on one element, whatever kind it is, for the element window.
+// Pure, over the stored report.
 //
-// The Component Profile is a DRILL TARGET, not a top-level report: it earns its
-// place by SYNTHESISING residual risk per element rather than re-skinning the
-// canvas inspector. Reachable for a Component, a SecurityBoundary, a Data node, or
-// a DataFlow (all finding-bearing) — same drill, applied to whichever element.
-// Pure composition
-// over the snapshot doc (`ledger` + `modelGraph`, both gathered at generate
-// time) — no Vue, no network, unit-tested.
-//
-// Trust-zoning context is joined in from the snapshot's `zoning.effectiveZones`
-// (declared/inherited/default) + the boundary's own declared planes/domains/conduits:
-// each ancestor boundary carries a zone chip, and a SecurityBoundary target gets a
-// dedicated zoning block (effective zone + source, planes, domains, in/outbound conduits).
-//
-// Reuse, not reinvention: the ancestor-boundary stack comes from the SAME
-// `makeStackResolver` the Boundary Crossings engine uses (cycle / dangling-parent
-// handling included), and the per-element exposure partition + control consistency
-// come from `aggregateLedger` (run over the single element) — so the Component
-// Profile's posture is identical to the Residual Risk view's by construction. The
-// data sub-block joins `modelGraph.dataNodes` (HANDLES topology + sensitivity,
-// gathered backend-side) to each Data's OWN ledger exposures; a handler's coverage
-// is its own, and a control applied to a Data node is that node's own, credited to
-// neither side across HANDLES. Controls are muted
-// defense-in-depth context — the technique-set intent partition needs the coverage
-// engine and is NOT here.
+// The boundaries around it come from the same `makeStackResolver` the zone rules use, and its exposures from the same
+// `aggregateLedger` as the Exposures tab, so the window and the tabs cannot disagree. Zones are what the person set, or
+// what a boundary takes over from the one around it. An element's controls are its own: none is credited to the data it
+// holds, and none of the data's to it.
 
 import { whoRunsItView } from './whoRunsIt.js'
-import { aggregateLedger, isHiddenEdgeFlow, markSetApart } from './aggregateLedger.js'
+import { aggregateLedger, isHiddenEdgeFlow, isSetApart, markSetApart } from './aggregateLedger.js'
 import {
   makeStackResolver,
   postureOf,
   ROOT,
   maxSensitivity,
-  sensitivityLabel,
   SENSITIVITY_RANK,
 } from './boundaryCrossings.js'
 
 // Boundary-name sort for the conduit lists.
 const byPeerName = (a, b) => String(a.peerName).localeCompare(String(b.peerName))
 
-// Aggregate a single ledger element through the Residual Risk aggregator and return its
-// group (the annotated live/dispositioned partition + control consistency), or a
-// finding-free shell when the element has no findings (aggregateLedger drops
-// finding-free elements from `groups`).
-function singleGroup(ledgerEl) {
-  if (!ledgerEl) {
-    return {
-      live: [],
-      dispositioned: [],
-      supportingControls: [],
-      liveCount: 0,
-      dispositionedCount: 0,
-      compensatingClaimNoControl: false,
-    }
-  }
-  const g = aggregateLedger([ledgerEl]).groups[0]
-  return (
-    g ?? {
-      live: [],
-      dispositioned: [],
-      supportingControls: ledgerEl.supportingControls ?? [],
-      liveCount: 0,
-      dispositionedCount: 0,
-      compensatingClaimNoControl: false,
-    }
-  )
-}
+// One ledger element's group as the Exposures tab has it (the annotated live/dispositioned
+// partition), or an empty one: aggregateLedger drops an element without findings.
+const groupOf = (ledgerEl) =>
+  aggregateLedger(ledgerEl ? [ledgerEl] : []).groups[0] ?? { live: [], dispositioned: [], supportingControls: ledgerEl?.supportingControls ?? [], liveCount: 0, dispositionedCount: 0 }
 
 /**
- * Synthesise the Component Profile for an element.
+ * Synthesise the element window for an element.
  *
  * @param {string} elementId
  * @param {{ ledger: Array, modelGraph: object, zoning?: object, operation?: object }} doc
- * @returns {object} the Component Profile view model (see fields below)
+ * @returns {object} the element window view model (see fields below)
  */
 export function computeComponentProfile(elementId, { ledger, modelGraph, zoning, operation } = {}) {
   const mg = modelGraph && typeof modelGraph === 'object' ? modelGraph : {}
@@ -84,8 +41,8 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
   const ledgerById = new Map(ledgerArr.map((e) => [e.id, e]))
 
   // Declared effective zone per boundary (the authoritative declared/inherited/default
-  // resolution from the snapshot). Absent on a pre-zoning snapshot ⇒ zone chips are simply
-  // omitted; the declared planes/domains/conduits still come from the modelGraph node.
+  // resolution from the snapshot). Absent on a pre-zoning snapshot; the declared
+  // planes/domains/conduits still come from the modelGraph node.
   const effectiveZones = zoning && typeof zoning === 'object' ? (zoning.effectiveZones ?? {}) : {}
   const effectiveZoneOf = (bid) => effectiveZones[bid] ?? null // { zone, source, from? } | null
 
@@ -116,7 +73,8 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
     className: mgNode?.className ?? null,
     classDescription: mgNode?.classDescription ?? null,
     sensitivity: dataN ? (dataN.sensitivity ?? null) : null,
-    sensitivityLabel: dataN ? sensitivityLabel(dataN.sensitivity ?? null) : null,
+    /** What an accepted inferred path records on itself; null for any other element. */
+    inferred: isHiddenEdgeFlow(flow) ? { tier: flow.hiddenEdge.tier ?? null, grantedPrivilege: flow.hiddenEdge.grantedPrivilege ?? null } : null,
     found,
   }
 
@@ -133,39 +91,26 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
     .filter((b) => b !== ROOT)
     .map((bid) => {
       const p = postureOf(ledgerById.get(bid))
-      const bnode = boundaryById.get(bid)
-      const ez = effectiveZoneOf(bid)
       return {
         id: bid,
-        name: bnode?.name ?? '(unknown boundary)',
+        name: boundaryById.get(bid)?.name ?? '(unknown boundary)',
         liveCount: p.liveCount,
         worstBand: p.worstBand,
         hasControl: p.hasControl,
-        // Declared trust-zoning context per ancestor boundary. `zone` is the resolved
-        // effective zone (null when the snapshot has no zoning block); `planes`/`domains`
-        // are the boundary's own declared tags (empty when untagged).
-        zone: ez?.zone ?? null,
-        zoneSource: ez?.source ?? null, // 'declared' | 'inherited' | 'default'
-        planes: Array.isArray(bnode?.planes) ? bnode.planes : [],
-        domains: Array.isArray(bnode?.domains) ? bnode.domains : [],
+        // The resolved effective zone; null when the snapshot has no zoning block.
+        zone: effectiveZoneOf(bid)?.zone ?? null,
       }
     })
 
-  // The element's own exposure posture — identical partition to the Residual Risk view.
-  const own = singleGroup(ledgerEl)
-  const ownUncovered = own.supportingControls.length === 0
+  // The element's own exposure posture — identical partition to the Exposures tab.
+  const own = groupOf(ledgerEl)
   const ownExposures = {
     live: own.live,
     dispositioned: own.dispositioned,
     liveCount: own.liveCount,
     dispositionedCount: own.dispositionedCount,
-    uncovered: ownUncovered, // coarse element-level proxy: no supporting control
-    // Honesty for the coarse model: an element WITH a control AND live exposures
-    // is NOT "covered" — this element-level proxy has no control→exposure edge, so
-    // whether the control mitigates these exposures is simply unknown. Surface that,
-    // so the absence of an "uncovered" flag is never misread as "covered".
-    controlRelevanceUnassessed: !ownUncovered && own.liveCount > 0,
-    compensatingClaimNoControl: own.compensatingClaimNoControl,
+    // Those of an accepted inferred path, which no count of the report holds.
+    setApartCount: (ledgerEl?.findings ?? []).filter(isSetApart).length,
   }
 
   // Data sub-block — each Data this element HANDLES, with its sensitivity and its
@@ -175,19 +120,7 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
   // element IS the data; its exposures show in ownExposures.)
   const dataHandled = dataNodes
     .filter((d) => Array.isArray(d.handledBy) && d.handledBy.includes(elementId))
-    .map((d) => {
-      const g = singleGroup(ledgerById.get(d.id))
-      return {
-        id: d.id,
-        name: d.name ?? '(unnamed)',
-        sensitivity: d.sensitivity ?? null,
-        sensitivityLabel: sensitivityLabel(d.sensitivity ?? null),
-        live: g.live,
-        dispositioned: g.dispositioned,
-        liveCount: g.liveCount,
-        dispositionedCount: g.dispositionedCount,
-      }
-    })
+    .map((d) => ({ id: d.id, name: d.name ?? '(unnamed)', sensitivity: d.sensitivity ?? null, liveCount: postureOf(ledgerById.get(d.id)).liveCount }))
     .sort((a, b) => {
       const r = (SENSITIVITY_RANK[b.sensitivity] ?? 0) - (SENSITIVITY_RANK[a.sensitivity] ?? 0)
       if (r !== 0) return r
@@ -205,23 +138,19 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
 
   // Inverse of the data sub-block: for a DATA target, the elements that HANDLE it
   // (its `handledBy` topology) — components / data flows / security boundaries —
-  // each with its own posture, drillable to its Component Profile. This is the
+  // each with its own posture, drillable to its element window. This is the
   // relational context a Data profile would otherwise lack (the forward
   // `dataHandled` block above covers
   // the handling element → its Data; this covers Data → its handlers). A
   // since-removed handler that no longer resolves is marked so the view renders it
   // non-clickable rather than a dead link. Empty for non-Data targets.
-  const typeOfId = (id) =>
-    ledgerById.get(id)?.type ??
-    (components.some((c) => c.id === id)
-      ? 'Component'
-      : boundaries.some((b) => b.id === id)
-        ? 'SecurityBoundary'
-        : dataNodes.some((d) => d.id === id)
-          ? 'Data'
-          : flows.some((f) => f.id === id)
-            ? 'DataFlow'
-            : '(unknown)')
+  const typeById = new Map([
+    ...flows.map((f) => [f.id, 'DataFlow']),
+    ...dataNodes.map((d) => [d.id, 'Data']),
+    ...boundaries.map((b) => [b.id, 'SecurityBoundary']),
+    ...components.map((c) => [c.id, 'Component']),
+    ...ledgerArr.filter((e) => e.type).map((e) => [e.id, e.type]),
+  ])
   let handledByElements = []
   if (type === 'Data' && dataN && Array.isArray(dataN.handledBy)) {
     const seen = new Set()
@@ -232,7 +161,7 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
       handledByElements.push({
         id: hid,
         name: nameById.get(hid) ?? '(not in snapshot)',
-        type: typeOfId(hid),
+        type: typeById.get(hid) ?? '(unknown)',
         resolved: nameById.has(hid),
         liveCount: p.liveCount,
         worstBand: p.worstBand,
@@ -249,7 +178,7 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
   // 1-hop flow neighbours. For a Component: every flow with this element as an
   // endpoint → the OTHER endpoint, with direction + carried sensitivity. For a
   // DataFlow target: its two endpoints. Boundary / Data ⇒ none (flows connect
-  // components). Each neighbour is drillable to its own Component Profile — UNLESS it can't be
+  // components). Each neighbour is drillable to its own element window — UNLESS it can't be
   // resolved in the snapshot (a since-removed / non-component endpoint), in which
   // case it's marked unresolved so the view renders it as non-clickable rather
   // than a dead "(unknown)" link. Resolve across every element type, not just
@@ -282,9 +211,7 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
         neighbourName: nb.name,
         neighbourResolved: nb.resolved,
         inferred: isHiddenEdgeFlow(f), // an inferred edge an operator accepted, not a modeled flow
-        sensitivities: Array.isArray(f.sensitivities) ? f.sensitivities : [],
         maxSensitivity: maxSensitivity(f.sensitivities),
-        sensitivityLabel: sensitivityLabel(maxSensitivity(f.sensitivities)),
       })
     }
   } else if (type === 'DataFlow' && flow) {
@@ -302,9 +229,7 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
         neighbourName: nb.name,
         neighbourResolved: nb.resolved,
         inferred: isHiddenEdgeFlow(flow),
-        sensitivities: Array.isArray(flow.sensitivities) ? flow.sensitivities : [],
         maxSensitivity: maxSensitivity(flow.sensitivities),
-        sensitivityLabel: sensitivityLabel(maxSensitivity(flow.sensitivities)),
       })
     }
   }
@@ -313,37 +238,11 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
       String(a.neighbourName).localeCompare(String(b.neighbourName)),
   )
 
-  // Minimap highlight, routed to the channel that matches what's actually drawn:
-  //   - Component         → its node (highlightIds)
-  //   - DataFlow          → its two endpoints (nodes) + its own edge (the line)
-  //   - SecurityBoundary  → its rectangle (boundaries are rects, not nodes)
-  //   - Data              → it has no shape of its own, so highlight the elements
-  //                         that HANDLE it, each on its matching channel
-  //                         (components→nodes, flows→edges, boundaries→rects).
-  let highlightIds, highlightEdgeIds, highlightBoundaryIds
-  if (type === 'DataFlow' && flow) {
-    highlightIds = [flow.sourceId, flow.targetId].filter(Boolean)
-    highlightEdgeIds = [elementId]
-    highlightBoundaryIds = []
-  } else if (type === 'SecurityBoundary') {
-    highlightIds = []
-    highlightEdgeIds = []
-    highlightBoundaryIds = [elementId]
-  } else if (type === 'Data') {
-    highlightIds = handledByElements.filter((h) => h.type === 'Component').map((h) => h.id)
-    highlightEdgeIds = handledByElements.filter((h) => h.type === 'DataFlow').map((h) => h.id)
-    highlightBoundaryIds = handledByElements.filter((h) => h.type === 'SecurityBoundary').map((h) => h.id)
-  } else {
-    highlightIds = [elementId]
-    highlightEdgeIds = []
-    highlightBoundaryIds = []
-  }
-
   // Trust-zoning detail for a SecurityBoundary target: the resolved effective zone + its
   // source (declared / inherited-from / default), the boundary's declared planes + domains,
   // and its declared conduits (approved channels) — OUTBOUND (this boundary → peer) plus the
   // INBOUND mirror (peers that declare a conduit reaching this boundary), each drillable. This
-  // is the per-boundary counterpart to the per-flow policy in Boundary Crossings; declared
+  // is the per-boundary counterpart to the per-flow policy on the Zone rules tab; declared
   // intent, never an enforced permission. Null for non-boundary targets.
   let zoningDetail = null
   if (type === 'SecurityBoundary' && bound) {
@@ -375,9 +274,7 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
     zoningDetail = {
       effectiveZone: ez?.zone ?? null,
       zoneSource: ez?.source ?? null, // 'declared' | 'inherited' | 'default' | null (no zoning block)
-      inheritedFromId: ez?.from ?? null,
       inheritedFromName: ez?.from ? (boundaryById.get(ez.from)?.name ?? null) : null,
-      declaredZone: bound.zone ?? null, // raw declaration (null ⇒ inherited/default)
       planes: Array.isArray(bound.planes) ? bound.planes : [],
       domains: Array.isArray(bound.domains) ? bound.domains : [],
       outboundConduits,
@@ -385,9 +282,19 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
     }
   }
 
+  // What stands directly in a boundary: its boundaries, then its components.
+  const inside =
+    type === 'SecurityBoundary'
+      ? [
+          ...boundaries.filter((b) => b.parentBoundaryId === elementId).map((b) => ({ ...b, type: 'SecurityBoundary' })),
+          ...components.filter((c) => c.boundaryId === elementId).map((c) => ({ ...c, type: 'Component' })),
+        ].map((x) => ({ id: x.id, name: x.name || '(unnamed)', type: x.type, ...postureOf(ledgerById.get(x.id)) }))
+      : []
+
   return {
     element,
     boundaryContext,
+    inside,
     zoning: zoningDetail,
     // Components and boundaries only: nothing here says who runs a flow or a data item.
     whoRuns: comp || bound ? whoRunsItView(operation, elementId) : null,
@@ -396,8 +303,28 @@ export function computeComponentProfile(elementId, { ledger, modelGraph, zoning,
     handledByElements,
     controls: own.supportingControls,
     neighbours,
-    highlightIds,
-    highlightEdgeIds,
-    highlightBoundaryIds,
+  }
+}
+
+/**
+ * Where an element is on the model, as PlaceMap's `place`: a component with its data flows, a flow by itself, a boundary,
+ * or for a data item, which has no shape of its own, all that hold it.
+ *
+ * @param {object} profile  computeComponentProfile
+ * @param {object} modelGraph
+ * @param {Set<string>} brokenFlowIds  the flows that break a zone rule
+ */
+export function mapPlace(profile, modelGraph, brokenFlowIds) {
+  const { id, name, type } = profile.element
+  const held = (kind) => new Set(profile.handledByElements.filter((h) => h.type === kind).map((h) => h.id))
+  const [holders, holderFlows] = [held('Component'), held('DataFlow')]
+  const flows = (modelGraph?.flows ?? []).filter((f) => (type === 'Component' ? f.sourceId === id || f.targetId === id : f.id === id || holderFlows.has(f.id)))
+  return {
+    id: type === 'Component' ? id : null,
+    name,
+    flows,
+    breaks: flows.filter((f) => brokenFlowIds.has(f.id)),
+    at: [...holders],
+    boundaries: type === 'SecurityBoundary' ? [id] : [...held('SecurityBoundary')],
   }
 }

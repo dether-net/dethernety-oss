@@ -144,7 +144,7 @@ flowchart LR
 
 > **Tip:** **Pick the class first**, then edit the name, then save. If you change the name and then pick a class before saving, the class pick can be lost.
 
-> **Note:** Skip the boundary's **Zoning** tab for this quick start. The report then shows two collapsed zoning advisories for **Company network**: it has no trust zone, and it holds a high-value asset (the crown jewel) whose isolation the model can't show. That's fine. [Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md) explains zones.
+> **Note:** Skip the boundary's **Zoning** tab for this quick start. The report's **Zone rules** tab then has two notes on **Company network** under **Zone settings**: no zone is set, and it holds something valuable (the crown jewel) in a zone that can be reached too easily. That's fine. [Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md) explains zones.
 
 ### Add the components
 
@@ -217,31 +217,32 @@ Don't answer anything yet. You come back to this in [Try it: answer the question
 3. A row appears with the status **Ready**. Click **Run**.
 4. The status changes to **Done**. Click **View results**.
 
-The report opens on its **Posture** tab. The header reads *4 components · 2 boundaries*. The boundary count includes the **Default Boundary**, which is the canvas itself.
+The report opens on its **Start here** tab. The first line says how many exposures are open. Expect **67** for this model, **9 critical** and **44 high** among them. Your numbers may differ with the module versions on your deployment.
 
-Expect **67 open findings** for this model: **9 Critical**, **44 High**, **10 Medium** and **4 Low**. Your numbers may differ with the module versions on your deployment.
+Below it, **Places to look at first** lists the components to begin with, and says why.
 
-Each finding's band comes from its score; [Severity bands](threat-report/READING_THE_REPORT.md#severity-bands) gives the ranges.
+The severity of an exposure comes from its score; [Severity](threat-report/READING_THE_REPORT.md#severity) gives the ranges.
 
 ---
 
 ## Read the first finding
 
-On the **Posture** tab, **Top residual risks** lists the open findings, ranked by band, then score, then name. The first row shows:
+Open the **Exposures** tab and type `Injection (SQLi` in the search field. One exposure is left: **Injection (SQLi / NoSQLi / OS command / LDAP)**. Its details are beside the table:
 
-| Part | Meaning |
+| The details say | Meaning |
 |---|---|
-| **Critical** | The band. |
-| **Injection (SQLi / NoSQLi / OS command / LDAP)** | The finding. |
-| **network** | The attack vector: the attacker comes over the network. |
-| **on Orders API** | The element it was found on. |
-| **⛉ uncovered** | No security control on the element supports it. |
+| *Critical · score 9.8* | The severity, and the score it comes from. |
+| *over the network* | How an attacker gets to it. |
+| *raised by the platform* | A rule of the class raised it. No person added it. |
+| *On the component Orders API* | The element it is on. |
+| *Lies between the outside and Orders DB* | The Orders API is on the way to your crown jewel. |
+| *No control is recorded on it* | The model has no security control on the Orders API. |
 
-![The Threat Report's Posture tab for Storefront: 67 open and 0 dispositioned findings, 1 of 1 crown jewels reachable from external entry, and Top residual risks led by "Critical, Injection (SQLi / NoSQLi / OS command / LDAP), network, on Orders API, uncovered".](images/quick-start/threat-report-top-risks.webp)
+![The Exposures tab of the Threat Report, for another model. Search and filters are at the top. The table lists the exposures, the most severe first, each with its severity, its score and the elements it is on. Beside the table, the details of the selected exposure say what it is, where it is, which attack techniques it opens the way for and which other elements it is on. The buttons Add issue, Add risk, Customize, Dispose and Affirm are at the bottom.](images/threat-report/exposures.webp)
 
-Click the row. The **Orders API**'s Component Profile opens, with its findings.
+The picture shows another model.
 
-On the **Residual Risk** tab, the **Orders API** group's row for this finding shows its score, **9.8**, and two MITRE ATT&CK technique chips: **T1059** and **T1190**. Hover over a chip for the technique's name: *Command and Scripting Interpreter* and *Exploit Public-Facing Application*.
+Further down, **Techniques it opens the way for** names two MITRE ATT&CK techniques: *T1059 Command and Scripting Interpreter* and *T1190 Exploit Public-Facing Application*. Click one to read what it is.
 
 ### What it means
 
@@ -260,19 +261,20 @@ The first three are **Not answered**, so it fires.
 
 ### How it reaches your data
 
-Open the **Reachability** tab. It reads *1 of 1 crown jewels reachable from external entry*. Entry points are the model's external entities: here, **Customer**.
+Open the **Routes** tab. It says that **Orders DB**, your crown jewel, can be reached from outside in 2 steps. Outside means the model's external entities: here, **Customer**.
 
-For **Orders DB**, it shows *reachable · shortest route 2 hops · 1 crossing*, and *worst on any route: Critical*.
+The table has one row, for **Customer**. Under **Every route passes**, it names **Orders API**, the element with the injection finding.
 
-Click **view strip** beside it to see the routes:
+Click **All routes between the two**, at the end of the details, to see both routes:
 
 - The shortest route is **Customer → Orders API → Orders DB**.
-- A second route goes through **Web app**.
-- Every route passes through **Orders API**, the element with the injection finding.
+- The second route also goes through **Web app**.
 
-![The Reachability tab's route view from Customer to Orders DB. It says every modeled route passes through Orders API and lists two flow routes: Route 1, 2 hops and 1 crossing, from Customer over Order into Company network to Orders API, then over SQL to Orders DB; and Route 2, 3 hops, through Web app.](images/quick-start/reachability-route.webp)
+![The Routes tab of the Threat Report, for another model, on "To a crown jewel". A line at the top says from how many external entities the crown jewel can be reached, and in how many steps. The table lists where the routes start, their steps and the components that every route passes. Beside it, the selected route is drawn on the map, with what every route passes and the shortest route step by step.](images/threat-report/routes.webp)
 
-The tab says it plainly: *Flow routes and the threats on them — not attack paths.* [Reachability and Flow Routes](threat-report/REACHABILITY.md) explains how to read it.
+The picture shows another model.
+
+A route is a chain of the data flows you drew, not an attack. [Following the Routes](threat-report/REACHABILITY.md) explains how to read it.
 
 ---
 
@@ -293,7 +295,7 @@ The platform evaluates the class again and removes the **Injection** finding.
 
 > **Important:** Here you only claim the protections, to see how answers drive findings. On a real model, answer **Yes** only for a protection you have checked is in place. A **Yes** that isn't true removes the finding from the report, not the risk. For a finding that doesn't apply, record why instead: see [Managing Findings](MANAGING_FINDINGS.md).
 
-The report is a snapshot, so it doesn't change by itself. Open it again (**Analyses**, then **View results**): its marker has turned from **Fresh** to **Stale**. Click **Recreate**. The report now counts 66 open findings, and the top row of **Top residual risks** is *Query/command injection enabling bulk exfiltration* on the **SQL** flow, also scored 9.8.
+The report is a snapshot, so it doesn't change by itself. Open it again (**Analyses**, then **View results**): its header now says **The model changed since**. Click **Recreate**. The report now counts 66 open exposures, 8 of them critical, and the search on the **Exposures** tab no longer finds *Injection (SQLi / NoSQLi / OS command / LDAP)*.
 
 ---
 
@@ -314,7 +316,7 @@ Later starts take well under a minute.
 
 - **[Building Your First Model](BUILDING_YOUR_FIRST_MODEL.md)**: a fuller model, with trust zones and issues.
 - **[Threat Report guide](threat-report/README.md)** and **[Reading the Report](threat-report/READING_THE_REPORT.md)**: every tab of the report.
-- **[Reachability and Flow Routes](threat-report/REACHABILITY.md)**: routes to your crown jewels.
+- **[Following the Routes](threat-report/REACHABILITY.md)**: routes to your crown jewels.
 - **[Managing Findings](MANAGING_FINDINGS.md)**: affirm the findings that are real and dispose of the ones that aren't.
 - **[Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md)**: answer attributes and classify the data your components handle.
 - **[Installing the BYODt Deployment](byodt/INSTALLATION.md)**: every install option.

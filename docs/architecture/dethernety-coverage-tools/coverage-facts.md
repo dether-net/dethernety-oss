@@ -51,7 +51,7 @@ One per distinct exposure.
 
 ## `TechniqueCoverage`
 
-One per `(exposure, technique)` — a single cell of the consuming coverage matrix.
+One per `(exposure, technique)` — a single cell of what the Techniques tab reads.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -198,7 +198,7 @@ The primitive emits raw facts. A consuming surface owns interpretation. Concrete
 3. **Detect-only reduction.** Apply the honesty rule "a technique is detective-only iff no preventive edge survives at any tier," if the consumer wants it. The primitive records both functions wherever the evidence exists and performs no such collapse.
 4. **Any percentage or score.** Compute a coverage percentage or rollup from the raw pairs and counts, if the consumer chooses to show one. The primitive emits **no** percentage and **no** single "Covered: N."
 
-This division is intentional and present-tense: one set of facts, computed once, interpreted independently by each consumer. The primary consumer is the [Dethernety Threat Report](../dethernety-threat-report/README.md) module's Coverage & Gaps surface, which applies its own live-only disposition filter, tier presentation, detect-only reduction, and an honest no-percentage view.
+This division is intentional and present-tense: one set of facts, computed once, interpreted independently by each consumer. The primary consumer is the [Dethernety Threat Report](../dethernety-threat-report/README.md) module. Its **Techniques** tab and its data export apply their own live-only disposition filter, tier presentation and separation of preventing from detecting, and neither shows a percentage (see [frontend.md](../dethernety-threat-report/frontend.md#techniques)).
 
 ---
 

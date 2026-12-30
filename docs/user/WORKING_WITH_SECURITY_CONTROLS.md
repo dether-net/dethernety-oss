@@ -158,7 +158,7 @@ Four further relations cover the rest of the defensive lifecycle: **deceives** (
 ### Where the relations surface
 
 - **In the control dialog**: both kinds, in the **Technique** column and in the expanded view.
-- **In the Threat Report**: the relations to ATT&CK techniques drive the **Coverage & Gaps** matrix. A countermeasure that names a technique directly produces the strongest, most specific coverage tier; the `⛉` / `◎` glyphs on a cell come straight from the prevent-versus-detect reading above. See [Understanding Coverage and Gaps](threat-report/UNDERSTANDING_COVERAGE.md).
+- **In the Threat Report**: the **Techniques** tab reads the relations to ATT&CK techniques. For each technique, it names the controls linked to it, and says whether each is meant to prevent or to notice it. A link through a mitigation of ATT&CK counts too. A link that is only inferred through MITRE D3FEND is shown as a loose link. See [Attack Techniques and What Helps](threat-report/UNDERSTANDING_COVERAGE.md).
 - **In gap analysis**: for each exposure, the platform walks from the exposure's attack techniques to the ATT&CK mitigations that defend against them, then asks whether any control covering that element provides a countermeasure implementing one of those mitigations. If none does, the exposure is reported as a gap — and controls that *would* address it are recommended.
 
 A generated countermeasure takes these relations from the module's policy, so you get them without hand-mapping anything. What you *do* control is whether they apply: a class whose attributes you never configured emits no countermeasures, and therefore contributes no coverage.
@@ -182,7 +182,7 @@ You need only the name: attach what applies. The five framework tabs use the sam
 
 On the two attack technique tabs, each technique you pick gets a line of its own under the search. The menu on the line says what the countermeasure does to the technique, in the words of [How the countermeasure counters](#how-the-countermeasure-counters). It starts as **Mitigates**. Tick one or more; the last one ticked cannot be unticked, so remove the technique with the **x** at the end of its line instead.
 
-For ATT&CK techniques, the menu also shows how the Threat Report's coverage counts each choice:
+For ATT&CK techniques, the menu also shows how the **Techniques** tab of the Threat Report counts each choice:
 
 | Choice | In the coverage |
 |--------|-----------------|
@@ -260,7 +260,7 @@ Countermeasures are not listed on the element — they belong to the control. Op
 
 ### Across the model
 
-Element-by-element inspection tells you what is assigned, not what is covered. For the model-wide picture — which techniques your live exposures reach, which controls counter them, how strongly, and where the honest gaps are — use the Threat Report's **Coverage & Gaps** tab. It is the surface that reads the MITRE relations described above, and it deliberately reports coverage tier by tier rather than as a single percentage. See [Understanding Coverage and Gaps](threat-report/UNDERSTANDING_COVERAGE.md).
+Element-by-element inspection tells you what is assigned, not what is covered. For the whole model, use the **Techniques** tab of the Threat Report. It lists the attack techniques behind your open exposures, the largest gap first, with the controls linked to each. It reads the MITRE relations described above, and gives no percentage. See [Attack Techniques and What Helps](threat-report/UNDERSTANDING_COVERAGE.md).
 
 ## Finding a Control or Model
 
@@ -343,6 +343,6 @@ Move a control between folders with **Move** in the title bar of its dialog, and
 **Next Steps:**
 - **[Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md)**: Run analysis to identify where controls are needed
 - **[Managing Findings](MANAGING_FINDINGS.md)**: Affirm, dispose, and customize the countermeasures your controls generate
-- **[Understanding Coverage and Gaps](threat-report/UNDERSTANDING_COVERAGE.md)**: Read the model-wide coverage matrix your controls feed
+- **[Attack Techniques and What Helps](threat-report/UNDERSTANDING_COVERAGE.md)**: See which attack techniques your controls are linked to, across the model
 - **[Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md)**: Track control implementation as security improvements
 - **[Building Your First Model](BUILDING_YOUR_FIRST_MODEL.md)**: Practical model creation with control assignment

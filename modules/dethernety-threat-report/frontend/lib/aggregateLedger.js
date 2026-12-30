@@ -156,13 +156,13 @@ export function bySeverity(a, b) {
 }
 
 /**
- * Aggregate the ledger into the Residual Risk view model.
+ * Aggregate the ledger into the exposures view model.
  *
  * @param {Array} ledger  the snapshot doc's `ledger` (LedgerElement[])
  * @param {object} [modelGraph]  the snapshot's modelGraph, to tell hidden-edge flows
  *   (a ledger already marked by markSetApart needs none)
  * @returns {{ totals, groups }}
- *   totals: { findings, live, dispositioned, stale, byKind, byProvenance, byBand, byLifecycle,
+ *   totals: { findings, live, dispositioned, stale, byProvenance, byLifecycle,
  *     inferredPathSetApart } — the findings set apart (markSetApart) are in none of the
  *     totals or groups; `inferredPathSetApart` counts them.
  *   groups: one per finding-bearing element, each
@@ -179,9 +179,7 @@ export function aggregateLedger(ledger, modelGraph) {
     live: 0,
     dispositioned: 0,
     stale: 0,
-    byKind: {},
     byProvenance: { USER: 0, SYSTEM: 0 },
-    byBand: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 },
     // Lifecycle split of the LIVE set (exposures-only, which the ledger already is —
     // findings come solely from HAS_EXPOSURE). `confirmed` = reviewed & kept open;
     // `pending` = not yet reviewed. The number a lead reads to size the real backlog.
@@ -195,14 +193,13 @@ export function aggregateLedger(ledger, modelGraph) {
     const own = el.findings ?? []
     const findings = own.filter((f) => !isSetApart(f)).map(annotate)
     totals.inferredPathSetApart += own.length - findings.length
-    if (findings.length === 0) continue // the Residual Risk view is finding-focused
+    if (findings.length === 0) continue // the Exposures tab is finding-focused
 
     const live = []
     const dispositioned = []
     for (const f of findings) {
       totals.findings++
       totals.byProvenance[f.provenance]++
-      totals.byBand[f.band] = (totals.byBand[f.band] ?? 0) + 1
       if (f.stale) totals.stale++
       if (f.live) {
         totals.live++
@@ -212,7 +209,6 @@ export function aggregateLedger(ledger, modelGraph) {
         live.push(f)
       } else {
         totals.dispositioned++
-        totals.byKind[f.dispositionKind] = (totals.byKind[f.dispositionKind] ?? 0) + 1
         dispositioned.push(f)
       }
     }

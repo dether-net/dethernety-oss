@@ -30,7 +30,7 @@ The **Zoning** tab is available on every boundary *except* the default root boun
 |------|---------|
 | **Trust zone** | The tier you place a boundary on, from a fixed list (Internet-facing through Restricted, plus two external tiers). It describes who can reach the boundary. |
 | **Zone inheritance** | A boundary with no zone set here takes the zone of its nearest ancestor boundary that has one. |
-| **Not set** | A boundary with no zone set anywhere up its parent chain. It is read as the default **Internal** tier and is flagged for attention. The Threat Report calls such a boundary *unclassified*. |
+| **Not set** | A boundary with no zone set anywhere up its parent chain. It is read as the default **Internal** tier and is flagged for attention. The Zone rules tab of the Threat Report lists such boundaries under **No zone is set**. |
 | **Domain** | A free-text tag naming a business function the boundary serves (for example `payments`, `erp`). |
 | **Role (plane)** | Whether the boundary runs application **Workload**, **Management** (admin / control) infrastructure, or both. |
 | **Approved channel (conduit)** | A peer boundary you intend this boundary to communicate with, in a chosen direction, with an optional justification. |

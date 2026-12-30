@@ -7,14 +7,20 @@ entirely through the platform's native analysis lifecycle, with **no changes to
 
 Running the report computes a **point-in-time snapshot** of the model and persists
 it on the standing `Analysis` node; opening the results renders a single Vue
-application over that snapshot. The application presents six analyst-facing
-surfaces — a **Posture Summary** roll-up, a **Coverage & Gaps** MITRE ATT&CK
-matrix, **Reachability** flow-route analysis, **Boundary Crossings** (structural
-membranes + a declared-zone data-flow policy check), the
-**Residual Risk** findings ledger, and a per-element **Component Profile**
-drill-down. The report is engineered to under-claim: at every step it prefers an
-honest gap to a flattering aggregate (no single risk score, no coverage
-percentage, dispositioned findings never silently dropped).
+application over that snapshot, in five tabs:
+
+- **Start here** — where the model stands, and the places to look at first;
+- **Exposures** — every exposure, open or set aside, and the decision on it;
+- **Routes** — how crown jewels can be reached, how two components are connected,
+  what one component can reach;
+- **Zone rules** — the data flows that break the zones the operator declared;
+- **Techniques** — the MITRE ATT&CK techniques the open exposures name, and what is
+  recorded against them.
+
+A window over the tabs shows one element. The report can be exported as a printed
+report (HTML) and as data (JSON). It is built to under-claim: at every step it
+prefers an honest gap to a flattering aggregate (no total risk score, no coverage
+percentage, and an exposure that was set aside is never silently dropped).
 
 For the full architecture, see
 [`docs/architecture/dethernety-threat-report/`](../../docs/architecture/dethernety-threat-report/README.md).
@@ -47,7 +53,8 @@ component.
   report component into the host `componentRegistry`. The compiled bundle must land
   at `frontend/bundle.js` (the path the platform serves it from) — the build copies
   it there in `build:frontend`. The bundle carries dt-core's graph-routes engine,
-  which the Reachability view computes with in the browser.
+  which computes the routes in the browser. The rules are in `frontend/lib/`, the
+  words in `frontend/lib/strings.js`.
 
 ## Reading the model
 
@@ -73,73 +80,73 @@ lowest id; a boundary's parent among those one level up) where the model holds
 several, each flow kept only with exactly one
 source and one target, and the stand-in facts (`representedModelId`,
 `underStandIn`). What it leaves out is counted in `modelGraph.readGaps` and shown
-as warning flags on the scope banner and in both exports; the ledger still lists
-every element's findings. See
+in the header, over every tab, and in both exports; **Exposures** still lists every
+element's exposures. See
 [`backend.md`](../../docs/architecture/dethernety-threat-report/backend.md#reading-the-model)
 and the graph tools
 [query contract](../../docs/architecture/dethernety-graph-tools/query-contract.md#the-model-read).
 
-## Reachability: flow routes, never attack paths
+## Routes: flow routes, never attack paths
 
-The Reachability view computes with dt-core's **graph-routes engine**
-(`@dethernety/dt-core/graph-routes`) over the snapshot, under a step budget, and
-keeps the report's own posture, labels and set-apart rules. Its wording rests on
-the **basis rule**: these are flow routes, never attack paths — a hop count is
-proximity, never effort or likelihood; route order is not likelihood; no route is
-never "segmented" or "safe"; a route beyond the hop cap and a computation the
-budget stopped ("not computed") are never "no route"; a choke point severs modeled
-routes only. Pick two lists the 25 shortest routes within 6 hops; parallel flows
-between two components are one hop. Crown-jewel reachability computes the threats
-on the routes to each jewel under a budget of its own: when it runs out, which
-jewels are reachable and how far still stand, and those threats read "not
-computed", never "none". See
+**Routes** computes with dt-core's **graph-routes engine**
+(`@dethernety/dt-core/graph-routes`) over the snapshot, under a step budget. Its
+wording rests on the **basis rule**: these are flow routes, never attack paths. A
+number of steps is proximity, never effort or likelihood. The order of routes is
+not likelihood. No route is never "segmented" or "safe". A route longer than the
+cap, and a computation the budget stopped, are never "no route". What every route
+passes is about drawn routes only. Between two components it lists the 25 shortest
+routes of up to 6 steps; parallel flows between two components are one step. See
 [Principle 6](../../docs/architecture/dethernety-threat-report/design-principles.md#principle-6--flow-routes-never-attack-paths)
 and
-[`frontend.md`](../../docs/architecture/dethernety-threat-report/frontend.md#the-reachability-engine).
+[`frontend.md`](../../docs/architecture/dethernety-threat-report/frontend.md#the-routes-engine).
 
 ## Snapshot model
 
 The report renders over a persisted snapshot, not a live query of the model, so
-its surfaces are internally consistent (every view reflects the same
-as-of-generation state). A cheap structural `threatReportFingerprint` query lets
-the frontend detect when the underlying model has changed since a snapshot was
-generated and surface a staleness banner — re-running the report refreshes it.
+its tabs agree with each other: all of them show the model as it was when the
+report was made. A cheap structural `threatReportFingerprint` query lets the
+frontend detect that the model changed since, and the header says so; **Recreate**
+refreshes the report. A decision made in the report shows at once and is counted
+under the header. Exporting waits until the report is made again.
 
 Since 2.2.0 the snapshot also freezes **who runs each component and boundary**:
 what is declared and how it was decided, the product, the hosting boundary with its
 own declaration, and the number of components drawn directly in a boundary declared
-as a vendor's. The version is not read. The Component Profile, the exposure detail
-and the HTML export show these facts, and the JSON export carries them. A report from
+as a vendor's. The version is not read. The element window, the exposure details
+and the printed report show these facts, and the data export carries them. A report from
 before 2.2.0 asks to be recreated. See
 [`data-model.md`](../../docs/architecture/dethernety-threat-report/data-model.md#the-operation-block).
 
 A report generated before 2.6.0 has no stand-in facts and no read gaps: it marks
 no stand-in until it is recreated, and its flows that do not join two different
-components are flagged as unseen by reachability until it is regenerated. An unchanged model keeps its fingerprint across
+components are flagged as missing from the routes until it is regenerated. An unchanged model keeps its fingerprint across
 the upgrade, except that a model with a flow that has several sources or targets
 reads stale once; recreating the report clears it.
 
 Since 2.7.0 a finding about data its element holds (one the platform marks
 `heldData`) carries the data items it is about that the element handles. The
-Residual Risk table, the Component Profile, the Posture Summary and the HTML export
-name them under the finding's name, the exposure detail lists them all, and the JSON
-export carries them. Such a finding offers no Customize. Any other finding is stored
+exposure details list them all, the printed report names them beside the element, and
+the data export carries them. Such a finding offers no Customize. Any other finding is stored
 as before. A model with no such finding keeps its fingerprint across the upgrade; a
 model with one reads stale once, and recreating the report shows the items. See
 [`data-model.md`](../../docs/architecture/dethernety-threat-report/data-model.md).
 
-The richer **Coverage & Gaps** facts come from the sibling
+The facts behind **Techniques** come from the sibling
 [`dethernety-coverage-tools`](../dethernety-coverage-tools/) module (a manifest
-dependency), fetched live and joined to the snapshot ledger by exposure id. When
-that module is not deployed, the coverage surface degrades gracefully — the rest of
-the report is unaffected and no coverage grid is fabricated.
+dependency), fetched live and joined to the snapshot ledger by exposure id. The
+parent and the mitigations of each technique come from the platform's own MITRE
+data. When the module is not deployed, or a read fails, the tab says so, the rest of
+the report is unaffected, and no table is made up.
 
 Version 2.x of this module needs `dethernety-coverage-tools` 2.x, which emits each
 technique's tactics as `{ id, name, order }` objects (1.x emitted bare tactic
 names). The manifest dependency is name-only and the installer does not check its
-version, so upgrade the two modules together. Against 1.x facts, the Coverage &
-Gaps matrix shows an "incompatible: upgrade both modules together" message instead
-of a grid.
+version, so upgrade the two modules together. Against 1.x facts, the
+**Techniques** tab says that the installed module is too old and that version 2 or
+later is needed.
+
+The printed report needs the platform's report kit (version 1 or later). Without
+it, that export fails and the report says so.
 
 ## Documentation
 

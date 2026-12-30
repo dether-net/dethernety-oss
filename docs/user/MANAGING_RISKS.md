@@ -48,6 +48,7 @@ Every place below has an **Add risk** button with a scale icon. It opens the **A
 | An element | The element's settings window (double-click the node or the flow on the canvas), at the bottom left after **Add issue**. The element must be saved | *On {element}* | The element |
 | A data item | The data item's **Data** dialog, at the bottom left after **Add issue**, for a data item that already exists. See [Edit, Classify and Delete a Data Item](data-items/EDITING_DATA_ITEMS.md) | *On {data item}* | The data item |
 | The model | The **Model** dialog, at the bottom left after **Add issue** (right-click a model card in the Browser, or click **Model settings**) | *On the model {name}* | None |
+| The Threat Report | Under the map on the **Start here** tab, for the selected place. At the bottom of the details of an exposure on the **Exposures** tab, of a data flow that breaks a rule or is worth a check on the **Zone rules** tab, and of the window of an element. See the [Threat Report guide](threat-report/README.md) | *On {exposure} · {element}*, or *On {element}* | The exposure, or the element |
 | The Risks page | **New risk** | *On the model {name}*, or a **Model** field to pick one | None |
 
 On an element, an exposure or a data item, the button counts the open risks already on that element and gives the count in its tooltip, such as *2 open risks already on this element*; the button itself shows no number. On an exposure the count is its element's: *…already on this exposure's element*.
@@ -55,7 +56,7 @@ On an element, an exposure or a data item, the button counts the open risks alre
 ### Write the statement
 
 1. Fill in the three parts of the statement. All three are required.
-   - **Because…** — the cause. When you start from an exposure it is pre-filled with *{exposure} on {element}*; from an element, with the element's name. Change it to say what you mean.
+   - **Because…** — the cause. When you start from an exposure it is pre-filled with *{exposure} on {element}*; from an element, with the element's name; from a zone rule in the Threat Report, with what the rule says on the data flow. Change it to say what you mean.
    - **…may occur** — the event.
    - **…resulting in** — the impact.
 

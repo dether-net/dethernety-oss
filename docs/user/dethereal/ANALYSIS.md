@@ -915,7 +915,7 @@ Raising and changing risks. In each case below, nothing was written unless the r
 
 ## Related
 
-- [Reachability and Flow Routes](../threat-report/REACHABILITY.md) — the threat report's reachability view, on the same graph engine
+- [Following the Routes](../threat-report/REACHABILITY.md): the Routes tab of the Threat Report, on the same graph engine
 - [Triaging Platform Findings](TRIAGE.md) — deciding the exposures an analysis points to
 - [Managing Risks](../MANAGING_RISKS.md) — the platform's risk register, its Risks page and its fields
 - [Reviewing Hidden Edges](HIDDEN_EDGES.md) — the inferred attack paths a route can go through

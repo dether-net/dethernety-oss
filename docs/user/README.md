@@ -59,16 +59,16 @@ The data your system handles, which elements hold it, and how. See the [Data Ite
 
 ## Reporting — Threat Report
 
-A read-only, point-in-time report over a model. See the [Threat Report guide](threat-report/README.md):
+Where to look first in a model, its exposures, routes, zone rules and attack techniques. See the [Threat Report guide](threat-report/README.md):
 
 | Guide | Description |
 |-------|-------------|
 | [Threat Report Overview](threat-report/README.md) | What the report is, what it does and does not tell you, and where to start |
-| [Getting Started](threat-report/GETTING_STARTED.md) | Generate, open, refresh, and export a report |
-| [Reading the Report](threat-report/READING_THE_REPORT.md) | Navigation, the shared visual language, the Posture and Boundary Crossings views |
-| [Understanding Coverage and Gaps](threat-report/UNDERSTANDING_COVERAGE.md) | The MITRE ATT&CK coverage matrix: tiers, gaps, and honest interpretation |
-| [Reachability and Flow Routes](threat-report/REACHABILITY.md) | Flow routes to crown-jewel assets and between any two elements |
-| [Working with Findings](threat-report/WORKING_WITH_FINDINGS.md) | The Residual Risk ledger, triage, filtering, and the Component Profile |
+| [Getting Started](threat-report/GETTING_STARTED.md) | Make, open, recreate and export a report |
+| [Reading the Report](threat-report/READING_THE_REPORT.md) | The Start here and Zone rules tabs, the element window, and the maps |
+| [Working with Exposures](threat-report/WORKING_WITH_FINDINGS.md) | The Exposures tab: find, read and decide |
+| [Following the Routes](threat-report/REACHABILITY.md) | The Routes tab: to a crown jewel, between two components, and from one |
+| [Attack Techniques and What Helps](threat-report/UNDERSTANDING_COVERAGE.md) | The Techniques tab: gaps, linked controls, and what ATT&CK suggests |
 
 ## AI and Automation — Dethereal (Plugin for Claude Code, Codex and OpenCode)
 
@@ -107,7 +107,7 @@ Everything needed to run Dethernety on your own machine or server. See the
 
 ## Suggested reading order
 
-**Platform (GUI):** [Building Your First Model](BUILDING_YOUR_FIRST_MODEL.md) -- then [Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md) to run and interpret analysis -- then the [Threat Report](threat-report/README.md) to read, filter, and export your residual risk.
+**Platform (GUI):** [Building Your First Model](BUILDING_YOUR_FIRST_MODEL.md) -- then [Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md) to run and interpret analysis -- then the [Threat Report](threat-report/README.md) to see where to look first, decide on the exposures, and export the result.
 
 **Dethereal (plugin for Claude Code, Codex and OpenCode):**
 1. [Getting Started](dethereal/GETTING_STARTED.md) -- install and create your first model

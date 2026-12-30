@@ -1,122 +1,42 @@
-// frontend/lib/reportNavigation.js — the in-component navigation reducer.
-//
-// The report is a single mounted component, NOT a router: Posture Summary,
-// Boundary Crossings, and Residual Risk are views of one SPA reached by a
-// segmented control, and Component Profile is a drill TARGET overlaid on the
-// active view. Navigation/filter state is module-local and surfaced as removable
-// breadcrumb chips so a drill never silently hides scope.
-//
-// These are PURE state transitions (no Vue, no network) — unit-tested with
-// fixtures. The shell holds the state in a `reactive()` and calls these to
-// transition; same split as deriveLifecycle (pure) + useThreatReportState
-// (reactive holder).
+// frontend/lib/reportNavigation.js: which tab is shown, and which elements are open over it. Pure transitions; the shell
+// holds the state. The report is one mounted component, not a set of routes. An element opens in a window over the tab,
+// so the tab stays as it was; opening another from there adds to the trail, and Back takes the last one off.
 
-// The view set. Coverage & Gaps (the MITRE coverage matrix) consumes the shared
-// coverage module. Reachability (the flow-route / crown-jewel reachability
-// engine) is computed client-side over the snapshot — no separate fetch.
-// 'profile' (Component Profile) is a drill target, not a segmented-control view.
-export const VIEWS = ['posture', 'coverage', 'reachability', 'boundary', 'residual']
+export const VIEWS = ['posture', 'residual', 'reachability', 'boundary', 'coverage']
 
 export const VIEW_LABELS = {
-  posture: 'Posture',
-  coverage: 'Coverage & Gaps',
-  reachability: 'Reachability',
-  boundary: 'Boundary Crossings',
-  residual: 'Residual Risk',
+  posture: 'Start here',
+  residual: 'Exposures',
+  reachability: 'Routes',
+  boundary: 'Zone rules',
+  coverage: 'Techniques',
 }
 
-const isView = (v) => VIEWS.includes(v)
+/** The first tab, no element open, and none to go back to. */
+export const defaultNavState = () => ({ activeView: 'posture', trail: [], from: null })
 
-/** Initial state: lands on Posture Summary (the default view), no drill, no
- *  filters. */
-export function defaultNavState() {
-  return { activeView: 'posture', drill: null, filters: [] }
-}
+/** Goes to a tab and closes what is open over it. An unknown tab changes nothing. */
+export const setView = (state, view) => (VIEWS.includes(view) ? { activeView: view, trail: [], from: null } : state)
 
 /**
- * Switch to a segmented-control view (a manual tab click). A fresh view: clears
- * any active drill AND any filters — a manual tab switch is an unfiltered view,
- * never carrying a prior view's filter chip silently. Unknown view ⇒ no-op
- * (defensive). The deep-link path (a Posture Summary stat → a filtered view)
- * uses `gotoFilteredView` instead, so the two never conflict.
+ * Goes on to a tab, and from an open element keeps the way back to it: `from` holds the state that was left, and `kept`
+ * whatever the caller wants back with it.
  */
-export function setView(state, view) {
-  if (!isView(view)) return state
-  return { ...state, activeView: view, drill: null, filters: [] }
+export const goOn = (state, view, kept = null) => {
+  if (!VIEWS.includes(view)) return state
+  return { activeView: view, trail: [], from: state.trail.length > 0 ? { ...state, kept } : null }
 }
 
-/**
- * Deep-link from a Posture Summary stat to a view WITH a single filter chip
- * applied (e.g. a HIGH-band tile → Residual Risk filtered to high). At most one
- * filter is carried, so this replaces the filter set wholesale. Clears any
- * drill. Unknown view ⇒ no-op.
- * @param {object} filter { key, type:'band'|'live', value, label }
- */
-export function gotoFilteredView(state, view, filter) {
-  if (!isView(view)) return state
-  return { ...state, activeView: view, drill: null, filters: filter ? [filter] : [] }
-}
+/** Back to the element a tab was reached from, as it was left. */
+export const returnToElement = (state) => (state.from ? { activeView: state.from.activeView, trail: state.from.trail, from: state.from.from } : state)
 
-/**
- * Drill into Component Profile for an element, overlaying the active view. The
- * underlying view (and its filters) are preserved so popDrill returns to exactly
- * where the drill began. A drill FROM within a drill (a profile neighbour →
- * another profile) keeps the ORIGINAL fromView, so the breadcrumb's back step
- * returns to the list view, not to an intermediate profile.
- */
-export function drillTo(state, elementId, fromView) {
-  if (!elementId) return state
-  const returnView = state.drill
-    ? state.drill.fromView
-    : isView(fromView)
-      ? fromView
-      : state.activeView
-  return { ...state, drill: { elementId, fromView: returnView } }
-}
+/** The id of the element that is open, or null. */
+export const openedElement = (state) => state.trail[state.trail.length - 1] ?? null
 
-/** Leave Component Profile, restoring the view the drill began from (and its
- *  filters, untouched on the way in). No-op when not drilling. */
-export function popDrill(state) {
-  if (!state.drill) return state
-  return { ...state, activeView: state.drill.fromView, drill: null }
-}
+/** Opens an element over the tab, or over the one already open. */
+export const openElement = (state, id) => (!id || id === openedElement(state) ? state : { ...state, trail: [...state.trail, id] })
 
-/** Add/replace a filter chip, deduped by `key` (so re-applying the same band is
- *  idempotent, and a new value of the same key replaces the old one). */
-export function applyFilter(state, filter) {
-  if (!filter || !filter.key) return state
-  const others = state.filters.filter((f) => f.key !== filter.key)
-  return { ...state, filters: [...others, filter] }
-}
+/** Back to the element before; the first one closes. */
+export const backElement = (state) => (state.trail.length === 0 ? state : { ...state, trail: state.trail.slice(0, -1) })
 
-/** Remove a filter chip by key (the breadcrumb chip ✕). */
-export function removeFilter(state, key) {
-  if (!state.filters.some((f) => f.key === key)) return state
-  return { ...state, filters: state.filters.filter((f) => f.key !== key) }
-}
-
-/**
- * Toggle a facet filter (the in-view Residual Risk filter bar). Single-select PER
- * KEY: a second click on the SAME key+value removes it (toggle off); a different
- * value of the same key replaces it; different keys accumulate (AND-combined).
- * Keeps the one filter model shared with the Posture Summary deep-link + the
- * removable breadcrumb chips.
- * @param {object} filter { key, type, value, label }
- */
-export function toggleFilter(state, filter) {
-  if (!filter || !filter.key) return state
-  const existing = state.filters.find((f) => f.key === filter.key)
-  if (existing && existing.value === filter.value) {
-    // same facet clicked again → toggle it off
-    return { ...state, filters: state.filters.filter((f) => f.key !== filter.key) }
-  }
-  // new value for this key (replace) or a brand-new key (add)
-  const others = state.filters.filter((f) => f.key !== filter.key)
-  return { ...state, filters: [...others, filter] }
-}
-
-/** Clear every filter chip (the in-view "clear" affordance), keeping the view. */
-export function clearFilters(state) {
-  if (!state.filters.length) return state
-  return { ...state, filters: [] }
-}
+export const closeElements = (state) => (state.trail.length === 0 ? state : { ...state, trail: [] })

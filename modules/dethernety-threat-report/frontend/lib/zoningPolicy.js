@@ -32,11 +32,6 @@
 // (soft "review this") on flows; error on conduits. Any violation or conduit
 // error fails the model's data-flow policy; warnings/advisories do not.
 
-/** Zone → chip class (`trd-zone--restricted`, `trd-zone--vendor`, …). Empty for an absent zone. */
-export function tierClass(zone) {
-  return zone ? `trd-zone--${String(zone).toLowerCase()}` : ''
-}
-
 // Verdict severity → sort/partition rank. violation (deny) > warning (missing
 // required conduit) > advisory (soft "review this") > allowed / no-verdict.
 // `error` attaches to a conduit, not a flow; a flow in the two-findings case is
@@ -79,38 +74,29 @@ const isMgmtFlow = (S, T) =>
 
 // The per-boundary zoning finding kinds that are NOT reproduced by the per-edge
 // policy (they need the engine's computed exposure cascade). They are advisory /
-// informational and per-BOUNDARY (a granularity mismatch for the per-flow crossings
-// view), so they are routed to the findings ledger as a compact un-scored block.
+// informational and per-BOUNDARY, so the Zone rules tab lists them apart from the flows.
 // external-ingress / flow-channel are deliberately excluded — the per-flow policy
 // already covers those crossings.
-const ADVISORY_KINDS = [
-  ['unclassified', 'Unclassified boundaries'],
-  ['under-protected', 'Under-protected asset holders'],
-  ['mgmt-plane', 'Management plane on an exposed tier'],
-  ['cross-tier-domain', 'Shared-domain cross-tier coupling'],
-]
+const ADVISORY_KINDS = ['unclassified', 'under-protected', 'mgmt-plane', 'cross-tier-domain']
 
 /**
- * Group the per-boundary zoning advisory findings (the four ADVISORY_KINDS) for
- * the findings-ledger advisory block. Non-empty kinds only, boundary-name sorted.
+ * The notes on how zones are set, one per boundary and kind. Non-empty kinds only, boundary-name sorted.
  *
  * @param {{findings?:any[]}} zoning
  * @param {{boundaries?:any[]}} modelGraph
- * @returns {Array<{kind:string,label:string,items:Array<{boundaryId:string,name:string,detail:string}>}>}
+ * @returns {Array<{kind:string,items:Array<{boundaryId:string,name:string}>}>}
  */
-export function zoningAdvisories(zoning, modelGraph) {
+export function zoneNotes(zoning, modelGraph) {
   const findings = zoning?.findings ?? []
   const boundaryById = new Map((modelGraph?.boundaries ?? []).map((b) => [b.id, b]))
   const nameOf = (id) => boundaryById.get(id)?.name || '(unknown)'
-  const out = []
-  for (const [kind, label] of ADVISORY_KINDS) {
-    const items = findings
+  return ADVISORY_KINDS.map((kind) => ({
+    kind,
+    items: findings
       .filter((f) => f.kind === kind && f.boundaryId)
-      .map((f) => ({ boundaryId: f.boundaryId, name: nameOf(f.boundaryId), detail: f.detail || '' }))
-      .sort((a, b) => String(a.name).localeCompare(String(b.name)))
-    if (items.length) out.push({ kind, label, items })
-  }
-  return out
+      .map((f) => ({ boundaryId: f.boundaryId, name: nameOf(f.boundaryId) }))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name))),
+  })).filter((g) => g.items.length > 0)
 }
 
 /**
@@ -122,8 +108,7 @@ export function zoningAdvisories(zoning, modelGraph) {
  *   byFlow: Record<string, Verdict>,      // per-flow verdict keyed by flowId (crossing flows only)
  *   conduitErrors: any[],                  // declared conduits authorizing an illegal crossing
  *   deadConduits: any[],                   // legally-declared conduits with no matching modeled flow
- *   rollup: { fails: boolean },            // any violation or conduit error ⇒ the model fails
- *   hiddenEdgeFlowsSetApart: number        // hidden-edge flows left out (inferred paths, never judged)
+ *   rollup: { fails: boolean }             // any violation or conduit error ⇒ the model fails
  * }}
  *
  * Verdict = { verdict:'violation'|'warning'|'advisory'|'allowed'|null, verdictRank:number,
@@ -135,8 +120,7 @@ export function evaluateDataFlowPolicy(modelGraph, zoning) {
   const components = modelGraph?.components ?? []
   // A hidden-edge flow is an inferred attack path, not a declared channel: the policy
   // judges the model as drawn, so it neither gets a verdict nor keeps a conduit live.
-  const allFlows = modelGraph?.flows ?? []
-  const flows = allFlows.filter((f) => !f?.hiddenEdge)
+  const flows = (modelGraph?.flows ?? []).filter((f) => !f?.hiddenEdge)
   const effectiveZones = zoning?.effectiveZones ?? {}
 
   const boundaryById = new Map(boundaries.map((b) => [b.id, b]))
@@ -181,40 +165,42 @@ export function evaluateDataFlowPolicy(modelGraph, zoning) {
   // leaf boundary still matches (self is in its own ancestor set), so this is a strict superset of
   // exact-match. Inheritance is downward only: a conduit on a child never covers a parent's (or
   // sibling's) crossing.
+  // Kept by from → peer and looked up along both ancestor chains, so that neither many conduits nor many flows make
+  // the other slow.
   const conduitList = []
-  const seenConduit = new Set()
+  const conduitsFrom = new Map()
   for (const b of boundaries) {
     for (const c of b.conduits ?? []) {
-      if (!c?.peerId || c.direction !== 'OUTBOUND') continue
-      const key = `${b.id}>${c.peerId}`
-      if (seenConduit.has(key)) continue
-      seenConduit.add(key)
-      conduitList.push({ from: b.id, peer: c.peerId, key, justification: c.justification ?? null })
+      if (!c?.peerId || c.direction !== 'OUTBOUND' || conduitsFrom.get(b.id)?.has(c.peerId)) continue
+      const conduit = { from: b.id, peer: c.peerId, justification: c.justification ?? null }
+      if (!conduitsFrom.has(b.id)) conduitsFrom.set(b.id, new Map())
+      conduitsFrom.get(b.id).set(c.peerId, conduit)
+      conduitList.push(conduit)
     }
   }
   const coveringConduits = (sB, tB) =>
-    conduitList.filter((c) => ancestorsOf(sB).has(c.from) && ancestorsOf(tB).has(c.peer))
+    [...ancestorsOf(sB)].flatMap((from) => {
+      const own = conduitsFrom.get(from)
+      return own ? [...ancestorsOf(tB)].map((peer) => own.get(peer)).filter(Boolean) : []
+    })
   const hasConduit = (sB, tB) => coveringConduits(sB, tB).length > 0
 
-  // Directional boundary→boundary adjacency (for dead-vs-live conduit classification). A conduit is
-  // LIVE if any modeled crossing it covers (by the same inheritance rule) exists.
-  const adjacencyPairs = []
+  // A conduit is LIVE if any modeled crossing it covers (by the same inheritance rule) exists.
+  const liveConduits = new Set()
   for (const f of flows) {
     const sB = componentBoundary.get(f.sourceId)
     const tB = componentBoundary.get(f.targetId)
-    if (sB && tB && sB !== tB) adjacencyPairs.push({ s: sB, t: tB })
+    if (sB && tB && sB !== tB) for (const c of coveringConduits(sB, tB)) liveConduits.add(c)
   }
-  const conduitIsLive = (from, peer) =>
-    adjacencyPairs.some((e) => ancestorsOf(e.s).has(from) && ancestorsOf(e.t).has(peer))
 
   // Conduit legality is STATIC — judged on the conduit's OWN declared endpoints, populated by the
   // static pass below before any flow is classified. A violating flow shows `conduit: error` only
   // when a covering conduit is itself statically illegal, so the flow token and the conduit-errors
   // panel always agree (a zone-level conduit that is legal as declared is not blamed for one
   // misdeclared child crossing — that flow's violation stands on its own).
-  const illegalConduitKeys = new Set()
+  const illegalConduits = new Set()
   const violationConduitClause = (sB, tB) =>
-    coveringConduits(sB, tB).some((c) => illegalConduitKeys.has(c.key)) ? 'error' : 'none'
+    coveringConduits(sB, tB).some((c) => illegalConduits.has(c)) ? 'error' : 'none'
 
   // ── the classifier — the evaluation order from the header, deterministic ────
   function classify(S, T) {
@@ -334,9 +320,9 @@ export function evaluateDataFlowPolicy(modelGraph, zoning) {
   const deadConduits = []
   for (const c of conduitList) {
     const v = classify(endpointOf(c.from), endpointOf(c.peer))
-    const dead = !conduitIsLive(c.from, c.peer)
+    const dead = !liveConduits.has(c)
     if (v.verdict === 'violation') {
-      illegalConduitKeys.add(c.key)
+      illegalConduits.add(c)
       conduitErrors.push({
         sourceId: c.from,
         peerId: c.peer,
@@ -380,5 +366,5 @@ export function evaluateDataFlowPolicy(modelGraph, zoning) {
   const fails =
     Object.values(byFlow).some((v) => v.verdict === 'violation') || conduitErrors.length > 0
 
-  return { byFlow, conduitErrors, deadConduits, rollup: { fails }, hiddenEdgeFlowsSetApart: allFlows.length - flows.length }
+  return { byFlow, conduitErrors, deadConduits, rollup: { fails } }
 }

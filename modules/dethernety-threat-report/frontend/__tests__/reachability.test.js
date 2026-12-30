@@ -5,7 +5,6 @@ import {
   chokePoints,
   modeAReachability,
   blastRadius,
-  crownJewelRouteElements,
   externalEntryIds,
   crownJewelIds,
   routeFlowIds,
@@ -52,7 +51,7 @@ const MG = {
 }
 
 const LEDGER = [
-  // API: a live high + a STALE risk-accepted (fuels the Residual Risk cross-ref + worstOnRoute).
+  // API: a live high + a STALE risk-accepted (fuels the Exposures tab cross-ref + worstOnRoute).
   {
     id: 'api',
     name: 'API',
@@ -113,10 +112,7 @@ describe('modeBRoutes — routes from the engine', () => {
     expect(r.total).toBe(1)
     const hop = r.routes[0].hops[0]
     expect(hop.edges.map((e) => e.flowId)).toEqual(['p1', 'p2', 'p3'])
-    expect(hop.edgeCount).toBe(4)
     expect(hop.moreEdges).toBe(1)
-    expect(hop.edgeIds).toEqual(['p1', 'p2', 'p3', 'p4'])
-    expect(hop.edgesLabel).toBe('p1, p2, p3 (+1 more)')
   })
 
   it('orders routes by hops, then component ids: names never decide, so equal names stay deterministic', () => {
@@ -145,7 +141,7 @@ describe('modeBRoutes — routes from the engine', () => {
   })
 
   it('the same node twice, or an unknown one, lists nothing and claims nothing', () => {
-    expect(modeBRoutes(MG, LEDGER, 'ext', 'ext')).toMatchObject({ sameNode: true, outcome: null, routes: [] })
+    expect(modeBRoutes(MG, LEDGER, 'ext', 'ext')).toMatchObject({ outcome: null, routes: [] })
     expect(modeBRoutes(MG, LEDGER, '', 'db')).toMatchObject({ outcome: null, routes: [] })
     expect(modeBRoutes(MG, LEDGER, 'ghost', 'db').outcome).toBeNull()
   })
@@ -159,13 +155,11 @@ describe('modeBRoutes — routes from the engine', () => {
     const mg = plain(['s', 'x', 't'], [['f1', 's', 'x'], ['f2', 'x', 't']])
     mg.components[1].representedModelId = 'other-model'
     const r = modeBRoutes(mg, [], 's', 't')
-    expect(r.routes[0].passesThroughStandIn).toBe(true)
     expect(r.routes[0].nodes.map((n) => n.standIn)).toEqual([false, true, false])
     // a stand-in at an end is the origin or the target, not passed through; the node still says what it is
     const end = plain(['s', 'x', 't'], [['f1', 's', 'x'], ['f2', 'x', 't']])
     end.components[2].representedModelId = 'other-model'
     const e = modeBRoutes(end, [], 's', 't')
-    expect(e.routes[0].passesThroughStandIn).toBe(false)
     expect(e.routes[0].nodes.map((n) => n.standIn)).toEqual([false, false, true])
   })
 })
@@ -181,12 +175,6 @@ describe('annotateRoute', () => {
     expect(a.hops[0].crossings).toEqual([]) // ext→web (both DMZ)
     expect(a.hops[1].crossings.map((c) => `${c.direction}:${c.boundaryId}`).sort()).toEqual(['ENTER:app', 'EXIT:dmz'])
     expect(a.hops[2].crossings).toEqual([]) // api→db (both App)
-    expect(a.crossingCount).toBe(2)
-
-    // each hop carries its DataFlow id + name (the strip renders them as a
-    // drillable edge label → the flow's own Component Profile).
-    expect(a.hops.map((h) => h.flowId)).toEqual(['f1', 'f2', 'f3'])
-    expect(a.hops[1]).toHaveProperty('flowName')
 
     // carried sensitivity on api→db.
     expect(a.hops[2].maxSensitivity).toBe('RESTRICTED')
@@ -195,7 +183,6 @@ describe('annotateRoute', () => {
     expect(a.nodes.find((n) => n.id === 'api').worstBand).toBe('high')
     expect(a.nodes.find((n) => n.id === 'db').worstBand).toBe('critical')
     expect(a.nodes.find((n) => n.id === 'db').crownJewel).toBe(true)
-    expect(a.nodes.find((n) => n.id === 'db').dataHandled.map((d) => d.name)).toEqual(['PAN'])
     expect(a.hops[1].worstBand).toBe('medium') // f2 mitm
   })
 })
@@ -220,19 +207,9 @@ describe('modeBRoutes', () => {
 describe('chokePoints — s→t dominators (every route must pass through)', () => {
   it('finds the sole dominator on a fan-in (api on every ext→db route)', () => {
     const c = chokePoints(MG, LEDGER, 'ext', 'db')
-    expect(c.hasOrigin).toBe(true)
-    expect(c.hasTarget).toBe(true)
-    expect(c.reachable).toBe(true)
+    expect(c).toMatchObject({ outcome: 'route', reachableOverFlows: true })
     expect(c.hasDirectFlow).toBe(false)
-    expect(c.chokePoints.map((p) => p.id)).toEqual(['api'])
-    const api = c.chokePoints[0]
-    expect(api.worstBand).toBe('high') // RCE 8 live; SQLi 9 is RISK_ACCEPTED → muted
-    expect(api.liveCount).toBe(1)
-    expect(api.hasControl).toBe(false)
-    expect(api.crownJewel).toBe(false)
-    expect(api.crossingCount).toBe(2) // EXIT DMZ + ENTER App
-    expect(api.crossings.map((x) => x.direction)).toEqual(['EXIT', 'ENTER'])
-    expect(api.dataHandled).toEqual([]) // PAN is handled by db, not api
+    expect(c.chokePoints).toEqual([{ id: 'api', name: 'API' }])
   })
 
   it('excludes nodes on only SOME routes (web, web2) and cycle detours (cyc)', () => {
@@ -244,10 +221,8 @@ describe('chokePoints — s→t dominators (every route must pass through)', () 
 
   it('orders the dominator chain origin→…→target (api before db for ext→leaf)', () => {
     const c = chokePoints(MG, LEDGER, 'ext', 'leaf')
-    expect(c.reachable).toBe(true)
+    expect(c.outcome).toBe('route')
     expect(c.chokePoints.map((p) => p.id)).toEqual(['api', 'db'])
-    const db = c.chokePoints.find((p) => p.id === 'db')
-    expect(db.crownJewel).toBe(true)
   })
 
   it('diamond-within-chain: chain nodes are chokes, branch nodes are not', () => {
@@ -268,36 +243,34 @@ describe('chokePoints — s→t dominators (every route must pass through)', () 
 
   it('no choke point when ≥2 internally vertex-disjoint routes exist (ext→api via web/web2)', () => {
     const c = chokePoints(MG, LEDGER, 'ext', 'api')
-    expect(c.reachable).toBe(true)
+    expect(c.outcome).toBe('route')
     expect(c.hasDirectFlow).toBe(false)
     expect(c.chokePoints).toEqual([])
   })
 
   it('no choke point but flags a direct flow (ext→web)', () => {
     const c = chokePoints(MG, LEDGER, 'ext', 'web')
-    expect(c.reachable).toBe(true)
+    expect(c.outcome).toBe('route')
     expect(c.hasDirectFlow).toBe(true)
     expect(c.chokePoints).toEqual([])
   })
 
-  it('unreachable target → reachable false, no choke points, no direct flow (leaf→db)', () => {
+  it('unreachable target → no route, no choke points, no direct flow (leaf→db)', () => {
     const c = chokePoints(MG, LEDGER, 'leaf', 'db')
-    expect(c.reachable).toBe(false)
+    expect(c.outcome).toBe('no_route')
     expect(c.hasDirectFlow).toBe(false)
     expect(c.chokePoints).toEqual([])
   })
 
-  it('same node → sameNode flag, trivially reachable, no intermediaries', () => {
+  it('same node → trivially reachable, no intermediaries', () => {
     const c = chokePoints(MG, LEDGER, 'api', 'api')
-    expect(c.sameNode).toBe(true)
-    expect(c.reachable).toBe(true)
+    expect(c.outcome).toBe('route')
     expect(c.chokePoints).toEqual([])
   })
 
-  it('invalid origin id → hasOrigin false, empty', () => {
+  it('invalid origin id → empty', () => {
     const c = chokePoints(MG, LEDGER, 'nope', 'db')
-    expect(c.hasOrigin).toBe(false)
-    expect(c.reachable).toBe(false)
+    expect(c.outcome).toBeNull()
     expect(c.chokePoints).toEqual([])
   })
 
@@ -320,9 +293,7 @@ describe('modeAReachability — external entry origin', () => {
   const a = modeAReachability(MG, LEDGER, { kind: 'external' })
 
   it('labels the origin structurally (never "untrusted")', () => {
-    expect(a.originKind).toBe('external')
     expect(a.originLabel).toBe('from external entry')
-    expect(a.originIds).toEqual(['ext'])
   })
 
   it('counts reachable jewels; unreachable = "no modeled flow route"', () => {
@@ -354,7 +325,6 @@ describe('modeAReachability — external entry origin', () => {
 describe('modeAReachability — assumed-breach node origin (onward pivot)', () => {
   it('re-anchors the origin to a chosen node', () => {
     const a = modeAReachability(MG, LEDGER, { kind: 'node', id: 'api' })
-    expect(a.originKind).toBe('node')
     expect(a.originLabel).toBe('assuming API is breached')
     const db = a.jewels.find((j) => j.jewelId === 'db')
     expect(db.reachable).toBe(true)
@@ -387,11 +357,11 @@ describe('modeAReachability — a budget that runs out', () => {
   })
 })
 
-// --- the Residual Risk cross-ref join + Posture Summary helpers ------------------------------
-describe('crownJewelRouteElements (Residual Risk join)', () => {
+// --- what the Exposures tab and the first tab read of it --------------------------------------
+describe('the elements on a route to a crown jewel', () => {
   it('maps every on-route element to the jewel(s) it leads to — excludes unreachable', () => {
     const a = modeAReachability(MG, LEDGER, { kind: 'external' })
-    const map = crownJewelRouteElements(a)
+    const map = a.routeElementToJewels
     // API sits on the route to DB.
     expect(map.has('api')).toBe(true)
     expect([...map.get('api')]).toEqual(['db'])
@@ -404,7 +374,7 @@ describe('crownJewelRouteElements (Residual Risk join)', () => {
   })
 })
 
-describe('entry/jewel id helpers (Posture Summary tile + minimap styling)', () => {
+describe('entry/jewel id helpers (first tab tile + map styling)', () => {
   it('externalEntryIds / crownJewelIds read the structural flags', () => {
     expect(externalEntryIds(MG)).toEqual(['ext'])
     expect(crownJewelIds(MG).sort()).toEqual(['db', 'vault'])
@@ -432,7 +402,6 @@ describe('honest empty states', () => {
 describe('blastRadius — forward flow-reachable set from a node', () => {
   it('full closure from ext reaches the whole forward cone with correct min-hops', () => {
     const b = blastRadius(MG, LEDGER, 'ext', { scope: 'full' })
-    expect(b.hasOrigin).toBe(true)
     expect(b.scope).toBe('full')
     expect(b.componentTotal).toBe(8)
     // ext ▶ web,web2 ▶ api ▶ db,cyc ▶ leaf  (cycle cyc→api dedups; vault unreachable)
@@ -442,26 +411,10 @@ describe('blastRadius — forward flow-reachable set from a node', () => {
     expect(hops).toMatchObject({ web: 1, web2: 1, api: 2, db: 3, cyc: 3, leaf: 4 })
   })
 
-  it('flags crown jewels caught in the radius and aggregates the worst LIVE band', () => {
+  it('flags crown jewels caught in the radius', () => {
     const b = blastRadius(MG, LEDGER, 'ext', { scope: 'full' })
-    expect(b.jewelsInRadius).toEqual(['DB'])
     expect(b.jewelCountInRadius).toBe(1)
     expect(b.nodes.find((n) => n.id === 'db')).toMatchObject({ crownJewel: true, worstBand: 'critical' })
-    // worst across the blast: DB exfil 9.5 (critical); API RCE 8 live (high); the
-    // in-cone flow f2/mitm (medium, live) also counts — SQLi is risk-accepted (muted).
-    // band = critical; liveCount = API(1) + DB(1) + f2(1) = 3.
-    expect(b.worstInRadius).toEqual({ band: 'critical', liveCount: 3 })
-  })
-
-  it('carries per-node NET origin→node boundary crossings (EXIT/ENTER chips) + handled data', () => {
-    const b = blastRadius(MG, LEDGER, 'ext', { scope: 'full' })
-    // net ext(DMZ)→api(App): EXIT DMZ + ENTER App = 2 (not the per-hop path sum).
-    const api = b.nodes.find((n) => n.id === 'api')
-    expect(api.crossingCount).toBe(2)
-    expect(api.crossings.map((c) => `${c.direction}:${c.boundaryName}`)).toEqual(['EXIT:DMZ', 'ENTER:App'])
-    // web sits in the SAME boundary as ext ⇒ no crossing to reach it.
-    expect(b.nodes.find((n) => n.id === 'web').crossings).toEqual([])
-    expect(b.nodes.find((n) => n.id === 'db').dataHandled.map((d) => d.name)).toEqual(['PAN'])
   })
 
   it('summarises the distinct trust boundaries the blast crosses into', () => {
@@ -470,26 +423,11 @@ describe('blastRadius — forward flow-reachable set from a node', () => {
     expect(b.boundariesCrossed.map((x) => x.boundaryName)).toEqual(['App', 'DMZ'])
   })
 
-  it('annotates each node with the FIRST hop out of the breach + its data in motion', () => {
-    // From web: api is 1 hop via f2 (web-api, carries INTERNAL); db is 2 hops but
-    // its FIRST hop is still f2 (web→api), so the carried sensitivity is INTERNAL.
-    const b = blastRadius(MG, LEDGER, 'web', { scope: 'full' })
-    const api = b.nodes.find((n) => n.id === 'api')
-    expect(api.firstFlow).toMatchObject({ flowId: 'f2', flowName: 'web-api', maxSensitivity: 'INTERNAL' })
-    const db = b.nodes.find((n) => n.id === 'db')
-    expect(db.minHops).toBe(2)
-    expect(db.firstFlow.flowId).toBe('f2') // the FIRST hop, not the inbound api→db (f3)
-    // From ext, the first hop to web is f1 (ext-web), which carries nothing classified.
-    const web = blastRadius(MG, LEDGER, 'ext', { scope: 'direct' }).nodes.find((n) => n.id === 'web')
-    expect(web.firstFlow).toMatchObject({ flowId: 'f1', maxSensitivity: null, unclassifiedInMotion: false })
-  })
-
   it('a radius contained within the origin’s boundary crosses nothing (containment signal)', () => {
     // From API: db, cyc, leaf are all in App with API ⇒ no boundary crossed.
     const b = blastRadius(MG, LEDGER, 'api', { scope: 'full' })
     expect(b.reachableCount).toBeGreaterThan(0)
     expect(b.boundariesCrossed).toEqual([])
-    expect(b.nodes.every((n) => n.crossingCount === 0)).toBe(true)
   })
 
   it('net crossings are correct for NESTED boundaries (descendant = ENTER-only, ancestor = EXIT-only)', () => {
@@ -511,10 +449,10 @@ describe('blastRadius — forward flow-reachable set from a node', () => {
     }
     // origin Outer → node Inner (descendant): ENTER Inner only, no spurious EXIT Outer.
     const down = blastRadius(nested, [], 'out', { scope: 'direct' })
-    expect(down.nodes.find((n) => n.id === 'in').crossings.map((c) => `${c.direction}:${c.boundaryName}`)).toEqual(['ENTER:Inner'])
+    expect(down.boundariesCrossed.map((b) => b.boundaryName)).toEqual(['Inner'])
     // origin Inner → node Outer (ancestor): EXIT Inner only, no spurious ENTER Outer.
     const up = blastRadius(nested, [], 'in', { scope: 'direct' })
-    expect(up.nodes.find((n) => n.id === 'out').crossings.map((c) => `${c.direction}:${c.boundaryName}`)).toEqual(['EXIT:Inner'])
+    expect(up.boundariesCrossed.map((b) => b.boundaryName)).toEqual(['Inner'])
   })
 
   it('direct (1-hop) scope collapses to immediate downstream neighbours', () => {
@@ -539,26 +477,15 @@ describe('blastRadius — forward flow-reachable set from a node', () => {
 
   it('a sink node reaches nothing — honest empty (not a throw, not "safe")', () => {
     const b = blastRadius(MG, LEDGER, 'leaf', { scope: 'full' })
-    expect(b.hasOrigin).toBe(true)
+    expect(b.originName).toBe('Leaf')
     expect(b.reachableCount).toBe(0)
     expect(b.nodes).toEqual([])
-    expect(b.radiusNodeIds).toEqual(['leaf']) // origin still paints
   })
 
-  it('an unknown origin id ⇒ hasOrigin false (no throw)', () => {
+  it('an unknown origin id ⇒ no origin (no throw)', () => {
     const b = blastRadius(MG, LEDGER, 'nope')
-    expect(b.hasOrigin).toBe(false)
+    expect(b.originName).toBeNull()
     expect(b.reachableCount).toBe(0)
-  })
-
-  it('exposes the minimap paint sets (cone nodes + internal edges) per scope', () => {
-    const full = blastRadius(MG, LEDGER, 'ext', { scope: 'full' })
-    expect(full.radiusNodeIds.sort()).toEqual(['api', 'cyc', 'db', 'ext', 'leaf', 'web', 'web2'])
-    // every flow whose BOTH endpoints sit in the cone (dangling fdangle excluded)
-    expect(full.radiusEdgeIds.sort()).toEqual(['f1', 'f2', 'f2b', 'f2c', 'f3', 'f4', 'f5', 'f6'])
-    const direct = blastRadius(MG, LEDGER, 'ext', { scope: 'direct' })
-    expect(direct.radiusNodeIds.sort()).toEqual(['ext', 'web', 'web2'])
-    expect(direct.radiusEdgeIds.sort()).toEqual(['f1', 'f2b']) // origin's outgoing only
   })
 })
 
@@ -584,19 +511,18 @@ describe('inferred edges — a hidden-edge flow is a route, and is labelled', ()
 
   it('keeps the flow as a hop and marks the hop inferred', () => {
     const a = annotateRoute(MGH, LEDGERH, ['leaf', 'vault'])
-    expect(a.hops[0]).toMatchObject({ flowId: 'h1', inferred: true, edgeIds: ['h1'] })
-    expect(a.basis).toBe('inferred')
-    expect(annotateRoute(MGH, LEDGERH, ['ext', 'web']).hops[0].inferred).toBe(false)
+    expect(a.hops[0]).toMatchObject({ edgeIds: ['h1'], inferredEdges: [{ flowId: 'h1', tier: 'medium', grantedPrivilege: 'admin' }] })
+    expect(a.viaInferredEdge).toBe(true)
+    expect(annotateRoute(MGH, LEDGERH, ['ext', 'web']).hops[0].inferredEdges).toEqual([])
   })
 
   it('a hop a modeled flow covers is declared, even with an inferred edge beside it', () => {
     const beside = { ...HIDDEN, id: 'h0', sourceId: 'db', targetId: 'leaf' }
     const a = annotateRoute({ ...MG, flows: [...MG.flows, beside] }, LEDGER, ['db', 'leaf'])
-    expect(a.hops[0].inferred).toBe(false)
-    expect(a.basis).toBe('flows')
-    // Both flows are listed, the declared one first; the inferred one keeps its own label.
-    expect(a.hops[0].edges.map((e) => [e.flowId, e.inferred])).toEqual([['f6', false], ['h0', true]])
-    expect(a.hops[0].edges[1].inferredLabel).toBe('inferred edge (medium, grants admin)')
+    // Both flows are listed, the declared one first.
+    expect(a.hops[0].inferredEdges).toEqual([])
+    expect(a.viaInferredEdge).toBe(false)
+    expect(a.hops[0].edges.map((e) => e.flowId)).toEqual(['f6', 'h0'])
   })
 
   it('a jewel reachable only through it is reachable, and labelled only via inferred edge', () => {
@@ -623,26 +549,18 @@ describe('inferred edges — a hidden-edge flow is a route, and is labelled', ()
     expect(withFinding.riskAccepted).toBe(without.riskAccepted)
   })
 
-  it('pick two: the route through it is enumerated, labelled per hop and per route', () => {
+  it('pick two: the route through it is enumerated, marked per hop and per route', () => {
     const b = modeBRoutes(MGH, LEDGERH, 'db', 'vault')
     expect(b.routes).toHaveLength(1)
-    expect(b.viaInferredEdge).toBe(true)
     expect(b.routes[0].viaInferredEdge).toBe(true)
-    expect(b.routes[0].hops.map((h) => [h.flowId, h.inferred])).toEqual([['f6', false], ['h1', true]])
-    expect(b.routes[0].inferredLabel).toBe(LABEL)
-    expect(b.routes[0].hops[1].inferredLabel).toBe('inferred edge (medium, grants admin)')
-    expect(b.routes[0].hops[0].inferredLabel).toBe('')
+    expect(b.routes[0].hops.map((h) => [h.edges[0].flowId, h.inferredEdges.length])).toEqual([['f6', 0], ['h1', 1]])
     expect(b.routes[0].hops[1].worstBand).toBe(null) // its Inferred Path finding is not on-flow posture
-    expect(modeBRoutes(MGH, LEDGERH, 'ext', 'db').viaInferredEdge).toBe(false)
   })
 
-  it('choke points: says when a route between the two rides one', () => {
+  it('choke points: a route over one passes them too', () => {
     const c = chokePoints(MGH, LEDGERH, 'api', 'vault')
-    expect(c.viaInferredEdge).toBe(true)
-    expect(c.inferredLabel).toBe(LABEL)
     expect(c.chokePoints.map((x) => x.id)).toEqual(['db', 'leaf'])
     expect(c.bypassedChokePoints).toEqual([])
-    expect(chokePoints(MGH, LEDGERH, 'ext', 'db').viaInferredEdge).toBe(false)
   })
 
   // Web ─▶ DB over an inferred edge goes around API, the declared choke point of every ext→db route.
@@ -655,22 +573,16 @@ describe('inferred edges — a hidden-edge flow is a route, and is labelled', ()
     expect(chokePoints(MG, LEDGER, 'ext', 'db').chokePoints.map((x) => x.id)).toEqual(['api'])
     const c = chokePoints({ ...MG, flows: [...MG.flows, AROUND] }, LEDGER, 'ext', 'db')
     expect(c.chokePoints).toEqual([])
-    expect(c.viaInferredEdge).toBe(true)
-    expect(c.bypassedChokePoints).toEqual([expect.objectContaining({
+    expect(c.bypassedChokePoints).toEqual([{
       id: 'api',
       name: 'API',
       bypassedBy: [{ flowId: 'h2', flowName: 'web-db shortcut', kind: 'remote-service', tier: 'high', grantedPrivilege: 'user' }],
-      text: 'modeled-route choke point API is bypassed by inferred edge (high, grants user) web-db shortcut',
-    })])
-    // The route that goes around it, as the engine's witness.
-    expect(c.bypassedChokePoints[0].witness.nodes.map((n) => n.id)).toEqual(['ext', 'web', 'db'])
-    expect(c.bypassedTotal).toBe(1)
+    }])
   })
 
   it('choke points: a budget that runs out is not_computed, never "no choke point"', () => {
     const c = chokePoints(MG, LEDGER, 'ext', 'db', { maxSteps: 3 })
     expect(c.outcome).toBe('not_computed')
-    expect(c.reachable).toBe(false)
     expect(c.chokePoints).toEqual([])
   })
 
@@ -678,21 +590,19 @@ describe('inferred edges — a hidden-edge flow is a route, and is labelled', ()
     const direct = { ...AROUND, id: 'h3', name: 'ext-db shortcut', sourceId: 'ext' }
     const c = chokePoints({ ...MG, flows: [...MG.flows, direct] }, LEDGER, 'ext', 'db')
     expect(c.hasDirectFlow).toBe(false)
-    expect(c.directInferredEdge).toEqual(expect.objectContaining({ flowId: 'h3', tier: 'high' }))
     expect(c.chokePoints).toEqual([])
     expect(c.bypassedChokePoints.map((b) => [b.id, b.bypassedBy.map((e) => e.flowId)])).toEqual([['api', ['h3']]])
-    // A modeled direct flow stays hasDirectFlow, with no inferred one to name.
+    // A modeled direct flow stays hasDirectFlow.
     const m = chokePoints(MG, LEDGER, 'ext', 'web')
     expect(m.hasDirectFlow).toBe(true)
-    expect(m.directInferredEdge).toBe(null)
   })
 
   it('an edge from an earlier snapshot (hiddenEdge: true) is an inferred edge with no detail', () => {
     const b = modeBRoutes({ ...MG, flows: [...MG.flows, { ...HIDDEN, hiddenEdge: true }] }, LEDGER, 'db', 'vault')
-    expect(b.routes[0].inferredLabel).toBe('via inferred edge')
+    expect(b.routes[0].inferredEdges).toEqual([{ flowId: 'h1', flowName: 'reused credential', kind: null, tier: null, grantedPrivilege: null }])
   })
 
-  it('the Residual Risk join says which jewels an element leads to only through an inferred edge', () => {
+  it('the Exposures tab join says which jewels an element leads to only through an inferred edge', () => {
     const a = modeAReachability(MGH, LEDGERH)
     expect([...a.routeElementToJewels.get('api')].sort()).toEqual(['db', 'vault'])
     expect([...a.routeElementToJewelsViaInferredOnly.get('api')]).toEqual(['vault'])
@@ -700,17 +610,9 @@ describe('inferred edges — a hidden-edge flow is a route, and is labelled', ()
     expect(modeAReachability(MG, LEDGER).routeElementToJewelsViaInferredOnly.size).toBe(0)
   })
 
-  it('blast radius: the node reached only through it is labelled, and the radius says so', () => {
+  it('blast radius: the node reached only through it is marked', () => {
     const r = blastRadius(MGH, LEDGERH, 'db')
     expect(r.nodes.map((n) => [n.id, n.viaInferredEdge])).toEqual([['leaf', false], ['vault', true]])
-    expect(r.nodes.map((n) => n.inferredLabel)).toEqual(['', LABEL])
-    expect(r.inferredLabel).toBe(LABEL)
-    expect(r.viaInferredEdge).toBe(true)
-    expect(r.inferredOnlyCount).toBe(1)
-    expect(r.radiusEdgeIds).toContain('h1')
-    const plain = blastRadius(MG, LEDGER, 'db')
-    expect(plain.viaInferredEdge).toBe(false)
-    expect(plain.inferredOnlyCount).toBe(0)
   })
 })
 
@@ -740,8 +642,7 @@ describe('between: loops back through the target or into an origin are left out'
     const mg = withInferred(plain(['o', 't', 'y', 'z'], [['f1', 'o', 't'], ['f2', 't', 'y'], ['h', 'y', 'z'], ['f3', 'z', 'o']]), ['h'])
     const c = chokePoints(mg, [], 'o', 't')
     expect(c.outcome).toBe('route')
-    expect(c.viaInferredEdge).toBe(false)
-    expect(c.inferredEdges).toEqual([])
+    expect(c.bypassedChokePoints).toEqual([])
   })
 })
 
@@ -749,11 +650,11 @@ describe('a modeled route is shown when one is as short', () => {
   // O → A (inferred), O → B, A → X, B → X (modeled): by id, the inferred hop would come first.
   const mg = jewel(external(withInferred(plain(['o', 'a', 'b', 'x'], [['h', 'o', 'a'], ['f1', 'o', 'b'], ['f2', 'a', 'x'], ['f3', 'b', 'x']]), ['h']), ['o']), ['x'])
 
-  it('blast radius: the first flow to X is the modeled one, and the inferred first hop is marked', () => {
+  it('blast radius: the route to X is the modeled one, and what only an inferred edge reaches is marked', () => {
     const r = blastRadius(mg, [], 'o')
     const byId = Object.fromEntries(r.nodes.map((n) => [n.id, n]))
-    expect(byId.x.firstFlow).toMatchObject({ flowId: 'f1', inferred: false })
-    expect(byId.a.firstFlow).toMatchObject({ flowId: 'h', inferred: true })
+    expect(byId.x.path).toEqual(['o', 'b', 'x'])
+    expect(byId.a.viaInferredEdge).toBe(true)
     expect(byId.x.viaInferredEdge).toBe(false)
   })
 
@@ -767,12 +668,11 @@ describe('a modeled route is shown when one is as short', () => {
     // O → A (modeled) → X (inferred); O → B → C → X (modeled, longer).
     const g = withInferred(plain(['o', 'a', 'b', 'c', 'x'], [['f1', 'o', 'a'], ['h', 'a', 'x'], ['f2', 'o', 'b'], ['f3', 'b', 'c'], ['f4', 'c', 'x']]), ['h'])
     const x = blastRadius(g, [], 'o').nodes.find((n) => n.id === 'x')
-    expect(x).toMatchObject({ minHops: 2, viaInferredEdge: false, shortestViaInferredEdge: true, inferredLabel: 'via inferred edge (low)' })
-    expect(x.firstFlow.inferred).toBe(false)
+    expect(x).toMatchObject({ minHops: 2, viaInferredEdge: false, shortestViaInferredEdge: true })
   })
 })
 
-describe('the Residual Risk join: a jewel reached only through an inferred edge', () => {
+describe('the Exposures tab join: a jewel reached only through an inferred edge', () => {
   it('marks the jewel itself, and every element between, as leading to it only through an inferred edge', () => {
     for (const edges of [[['h', 'o', 'j']], [['f1', 'o', 'a'], ['h', 'a', 'j']]]) {
       const ids = edges.some(([, , t]) => t === 'j') && edges.length > 1 ? ['o', 'a', 'j'] : ['o', 'j']
@@ -811,13 +711,6 @@ describe('what a jewel row and a hop say', () => {
     // the route's ends are not crossed: a jewel that is itself a stand-in is not "passed through"
     const jewelStandIn = { ...g, components: g.components.map((c) => (c.id === 'j' ? { ...c, representedModelId: 'm-sub' } : c)) }
     expect(modeAReachability(jewelStandIn, []).jewels[0].passesThroughStandIn).toBe(false)
-  })
-
-  it('a hop with more flows than it lists names them all, for "+N more"', () => {
-    const g = plain(['a', 'b'], [['f1', 'a', 'b'], ['f2', 'a', 'b'], ['f3', 'a', 'b'], ['f4', 'a', 'b']])
-    const hop = modeBRoutes(g, [], 'a', 'b').routes[0].hops[0]
-    expect(hop.moreEdges).toBe(1)
-    expect(hop.allEdgesLabel).toBe('f1, f2, f3, f4')
   })
 
   it('pick two says when routes exist only over inferred edges', () => {
@@ -861,7 +754,7 @@ describe('crown-jewel reachability: the on-route posture has a budget of its own
   })
 })
 
-describe('routeFlowIds — the flows the minimap paints for one route', () => {
+describe('routeFlowIds — the flows the map paints for one route', () => {
   it('every flow of each hop, parallel ones included, and nothing off the route', () => {
     const mg = plain(['a', 'b', 'c'], [['f2', 'a', 'b'], ['f1', 'a', 'b'], ['f3', 'b', 'c'], ['back', 'c', 'b'], ['off', 'a', 'c']])
     expect(routeFlowIds(mg, ['a', 'b', 'c'])).toEqual(['f1', 'f2', 'f3'])

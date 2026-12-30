@@ -2,7 +2,7 @@
 
 Dethernety Graph Tools is a backend [`DTModule`](../modules/DT_MODULE_INTERFACE.md) that answers three graph questions about one threat model: **`reach`** (which components can be reached from a set of origins, forward or backward), **`routes`** (the k shortest routes from origins to targets) and **`chokePoints`** (the components every route to a target passes). It reads the model's structure through dt-core's shared model read, runs dt-core's graph-routes engine over it, and answers in JSON. It never writes the model.
 
-The threat report's Reachability view computes with the same engine over the same read, so a route the module returns and a route the report shows rest on the same rules.
+The threat report's Routes tab computes with the same engine over the same read, so a route the module returns and a route the report shows rest on the same rules.
 
 **What this document covers:** what the module is and is not, its four fields, the three ways to call it, the bounds of a call, how it loads, how to build and test it, its known limits, and a map to the rest of this documentation set.
 
@@ -184,6 +184,6 @@ The module source lives at [`modules/dethernety-graph-tools/`](../../../modules/
 
 | Topic | Document |
 |-------|----------|
-| The threat report, whose Reachability view runs on the same engine and read | [../dethernety-threat-report/README.md](../dethernety-threat-report/README.md) |
+| The threat report, whose Routes tab runs on the same engine and read | [../dethernety-threat-report/README.md](../dethernety-threat-report/README.md) |
 | What a flow of a Hidden Edge class is | [../dethernety-hidden-edges/analysis-contract.md](../dethernety-hidden-edges/analysis-contract.md) |
 | The module interface | [../modules/DT_MODULE_INTERFACE.md](../modules/DT_MODULE_INTERFACE.md) |

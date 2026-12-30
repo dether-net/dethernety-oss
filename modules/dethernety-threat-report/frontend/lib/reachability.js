@@ -1,14 +1,14 @@
-// frontend/lib/reachability.js — the Reachability view models over the graph-routes engine.
+// frontend/lib/reachability.js — the reachability view models over the graph-routes engine.
 //
 // The traversal is dt-core's engine (`@dethernety/dt-core/graph-routes`), the one the graph tools answer with, run
 // in the browser over the snapshot's `modelGraph` through `routeGraphOf`. This file keeps what is the report's own:
-// on-route posture from the RAW `ledger` (the same `postureOf`, set-apart marking and bands the Boundary Crossings
-// and Component Profile views use), Data handled, names and labels, and the view models. No Vue, no network.
+// on-route posture from the RAW `ledger` (the same `postureOf`, set-apart marking and bands the Zone rules tab
+// and the element window use), Data handled, names and labels, and the view models. No Vue, no network.
 //
 // The basis rule: these are FLOW ROUTES and the findings sitting on them, never attack paths. The model is
 // topological: a hop count is proximity, never effort or likelihood, and route order is not likelihood. Outcomes are
 // kept apart, and none of them is ever "safe":
-//   - `no_route`: no modeled flow route (a modeling gap, tied to the scope banner), never "segmented";
+//   - `no_route`: no modeled flow route (a modeling gap), never "segmented";
 //   - `beyond_max_hops`: routes exist, the shortest is longer than the cap;
 //   - `not_computed`: the step budget stopped the computation; nothing is known, never "no route".
 // An origin is structural (external entities, or a node assumed breached), never a statement about trust.
@@ -32,6 +32,7 @@ import {
   cmp,
   createBudget,
   crossingsBetween,
+  dominatorChain,
   dominatorTree,
   hopBetween,
   isStandIn,
@@ -45,14 +46,12 @@ import {
   routesForTarget,
 } from '@dethernety/dt-core/graph-routes'
 import { routeGraphOf } from '../../src/route-graph'
-import { postureOf, maxSensitivity, sensitivityLabel, SENSITIVITY_RANK } from './boundaryCrossings.js'
-import { isHiddenEdgeFlow, isSetApart, markSetApart } from './aggregateLedger.js'
-
-const BAND_RANK = { critical: 4, high: 3, medium: 2, low: 1, unknown: 0 }
+import { postureOf, maxSensitivity } from './boundaryCrossings.js'
+import { BAND_RANK, isHiddenEdgeFlow, isSetApart, markSetApart } from './aggregateLedger.js'
 
 // ─── Bounds ──────────────────────────────────────────────────────────────────
 
-/** Pick-two routes: the hop cap and how many routes are listed. Counting goes on past the listed ones, up to the
+/** Routes between two components: the hop cap and how many routes are listed. Counting goes on past the listed ones, up to the
  *  engine's ceilings, so "N of M" is exact or says that more exist. */
 export const DEFAULT_MAX_HOPS = 6
 export const DEFAULT_MAX_ROUTES = 25
@@ -108,12 +107,6 @@ export function jewelInferredText(jewel, postureComputed) {
   return postureComputed ? `${jewel.inferredLabel.replace(/^via /, '')} between` : `shortest route ${jewel.inferredLabel}`
 }
 
-/** "a, b, c (+M more)": a hop's flows, as many as are listed, and the count of the rest. */
-export function edgeListText(names, more) {
-  const shown = names.map((n) => n || '(flow)').join(', ')
-  return more > 0 ? `${shown} (+${more} more)` : shown
-}
-
 // ─── The shared context of one computation ───────────────────────────────────
 
 const listOf = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : [])
@@ -128,7 +121,6 @@ function contextOf(modelGraph, ledger) {
   const stacks = makeBoundaryStacks(p)
   // Posture and risk-accepted counts per ledger element, computed once: on-route sums visit an element once per jewel.
   const riskById = new Map([...ledgerById].map(([id, e]) => [id, riskAcceptedOf(e)]))
-  let dataByHandler = null
   return {
     mg,
     p,
@@ -136,11 +128,6 @@ function contextOf(modelGraph, ledger) {
     flowById,
     ledgerById,
     stacks,
-    // The Data nodes each element handles, indexed on first use.
-    dataHandledBy: (id) => {
-      if (dataByHandler === null) dataByHandler = dataByHandlerOf(listOf(mg.dataNodes))
-      return dataByHandler.get(id) ?? []
-    },
     postureAt: (id) => postureById.get(id) ?? NO_POSTURE,
     riskAt: (id) => riskById.get(id) ?? NO_RISK,
     nodeName: (id) => componentById.get(id)?.name ?? ledgerById.get(id)?.name ?? '(not in snapshot)',
@@ -170,31 +157,6 @@ function crossingsOf(ctx, a, b) {
     direction: c.op,
   }))
 }
-
-/** Handler id → the Data nodes it handles, most sensitive first, then by name and id in code-unit order. */
-function dataByHandlerOf(dataNodes) {
-  const out = new Map()
-  for (const d of dataNodes) {
-    if (!Array.isArray(d.handledBy)) continue
-    const view = { id: d.id, name: d.name, sensitivity: d.sensitivity ?? null, sensitivityLabel: sensitivityLabel(d.sensitivity ?? null) }
-    for (const h of new Set(d.handledBy)) {
-      if (!out.has(h)) out.set(h, [])
-      out.get(h).push(view)
-    }
-  }
-  for (const list of out.values()) {
-    list.sort(
-      (a, b) =>
-        (SENSITIVITY_RANK[b.sensitivity] ?? 0) - (SENSITIVITY_RANK[a.sensitivity] ?? 0) ||
-        cmp(String(a.name ?? ''), String(b.name ?? '')) ||
-        cmp(String(a.id), String(b.id)),
-    )
-  }
-  return out
-}
-
-/** The Data nodes an element handles, as `dataByHandlerOf` orders them; a copy, so a view may keep it. */
-const dataHandledByNode = (ctx, id) => [...ctx.dataHandledBy(id)]
 
 function worstBandOf(ids, postureAt) {
   let worst = null
@@ -243,96 +205,55 @@ function riskAcceptedAcross(ids, riskAt) {
   return { riskAccepted, staleRiskAccepted }
 }
 
-function edgeView(ctx, flowId) {
-  const f = ctx.flowById.get(flowId)
-  const inferredEdge = inferredEdgeOf(f)
-  return {
-    flowId,
-    flowName: f?.name ?? '',
-    inferred: inferredEdge !== null,
-    inferredEdge,
-    inferredLabel: inferredEdge ? inferredEdgeName(inferredEdge) : '',
-  }
-}
 
 /** One hop a→b: its flows (listed and counted), what they carry, their posture and the boundaries crossed. */
-function hopView(ctx, a, b, budget) {
+function hopView(ctx, a, b) {
   const hop = hopBetween(ctx.p, a, b)
   const all = hop ? hop.edges.map((e) => e.id) : []
-  budget?.step(1 + all.length)
-  const listed = all.slice(0, LISTED_EDGES_MAX).map((id) => edgeView(ctx, id))
+  const listed = all.slice(0, LISTED_EDGES_MAX)
   const flows = all.map((id) => ctx.flowById.get(id)).filter(Boolean)
-  const sensitivities = [...new Set(flows.flatMap((f) => (Array.isArray(f.sensitivities) ? f.sensitivities : [])))]
-  const top = maxSensitivity(sensitivities)
+  const top = maxSensitivity(flows.flatMap((f) => (Array.isArray(f.sensitivities) ? f.sensitivities : [])))
   const posture = worstBandOf(all, ctx.postureAt)
-  const inferred = hop?.basis === 'inferred'
-  const inferredEdges = inferred ? listed.map((e) => e.inferredEdge).filter(Boolean) : []
   return {
-    // The first listed flow, for a single drill target; `edges` holds every listed one.
-    flowId: listed[0]?.flowId ?? null,
-    flowName: listed[0]?.flowName ?? '',
-    edges: listed,
+    edges: listed.map((id) => ({ flowId: id, flowName: ctx.flowById.get(id)?.name ?? '' })),
     edgeIds: all,
-    edgeCount: all.length,
     moreEdges: all.length - listed.length,
-    edgesLabel: edgeListText(listed.map((e) => e.flowName), all.length - listed.length),
-    // Every flow of the hop by name, so "+N more" can say which they are.
-    allEdgesLabel: all.map((id) => ctx.flowById.get(id)?.name || '(flow)').join(', '),
-    sourceId: a,
-    targetId: b,
-    sensitivities,
     maxSensitivity: top,
-    sensitivityLabel: sensitivityLabel(top),
     unclassifiedInMotion: top == null && flows.some((f) => (f.dataItemCount ?? 0) > 0),
     liveCount: posture.liveCount,
     worstBand: posture.band,
-    hasControl: all.some((id) => ctx.postureAt(id).hasControl),
     crossings: crossingsOf(ctx, a, b),
-    // Inferred only when inferred edges alone cover the hop.
-    inferred,
-    inferredEdge: inferredEdges[0] ?? null,
-    // The hop's own name for its edges ("inferred edge (…)"); routes and jewels say "via …".
-    inferredLabel: inferredEdgeText(inferredEdges).replace(/^via /, ''),
-    inferredEdges,
+    // Only when inferred edges alone cover the hop: a modeled flow beside one makes it a modeled hop.
+    inferredEdges: hop?.basis === 'inferred' ? listed.map((id) => inferredEdgeOf(ctx.flowById.get(id))).filter(Boolean) : [],
   }
 }
 
 function nodeView(ctx, id) {
-  const c = ctx.componentById.get(id)
   const p = ctx.postureAt(id)
   return {
     id,
     name: ctx.nodeName(id),
-    type: c?.type ?? null,
-    crownJewel: c?.crownJewel === true,
+    crownJewel: ctx.componentById.get(id)?.crownJewel === true,
     standIn: isStandIn(ctx.p, id),
     liveCount: p.liveCount,
     worstBand: p.worstBand,
-    hasControl: p.hasControl,
-    dataHandled: dataHandledByNode(ctx, id),
   }
 }
 
-function annotate(ctx, nodes, budget) {
-  budget?.step(nodes.length)
+function annotate(ctx, nodes) {
   const hops = []
-  for (let i = 1; i < nodes.length; i++) hops.push(hopView(ctx, nodes[i - 1], nodes[i], budget))
+  for (let i = 1; i < nodes.length; i++) hops.push(hopView(ctx, nodes[i - 1], nodes[i]))
   const inferredEdges = hops.flatMap((h) => h.inferredEdges)
   return {
     nodes: nodes.map((id) => nodeView(ctx, id)),
     hops,
     hopCount: hops.length,
-    crossingCount: hops.reduce((n, h) => n + h.crossings.length, 0),
-    basis: hops.some((h) => h.inferred) ? 'inferred' : 'flows',
     viaInferredEdge: inferredEdges.length > 0,
     inferredEdges,
-    inferredLabel: inferredEdgeText(inferredEdges),
-    // A component strictly between the route's ends; the ends themselves are not passed through.
-    passesThroughStandIn: nodes.slice(1, -1).some((id) => isStandIn(ctx.p, id)),
   }
 }
 
-/** The subway-strip view model of one route, a component path from origin to target. */
+/** The view model of one route, a component path from origin to target. */
 export function annotateRoute(modelGraph, ledger, nodes) {
   return annotate(contextOf(modelGraph, ledger), Array.isArray(nodes) ? nodes : [])
 }
@@ -349,11 +270,8 @@ export function modeBRoutes(modelGraph, ledger, originId, targetId, opts = {}) {
   const k = opts.maxRoutes ?? DEFAULT_MAX_ROUTES
   const ctx = contextOf(modelGraph, ledger)
   const base = {
-    originId: originId ?? null,
-    targetId: targetId ?? null,
     maxHops,
     outcome: null,
-    sameNode: false,
     shortestHops: null,
     reachableOverFlows: false,
     routes: [],
@@ -361,10 +279,8 @@ export function modeBRoutes(modelGraph, ledger, originId, targetId, opts = {}) {
     total: 0,
     capped: false,
     ceilingHit: false,
-    viaInferredEdge: false,
   }
-  if (!ctx.p.components.has(originId) || !ctx.p.components.has(targetId)) return base
-  if (originId === targetId) return { ...base, sameNode: true }
+  if (originId === targetId || !ctx.p.components.has(originId) || !ctx.p.components.has(targetId)) return base
 
   const budget = newBudget(opts)
   const r = budgeted(
@@ -383,7 +299,6 @@ export function modeBRoutes(modelGraph, ledger, originId, targetId, opts = {}) {
     total,
     capped: r.ceilingHit || (total !== null && routes.length < total),
     ceilingHit: r.ceilingHit,
-    viaInferredEdge: routes.some((x) => x.viaInferredEdge),
   }
 }
 
@@ -486,29 +401,9 @@ const inferredEdgeViews = (ctx, edges) =>
  */
 export function chokePoints(modelGraph, ledger, originId, targetId, opts = {}) {
   const ctx = contextOf(modelGraph, ledger)
-  const origin = ctx.componentById.get(originId) && ctx.p.components.has(originId)
-  const target = ctx.componentById.get(targetId) && ctx.p.components.has(targetId)
-  const base = {
-    originId: originId ?? null,
-    originName: origin ? ctx.nodeName(originId) : null,
-    hasOrigin: Boolean(origin),
-    targetId: targetId ?? null,
-    targetName: target ? ctx.nodeName(targetId) : null,
-    hasTarget: Boolean(target),
-    outcome: null,
-    sameNode: false,
-    reachable: false,
-    hasDirectFlow: false,
-    directInferredEdge: null,
-    viaInferredEdge: false,
-    inferredEdges: [],
-    inferredLabel: '',
-    bypassedChokePoints: [],
-    bypassedTotal: 0,
-    chokePoints: [],
-  }
-  if (!origin || !target) return base
-  if (originId === targetId) return { ...base, sameNode: true, reachable: true, outcome: 'route' }
+  const base = { outcome: null, reachableOverFlows: false, hasDirectFlow: false, bypassedChokePoints: [], chokePoints: [] }
+  if (!ctx.p.components.has(originId) || !ctx.p.components.has(targetId)) return base
+  if (originId === targetId) return { ...base, outcome: 'route', reachableOverFlows: true }
 
   const budget = newBudget(opts)
   return budgeted(
@@ -517,71 +412,83 @@ export function chokePoints(modelGraph, ledger, originId, targetId, opts = {}) {
       const c = chokePointsForTarget(ctx.p, shared, targetId, budget)
       if (c.outcome !== 'route') return { ...base, outcome: c.outcome }
 
-      const direct = c.directEdges.find((d) => d.fromId === originId)
-      const between = betweenOf(ctx, new Set([originId]), targetId, 'all', dominanceOf(shared.domAll, budget), budget)
-      const inferredEdges = inferredEdgeViews(ctx, between.inferredHopEdges)
-      const bypassedChokePoints = c.bypassed.map(({ elementId, witness }) => {
-        const route = annotate(ctx, witness, budget)
-        const bypassedBy = route.inferredEdges
-        const by = bypassedBy.map((e) => `${inferredEdgeName(e)} ${e.flowName || '(unnamed flow)'}`).join(', ')
-        return {
-          id: elementId,
-          name: ctx.nodeName(elementId),
-          bypassedBy,
-          witness: route,
-          text: `modeled-route choke point ${ctx.nodeName(elementId)} is bypassed by ${by}`,
-        }
-      })
-      const chokeViews = c.chokePoints.map((id) => {
-        budget.step()
-        const comp = ctx.componentById.get(id)
-        const p = ctx.postureAt(id)
-        // The NET origin→choke boundary delta, the same structural crossing the Boundary Crossings and Blast
-        // Radius surfaces use.
-        const crossings = crossingsOf(ctx, originId, id)
-        return {
-          id,
-          name: ctx.nodeName(id),
-          type: comp?.type ?? null,
-          minHops: shared.bfsAll.dist.get(id) ?? null,
-          worstBand: p.worstBand,
-          liveCount: p.liveCount,
-          hasControl: p.hasControl,
-          crownJewel: comp?.crownJewel === true,
-          standIn: isStandIn(ctx.p, id),
-          crossings,
-          crossingCount: crossings.length,
-          dataHandled: dataHandledByNode(ctx, id),
-        }
-      })
       return {
-        ...base,
         outcome: 'route',
-        reachable: true,
-        hasDirectFlow: direct?.basis === 'flow',
-        directInferredEdge: direct?.basis === 'inferred' ? inferredEdgeOf(ctx.flowById.get(direct.edgeIds[0])) : null,
-        viaInferredEdge: inferredEdges.length > 0,
-        inferredEdges,
-        inferredLabel: inferredEdgeText(inferredEdges),
-        bypassedChokePoints,
-        bypassedTotal: c.bypassedTotal,
-        chokePoints: chokeViews,
+        reachableOverFlows: c.outcomeOverFlows === 'route',
+        hasDirectFlow: c.directEdges.find((d) => d.fromId === originId)?.basis === 'flow',
+        // With the inferred edges of the engine's own route around it.
+        bypassedChokePoints: c.bypassed.map(({ elementId, witness }) => ({ id: elementId, name: ctx.nodeName(elementId), bypassedBy: inferredOnPath(ctx, witness, budget) })),
+        chokePoints: c.chokePoints.map((id) => ({ id, name: ctx.nodeName(id) })),
       }
     },
     () => ({ ...base, outcome: 'not_computed' }),
   )
 }
 
+/**
+ * The way from each origin (the external entities, unless given) to each crown jewel: whether a route leads there, the
+ * shortest one (over drawn flows alone where that is as short) with the accepted inferred paths it needs, whether
+ * drawn flows alone lead there, and the components every route passes: the same as `chokePoints` gives for one pair,
+ * without the routes around what an inferred path bypasses. One dominator tree per origin, all under one budget; when
+ * it runs out `computed` is false and nothing is known, never "no way".
+ *
+ * @returns {{ computed: boolean, ways: { originId, jewelId, reachable, drawn, hops, nodes: string[], inferredEdges, chokeIds: string[] }[] }}
+ */
+export function waysToJewels(modelGraph, ledger, originIds = null, opts = {}) {
+  const ctx = contextOf(modelGraph, ledger)
+  const known = (id) => ctx.p.components.has(id)
+  const jewels = crownJewelIds(ctx.mg).filter(known)
+  if (jewels.length === 0) return { computed: true, ways: [] }
+  const budget = newBudget(opts)
+  const hasInferred = [...ctx.p.edges.values()].some((e) => e.inferred)
+  return budgeted(
+    () => ({
+      computed: true,
+      ways: (originIds ?? externalEntryIds(ctx.mg)).filter(known).flatMap((originId) => {
+        const dominators = dominatorTree(ctx.p, [originId], 'all', budget)
+        const tree = bfs(ctx.p, [originId], budget, { set: 'all' })
+        const drawnTree = hasInferred ? bfs(ctx.p, [originId], budget, { set: 'flows' }) : tree
+        return jewels
+          .filter((jewelId) => jewelId !== originId)
+          .map((jewelId) => {
+            const passed = dominatorChain(dominators, jewelId)
+            if (passed === null) return { originId, jewelId, reachable: false, drawn: false, hops: null, nodes: [], inferredEdges: [], chokeIds: [] }
+            const shortest = pathTo(tree, jewelId) ?? []
+            const drawnPath = hasInferred ? pathTo(drawnTree, jewelId) : shortest
+            // Kept for every pair, so its length counts: many jewels behind a long chain would fill the memory.
+            budget.step(passed.length + shortest.length + (drawnPath?.length ?? 0))
+            const nodes = drawnPath && drawnPath.length <= shortest.length ? drawnPath : shortest
+            const inferredEdges = nodes === drawnPath ? [] : inferredOnPath(ctx, nodes, budget)
+            return { originId, jewelId, reachable: true, drawn: Boolean(drawnPath), hops: nodes.length - 1, nodes, inferredEdges, chokeIds: passed.filter((id) => id !== originId) }
+          })
+      }),
+    }),
+    () => ({ computed: false, ways: [] }),
+  )
+}
+
+/**
+ * What the outside can do about the crown jewels, `modeAReachability` and `waysToJewels` from every external entity. The
+ * tabs ask for it over the same report again and again, so the last answer is kept.
+ */
+export function outsideReach(modelGraph, ledger) {
+  if (lastReach?.modelGraph !== modelGraph || lastReach.ledger !== ledger) {
+    lastReach = { modelGraph, ledger, reachability: modeAReachability(modelGraph, ledger, { kind: 'external' }), ...waysToJewels(modelGraph, ledger) }
+  }
+  return lastReach
+}
+let lastReach = null
+
 // ─── Mode A: crown-jewel reachability from a (selectable) origin ─────────────
 
-/** External-entity component ids (the default mode-A origin set + minimap entry styling). */
+/** External-entity component ids (the default mode-A origin set). */
 export function externalEntryIds(modelGraph) {
   return listOf(modelGraph?.components)
     .filter((c) => String(c.type ?? '').toLowerCase() === EXTERNAL_ENTITY_TYPE)
     .map((c) => c.id)
 }
 
-/** Crown-jewel component ids (the mode-A target set + minimap jewel styling). */
+/** Crown-jewel component ids (the mode-A target set). */
 export function crownJewelIds(modelGraph) {
   return listOf(modelGraph?.components)
     .filter((c) => c.crownJewel === true)
@@ -603,7 +510,7 @@ function inferredOnPath(ctx, nodes, budget) {
   return out
 }
 
-/** The flows of a component path, every flow of each hop, for the one route the minimap paints. */
+/** The flows of a component path, every flow of each hop, for the one route the map paints. */
 export function routeFlowIds(modelGraph, nodes) {
   const pairs = new Set()
   for (let i = 1; i < (nodes?.length ?? 0); i++) pairs.add(`${nodes[i - 1]}\u0000${nodes[i]}`)
@@ -620,34 +527,27 @@ export function routeFlowIds(modelGraph, nodes) {
  * the elements between the origin and the jewel (see `betweenOf`). Reach is unbounded, so a jewel is reached or has
  * no modeled flow route. `computed: false` when the step budget stopped the outcomes, and then nothing about any jewel
  * is known; `postureComputed: false` when only the on-route posture ran out of its own budget, and then the outcomes,
- * hops and routes stand while the posture fields are null and the Residual Risk join is empty.
+ * hops and routes stand while the posture fields are null and the join for the Exposures tab is empty.
  */
 export function modeAReachability(modelGraph, ledger, originSpec = { kind: 'external' }, opts = {}) {
   const ctx = contextOf(modelGraph, ledger)
 
   let origins
   let originLabel
-  let originKind
   if (originSpec?.kind === 'node' && originSpec.id) {
-    originKind = 'node'
     const known = ctx.p.components.has(originSpec.id)
     origins = known ? [originSpec.id] : []
     originLabel = known ? `assuming ${ctx.nodeName(originSpec.id)} is breached` : 'assuming the selected node is breached'
   } else {
-    originKind = 'external'
     origins = externalEntryIds(ctx.mg).filter((id) => ctx.p.components.has(id))
     originLabel = 'from external entry'
   }
   const jewelComponents = listOf(ctx.mg.components).filter((c) => c.crownJewel === true && ctx.p.components.has(c.id))
   const shape = {
-    originKind,
     originLabel,
-    originIds: [...origins],
     jewelCount: jewelComponents.length,
     hasCrownJewels: jewelComponents.length > 0,
     hasOrigin: origins.length > 0,
-    entryPointIds: externalEntryIds(ctx.mg),
-    crownJewelIds: jewelComponents.map((j) => j.id),
   }
 
   // The outcomes, hops and shortest routes: one reach and at most one more BFS, under their own budget.
@@ -695,7 +595,7 @@ export function modeAReachability(modelGraph, ledger, originSpec = { kind: 'exte
   const postureBudget = newBudget({ maxSteps: opts.postureMaxSteps })
   const posture = budgeted(
     () => {
-      // elementId → Set(jewel id) for every element between the origin and a reached jewel (the Residual Risk
+      // elementId → Set(jewel id) for every element between the origin and a reached jewel (the Exposures tab
       // join), and the jewels an element leads to only through an inferred edge. Keyed by id, so two jewels with one
       // name stay apart; the ledger names them.
       const routeElementToJewels = new Map()
@@ -754,7 +654,7 @@ export function modeAReachability(modelGraph, ledger, originSpec = { kind: 'exte
       worstOnRoute: on?.worst ?? { band: null, liveCount: postureComputed ? 0 : null },
       riskAccepted: on ? on.risk.riskAccepted : postureComputed ? 0 : null,
       staleRiskAccepted: on ? on.risk.staleRiskAccepted : postureComputed ? 0 : null,
-      // The components of the shortest route; `routeFlowIds` gives its flows for the one route the minimap paints.
+      // The components of the shortest route; `routeFlowIds` gives its flows for the one route the map paints.
       shortestPath: { nodes: shortest },
       // The shortest route crosses a component standing in for another model, whose routes inside are not shown; its
       // ends are not crossed.
@@ -787,7 +687,7 @@ export function modeAReachability(modelGraph, ledger, originSpec = { kind: 'exte
     unreachableCount: jewels.length - reachableCount,
     inferredOnlyCount: jewels.filter((j) => j.onlyViaInferredEdge).length,
     jewels,
-    // In-memory join maps (never serialized): the Residual Risk join and the minimap. Empty when the posture was not
+    // In-memory join maps (never serialized): what the Exposures tab and the first tab read. Empty when the posture was not
     // computed, which `postureComputed` says.
     routeElementToJewels: posture?.routeElementToJewels ?? new Map(),
     routeElementToJewelsViaInferredOnly: posture?.routeElementToJewelsViaInferredOnly ?? new Map(),
@@ -796,12 +696,6 @@ export function modeAReachability(modelGraph, ledger, originSpec = { kind: 'exte
 
 /** Whether a component path takes a hop that inferred edges alone cover. */
 const hasInferredHop = (ctx, nodes) => nodes.some((id, i) => i > 0 && hopBetween(ctx.p, nodes[i - 1], id)?.basis === 'inferred')
-
-/** Every element (components and flows) between the origin and a reached crown jewel, mapped to the ids of the
- *  jewels it leads to: the Residual Risk join. */
-export function crownJewelRouteElements(modeAResult) {
-  return modeAResult?.routeElementToJewels ?? new Map()
-}
 
 // ─── Blast radius: the forward reach of one node ─────────────────────────────
 
@@ -817,24 +711,14 @@ export function blastRadius(modelGraph, ledger, originId, opts = {}) {
   const ctx = contextOf(modelGraph, ledger)
   const known = ctx.componentById.has(originId) && ctx.p.components.has(originId)
   const empty = {
-    originId: originId ?? null,
     originName: known ? ctx.nodeName(originId) : null,
-    hasOrigin: known,
     computed: true,
     scope,
     componentTotal: ctx.p.componentIds.length,
     reachableCount: 0,
     nodes: [],
-    jewelsInRadius: [],
     jewelCountInRadius: 0,
-    worstInRadius: { band: null, liveCount: 0 },
     boundariesCrossed: [],
-    radiusNodeIds: known ? [originId] : [],
-    radiusEdgeIds: [],
-    viaInferredEdge: false,
-    inferredEdges: [],
-    inferredLabel: '',
-    inferredOnlyCount: 0,
   }
   if (!known) return empty
 
@@ -848,64 +732,25 @@ export function blastRadius(modelGraph, ledger, originId, opts = {}) {
       const hasInferred = [...ctx.p.edges.values()].some((e) => e.inferred)
       budget.step(ctx.p.edges.size)
       const flowTree = hasInferred ? bfs(ctx.p, [originId], budget, { set: 'flows' }) : null
-      const inRadius = new Set([originId, ...r.reached.map((x) => x.elementId)])
-      // The first hops all leave the origin: each is viewed once, however many nodes it leads to.
-      const firstHops = new Map()
-      const firstHop = (b) => {
-        if (!firstHops.has(b)) firstHops.set(b, hopView(ctx, originId, b, budget))
-        return firstHops.get(b)
-      }
 
       const nodes = r.reached.map((item) => {
         const id = item.elementId
-        const comp = ctx.componentById.get(id)
-        const p = ctx.postureAt(id)
         const overFlows = flowTree && item.hopsOverFlows === item.hops ? pathTo(flowTree, id) : null
         const path = overFlows ?? pathTo(tree, id) ?? [originId, id]
         budget.step(path.length)
-        // The first hop out of the origin on the shortest route to this node, and the data it carries in motion
-        // (distinct from the data the node handles at rest).
-        const first = firstHop(path[1])
-        const firstFlow = {
-          flowId: first.flowId,
-          flowName: first.flowName,
-          edgesLabel: first.edgesLabel,
-          allEdgesLabel: first.allEdgesLabel,
-          edgeCount: first.edgeCount,
-          inferred: first.inferred,
-          inferredLabel: first.inferredLabel,
-          sensitivities: first.sensitivities,
-          maxSensitivity: first.maxSensitivity,
-          sensitivityLabel: first.sensitivityLabel,
-          unclassifiedInMotion: first.unclassifiedInMotion,
-        }
-        // The NET boundary delta from the origin to this node, not the per-hop sum.
-        const crossings = crossingsOf(ctx, originId, id)
         // In the radius only through an inferred edge: no modeled flow route within the scope reaches it.
         const viaInferredEdge = item.hopsOverFlows === null || (maxHops !== null && item.hopsOverFlows > maxHops)
-        // The inferred edges on the route shown. A modeled route as short is taken first, so a node reached by a
-        // modeled route too has some here only when its modeled route is longer.
-        const inferredOnRoute = path
-          .slice(1)
-          .flatMap((n, i) => (hopBetween(ctx.p, path[i], n)?.basis === 'inferred' ? hopView(ctx, path[i], n, budget).inferredEdges : []))
         return {
           id,
           name: ctx.nodeName(id),
-          type: comp?.type ?? null,
           minHops: item.hops,
-          firstFlow,
-          worstBand: p.worstBand,
-          liveCount: p.liveCount,
-          crownJewel: comp?.crownJewel === true,
-          standIn: isStandIn(ctx.p, id),
-          hasControl: p.hasControl,
-          crossings,
-          crossingCount: crossings.length,
-          dataHandled: dataHandledByNode(ctx, id),
+          path,
+          worstBand: ctx.postureAt(id).worstBand,
+          crownJewel: ctx.componentById.get(id)?.crownJewel === true,
           viaInferredEdge,
-          // Its shortest route rides an inferred edge, though a longer modeled one reaches it too.
-          shortestViaInferredEdge: !viaInferredEdge && inferredOnRoute.length > 0,
-          inferredLabel: inferredEdgeText(inferredOnRoute),
+          // Its shortest route rides an inferred edge, though a longer modeled one reaches it too: a modeled route as
+          // short is taken first.
+          shortestViaInferredEdge: !viaInferredEdge && inferredOnPath(ctx, path, budget).length > 0,
         }
       })
       nodes.sort(
@@ -916,55 +761,18 @@ export function blastRadius(modelGraph, ledger, originId, opts = {}) {
           cmp(a.id, b.id),
       )
 
-      // Flows inside the radius, for the minimap and the worst band: a live finding on a flow the radius spans
-      // counts, as mode A counts its on-route flows.
-      const radiusEdges = [...ctx.p.edges.values()]
-        .filter((e) => (scope === 'direct' ? e.sourceId === originId : inRadius.has(e.sourceId) && inRadius.has(e.targetId)))
-        .sort((a, b) => cmp(a.id, b.id))
-      budget.step(ctx.p.edges.size)
-      const radiusEdgeIds = radiusEdges.map((e) => e.id)
-      const reachedIds = nodes.map((n) => n.id)
-      const inferredEdges = radiusEdges
-        .filter((e) => e.inferred)
-        .map((e) => inferredEdgeOf(ctx.flowById.get(e.id)))
-        .filter(Boolean)
-
-      // The distinct boundaries between the origin and the reached components. Empty means no modeled flow leaves
-      // the origin's boundary: a containment signal, never proof of safety.
-      const boundariesCrossed = []
-      const seen = new Set()
-      for (const n of nodes) {
-        for (const c of n.crossings) {
-          if (seen.has(c.boundaryId)) continue
-          seen.add(c.boundaryId)
-          boundariesCrossed.push({ boundaryId: c.boundaryId, boundaryName: c.boundaryName })
-        }
-      }
-      boundariesCrossed.sort((a, b) => cmp(a.boundaryName, b.boundaryName) || cmp(a.boundaryId, b.boundaryId))
-      const jewelsInRadius = nodes.filter((n) => n.crownJewel).map((n) => n.name)
+      // The distinct boundaries between the origin and the reached components, by the net crossing to each, not hop by
+      // hop. Empty means no modeled flow leaves the origin's boundary: a containment signal, never proof of safety.
+      const crossed = new Map(nodes.flatMap((n) => crossingsOf(ctx, originId, n.id)).map((c) => [c.boundaryId, { boundaryId: c.boundaryId, boundaryName: c.boundaryName }]))
 
       return {
         ...empty,
         reachableCount: nodes.length,
         nodes,
-        jewelsInRadius,
-        jewelCountInRadius: jewelsInRadius.length,
-        worstInRadius: worstBandOf([...reachedIds, ...radiusEdgeIds], ctx.postureAt),
-        boundariesCrossed,
-        radiusNodeIds: [originId, ...reachedIds],
-        radiusEdgeIds,
-        viaInferredEdge: inferredEdges.length > 0,
-        inferredEdges,
-        inferredLabel: inferredEdgeText(inferredEdges),
-        inferredOnlyCount: nodes.filter((n) => n.viaInferredEdge).length,
+        jewelCountInRadius: nodes.filter((n) => n.crownJewel).length,
+        boundariesCrossed: [...crossed.values()].sort((a, b) => cmp(a.boundaryName, b.boundaryName) || cmp(a.boundaryId, b.boundaryId)),
       }
     },
     () => ({ ...empty, computed: false }),
   )
-}
-
-/** Band label helper (presentation aid; never a verdict). */
-export function bandLabel(band) {
-  if (!band) return null
-  return band.charAt(0).toUpperCase() + band.slice(1)
 }

@@ -42,6 +42,7 @@ describe('computeCompletenessFlags — silent-green guards', () => {
 
   it('flags orphan components (outside any boundary)', () => {
     const mg = {
+      boundaries: [{ id: 'b1' }],
       components: [comp('c1', 'A'), comp('c2', 'Orphan', { boundaryId: null })],
       dataNodes: [],
     }
@@ -51,9 +52,21 @@ describe('computeCompletenessFlags — silent-green guards', () => {
   })
 
   it('returns no flags for a fully-analyzed, well-placed model', () => {
-    const mg = { components: [comp('c1', 'Web', { crownJewel: true })], dataNodes: [], readGaps: {} }
+    const mg = { boundaries: [{ id: 'b1' }], components: [comp('c1', 'Web', { crownJewel: true })], dataNodes: [], readGaps: {} }
     const ledger = [led('c1', [finding('e1')])]
-    expect(computeCompletenessFlags(mg, ledger)).toEqual([])
+    const zoning = { effectiveZones: { b1: { zone: 'INTERNAL', source: 'declared' } } }
+    const reached = { computed: true, reachableCount: 1, postureComputed: true }
+    expect(computeCompletenessFlags(mg, ledger, zoning, reached)).toEqual([])
+    // Each thing the report could not know is told: no zones, no boundaries, and what lies toward a crown jewel.
+    const keys = (...args) => computeCompletenessFlags(...args).map((f) => f.key)
+    expect(keys(mg, ledger, { effectiveZones: {} }, reached)).toEqual(['no-zones'])
+    expect(keys({ ...mg, boundaries: [] }, ledger, { effectiveZones: {} }, reached)).toEqual(['no-boundaries'])
+    expect(keys(mg, ledger, zoning, { ...reached, postureComputed: false })).toEqual(['between-unknown'])
+  })
+
+  it('takes public data for what it is: not valuable', () => {
+    const mg = { components: [], dataNodes: [{ id: 'd1', name: 'Prices', sensitivity: 'PUBLIC', handledBy: ['c1'] }] }
+    expect(computeCompletenessFlags(mg, []).map((f) => f.key)).not.toContain('under-analyzed-high-value')
   })
 
   it('is defensive against empty / missing input', () => {
@@ -74,18 +87,15 @@ describe('readGapFlags — what the model read left out, on the banner above eve
     // What is lost warns; a placement rule applied, with nothing lost, informs.
     expect(flags.map((f) => f.severity)).toEqual(['warning', 'warning', 'warning', 'info'])
     expect(flags[0].label).toMatch(/^2 data flows were left out/)
-    expect(flags[0].label).toMatch(/findings stay in the ledger/)
-    // Only the surfaces that read the model graph lose a flow; who runs each element reads every element.
-    expect(flags[0].label).toMatch(/Reachability, zones and Boundary Crossings do not include them/)
+    // Only what reads the model graph loses a flow; the exposures and who runs an element are read for every element.
+    expect(flags[0].label).toMatch(/Routes and zone rules do not include them; their exposures are listed/)
     expect(flags[0].label).not.toMatch(/who runs it/)
     // A dropped element is missing from the folded graph who-runs-it reads, so its flag names it.
-    expect(flags[1].label).toMatch(/a missing or malformed id\); Reachability, zones, who runs it and Boundary Crossings do not include it/)
+    expect(flags[1].label).toMatch(/a missing or malformed id\. Routes, zone rules and who runs it do not include it/)
     // The label states the read's nesting bound as a number; it must be dt-core's.
-    expect(flags[2].label.startsWith(`The model nests deeper than the ${MAX_BOUNDARY_DEPTH} levels the read follows: 3 boundaries one level past them`)).toBe(true)
-    expect(flags[3].label).toMatch(/^1 element sits in several boundaries/)
-    expect(flags[3].label).toMatch(/a boundary under its outermost parent, then the lowest id/)
+    expect(flags[2].label.startsWith(`The model nests deeper than the ${MAX_BOUNDARY_DEPTH} levels the report reads: 3 boundaries one level below`)).toBe(true)
     // The elements are named, so they can be found.
-    expect(flags[3].label).toMatch(/follow that one: A$/)
+    expect(flags[3].label).toMatch(/^1 element stands in several boundaries: A\. .* by a fixed rule/)
   })
 
   it('names at most three elements in several boundaries, by name, and by id when unnamed', () => {
@@ -94,19 +104,19 @@ describe('readGapFlags — what the model read left out, on the banner above eve
       flows: [],
       readGaps: { multiParent: ['c1', 'c2', 'c3', 'c4'] },
     }
-    expect(readGapFlags(mg)[0].label).toMatch(/follow that one: A, c2, C…$/)
+    expect(readGapFlags(mg)[0].label).toContain('4 elements stand in several boundaries: A, c2, C and 1 more.')
   })
 
   it('says a snapshot from before the read recorded its gaps has none recorded, never "nothing left out"', () => {
     const flags = readGapFlags({ components: [comp('c1', 'A')], flows: [] })
-    expect(flags).toEqual([expect.objectContaining({ key: 'read-gaps-unrecorded', severity: 'info', label: expect.stringMatching(/before threat report 2\.6\.0/) })])
+    expect(flags).toEqual([expect.objectContaining({ key: 'read-gaps-unrecorded', severity: 'info', label: expect.stringMatching(/before version 2\.6\.0/) })])
     expect(readGapFlags({ components: [], flows: [] })).toEqual([])
   })
 
   it('a route-gap note names what the read left out, and is empty when it left out nothing', () => {
     expect(routeGapNote({ components: [comp('c1', 'A')], flows: [], readGaps: {} })).toBe('')
     expect(routeGapNote({ components: [comp('c1', 'A')], flows: [], readGaps: { droppedFlows: 2, droppedElements: 1, boundaryDepthCut: 1 } })).toBe(
-      '2 data flows, 1 element, 1 boundary too deep, with what is inside left out of the model graph, so this result may be incomplete — see the scope banner',
+      '2 data flows, 1 element and 1 boundary with what is inside could not be read, so this may be incomplete',
     )
     // multi-parent loses nothing, so it is no reason to doubt a route result
     expect(routeGapNote({ components: [comp('c1', 'A')], flows: [], readGaps: { multiParent: ['c1'] } })).toBe('')
@@ -116,7 +126,7 @@ describe('readGapFlags — what the model read left out, on the banner above eve
     const mg = { components: [comp('c1', 'A'), comp('c2', 'B')], flows: [{ id: 'f', sourceId: 'c1', targetId: null }] }
     expect(readGapFlags(mg)).toEqual([
       expect.objectContaining({ key: 'read-gaps-unrecorded' }),
-      expect.objectContaining({ key: 'read-unroutable-flows', label: expect.stringMatching(/^1 data flow in this report does not join two different components of the model; Reachability does not include it/) }),
+      expect.objectContaining({ key: 'read-unroutable-flows', label: expect.stringMatching(/^1 data flow does not join two different components of the model, so the routes do not include it/) }),
     ])
   })
 

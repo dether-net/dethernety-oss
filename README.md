@@ -30,16 +30,16 @@ OrderDesk, a small online shop, in the editor. Select its Orders API, and you se
 
 A diagram shows what you drew. A Dethernety model is a graph, so you can ask it questions:
 
-- [Which crown jewels can be reached from outside?](docs/user/threat-report/REACHABILITY.md#crown-jewel-reachability)
-- [Which component does every route pass through?](docs/user/threat-report/REACHABILITY.md#pick-two)
-- [If this one falls, what else is within reach?](docs/user/threat-report/REACHABILITY.md#blast-radius)
+- [Which crown jewels can be reached from outside?](docs/user/threat-report/REACHABILITY.md#to-a-crown-jewel)
+- [Which component does every route pass through?](docs/user/threat-report/REACHABILITY.md#between-two-components)
+- [If this one falls, what else is within reach?](docs/user/threat-report/REACHABILITY.md#from-one-component)
 - [Which of the techniques I am exposed to have no control?](docs/user/threat-report/UNDERSTANDING_COVERAGE.md)
 
-The **Threat Report**, which comes with the platform, answers all four. This is its answer to the second one, for a small shop:
+The **Threat Report**, which comes with the platform, answers all four. This is its answer to the first two, for OrderDesk:
 
-![The Threat Report's routes from Customer to Orders DB. "Every modeled route passes through: Orders API." Two flow routes are found: one of 2 hops through the Orders API, and one of 3 hops through the web app and the Orders API. Red dots mark critical findings along the way.](docs/assets/readme/routes.webp)
+![The Threat Report on OrderDesk. "Orders Database, your crown jewel, can be reached from 3 of 6 external entities, the nearest in 2 steps." A table lists the three with the components that every route passes. The customer is selected: a map shows the route from the browser through the Edge Load Balancer, the Edge Gateway and the Orders API to the database, and the text says that every drawn route passes these three.](docs/assets/readme/routes.webp)
 
-One control on the Orders API sits on every route you drew. For the routes you did not draw, Dethernety proposes [hidden edges](docs/user/dethereal/HIDDEN_EDGES.md), such as a credential kept on one component that also opens another. If you accept one that goes around the Orders API, the report tells you.
+Every route you drew from a customer to the database passes the Orders API, so one control there is on all of them. For the routes you did not draw, Dethernety proposes [hidden edges](docs/user/dethereal/HIDDEN_EDGES.md), such as a credential kept on one component that also opens another. If you accept one that goes around the Orders API, the report tells you.
 
 ## How it works
 

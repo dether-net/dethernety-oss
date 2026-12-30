@@ -35,6 +35,7 @@ describe('emptyForm', () => {
   it('pre-fills the cause from the exposure and the element, never the event or impact', () => {
     expect(emptyForm(exposure)).toMatchObject({ causeText: 'weak tls on Order service', eventText: '', impactText: '', assessedImpact: null })
     expect(emptyForm(element).causeText).toBe('Order service')
+    expect(emptyForm({ ...element, cause: 'on Order service, anyone can sign in' } as RiskSubject).causeText).toBe('on Order service, anyone can sign in')
     expect(emptyForm(model).causeText).toBe('')
   })
 

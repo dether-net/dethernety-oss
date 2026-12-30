@@ -206,7 +206,7 @@ Both are ES modules. A CommonJS consumer, such as a backend module, loads them w
 **Consumers:**
 
 - The [graph-tools module](../dethernety-graph-tools/README.md) loads both from the platform's dt-core at run time and answers the query contract with them.
-- The [threat report](../dethernety-threat-report/README.md) reads the model through `./graph-read` in its backend, and bundles `./graph-routes` into its frontend `bundle.js` at build time for the Reachability view.
+- The [threat report](../dethernety-threat-report/README.md) reads the model through `./graph-read` in its backend, and bundles `./graph-routes` into its frontend `bundle.js` at build time for its routes.
 
 ### Risk register subpath
 
