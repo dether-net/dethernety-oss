@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { computeComponentProfile } from '../lib/componentProfile.js'
-import { buildExposureDetail } from '../lib/exposureDetail.js'
-import { buildHtmlExport, buildJsonExport } from '../lib/exportReport.js'
+import { buildJsonExport } from '../lib/reportJson.js'
 import { entryTexts, hasOperationToShow, WHO_RUNS_COPY as COPY, whoRunsItLine, whoRunsItView } from '../lib/whoRunsIt.js'
 
 const resolved = (elements) => ({ state: 'resolved', elements })
@@ -85,37 +84,8 @@ describe('the component profile', () => {
   })
 })
 
-describe('the exposure detail', () => {
-  it('carries the line it is given, and nothing without one', () => {
-    expect(buildExposureDetail({ id: 'e', name: 'x' }, { whoRuns: 'A line.' }).whoRuns).toBe('A line.')
-    expect(buildExposureDetail({ id: 'e', name: 'x' }, {}).whoRuns).toBeNull()
-  })
-})
-
 describe('the exports', () => {
   const doc = (operation) => ({ ledger: [], modelGraph: mg, generatedAt: '2026-11-04T00:00:00Z', modelId: 'm', ...(operation ? { operation } : {}) })
-
-  it('the HTML lists what declares, escaped', () => {
-    const html = buildHtmlExport(doc(resolved({ c: { ...vendor, product: '<script>alert(1)</script>' }, b: { operator: { party: 'CUSTOMER', source: 'default' } } })))
-    expect(html).toContain('<h2>Who runs it</h2>')
-    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
-    expect(html).not.toContain('<script>alert(1)')
-    expect(html).toContain('<td>Mail</td>')
-    expect(html).not.toContain('<td>Cloud</td>')
-  })
-
-  it('the HTML escapes an element and a boundary name', () => {
-    const hosting = { boundaryId: 'b', name: '<b>x</b>', party: 'VENDOR', source: 'declared' }
-    const html = buildHtmlExport({ ...doc(resolved({ c: { ...vendor, hosting } })), modelGraph: { ...mg, components: [{ id: 'c', name: '<i>n</i>', boundaryId: 'b' }] } })
-    expect(html).toContain('&lt;i&gt;n&lt;/i&gt;')
-    expect(html).toContain('&lt;b&gt;x&lt;/b&gt;')
-  })
-
-  it('the HTML says when nothing declares, an older report and a failed resolution', () => {
-    expect(buildHtmlExport(doc(resolved({ c: { operator: { party: 'CUSTOMER', source: 'default' } } })))).toContain(COPY.noneDeclared)
-    expect(buildHtmlExport(doc())).toContain(COPY.recreate)
-    expect(buildHtmlExport(doc({ state: 'unavailable', elements: {} }))).toContain(COPY.unavailable)
-  })
 
   it('the JSON carries what was resolved', () => {
     const json = buildJsonExport(doc(resolved({ c: { ...vendor, product: 'Mail' } })))

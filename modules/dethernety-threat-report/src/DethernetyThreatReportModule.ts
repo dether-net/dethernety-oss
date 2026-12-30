@@ -115,7 +115,7 @@ interface SnapshotDoc {
   ledger?: LedgerElement[];
   /** The positional model graph (boundaries/components/flows with canvas
    *  geometry + nesting + per-flow carried sensitivity). Feeds the faithful
-   *  minimap and the Boundary Crossings engine; both pure-TS over this + the
+   *  map and the boundary-crossings engine; both pure-TS over this + the
    *  raw `ledger` (which carries each element's exposures + supporting controls,
    *  reused for crossed-boundary / on-flow posture — no separate posture query). */
   modelGraph?: ModelGraph;
@@ -149,14 +149,14 @@ class DethernetyThreatReportModule implements DTModule {
     return {
       name: MODULE_NAME,
       description: 'Query-based threat reporting with interactive dashboards.',
-      version: '2.7.0',
+      version: '2.8.0',
       author: 'Dethernety',
       analysisClasses: [
         {
           id: ANALYSIS_CLASS_ID,
           name: 'Threat Report',
           description:
-            'Read-only posture snapshot — a query-based threat report over this model.',
+            'Where to look first in this model: its exposures, the routes to your crown jewels, the data flows that break your zone rules, and the attack techniques behind the exposures.',
           // `model_analysis` is the platform contract for a model-scoped analysis
           // creatable from the model's Analysis tab: dt-ui's New Analysis menu
           // fetches only classes of this type (layouts/default.vue →

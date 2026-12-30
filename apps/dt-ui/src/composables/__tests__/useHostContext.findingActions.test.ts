@@ -37,6 +37,11 @@ vi.mock('@/stores/analysisStore', () => ({ useAnalysisStore: () => ({}) }))
 vi.mock('@/stores/dispositionDialogStore', () => ({ useDispositionDialogStore: () => ({ open: vi.fn() }) }))
 const issueEditor = { openFor, show: false }
 vi.mock('@/stores/issueEditorStore', () => ({ useIssueEditorStore: () => issueEditor }))
+const riskOpen = vi.fn()
+const riskDialog = { open: riskOpen, show: false }
+vi.mock('@/stores/riskDialogStore', () => ({ useRiskDialogStore: () => riskDialog }))
+const mitreDialog = { open: vi.fn(), entry: null as unknown }
+vi.mock('@/stores/mitreDialogStore', () => ({ useMitreDialogStore: () => mitreDialog }))
 const classifyOpen = vi.fn()
 vi.mock('@/stores/classifyDataItemStore', () => ({ useClassifyDataItemStore: () => ({ open: classifyOpen }) }))
 vi.mock('@/services/ComponentRegistry', () => ({ componentRegistry: {} }))
@@ -135,6 +140,17 @@ describe('useHostContext finding-action services', () => {
     expect(openFor).toHaveBeenCalledWith({ finding: { id: 'p-1', name: '' }, element: null, modelId: 'm1' })
   })
 
+  it('openFindingIssueSelector about an element itself, or about a topic, speaks of no finding', async () => {
+    openFor.mockResolvedValue(null)
+    const { services } = useHostContext()
+    const flow = { elementId: 'f-1', elementLabel: 'Create charge', modelId: 'm1' }
+    const element = { id: 'f-1', name: 'Create charge' }
+    await services.openFindingIssueSelector({ ...flow, finding: { id: 'f-1' } })
+    expect(openFor).toHaveBeenLastCalledWith({ finding: null, element, modelId: 'm1' })
+    await services.openFindingIssueSelector({ ...flow, finding: { id: 'zone-rule:f-1', name: 'Broken zone rule', description: 'Why' }, topic: 'Broken zone rule' })
+    expect(openFor).toHaveBeenLastCalledWith({ finding: null, topic: 'Broken zone rule', element, modelId: 'm1', description: 'Why' })
+  })
+
   it('openFindingIssueSelector gives focus back to its opener, unless the dialog is open again', async () => {
     const [opener, other] = ['opener', 'other'].map(() => document.body.appendChild(document.createElement('button')))
     const run = async (openAgain: boolean) => {
@@ -154,7 +170,73 @@ describe('useHostContext finding-action services', () => {
     other!.remove()
   })
 
-  it('hands modules no issue store', () => {
+  it('openRiskDialog → opens the risk dialog for an exposure on its element, and says what happened', async () => {
+    const { services } = useHostContext()
+    const args = { modelId: 'm1', elementId: 'el-9', elementLabel: 'Payments API', exposure: { id: 'exp-1', name: 'SQLi', score: 9.8, dispositionKind: 'AFFIRMED', dispositionedBy: 'me', dispositionedAt: '2026-01-01' } }
+    riskOpen.mockResolvedValue({ created: true, riskId: 'r-1' })
+    expect(await services.openRiskDialog(args)).toEqual({ created: true })
+    expect(riskOpen).toHaveBeenCalledWith({ mode: 'add', subject: { kind: 'exposure', ...args } })
+    riskOpen.mockResolvedValue({ linked: true, riskId: 'r-1' })
+    expect(await services.openRiskDialog(args)).toEqual({ linked: true })
+    riskOpen.mockResolvedValue(null)
+    expect(await services.openRiskDialog({ modelId: 'm1', elementId: 'el-9', exposure: { id: 'exp-1' } })).toBeNull()
+    expect(riskOpen).toHaveBeenLastCalledWith({
+      mode: 'add',
+      subject: {
+        kind: 'exposure', modelId: 'm1', elementId: 'el-9', elementLabel: '',
+        exposure: { id: 'exp-1', name: '', score: null, dispositionKind: null, dispositionedBy: null, dispositionedAt: null },
+      },
+    })
+  })
+
+  it('openRiskDialog takes an element, with where its cause starts', async () => {
+    riskOpen.mockResolvedValue(null)
+    await useHostContext().services.openRiskDialog({ modelId: 'm1', elementId: 'f-1', elementLabel: 'Create charge', cause: 'on Create charge, data goes to a partner' })
+    expect(riskOpen).toHaveBeenCalledWith({
+      mode: 'add',
+      subject: { kind: 'element', modelId: 'm1', elementId: 'f-1', elementLabel: 'Create charge', cause: 'on Create charge, data goes to a partner' },
+    })
+  })
+
+  it('openRiskDialog gives focus back to its opener, unless the dialog is open again', async () => {
+    const [opener, other] = ['opener', 'other'].map(() => document.body.appendChild(document.createElement('button')))
+    const run = async (openAgain: boolean) => {
+      opener!.focus()
+      riskOpen.mockImplementation(async () => {
+        other!.focus()
+        riskDialog.show = openAgain
+        return null
+      })
+      await useHostContext().services.openRiskDialog({ modelId: 'm1', elementId: 'el-9' })
+      riskDialog.show = false
+      return document.activeElement
+    }
+    expect(await run(false)).toBe(opener)
+    expect(await run(true)).toBe(other)
+    opener!.remove()
+    other!.remove()
+  })
+
+  it('openMitreDialog → opens the MITRE dialog on the entry, and gives focus back once it is closed', async () => {
+    const [opener, other] = ['opener', 'other'].map(() => document.body.appendChild(document.createElement('button')))
+    const run = async (entryAfter: unknown) => {
+      opener!.focus()
+      mitreDialog.open.mockImplementation(async () => {
+        other!.focus()
+        mitreDialog.entry = entryAfter
+      })
+      await useHostContext().services.openMitreDialog({ kind: 'technique', mitreId: 'T1606' })
+      return document.activeElement
+    }
+    expect(await run(null)).toBe(opener)
+    expect(mitreDialog.open).toHaveBeenCalledWith({ kind: 'technique', mitreId: 'T1606' })
+    // Another entry took its place: the focus stays in the dialog.
+    expect(await run({ kind: 'mitigation', mitreId: 'M1036' })).toBe(other)
+    opener!.remove()
+    other!.remove()
+  })
+
+  it('hands modules no issue store and no risk store', () => {
     expect(Object.keys(useHostContext().stores)).toEqual(['analysisStore'])
   })
 })

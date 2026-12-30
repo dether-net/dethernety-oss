@@ -3,19 +3,8 @@ import {
   computeCrossings,
   maxSensitivity,
   sensitivityLabel,
-  dataItemSensitivity,
 } from '../lib/boundaryCrossings.js'
 
-describe('dataItemSensitivity — per-item chip (existing item ⇒ unclassified, not unknown)', () => {
-  it('null/undefined ⇒ unclassified gap (amber), never "unknown"', () => {
-    expect(dataItemSensitivity(null)).toEqual({ label: 'unclassified', key: 'unclassified' })
-    expect(dataItemSensitivity(undefined)).toEqual({ label: 'unclassified', key: 'unclassified' })
-  })
-  it('a known level ⇒ its label + lowercased key', () => {
-    expect(dataItemSensitivity('RESTRICTED')).toEqual({ label: 'Restricted', key: 'restricted' })
-    expect(dataItemSensitivity('PUBLIC')).toEqual({ label: 'Public', key: 'public' })
-  })
-})
 
 // --- fixtures -------------------------------------------------------------
 // Nesting:  Outer ⊃ DMZ ⊃ Inner ; Outer ⊃ Left ; Outer ⊃ Right ; Cyc1 ⇄ Cyc2.
@@ -310,25 +299,6 @@ describe('ranking discrimination beyond sensitivity', () => {
     ]
     const r = computeCrossings(mg, ledger)
     expect(r.crossings.map((g) => g.flowId)).toEqual(['fx', 'fy']) // fx (live boundary) ranks first
-    expect(r.worklistUnranked).toBe(false)
-  })
-
-  it('marks the worklist unranked when nothing differentiates it', () => {
-    const mg = {
-      boundaries: [
-        { id: 'outer', name: 'Outer', parentBoundaryId: null },
-        { id: 'inner', name: 'Inner', parentBoundaryId: 'outer' },
-      ],
-      components: [
-        { id: 'o', name: 'o', boundaryId: 'outer' },
-        { id: 'i', name: 'i', boundaryId: 'inner' },
-      ],
-      // carries (unclassified) data → worklist, but no sensitivity/exposure/control
-      flows: [{ id: 'f', name: 'f', sourceId: 'o', targetId: 'i', sensitivities: [], dataItemCount: 1 }],
-    }
-    const r = computeCrossings(mg, []) // empty ledger ⇒ no posture
-    expect(r.crossings.length).toBe(1)
-    expect(r.worklistUnranked).toBe(true)
   })
 })
 

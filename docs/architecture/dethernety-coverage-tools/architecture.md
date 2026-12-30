@@ -267,7 +267,7 @@ A consumer applies its own policy on top. Concretely, a consuming surface is res
 | **Detect-only reduction** | Collapsing a technique to "detective-only iff no preventive edge survives at any tier" is a consumer's honesty rule; the primitive records both functions wherever the evidence exists |
 | **Any percentage or score** | The primitive emits none on purpose; a consumer that wants a number computes its own from the raw pairs |
 
-The primary consumer, the [Dethernety Threat Report](../dethernety-threat-report/README.md) module's Coverage & Gaps surface, applies exactly these. The exact list of consumer obligations and the join model are in [coverage-facts.md](./coverage-facts.md).
+The primary consumer, the [Dethernety Threat Report](../dethernety-threat-report/README.md) module, applies its own version of each in its **Techniques** tab and its data export, and shows no percentage. The exact list of consumer obligations and the join model are in [coverage-facts.md](./coverage-facts.md).
 
 ---
 

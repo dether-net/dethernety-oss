@@ -20,11 +20,27 @@ export const THREAT_REPORT_FINGERPRINT = gql`
 // the merged schema and returned as a JSON-encoded string. The report parses it
 // and layers the disposition filter, tier-segregated bucketing, the detect-only
 // reduction, and the no-% honest presentation on top (the honesty layer stays in
-// the report). The field is ABSENT when coverage-tools isn't deployed — the
-// fetcher degrades to null and the report simply ships without the Coverage &
-// Gaps matrix.
+// the report). The field is ABSENT when coverage-tools isn't deployed: the
+// fetcher says so, and the Techniques tab names the missing module.
 export const GRADED_COVERAGE = gql`
   query GradedCoverage($modelId: ID!) {
     gradedCoverage(modelId: $modelId)
+  }
+`
+
+// What ATT&CK itself says on the techniques of the report: the parent of a sub-technique, and the mitigations it
+// lists. The platform's own MITRE data, public and the same for every model.
+export const TECHNIQUE_NOTES = gql`
+  query ThreatReportTechniqueNotes($ids: [String!]!) {
+    mitreAttackTechniques(where: { attack_id: { in: $ids } }) {
+      attack_id
+      parentTechnique {
+        name
+      }
+      mitigations {
+        attack_id
+        name
+      }
+    }
   }
 `

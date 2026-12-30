@@ -1,6 +1,6 @@
 # Graph Tools — Query Contract
 
-The `dethernety-graph-tools` module answers three graph questions about one threat model: **`reach`** (which components can be reached from a set of origins, forward or backward), **`routes`** (the k shortest routes from origins to targets) and **`chokePoints`** (the components every route to a target must pass). Each is a read-only GraphQL query field that returns a JSON-encoded answer, or an in-band refusal. The dt-core class `DtGraphTools` is the one way to call them from TypeScript; it turns every answer into a typed outcome. The same engine powers the threat report's [Reachability view](../dethernety-threat-report/frontend.md#the-surfaces).
+The `dethernety-graph-tools` module answers three graph questions about one threat model: **`reach`** (which components can be reached from a set of origins, forward or backward), **`routes`** (the k shortest routes from origins to targets) and **`chokePoints`** (the components every route to a target must pass). Each is a read-only GraphQL query field that returns a JSON-encoded answer, or an in-band refusal. The dt-core class `DtGraphTools` is the one way to call them from TypeScript; it turns every answer into a typed outcome. The same engine powers the threat report's [Routes tab](../dethernety-threat-report/frontend.md#routes).
 
 This document is the contract a client codes against. **This contract is frozen ahead of the module's first release; the implementation is built against it.** It is **contract 1**.
 
@@ -852,6 +852,6 @@ The contract carries the facts: the basis per hop and per route, the outcomes, t
 | The module's internals: one call end to end, the read and its deadline, answer assembly, error mapping | [architecture.md](./architecture.md) |
 | dt-core's graph-routes and graph-read subpaths | [../dt-core/README.md](../dt-core/README.md#graph-subpaths) |
 | What a flow of a Hidden Edge class is, and how analyses treat it | [../dethernety-hidden-edges/analysis-contract.md](../dethernety-hidden-edges/analysis-contract.md) |
-| The threat report, whose Reachability view runs on the same engine | [../dethernety-threat-report/README.md](../dethernety-threat-report/README.md) |
+| The threat report, whose Routes tab runs on the same engine | [../dethernety-threat-report/README.md](../dethernety-threat-report/README.md) |
 | dt-core classes and their GraphQL operations | [../dt-core/GRAPHQL_OPERATIONS.md](../dt-core/GRAPHQL_OPERATIONS.md#dtgraphtools) |
 | The module system | [../modules/DT_MODULE_INTERFACE.md](../modules/DT_MODULE_INTERFACE.md) |

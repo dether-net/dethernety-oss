@@ -300,7 +300,7 @@ Before you run the report, make sure the model is complete.
 
 ## Run the Threat Report
 
-Analyses come from modules, not from the core platform, so the analysis types you can run depend on the modules your deployment has installed. **A stock install has one analysis type, Threat Report.** It reads your model as it stands and summarises its residual risk: which exposures are open, which crown jewels can be reached, and where flows cross boundaries. It runs in seconds, asks you no questions, and never changes the model. Additional modules can add other analysis types.
+Analyses come from modules, not from the core platform, so the analysis types you can run depend on the modules your deployment has installed. **A stock install has one analysis type, Threat Report.** It reads your model as it stands and shows where to look first, which exposures are open, which crown jewels can be reached, and which flows break your zone rules. It runs in seconds, asks you no questions, and never changes the model. Additional modules can add other analysis types.
 
 1. Click **Analyses** (7), the sparkle icon. A dialog titled *Analyses of E-commerce Platform* opens.
 2. Click **New analysis**. A menu lists one entry for each available analysis type. Click **Threat Report**.
@@ -315,25 +315,25 @@ The animation below shows these steps.
 
 ### Read the report
 
-The report opens on its **Posture** tab. The header reads *Analysis Results: Threat Report - E-commerce Platform*, with the time of the snapshot and a green **Fresh** marker.
+The report opens on its **Start here** tab. The header says when the model was read, and **Up to date**.
 
-![The Threat Report Posture tab for E-commerce Platform. It reads "7 components · 4 boundaries" and shows live exposures of 19 Critical, 74 High, 15 Medium, and 7 Low, a coverage summary, 115 open and 0 dispositioned findings, 5 boundary crossings carrying data or posture, and the first top residual risks. Recreate, Export JSON, and Export HTML buttons are at the top right.](images/first-model/threat-report-posture.webp)
+![The Start here tab of the Threat Report, for another model. Four lines at the top say how many exposures are open, how the crown jewel can be reached from outside, how many data flows break the zone rules, and how many elements have a control recorded. Below them is the list "Places to look at first", in groups. Each place says why it is in the list, which exposures it has and what to do next. On the right, a map of the model shows the selected place and its flows, with Add issue and Add risk under it.](images/threat-report/start-here.webp)
 
-For this model, expect about seven components and four boundaries (the count includes the Default Boundary), a hundred or more open exposures spread across the Critical, High, Medium, and Low bands, and five boundary crossings. Your numbers may differ, depending on the module versions on your deployment.
+The pictures in this section show another model. For yours, expect a hundred or more open exposures. The number depends on the module versions on your deployment.
 
 | Tab | What it shows |
 |---|---|
-| **Posture** | A roll-up of the model's residual risk. Click a number to jump to a filtered view. |
-| **Coverage & Gaps** | Your MITRE ATT&CK coverage and where the gaps are. |
-| **Reachability** | Which crown jewels can be reached over your flows, and what lies on the way. |
-| **Boundary Crossings** | Where flows cross boundaries, and how each crossing compares with your trust zones. |
-| **Residual Risk** | Every finding, grouped by element, which you can filter and act on. |
+| **Start here** | Where you stand, and the places to look at first. |
+| **Exposures** | Every exposure, with its details. You decide on them here. |
+| **Routes** | How your crown jewel can be reached over your flows. |
+| **Zone rules** | Which flows break the rules of your trust zones, and what mends each. |
+| **Techniques** | The attack techniques behind the exposures, and what helps against them. |
 
-Open **Residual Risk**. Each row shows a finding's band, score, the MITRE techniques that exploit it, its attack vector, and its source, plus four actions: **Affirm**, **Dispose**, **Customize**, and **Issue**.
+Open **Exposures** and select an exposure in the table. The details beside it say what it is, where it is, and what usually helps. At the bottom are four buttons: **Add issue**, **Customize**, **Dispose**, and **Affirm**.
 
-![The Residual Risk tab. Filter chips for bands, finding source, review state, and element type are at the top. Below, findings are grouped by element, each row showing a band, score, finding name, MITRE technique chips, vector, source, and the Affirm, Dispose, Customize, and Issue actions.](images/first-model/threat-report-residual-risk.webp)
+![The Exposures tab of the Threat Report, for another model. Search and filters are at the top. The table lists the exposures, the most severe first, each with its severity, its score and the elements it is on. Beside the table, the details of the selected exposure say what it is, where it is, which attack techniques it opens the way for and which other elements it is on. The buttons Add issue, Add risk, Customize, Dispose and Affirm are at the bottom.](images/threat-report/exposures.webp)
 
-The report is a snapshot. If you change the model afterwards, the marker changes from **Fresh** to **Stale**. Click **Recreate** to bring the report up to date. **Export JSON** and **Export HTML** save the report to share. [Getting Started with the Threat Report](threat-report/GETTING_STARTED.md) covers all of this in depth, and the [Threat Report guide](threat-report/README.md) covers every tab.
+The report is a snapshot. If you change the model afterwards, the header says **The model changed since**. Click **Recreate** to bring the report up to date. **Export** saves the report to share. [Getting Started with the Threat Report](threat-report/GETTING_STARTED.md) covers all of this in depth, and the [Threat Report guide](threat-report/README.md) covers every tab.
 
 ---
 
@@ -341,7 +341,7 @@ The report is a snapshot. If you change the model afterwards, the marker changes
 
 An **issue** is a piece of work to track: it gives a finding an owner, a severity, and a status that outlive the next report.
 
-1. On the **Residual Risk** tab, find a finding you want to act on. Click its **Issue** action (the flag icon). The **Add issue** dialog opens on **New issue**. After **Links to**, it names the finding and its element.
+1. On the report's **Exposures** tab, select the exposure you want to act on. Click **Add issue** at the bottom of its details. The **Add issue** dialog opens on **New issue**. After **Links to**, it names the finding and its element.
 
    ![The Add issue dialog. At the top, "Links to JWT signature bypass (alg=none / alg-confusion)", an exposure on API requests with a score of 9.3. New issue is chosen, beside Add to existing. Below are Class, which reads General, Name, filled in from the finding and its element, Severity, not rated, and Description. Details is folded. Cancel and Create are at the bottom right.](images/first-model/raise-issue-dialog.webp)
 
@@ -368,7 +368,7 @@ The five issue classes come from the platform's general module. A deployment wit
 
 Related findings often belong on one issue. To add a finding to an issue that already exists:
 
-1. Click the finding's **Issue** action.
+1. Select the exposure and click **Add issue**.
 2. In the dialog, click **Add to existing**.
 3. Choose the issue and click **Add to issue**.
 
@@ -430,16 +430,16 @@ You built a complete threat model and worked it through to a tracked issue. Alon
 - added **components**, gave every element a **class**, and marked a **crown jewel**
 - connected components with **data flows**, and saw the **exposures** the classes derived
 - checked the model with the **Zoning overview**
-- ran a **Threat Report** and read its posture and residual risk
+- ran a **Threat Report** and read its exposures
 - raised an **issue** from a finding
 - learned how to **export and import** a model as a ZIP archive
 
 ## Next steps
 
 - **[Finding a Control or Model](WORKING_WITH_SECURITY_CONTROLS.md#finding-a-control-or-model)**: find your model again by name from the search field in the Browser's header, whatever folder it is in.
-- **[Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md)**: declare which boundaries may talk to each other with approved channels, then see the result on the report's **Boundary Crossings** tab.
+- **[Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md)**: declare which boundaries may talk to each other with approved channels, then see the result on the report's **Zone rules** tab.
 - **[Managing Findings](MANAGING_FINDINGS.md)**: affirm the risks that are real and dispose of the ones that aren't.
-- **[Working with Findings](threat-report/WORKING_WITH_FINDINGS.md)**: triage the **Residual Risk** ledger in the Threat Report.
+- **[Working with Exposures](threat-report/WORKING_WITH_FINDINGS.md)**: decide on the exposures in the Threat Report.
 - **[Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md)**: add the controls that counter your exposures.
 - **[Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md)**: fill in class attributes and classify the data your components handle.
 - **[Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md)**: how analyses run, and what other analysis types can offer.

@@ -1,0 +1,30 @@
+/* The row of search, filters and grouping over a table. Included as a scoped style. */
+.tr-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tr-search {
+  flex: 1 1 24ch; min-width: 24ch; max-width: 44ch; height: 30px; padding: 0 10px; font: inherit; font-size: 0.8125rem; color: inherit;
+  background: transparent; border: 1px solid rgba(var(--v-border-color), 0.38); border-radius: 4px;
+}
+.tr-search::placeholder { color: rgba(var(--v-theme-on-surface), 0.6); }
+.tr-select { flex: 0 1 auto; min-width: 150px; max-width: 240px; }
+.tr-select-label { font-size: 0.8125rem; opacity: 0.7; white-space: nowrap; margin-right: 0.35rem; }
+.tr-select-more { margin-inline-start: 4px; opacity: 0.7; }
+.tr-select :deep(.v-field) { --v-input-control-height: 30px; font-size: 0.8125rem; }
+.tr-select :deep(.v-field__input) { min-height: 30px; padding-top: 0; padding-bottom: 0; flex-wrap: nowrap; }
+.tr-select :deep(.v-field__input > input) { align-self: center; }
+.tr-select :deep(.v-field__append-inner), .tr-select :deep(.v-field__prepend-inner) { padding-top: 0; align-items: center; }
+.tr-chip {
+  display: inline-flex; align-items: center; gap: 0.35rem; height: 30px; padding: 0 0.75rem; border: 1px solid rgba(var(--v-border-color), 0.38);
+  border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 0.8125rem; white-space: nowrap; cursor: pointer;
+}
+.tr-chip:disabled { opacity: 0.5; cursor: default; }
+.tr-chip[aria-pressed='true'], .tr-chip--on {
+  color: rgb(var(--dt-secondary-text, var(--v-theme-secondary))); background: rgba(var(--v-theme-secondary), 0.14);
+  box-shadow: inset 0 0 0 1px rgb(var(--v-theme-secondary)); border-color: transparent;
+}
+.tr-chip--on { height: 24px; cursor: default; }
+.tr-chip--on button { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; display: inline-flex; }
+.tr-grouping { margin-left: auto; }
+.tr-line { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; min-height: 30px; margin: 8px 0; font-size: 0.8125rem; }
+.tr-line > span:first-child { opacity: 0.8; }
+.tr-many { display: inline-flex; align-items: center; gap: 4px; }
+.tr-search:focus-visible, .tr-chip:focus-visible, .tr-chip button:focus-visible { outline: 2px solid rgb(var(--v-theme-on-surface)); outline-offset: 1px; }

@@ -11,13 +11,13 @@
 // This layer is where the honesty rules live:
 //   - LIVE-ONLY disposition filter — only live exposures (`dispositionKind == null`
 //     OR `AFFIRMED`) enter the live grid/counts; muted/dispositioned ones are excluded
-//     but COUNTED (never silently dropped — they still render in the Residual Risk view).
+//     but COUNTED (never silently dropped — the Exposures tab lists them).
 //   - Data exposures OFF the grid. A control can be applied to a Data element, but most
 //     models attribute data protection to the elements that handle the data, so charting
 //     Data would show permanent-UNCOVERED rows — a false catastrophe. ATT&CK-mapped Data
 //     feeds the completeness count, and the disclosure lists each Data element's own
 //     controls (as assigned, never as a coverage grade).
-//   - SecurityBoundary exposures fold into the Posture Summary counts, NOT matrix rows.
+//   - SecurityBoundary exposures count in the summary, NOT matrix rows.
 //   - tier-segregated, function-classified counts — NEVER a percentage, NEVER a
 //     single "Covered: N", NEVER a cross-tier rollup.
 //   - detect-only = covered but no PREVENT edge at ANY tier (a reduction).
@@ -29,16 +29,11 @@
 //
 // Drift: coverage is live, the ledger is the snapshot. When in sync (the common,
 // non-stale case) the join is exact; an exposure present live but absent from the
-// snapshot ledger defaults to live (the staleness banner owns that drift).
+// snapshot ledger defaults to live (the header says when the model changed since).
 
 import { hiddenEdgeFlowIds, isLiveKind, isSetApart, markSetApart } from './aggregateLedger.js'
 
 export const TIER_RANK = { DIRECT: 3, INDIRECT_MITIGATION: 2, INDIRECT_D3FEND: 1 }
-export const TIER_LABEL = {
-  DIRECT: 'DIRECT',
-  INDIRECT_MITIGATION: 'Mitigation',
-  INDIRECT_D3FEND: 'D3FEND',
-}
 
 const GRID_KINDS = new Set(['Component', 'DataFlow'])
 const ELEMENT_CLASSES = ['Component', 'DataFlow', 'SecurityBoundary']
@@ -90,8 +85,8 @@ function hasLegacyTactics(coverage) {
 }
 
 /**
- * Build the full coverage view-model consumed by the Coverage & Gaps matrix, the
- * Posture Summary coverage block, and the Residual Risk configured-mismatch column.
+ * Build the full coverage view-model for the data export: whether the facts can be read at all, the counts,
+ * and which controls match no technique on their element (Exposures tab).
  *
  * @param {object|null} coverage  parsed gradedCoverage (or null when unavailable)
  * @param {Array}       ledger    SnapshotDoc.ledger (elements with findings + controls)
@@ -113,19 +108,17 @@ export function buildCoverageView(coverage, ledger, modelGraph) {
   const hiddenEdgeIds = hiddenEdgeFlowIds(modelGraph)
   const allLedgerEls = markSetApart(ledger, modelGraph)
   const ledgerEls = allLedgerEls.filter((el) => !hiddenEdgeIds.has(el?.id))
-  // attack_id -> { name, description } (deduped upstream) so each row can carry the
-  // human-readable technique name + description for the info dialog/tooltip.
+  // attack_id -> { name, description }, for the techniques of the data items.
   const techInfo = coverage.techniques ?? {}
 
   // disposition by finding id; an exposure absent from the snapshot ledger defaults
-  // to live (the staleness banner owns coverage-vs-snapshot drift).
+  // to live (the header says when the model changed since).
   const dispositionById = new Map()
   // The findings set apart, by id: the join that sets them apart when the coverage
   // facts still carry them (coverage-tools sets them apart itself, and counts them in
   // its meta).
   const inferredPathIds = new Set()
-  // element id -> display name, so the matrix can name the impacted element(s)
-  // inline (rather than only on drill-through).
+  // element id -> display name.
   const nameById = new Map()
   // element id -> the controls applied to it, for the off-grid Data disclosure.
   const controlsById = new Map()
@@ -144,10 +137,9 @@ export function buildCoverageView(coverage, ledger, modelGraph) {
   const isLive = (exposureId) => isLiveKind(dispositionById.get(exposureId) ?? null)
 
   // --- per-technique accumulation over the GRID universe (live, Component/DataFlow) ---
-  // techniqueId -> { tactics:Map(id -> tactic), elementsTotal:Set, elementsCovered:Set,
-  //                  cms:Set, controls:Set, tierFacts:[] }
+  // techniqueId -> { tactics:Map(id -> tactic), elementsTotal:Set, elementsCovered:Set, facts:[] }
   const grid = new Map()
-  // Posture Summary tier-segregated bucket sets, over LIVE non-Data exposures
+  // The summary's tier-segregated bucket sets, over LIVE non-Data exposures
   // (Component+DataFlow+SecurityBoundary). Keyed by (exposureId|techniqueId) so a
   // pair is counted once.
   const bucket = {
@@ -169,9 +161,8 @@ export function buildCoverageView(coverage, ledger, modelGraph) {
   // Data exposures are OFF the coverage grid (see the header: charting them would
   // grade data whose protection sits on its handling elements) — but the ATT&CK
   // mapping itself IS a known fact about the exposure. Collect it, grouped by the
-  // Data element, so Coverage & Gaps can reveal (off-grid, no tier encoding) WHICH
-  // techniques each Data element maps to — never a coverage claim, just the mapping
-  // the banner used to only count.
+  // Data element, so the export can tell (off-grid, no tier encoding) WHICH
+  // techniques each Data element maps to — never a coverage claim, just the mapping.
   const dataMappedByElement = new Map()
 
   for (const e of coverage.exposures) {
@@ -192,7 +183,7 @@ export function buildCoverageView(coverage, ledger, modelGraph) {
     if (e.elementKind === 'Data') {
       // off the grid; count toward completeness
       dataMappedCount++
-      // …and retain the technique mapping (deduped, resolved) so Coverage & Gaps can
+      // …and retain the technique mapping (deduped, resolved) so the export can
       // disclose it without ever charting Data as covered/uncovered. Grouped per Data
       // element.
       for (const t of e.techniques ?? []) {
@@ -217,7 +208,7 @@ export function buildCoverageView(coverage, ledger, modelGraph) {
       const red = reduceTiers(tiers)
       const pairKey = `${e.exposureId}|${t.techniqueId}`
 
-      // Posture Summary counts (non-Data live universe — incl. SecurityBoundary)
+      // Summary counts (non-Data live universe — incl. SecurityBoundary)
       for (const tf of tiers) {
         if (tf.tier === 'DIRECT' && tf.function === 'PREVENT') bucket.directPrevent.add(pairKey)
         if (tf.tier === 'DIRECT' && tf.function === 'DETECT') bucket.directDetect.add(pairKey)
@@ -232,28 +223,23 @@ export function buildCoverageView(coverage, ledger, modelGraph) {
       // still doing something on this element, so it is NOT "configured-but-
       // mismatched" (mismatch = covers none of the element's modeled threats at
       // all). The prevent/detect distinction is preserved where it matters: the
-      // tier facts, the detect-only reduction, and the Posture Summary block.
+      // tier facts, the detect-only reduction, and the summary.
       if (red.covered) {
         let set = coveringControlsByElement.get(e.elementId)
         if (!set) coveringControlsByElement.set(e.elementId, (set = new Set()))
         for (const tf of tiers) for (const c of tf.controlIds ?? []) { set.add(c); allCoveringControls.add(c) }
       }
 
-      // Coverage & Gaps grid rows (Component + DataFlow only)
+      // Grid rows (Component + DataFlow only)
       if (!inGrid) continue
       let g = grid.get(t.techniqueId)
       if (!g) grid.set(t.techniqueId, (g = {
-        tactics: new Map(), elementsTotal: new Set(), elementsCovered: new Set(),
-        cms: new Set(), controls: new Set(), facts: [],
+        tactics: new Map(), elementsTotal: new Set(), elementsCovered: new Set(), facts: [],
       }))
       for (const tac of t.tactics ?? []) if (tac?.id) g.tactics.set(tac.id, tac)
       g.elementsTotal.add(e.elementId)
       if (red.covered) g.elementsCovered.add(e.elementId)
-      for (const tf of tiers) {
-        g.facts.push(tf)
-        for (const c of tf.countermeasureIds ?? []) g.cms.add(c)
-        for (const c of tf.controlIds ?? []) g.controls.add(c)
-      }
+      g.facts.push(...tiers)
     }
   }
 
@@ -266,35 +252,18 @@ export function buildCoverageView(coverage, ledger, modelGraph) {
     tactics.forEach((t) => tacticById.set(t.id, t))
     rows.push({
       techniqueId,
-      name: techInfo[techniqueId]?.name ?? null,
-      description: techInfo[techniqueId]?.description ?? null,
       tactics,
       bestTier: red.bestTier,
       status: red.status, // PREVENT | DETECT_ONLY | UNCOVERED
-      covered: red.covered,
       elementsTotal: g.elementsTotal.size,
       elementsCovered: g.elementsCovered.size,
-      // The impacted elements, NAMED, each an independent drill target — so the row
-      // shows WHICH elements the technique hits and a click lands on the right one
-      // (the technique aggregates across all of these; there is no single element).
-      // Sorted gaps-first (uncovered before covered) then by name, so the actionable
-      // elements lead.
-      elements: [...g.elementsTotal]
-        .map((id) => ({ id, name: nameById.get(id) ?? id, covered: g.elementsCovered.has(id) }))
-        .sort((a, b) => Number(a.covered) - Number(b.covered) || a.name.localeCompare(b.name)),
-      // technique-scoped (unioned across the covering elements) — NOT per-element
-      // attributed; the drill goes to the Component Profile, which recomputes
-      // per-element controls from the ledger, so no element-level mis-attribution is
-      // possible here.
-      countermeasureIds: [...g.cms].sort(),
-      controlIds: [...g.controls].sort(),
     })
   }
   rows.sort((a, b) => a.techniqueId.localeCompare(b.techniqueId))
   const tactics = [...tacticById.values()].sort(compareTactics)
 
   // --- off-grid Data → ATT&CK disclosure: one drillable entry per Data element,
-  //     its techniques deduped + id-sorted (the chips the Coverage & Gaps banner
+  //     its techniques deduped + id-sorted (the chips the export
   //     reveals), and the controls applied to that Data element itself, by name —
   //     a fact about the model, listed without a coverage grade ---
   const dataMapped = [...dataMappedByElement.entries()]
@@ -363,12 +332,11 @@ export function buildCoverageView(coverage, ledger, modelGraph) {
 }
 
 /**
- * Per-exposure ATT&CK technique index for the Component Profile + Residual Risk
- * ledger technique chips. The coverage payload is the ONLY source of
+ * Per-exposure ATT&CK technique index for the technique links of the Exposures tab.
+ * The coverage payload is the ONLY source of
  * exposure→technique mappings
- * (the snapshot ledger carries none), so this resolves each exposure's techniques
- * to the full { techniqueId, name, tactics, description } the shared
- * TechniqueInfoDialog renders.
+ * (the snapshot ledger carries none), so this gives each exposure's techniques
+ * by id and name.
  *
  * Disposition-AGNOSTIC by design — a technique mapping is a fact about the
  * exposure regardless of disposition — so it lights up live AND reviewed findings
@@ -378,7 +346,7 @@ export function buildCoverageView(coverage, ledger, modelGraph) {
  * "no techniques".
  *
  * @param {object|null} coverage parsed gradedCoverage (or null when unavailable)
- * @returns {Object<string, Array<{techniqueId:string,name:?string,tactics:Array<{id:string,name:string,order:number}>,description:?string}>>}
+ * @returns {Object<string, Array<{techniqueId:string,name:?string}>>}
  *   empty object when coverage is unavailable or incompatible.
  */
 export function buildExposureTechniqueIndex(coverage) {
@@ -393,48 +361,10 @@ export function buildExposureTechniqueIndex(coverage) {
     for (const t of techs) {
       if (!t || !t.techniqueId || seen.has(t.techniqueId)) continue
       seen.add(t.techniqueId)
-      list.push({
-        techniqueId: t.techniqueId,
-        name: techInfo[t.techniqueId]?.name ?? null,
-        tactics: Array.isArray(t.tactics) ? t.tactics : [],
-        description: techInfo[t.techniqueId]?.description ?? null,
-      })
+      list.push({ techniqueId: t.techniqueId, name: techInfo[t.techniqueId]?.name ?? null })
     }
     list.sort((a, b) => a.techniqueId.localeCompare(b.techniqueId))
     if (list.length) out[e.exposureId] = list
   }
   return out
-}
-
-/**
- * Filter matrix rows by the Tier control. The options form a COMPLETE PARTITION of
- * the rows so the individual selections sum to "all": each covered row falls under
- * exactly one of DIRECT / INDIRECT_MITIGATION / INDIRECT_D3FEND (its BEST tier), and
- * every uncovered row falls under 'UNCOVERED'. ('all' returns everything.)
- */
-export function filterByTier(rows, tier) {
-  if (!Array.isArray(rows) || tier === 'all' || !tier) return rows ?? []
-  if (tier === 'UNCOVERED') return rows.filter((r) => !r.covered)
-  return rows.filter((r) => r.bestTier === tier)
-}
-
-/**
- * The exact Posture Summary coverage-block lines — tier-segregated +
- * function-classified, with D3FEND carried as "(broad/inferred)" so a screenshot
- * can't show a flattering aggregate. NEVER a percentage, NEVER a single
- * "Covered: N". Defense-in-depth is its own line. Returns an array of
- * {label, value, note?} so the
- * component renders deep-links; a pure string form is available for the export.
- */
-export function coverageSummaryLines(summary) {
-  if (!summary) return []
-  return [
-    { key: 'directPrevent', label: 'DIRECT-prevent', value: summary.directPrevent },
-    { key: 'directDetect', label: 'DIRECT-detect', value: summary.directDetect },
-    { key: 'mitigation', label: 'Mitigation', value: summary.mitigation },
-    { key: 'd3fend', label: 'D3FEND', value: summary.d3fend, note: 'broad/inferred' },
-    { key: 'detectOnly', label: 'detect-only', value: summary.detectOnly },
-    { key: 'uncovered', label: 'uncovered', value: summary.uncovered },
-    { key: 'soft', label: 'soft/unmapped', value: summary.soft },
-  ]
 }

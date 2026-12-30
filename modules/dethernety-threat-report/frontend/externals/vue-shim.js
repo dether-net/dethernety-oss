@@ -62,6 +62,7 @@ export const {
   withDirectives,
   withModifiers,
   withKeys,
+  withMemo,
   renderList,
   renderSlot,
   createSlots,
@@ -90,6 +91,7 @@ export const {
   // composition helpers
   useAttrs,
   useSlots,
+  useId,
 } = runtime
 
 export const resolveDynamicComponent = runtime.resolveDynamicComponent

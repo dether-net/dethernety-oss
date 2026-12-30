@@ -3,11 +3,13 @@
   import { useAnalysisStore } from '@/stores/analysisStore'
   import { useAuthStore } from '@/stores/authStore'
   import { useDispositionDialogStore } from '@/stores/dispositionDialogStore'
+  import { useMitreDialogStore } from '@/stores/mitreDialogStore'
   import DispositionDialog from '@/components/Dialogs/Exposure/DispositionDialog.vue'
   // App-level home for classifying a data item, openable from module views via
   // useHostContext().services.classifyDataItem. Self-subscribes to its store.
   import ClassifyDataItemDialog from '@/components/Dialogs/DataFlow/ClassifyDataItemDialog.vue'
   import IssueEditorDialog from '@/components/Dialogs/Issues/IssueEditorDialog.vue'
+  import MitreDialog from '@/components/Dialogs/Mitre/MitreDialog.vue'
   import RiskDialog from '@/components/Dialogs/Risks/RiskDialog.vue'
   import { RISK_COPY } from '@/utils/riskRegister/riskCopy'
   import { getConfig, getConfigSync, FrontendConfig } from '@/config/environment'
@@ -22,6 +24,7 @@
   // components (which can't reach flowStore / dt-ui components) can open it via
   // useHostContext().services.openDispositionDialog.
   const dispositionDialogStore = useDispositionDialogStore()
+  const mitreDialogStore = useMitreDialogStore()
   const config = ref<FrontendConfig | null>(getConfigSync())
   const configLoading = ref(true)
   const configError = ref<string | null>(null)
@@ -184,6 +187,16 @@
     <!-- App-level classification of a data item, openable from anywhere incl. module views — see
          classifyDataItemStore. Self-driven from the store; no props. -->
     <ClassifyDataItemDialog />
+
+    <!-- App-level MITRE dialog, openable from module views (useHostContext().services.openMitreDialog) — see
+         mitreDialogStore. Mounted anew for each entry, as everywhere it is used. -->
+    <MitreDialog
+      v-if="mitreDialogStore.entry"
+      :key="mitreDialogStore.openCount"
+      :kind="mitreDialogStore.entry.kind"
+      :mitre-id="mitreDialogStore.entry.mitreId"
+      @close="mitreDialogStore.close"
+    />
   </v-app>
 </template>
 

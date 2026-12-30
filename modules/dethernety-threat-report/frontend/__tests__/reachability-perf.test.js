@@ -4,7 +4,10 @@
 // jewels × cone under a budget of its own: with many interconnected crown jewels it stops (`postureComputed: false`)
 // while the outcomes stand.
 import { describe, it, expect } from 'vitest'
-import { blastRadius, chokePoints, modeAReachability, modeBRoutes } from '../lib/reachability.js'
+import { blastRadius, chokePoints, modeAReachability, modeBRoutes, waysToJewels } from '../lib/reachability.js'
+import { computeCrossings } from '../lib/boundaryCrossings.js'
+import { computeStartHere } from '../lib/startHere.js'
+import { exposureRows, groupRows } from '../lib/exposures.js'
 
 // A deterministic generator, so the model is the same on every run.
 function lcg(seed) {
@@ -95,6 +98,31 @@ describe('Reachability at the read caps', () => {
     const radius = timed(() => blastRadius(mg, ledgerOf(mg), 'e'))
     expect(radius.out.computed).toBe(true)
     expect(radius.ms).toBeLessThan(TIME_BOUND_MS)
+  })
+
+  it('the way from each of 20 external entities to each of 50 crown jewels is computed', () => {
+    const { out, ms } = timed(() => waysToJewels(MG, LEDGER))
+    expect(out.computed).toBe(true)
+    expect(out.ways).toHaveLength(20 * 50)
+    // The same components as for one pair by itself.
+    for (const w of [out.ways[0], out.ways[523], out.ways[999]]) {
+      expect(w.chokeIds).toEqual(chokePoints(MG, LEDGER, w.originId, w.jewelId).chokePoints.map((c) => c.id))
+    }
+    expect(ms).toBeLessThan(TIME_BOUND_MS)
+  })
+
+  it('what the first tab works out besides stays within the bound', () => {
+    const reachability = modeAReachability(MG, LEDGER)
+    const { out, ms } = timed(() => computeStartHere({ ledger: LEDGER, modelGraph: MG, crossings: computeCrossings(MG, LEDGER, { findings: [], effectiveZones: {} }), reachability }))
+    expect(out.groups.flatMap((g) => g.places)).toHaveLength(4980)
+    expect(ms).toBeLessThan(TIME_BOUND_MS)
+  })
+
+  it('the exposures are listed and grouped within the bound', () => {
+    const reachability = modeAReachability(MG, LEDGER)
+    const { out, ms } = timed(() => groupRows(exposureRows({ ledger: LEDGER, modelGraph: MG, reachability }), 'element'))
+    expect(out.length).toBeGreaterThan(15_000)
+    expect(ms).toBeLessThan(TIME_BOUND_MS)
   })
 
   it('pick-two routes between far components are computed', () => {

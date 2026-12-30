@@ -7,7 +7,7 @@
 // component can't be mounted.
 
 import { describe, it, expect } from 'vitest'
-import { evaluateDataFlowPolicy, zoningAdvisories, tierClass, VERDICT_RANK } from '../lib/zoningPolicy.js'
+import { evaluateDataFlowPolicy, zoneNotes, VERDICT_RANK } from '../lib/zoningPolicy.js'
 
 // ── fixture builders (plain-object modelGraph + zoning) ────────────────────────────────────────
 const bnd = (id, extra = {}) => ({ id, name: id, parentBoundaryId: null, domains: [], planes: [], conduits: [], ...extra })
@@ -37,12 +37,7 @@ function evalCross(srcZone, tgtZone, opts = {}) {
 }
 const V = (srcZone, tgtZone, opts) => evalCross(srcZone, tgtZone, opts).verdict
 
-describe('tierClass / VERDICT_RANK helpers', () => {
-  it('maps a zone to its chip class, lowercased; empty for absent', () => {
-    expect(tierClass('RESTRICTED')).toBe('trd-zone--restricted')
-    expect(tierClass('VENDOR')).toBe('trd-zone--vendor')
-    expect(tierClass(null)).toBe('')
-  })
+describe('VERDICT_RANK', () => {
   it('orders verdict severity violation > warning > advisory > allowed', () => {
     expect(VERDICT_RANK.violation).toBeGreaterThan(VERDICT_RANK.warning)
     expect(VERDICT_RANK.warning).toBeGreaterThan(VERDICT_RANK.advisory)
@@ -368,7 +363,7 @@ describe('conduit inheritance down the boundary tree (zone-level, not pod-by-pod
   })
 })
 
-describe('zoningAdvisories — per-boundary advisory routing to the findings ledger', () => {
+describe('zoneNotes — per-boundary advisory routing to the findings ledger', () => {
   const mg = { boundaries: [bnd('b1', { name: 'Beta' }), bnd('b2', { name: 'Alpha' })] }
   it('groups the four advisory kinds, non-empty only, boundary-name sorted', () => {
     const zoning = {
@@ -379,14 +374,14 @@ describe('zoningAdvisories — per-boundary advisory routing to the findings led
         { kind: 'external-ingress', boundaryId: 'b1', peerId: 'b2' }, // excluded (per-flow policy covers it)
       ],
     }
-    const adv = zoningAdvisories(zoning, mg)
+    const adv = zoneNotes(zoning, mg)
     expect(adv.map((a) => a.kind)).toEqual(['unclassified', 'under-protected']) // fixed order, mgmt/cross-tier empty → omitted
     expect(adv[0].items.map((i) => i.name)).toEqual(['Alpha', 'Beta']) // name-sorted
     expect(adv.find((a) => a.kind === 'external-ingress')).toBeUndefined()
   })
   it('empty when no advisory findings', () => {
-    expect(zoningAdvisories({ findings: [] }, mg)).toEqual([])
-    expect(zoningAdvisories({}, {})).toEqual([])
+    expect(zoneNotes({ findings: [] }, mg)).toEqual([])
+    expect(zoneNotes({}, {})).toEqual([])
   })
 })
 
@@ -437,7 +432,6 @@ describe('hidden-edge flows', () => {
     const z = { effectiveZones: { s: { zone: 'INTERNAL' }, t: { zone: 'RESTRICTED' } } }
     const res = evaluateDataFlowPolicy(mg, z)
     expect(res.byFlow['h']).toBeUndefined()
-    expect(res.hiddenEdgeFlowsSetApart).toBe(1)
     // The conduit has no modeled flow behind it: the inferred edge does not make it live.
     expect(res.deadConduits.map((c) => c.peerId)).toEqual(['t'])
     expect(evaluateDataFlowPolicy({ ...mg, flows: [flow('h', 'sc', 'tc')] }, z).byFlow['h']).toBeDefined()

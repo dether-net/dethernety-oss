@@ -1,4 +1,4 @@
-// Run after `vite build`: the bundle carries the graph-routes engine, which the Reachability view computes with. (The
+// Run after `vite build`: the bundle carries the graph-routes engine, which the routes are computed with. (The
 // build itself refuses the Apollo client: see `no-apollo-client` in vite.config.mjs.)
 import { readFileSync } from 'node:fs'
 

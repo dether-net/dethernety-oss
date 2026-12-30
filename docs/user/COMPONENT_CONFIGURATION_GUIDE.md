@@ -895,7 +895,7 @@ These policies read only the attributes of the data item they belong to, and the
 
 ### Where Data Items Show Up in Analysis
 
-Attaching data items records which elements handle which data. The [Threat Report](threat-report/README.md) reads this: an element's profile lists the **data handled** by that element, with each item's sensitivity and its own exposure counts — see [Working with Findings](threat-report/WORKING_WITH_FINDINGS.md). Keep attachments accurate so that view reflects how your system actually handles its data.
+Attaching data items records which elements handle which data. The [Threat Report](threat-report/README.md) reads this: the window of an element lists the data it holds, with each item's sensitivity and its own exposure count. See [Working with Exposures](threat-report/WORKING_WITH_FINDINGS.md). Keep attachments accurate so that view reflects how your system actually handles its data.
 
 ### Best Practices for Data Item Management
 

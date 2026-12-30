@@ -58,6 +58,7 @@ Start from the thing the issue is about, and the issue is linked to it. Every pl
 | A data item | The **Data** dialog, at the bottom left after **Delete**, for a data item that already exists | The data item |
 | A model | The **Model** dialog, at the bottom left, before **Add risk** | The model |
 | A risk | The **Risks** page: expand the risk. The button is in its **Issues** section | The risk |
+| Something in the Threat Report | Under the map on the **Start here** tab, for the [selected place](threat-report/READING_THE_REPORT.md#places-to-look-at-first). At the bottom of the details of an [exposure](threat-report/WORKING_WITH_FINDINGS.md#deciding-on-an-exposure), of a data flow that [breaks a zone rule](threat-report/READING_THE_REPORT.md#what-mends-it) or is worth a check, and of the [window of an element](threat-report/READING_THE_REPORT.md#the-element-window) | The exposure, the data flow or the element |
 | A finding in an analysis result | The issue action of the module's results view | The finding |
 | Nothing in particular | **New issue** on the Issues page | The model you choose, or nothing |
 

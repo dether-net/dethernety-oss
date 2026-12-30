@@ -9,7 +9,7 @@ import {
   dedupeLedgerElements,
   markSetApart,
 } from '../lib/aggregateLedger.js'
-import { buildJsonExport, buildHtmlExport } from '../lib/exportReport.js'
+import { buildJsonExport } from '../lib/reportJson.js'
 
 // --- fixtures -------------------------------------------------------------
 const finding = (over = {}) => ({
@@ -120,8 +120,6 @@ describe('aggregateLedger', () => {
     const comp1 = groups.find((g) => g.id === 'comp1')
     expect(comp1.live.length).toBe(2)
     expect(comp1.dispositioned.length).toBe(2) // kept, not dropped
-    expect(totals.byKind.RISK_ACCEPTED).toBe(1)
-    expect(totals.byKind.COMPENSATING_CONTROL).toBe(1)
   })
 
   it('byLifecycle splits the live set; base ledger is all unreviewed SYSTEM ⇒ pending', () => {
@@ -131,7 +129,7 @@ describe('aggregateLedger', () => {
     expect(totals.byLifecycle.confirmed + totals.byLifecycle.pending).toBe(totals.live)
   })
 
-  it('an AFFIRMED finding is live (in live[], byLifecycle.confirmed), not in byKind', () => {
+  it('an AFFIRMED finding is live (in live[], byLifecycle.confirmed)', () => {
     const { totals, groups } = aggregateLedger([
       {
         id: 'z', name: 'Affirmed el', type: 'Component',
@@ -147,7 +145,6 @@ describe('aggregateLedger', () => {
     expect(g.dispositioned).toHaveLength(0)
     expect(totals.live).toBe(2)
     expect(totals.dispositioned).toBe(0)
-    expect(totals.byKind.AFFIRMED).toBeUndefined() // never counted as a disposition
     // attributed ⇒ confirmed; unattributed affirm ⇒ pending (forensic guard)
     expect(totals.byLifecycle).toEqual({ confirmed: 1, pending: 1 })
   })
@@ -233,25 +230,6 @@ describe('buildJsonExport', () => {
   })
 })
 
-describe('buildHtmlExport', () => {
-  const html = buildHtmlExport(DOC)
-  it('is a self-contained HTML document (doctype + inline style, no theme vars)', () => {
-    expect(html.startsWith('<!doctype html>')).toBe(true)
-    expect(html).toContain('<style>')
-    expect(html).not.toContain('var(--v-theme') // must resolve standalone
-  })
-  it('renders findings + the provenance footer', () => {
-    expect(html).toContain('crit live')
-    expect(html).toContain('Risk Accepted') // dispositioned, not dropped
-    expect(html).toContain('model-xyz')
-    expect(html).toContain('abc123def456')
-  })
-  it('shows no risk-score aggregate / no coverage %', () => {
-    expect(html).not.toMatch(/Covered:\s*\d/i)
-    expect(html).not.toMatch(/\b\d+%\s*cover/i)
-  })
-})
-
 // --- reachability in export ---------------------------------------------
 const REACH_DOC = {
   generated: true,
@@ -284,20 +262,9 @@ describe('reachability export', () => {
     expect(db.route.minHops).toBe(1)
   })
 
-  it('HTML renders the section honestly and stays theme-var-free', () => {
-    const html = buildHtmlExport(REACH_DOC)
-    expect(html).toContain('Crown-Jewel Reachability')
-    expect(html).toContain('no modeled flow route')
-    // The honesty caveat explicitly frames these as flow routes, NOT attack paths.
-    expect(html).toMatch(/flow routes/i)
-    expect(html).toMatch(/not attack paths/i)
-    expect(html).not.toContain('var(--v-theme')
-  })
-
   it('omits the reachability section when there is no modelGraph', () => {
     const out = JSON.parse(buildJsonExport(DOC))
     expect(out.reachability).toBeNull()
-    expect(buildHtmlExport(DOC)).not.toContain('Crown-Jewel Reachability')
   })
 })
 
@@ -344,9 +311,7 @@ describe('aggregateLedger — an Inferred Path finding on a hidden-edge flow is 
   it('leaves them out of every total and reports one count', () => {
     const { totals } = aggregateLedger(ledger, MODEL_GRAPH)
     expect(totals).toEqual({ ...aggregateLedger([ledger[0]]).totals, inferredPathSetApart: 2 })
-    expect(totals.byBand.critical).toBe(0)
     expect(totals.stale).toBe(0)
-    expect(totals.byKind.RISK_ACCEPTED).toBeUndefined()
   })
 
   it('a hidden-edge flow whose only findings are set apart forms no group', () => {
@@ -395,7 +360,5 @@ describe('aggregateLedger — an Inferred Path finding on a hidden-edge flow is 
   it('the export carries the count beside the totals it is not in', () => {
     const doc = { modelId: 'm', generatedAt: 't', fingerprint: 'f', ledger, modelGraph: { boundaries: [], components: [], dataNodes: [], ...MODEL_GRAPH } }
     expect(JSON.parse(buildJsonExport(doc)).provenance.counts).toMatchObject({ findings: 2, live: 1, inferredPathSetApart: 2 })
-    expect(buildHtmlExport(doc)).toContain('2 inferred-path findings set apart')
-    expect(buildHtmlExport({ ...doc, ledger: [ledger[0]] })).not.toContain('set apart')
   })
 })

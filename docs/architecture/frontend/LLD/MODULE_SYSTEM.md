@@ -382,6 +382,8 @@ export function useHostContext() {
       supersedeFinding,
       deleteFinding,
       openFindingIssueSelector,
+      openRiskDialog,
+      openMitreDialog,
       classifyDataItem
     },
 
@@ -432,7 +434,9 @@ The `services` object gives a module bundle controlled access to host capabiliti
 | `clearFindingDisposition` | `({ finding }) => Promise<DispositionMutationResult>` | Lift any disposition (including Undo of an affirm). Idempotent. |
 | `supersedeFinding` | `({ finding, elementId }) => Promise<…>` | Clone a SYSTEM finding into a USER-editable copy and dispose the original as `SUPERSEDED`. |
 | `deleteFinding` | `({ finding }) => Promise<boolean>` | Delete a USER-authored finding. |
-| `openFindingIssueSelector` | `({ finding, elementId?, modelId, elementLabel?, suggestedClass? }) => Promise<{ created: true } \| { linked: true } \| null>` | Open the platform's issue dialog for a finding: create an issue, or add the finding to an existing one. The same dialog as the exposures tab. |
+| `openFindingIssueSelector` | `({ finding, elementId?, modelId, elementLabel?, suggestedClass?, topic? }) => Promise<{ created: true } \| { linked: true } \| null>` | Open the platform's issue dialog for a finding: create an issue, or add the finding to an existing one. The same dialog as the exposures tab. |
+| `openRiskDialog` | `({ modelId, elementId, elementLabel?, exposure?, cause? }) => Promise<{ created: true } \| { linked: true } \| null>` | Open the platform's risk dialog for an exposure or an element: record a risk, or add it to an open one. Optional: feature-detect it. |
+| `openMitreDialog` | `({ kind, mitreId }) => Promise<void>` | Open the platform's MITRE dialog on a technique or a mitigation. Optional: feature-detect it. |
 | `classifyDataItem` | `({ dataItemId, name?, description?, modelId? }) => Promise<{ dataItemId, classId, className } \| null>` | Open the platform's classification dialog for one data item (the same class picker as the Data dialog) and bind the class the person picks. Optional: feature-detect it. |
 
 **Finding-action services — narrow action functions, never the store.** The five
@@ -440,7 +444,7 @@ services above (`affirmFinding`, `clearFindingDisposition`, `supersedeFinding`,
 `deleteFinding`, `openFindingIssueSelector`) each take a finding reference and run
 the *same* write path the dt-ui exposures tab runs: a canonical `flowStore` →
 `dt-core` mutation, or the issue dialog. So a module-loaded surface (e.g. the Threat Report's
-Residual Risk ledger) gets behaviour that cannot drift from the platform's. This
+**Exposures** tab) gets behaviour that cannot drift from the platform's. This
 preserves the trust model: the Pinia `flowStore` itself is **never** handed to a
 module; only these bounded, session-scoped action functions are, each returning a
 result envelope. The caller owns feedback (snackbar/Undo) and refresh, except for
@@ -455,10 +459,11 @@ re-derivation survival) is specified in
 interface OpenDispositionArgs {
   finding: DispositionableFinding
   findingType?: FindingType // defaults to 'EXPOSURE'
+  mode?: 'dispose' | 'affirm' // 'affirm' locks the kind to AFFIRMED; defaults to 'dispose'
 }
 ```
 
-The dialog itself owns the write path (`flowStore.disposeExposure` / `controlsStore.disposeCountermeasure`); this service only marshals open/close state and the pending promise. It **does not widen scope** — disposal remains bounded by the platform's session-scoped, authenticated mutation. This lets a module (such as the Threat Report's Residual Risk ledger) route a finding's disposition action through the platform's real triage flow rather than reimplementing it.
+The dialog itself owns the write path (`flowStore.disposeExposure` / `controlsStore.disposeCountermeasure`); this service only marshals open/close state and the pending promise. It **does not widen scope** — disposal remains bounded by the platform's session-scoped, authenticated mutation. This lets a module (such as the Threat Report, from its **Exposures** tab) route a finding's disposition action through the platform's real triage flow rather than reimplementing it.
 
 **`openFindingIssueSelector` — an issue from a finding.** The same
 singleton-dialog pattern backs the issue dialog. `stores/issueEditorStore.ts`
@@ -468,6 +473,7 @@ drives a single global `<IssueEditorDialog>`
 an existing one. The host owns all issue logic; the module only opens the dialog.
 
 - **What is linked.** One thing: the finding, when `finding.id` names something in the graph, and otherwise the element. The dialog says which. The model and the element are not linked beside the finding. To raise an issue on the model itself, pass the model's id as `elementId`.
+- **About the element itself, or about something the graph does not hold.** For an issue on the element itself, pass the element's id as `finding.id` too. For something that is no finding in the graph, such as a rule that a data flow breaks, pass `topic` as well: the issue is named after it and linked to the element, and the dialog looks for no finding. An older host ignores `topic`, links the element, and says that the finding is not in the model.
 - **What is filled in.** The name starts as `<finding> on <element>`, from `finding.name` and `elementLabel`. The description starts as `finding.description`, when the caller gives one.
 - **Which class it starts with.** General, unless the caller passes `suggestedClass: { category, fields? }`: the category of an issue class (such as `Design` or `Security Control`), and values for that class's own fields. The person can change both. With no class of that category the dialog starts with General; a value the class has no field for, or refuses, is left out.
 - **Resolves** with `{ created: true }` for a new issue, `{ linked: true }` when the finding was added to an existing issue, and `null` when the dialog closes without either.
@@ -484,6 +490,37 @@ const result = await services.openFindingIssueSelector({
 })
 if (result) { /* refresh what depends on the finding's issues */ }
 ```
+
+**`openRiskDialog` — a risk on an exposure or an element.** The same
+singleton-dialog pattern backs the risk dialog. `stores/riskDialogStore.ts` drives a
+single global `<RiskDialog>` (`components/Dialogs/Risks/RiskDialog.vue`) mounted once
+in `layouts/default.vue`. The person records a risk in the platform's register there,
+or adds the exposure or element to an open one. The host owns all risk logic; the
+module only opens the dialog.
+
+```typescript
+openRiskDialog({ modelId, elementId, elementLabel?, exposure?, cause? }):
+  Promise<{ created: true } | { linked: true } | null>
+```
+
+- **What is linked.** The exposure on its element, when `exposure` is given (`id` is required; `name`, `score` and the decision on it are shown), otherwise the element.
+- **What is filled in.** The cause alone: `<exposure> on <element>`, or for an element `cause`, or its name without one. The event, the impact and the assessment are the person's to write. `cause` goes after "Because" in the register's sentence, so give it without a capital or a full stop.
+- **Resolves** with `{ created: true }` for a new risk, `{ linked: true }` when it was added to an open one, and `null` when the dialog closes without either.
+- **The dialog tells the outcome itself,** and focus goes back to the control it was opened from.
+- **Feature-detect it.** `openRiskDialog` is an optional member of `services`, as `classifyDataItem` is. Check for it, and offer no risk action when it is missing.
+
+**`openMitreDialog` — a MITRE entry.** Opens the platform's own
+[MITRE dialog](../FRONTEND_ARCHITECTURE.md#the-mitre-dialog) on one entry, so a module
+needs no dialog of its own to say what a technique is. `stores/mitreDialogStore.ts`
+holds the entry, and `layouts/default.vue` mounts the dialog while there is one.
+
+```typescript
+openMitreDialog({ kind, mitreId }): Promise<void>
+```
+
+- **Arguments.** `kind` is `technique` or `mitigation` (ATT&CK), `atlas-technique` or `atlas-mitigation` (ATLAS), or `defend` (D3FEND). `mitreId` is the entry's id, such as `T1606`. The dialog reads the entry itself.
+- **Resolves** when the dialog closes, or when another entry takes its place. It only shows, so there is no result. Focus goes back to the control it was opened from.
+- **Feature-detect it.** It is an optional member of `services`. When it is missing, link to the entry's public page instead.
 
 **`classifyDataItem` — classify a data item from a module.** The same
 singleton-dialog pattern backs data item classification.
@@ -517,7 +554,7 @@ if (services.classifyDataItem) {
 }
 ```
 
-> Note: the window-level `HostDependencies.services` (exposed via `ModuleLoader.exposeHostDependencies`) carries only `componentRegistry`; the finding-action services (`openDispositionDialog`, `affirmFinding`, `clearFindingDisposition`, `supersedeFinding`, `deleteFinding`, `openFindingIssueSelector`) and `classifyDataItem` are provided through the `useHostContext()` composable, which is the surface modules call.
+> Note: the window-level `HostDependencies.services` (exposed via `ModuleLoader.exposeHostDependencies`) carries only `componentRegistry`; the finding-action services (`openDispositionDialog`, `affirmFinding`, `clearFindingDisposition`, `supersedeFinding`, `deleteFinding`, `openFindingIssueSelector`), `openRiskDialog`, `openMitreDialog` and `classifyDataItem` are provided through the `useHostContext()` composable, which is the surface modules call.
 
 ### Editor links
 
@@ -1169,6 +1206,8 @@ watch(() => props.content, (newContent) => {
 | Utilities | From `useHostContext().utils` | `utils.getPageDisplayName()` |
 | Report kit | From `useHostContext().reporting` or `window.__HOST_DEPENDENCIES__.reporting` (same object) | `if (kit && kit.version >= 1) kit.buildReport(...)`; pass `renderModelDiagram`'s `flowMarks` only when `kit.version >= 2`; see [Report Kit](#report-kit) |
 | Editor links | From `useHostContext().editorLinks` | `editorLinks?.linkValues?.({ modelId, holderId, back: route.fullPath })` or `editorLinks?.dataItem?.({ modelId, dataItemId, back: route.fullPath })`; check each member; see [Editor links](#editor-links) |
+| Risk on an exposure or an element | From `useHostContext().services` | `if (services.openRiskDialog) await services.openRiskDialog({ modelId, elementId, elementLabel, exposure })`; see [Exposed Services](#exposed-services) |
+| A MITRE entry | From `useHostContext().services` | `if (services.openMitreDialog) await services.openMitreDialog({ kind: 'technique', mitreId: 'T1606' })`; see [Exposed Services](#exposed-services) |
 | Data item classification | From `useHostContext().services` | `if (services.classifyDataItem) await services.classifyDataItem({ dataItemId })`; see [Exposed Services](#exposed-services) |
 | Other module components | Direct import | `import MyDialog from './MyDialog.vue'` |
 | Host components (Vuetify) | Use in template directly | `<v-card>`, `<v-btn>`; see [Host Vuetify](#host-vuetify) |

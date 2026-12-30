@@ -86,7 +86,7 @@ flowchart TD
 
 | A consumer that reports… | Does with a hidden-edge flow | Says so by |
 |---|---|---|
-| **Reachability or attack paths** (flow routes, choke points, blast radius, crown-jewel reachability) | **Includes it** as a route, since it is one | Labelling every route, node or jewel that uses one: "via inferred edge", with the edge's tier and the privilege it grants |
+| **Reachability or attack paths** (flow routes, choke points, blast radius, crown-jewel reachability) | **Includes it** as a route, since it is one | Marking every route, node or jewel that uses one as inferred, and telling the tier and the privilege of the edge itself |
 | **Flow hygiene, zoning, boundary crossings, control coverage or compliance-style facts** | **Excludes it** by class category, since these judge the model as drawn | Reporting one count of the hidden-edge flows it left out, and naming them where it lists flows |
 
 In both kinds, the edge's own `Inferred Path` findings follow the set-apart rule.
@@ -103,10 +103,10 @@ A hidden-edge class is never the class of an ordinary element. The platform's `m
 
 | Consumer | Hidden-edge flows | `Inferred Path` findings on them | Documented in |
 |---|---|---|---|
-| **Threat Report** Reachability (crown-jewel, pick-two, choke points, blast radius) | Included and labelled "via inferred edge (\<tier\>, grants \<privilege\>)"; a declared choke point an inferred edge goes around is named as bypassed | Never raise on-route posture | [frontend.md](../dethernety-threat-report/frontend.md#hidden-edges-in-the-report) |
-| **Threat Report** Boundary Crossings, the declared-zone policy, the zoning block, defense-in-depth, and the control grading in Coverage & Gaps | Excluded; Boundary Crossings counts and names them | — | [frontend.md](../dethernety-threat-report/frontend.md#hidden-edges-in-the-report), [backend.md](../dethernety-threat-report/backend.md#hidden-edge-flows-in-the-zoning-input) |
-| **Threat Report** Component Profile | A neighbour reached through one is marked inferred | Out of the element's totals | [frontend.md](../dethernety-threat-report/frontend.md#hidden-edges-in-the-report) |
-| **Threat Report** Residual Risk, Posture Summary, Coverage & Gaps, exports | — | Set apart from every total, with one count | [frontend.md](../dethernety-threat-report/frontend.md#hidden-edges-in-the-report), [data-model.md](../dethernety-threat-report/data-model.md#hidden-edge-flows-and-set-apart-findings) |
+| **Threat Report** Routes tab, and the crown jewels on Start here | Included, and marked "accepted inferred path"; a component that every drawn route passes but an inferred edge goes around is named. The tier and the privilege are worded in the data export | Never raise the exposures on a route | [frontend.md](../dethernety-threat-report/frontend.md#hidden-edges-in-the-report) |
+| **Threat Report** Zone rules tab, the declared-zone policy and the zoning block | Excluded; Zone rules counts them and names up to three | — | [frontend.md](../dethernety-threat-report/frontend.md#hidden-edges-in-the-report), [backend.md](../dethernety-threat-report/backend.md#hidden-edge-flows-in-the-zoning-input) |
+| **Threat Report** element window | A neighbour reached through one is marked "accepted inferred path" | Out of the element's totals | [frontend.md](../dethernety-threat-report/frontend.md#hidden-edges-in-the-report) |
+| **Threat Report** Start here, Exposures, Techniques, and both exports | — | Set apart from every total. Exposures, Techniques and the exports give one count | [frontend.md](../dethernety-threat-report/frontend.md#hidden-edges-in-the-report), [data-model.md](../dethernety-threat-report/data-model.md#hidden-edge-flows-and-set-apart-findings) |
 | **Coverage Tools** `gradedCoverage` | — | Set apart from `exposures`, `techniques` and every `meta` count; counted in `meta.inferredPathSetApart` | [coverage-facts.md](../dethernety-coverage-tools/coverage-facts.md#inferred-path-exposures-set-apart) |
 
 ---

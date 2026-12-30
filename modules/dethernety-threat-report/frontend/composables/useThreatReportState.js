@@ -6,7 +6,7 @@
 // at a time (the analysis-results page), so a single shared cell is correct;
 // the root component resets it on mount.
 
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 
 /**
  * Pure lifecycle derivation — the single source of truth for which state the
@@ -29,10 +29,36 @@ export function deriveLifecycle({ generated, stored, live, generating }) {
   return 'fresh'
 }
 
-// Module-scoped singletons shared by the root + ScopeBanner.
+// Module-scoped singletons, read by the root component.
 const generating = ref(false)
 const liveFingerprint = ref(null)
 
+// The decisions made here since the report was made, laid over it until it is made again. They outlive the component, so
+// a way to the editor and back does not seem to lose what is saved in the model. `editsOf` names the report they belong to.
+const edited = reactive(new Map()) // exposure id → the decision as it was saved
+const deleted = reactive(new Set())
+let editsOf = null
+
+/** Drops the decisions made on another report, or on this one before it was made again. */
+function keepEditsOf(report) {
+  if (report === editsOf) return
+  editsOf = report
+  edited.clear()
+  deleted.clear()
+}
+
+/** Whether the kept decisions are those of this report: a late answer on another one must not join them. */
+const holdsEditsOf = (report) => report === editsOf
+
+/** What the tabs showed when the person left for the editor, given back once, to the same analysis. */
+let left = null
+const leaveWith = (analysisId, states) => { left = { analysisId, states: JSON.parse(JSON.stringify(states)) } }
+function comeBack(analysisId) {
+  const states = left?.analysisId === analysisId ? left.states : null
+  left = null
+  return states
+}
+
 export function useThreatReportState() {
-  return { generating, liveFingerprint }
+  return { generating, liveFingerprint, edited, deleted, keepEditsOf, holdsEditsOf, leaveWith, comeBack }
 }

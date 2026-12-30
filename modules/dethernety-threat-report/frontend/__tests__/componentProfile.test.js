@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeComponentProfile } from '../lib/componentProfile.js'
+import { computeComponentProfile, mapPlace } from '../lib/componentProfile.js'
 
 const live = (id, name, score) => ({ id, name, score, createdBy: 'USER', dispositionKind: null, dispositionStale: null })
 const disp = (id, name, score, kind) => ({ id, name, score, createdBy: 'USER', dispositionKind: kind, dispositionStale: false })
@@ -62,21 +62,19 @@ describe('computeComponentProfile — Component target', () => {
     const p2 = computeComponentProfile('c2', doc)
     expect(p2.element).toMatchObject({ description: null, className: null, classDescription: null })
   })
-  it('reuses the Boundary Crossings ancestor stack (innermost-first, ROOT dropped) with per-boundary posture', () => {
+  it('reuses the Zone rules tab ancestor stack (innermost-first, ROOT dropped) with per-boundary posture', () => {
     expect(p.boundaryContext.map((b) => b.id)).toEqual(['dmz', 'outer'])
     const dmz = p.boundaryContext[0]
     expect(dmz).toMatchObject({ name: 'DMZ', liveCount: 1, worstBand: 'high', hasControl: false })
     expect(p.boundaryContext[1]).toMatchObject({ id: 'outer', liveCount: 0, worstBand: null })
   })
-  it('own exposures match the Residual Risk partition; uncovered (no control) flagged', () => {
+  it('own exposures match the exposures partition', () => {
     expect(p.ownExposures.liveCount).toBe(1)
     expect(p.ownExposures.live[0].id).toBe('e1')
-    expect(p.ownExposures.uncovered).toBe(true)
   })
   it('data sub-block joins HANDLES → Data sensitivity + the Data’s OWN exposures', () => {
     expect(p.dataHandled.map((d) => d.id)).toEqual(['d1'])
-    expect(p.dataHandled[0]).toMatchObject({ sensitivity: 'RESTRICTED', sensitivityLabel: 'Restricted', liveCount: 1 })
-    expect(p.dataHandled[0].live[0].id).toBe('ed')
+    expect(p.dataHandled[0]).toMatchObject({ sensitivity: 'RESTRICTED', liveCount: 1 })
   })
   it('1-hop neighbours both directions, sorted; resolved + drillable', () => {
     expect(p.neighbours.map((n) => [n.direction, n.neighbourId, n.flowId])).toEqual([
@@ -85,10 +83,10 @@ describe('computeComponentProfile — Component target', () => {
     ])
     expect(p.neighbours.every((n) => n.neighbourResolved)).toBe(true)
   })
-  it('highlights itself on the minimap (no edge highlight for a node element)', () => {
-    expect(p.highlightIds).toEqual(['c1'])
-    expect(p.highlightEdgeIds).toEqual([])
-    expect(p.highlightBoundaryIds).toEqual([])
+  it('is on the map with its flows, those that break a zone rule apart', () => {
+    const place = mapPlace(p, MODEL_GRAPH, new Set(['f2']))
+    expect(place).toMatchObject({ id: 'c1', name: 'API', at: [], boundaries: [] })
+    expect([place.flows, place.breaks].map((l) => l.map((f) => f.id))).toEqual([['f1', 'f2'], ['f2']])
   })
 })
 
@@ -102,10 +100,13 @@ describe('computeComponentProfile — SecurityBoundary target', () => {
     expect(p.ownExposures.live.map((f) => f.id)).toEqual(['eb'])
     expect(p.neighbours).toEqual([])
   })
-  it('highlights its rectangle on the minimap (boundary channel), not a node', () => {
-    expect(p.highlightBoundaryIds).toEqual(['dmz'])
-    expect(p.highlightIds).toEqual([]) // a boundary is a rect, not a node
-    expect(p.highlightEdgeIds).toEqual([])
+  it('is on the map as a boundary, not as a component', () => {
+    expect(mapPlace(p, MODEL_GRAPH, new Set())).toEqual({ id: null, name: 'DMZ', flows: [], breaks: [], at: [], boundaries: ['dmz'] })
+  })
+  it('lists what stands directly in it, boundaries first', () => {
+    expect(p.inside).toEqual([expect.objectContaining({ id: 'c1', name: 'API', type: 'Component', liveCount: 1, worstBand: 'high', hasControl: false })])
+    expect(computeComponentProfile('outer', doc).inside.map((x) => x.id)).toEqual(['dmz', 'c2'])
+    expect(computeComponentProfile('c1', doc).inside).toEqual([])
   })
 })
 
@@ -133,17 +134,17 @@ const ZONING = {
 const zdoc = { ledger: [], modelGraph: ZMODEL, zoning: ZONING }
 
 describe('computeComponentProfile — trust zoning', () => {
-  it('annotates each ancestor boundary with its effective zone + declared planes/domains', () => {
+  it('annotates each ancestor boundary with its effective zone', () => {
     const p = computeComponentProfile('zc', zdoc)
     expect(p.boundaryContext.map((b) => b.id)).toEqual(['pod', 'dmz', 'outer'])
-    expect(p.boundaryContext[0]).toMatchObject({ id: 'pod', zone: 'EXPOSED', zoneSource: 'inherited', planes: [], domains: [] })
-    expect(p.boundaryContext[1]).toMatchObject({ id: 'dmz', zone: 'EXPOSED', zoneSource: 'declared', planes: ['WORKLOAD'], domains: ['edge'] })
-    expect(p.boundaryContext[2]).toMatchObject({ id: 'outer', zone: 'INTERNAL', zoneSource: 'declared', domains: ['core'] })
+    expect(p.boundaryContext[0]).toMatchObject({ id: 'pod', zone: 'EXPOSED' })
+    expect(p.boundaryContext[1]).toMatchObject({ id: 'dmz', zone: 'EXPOSED' })
+    expect(p.boundaryContext[2]).toMatchObject({ id: 'outer', zone: 'INTERNAL' })
   })
   it('a SecurityBoundary target gets a full zoning block (zone + source, planes, domains, outbound conduits)', () => {
     const p = computeComponentProfile('dmz', zdoc)
     expect(p.zoning).toMatchObject({
-      effectiveZone: 'EXPOSED', zoneSource: 'declared', declaredZone: 'EXPOSED',
+      effectiveZone: 'EXPOSED', zoneSource: 'declared',
       planes: ['WORKLOAD'], domains: ['edge'],
     })
     expect(p.zoning.outboundConduits).toEqual([
@@ -162,8 +163,7 @@ describe('computeComponentProfile — trust zoning', () => {
   it('resolves the inherited-from name for an inheriting boundary target', () => {
     const p = computeComponentProfile('pod', zdoc)
     expect(p.zoning).toMatchObject({
-      effectiveZone: 'EXPOSED', zoneSource: 'inherited', inheritedFromId: 'dmz', inheritedFromName: 'DMZ',
-      declaredZone: null,
+      effectiveZone: 'EXPOSED', zoneSource: 'inherited', inheritedFromName: 'DMZ',
     })
   })
   it('non-boundary targets carry no zoning block', () => {
@@ -172,7 +172,7 @@ describe('computeComponentProfile — trust zoning', () => {
   it('degrades on a pre-zoning snapshot: declared tags/conduits still show, effective zone is null', () => {
     const p = computeComponentProfile('dmz', { ledger: [], modelGraph: ZMODEL }) // no zoning block
     expect(p.zoning).toMatchObject({
-      effectiveZone: null, zoneSource: null, declaredZone: 'EXPOSED', planes: ['WORKLOAD'], domains: ['edge'],
+      effectiveZone: null, zoneSource: null, planes: ['WORKLOAD'], domains: ['edge'],
     })
     expect(p.zoning.outboundConduits).toHaveLength(1)
     expect(p.boundaryContext[0].zone).toBeNull() // ancestor stack chips omitted without zoning
@@ -182,7 +182,7 @@ describe('computeComponentProfile — trust zoning', () => {
 describe('computeComponentProfile — Data target', () => {
   const p = computeComponentProfile('d1', doc)
   it('resolves sensitivity + its own exposures; no data sub-block, no boundary stack', () => {
-    expect(p.element).toMatchObject({ type: 'Data', sensitivity: 'RESTRICTED', sensitivityLabel: 'Restricted' })
+    expect(p.element).toMatchObject({ type: 'Data', sensitivity: 'RESTRICTED' })
     expect(p.ownExposures.live.map((f) => f.id)).toEqual(['ed'])
     expect(p.dataHandled).toEqual([])
     expect(p.boundaryContext).toEqual([])
@@ -196,11 +196,8 @@ describe('computeComponentProfile — Data target', () => {
     // posture carried per handler (c1 has live e1 @ score 8 → high band, no control)
     expect(p.handledByElements.find((h) => h.id === 'c1')).toMatchObject({ liveCount: 1, worstBand: 'high', hasControl: false })
   })
-  it('highlights its HANDLERS on the minimap, each on its matching channel (Data has no shape of its own)', () => {
-    // d1.handledBy = ['c1' (Component), 'f1' (DataFlow)] → component→node, flow→edge, no boundary
-    expect(p.highlightIds).toEqual(['c1']) // component handler → node
-    expect(p.highlightEdgeIds).toEqual(['f1']) // data-flow handler → edge
-    expect(p.highlightBoundaryIds).toEqual([]) // no boundary handler
+  it('is on the map as all that hold it, for it has no shape of its own', () => {
+    expect(mapPlace(p, MODEL_GRAPH, new Set())).toMatchObject({ id: null, at: ['c1'], flows: [{ id: 'f1' }], boundaries: [] })
   })
   it('non-Data targets carry an empty handledByElements', () => {
     expect(computeComponentProfile('c1', doc).handledByElements).toEqual([])
@@ -231,10 +228,8 @@ describe('computeComponentProfile — DataFlow target', () => {
     ])
     expect(p.neighbours.every((n) => n.neighbourResolved)).toBe(true)
   })
-  it('highlights its ENDPOINTS as nodes + its OWN edge (flow id) so the line is traceable', () => {
-    expect(p.highlightIds).toEqual(['c1', 'c2'])
-    expect(p.highlightEdgeIds).toEqual(['f1'])
-    expect(p.highlightBoundaryIds).toEqual([])
+  it('is on the map as the flow by itself', () => {
+    expect(mapPlace(p, MODEL_GRAPH, new Set(['f1']))).toMatchObject({ id: null, name: 'req', flows: [{ id: 'f1' }], breaks: [{ id: 'f1' }], at: [], boundaries: [] })
   })
   it('has no boundary stack (flows are not boundary members)', () => {
     expect(p.boundaryContext).toEqual([])
@@ -245,21 +240,11 @@ describe('computeComponentProfile — coarse-control & unclassified data honesty
   it('controls pass through as defense-in-depth context (muted)', () => {
     const p = computeComponentProfile('c2', doc)
     expect(p.controls.map((c) => c.id)).toEqual(['ctrlA'])
-    expect(p.ownExposures.uncovered).toBe(false)
   })
-  it('flags control-relevance-unassessed when an element has BOTH a control and a live exposure', () => {
-    // c2 has ctrlA AND live e2 → not "uncovered", but coverage is unknown
-    const p = computeComponentProfile('c2', doc)
-    expect(p.ownExposures.controlRelevanceUnassessed).toBe(true)
-    // c1 has no control → genuinely uncovered, not "unassessed"
-    const p1 = computeComponentProfile('c1', doc)
-    expect(p1.ownExposures.uncovered).toBe(true)
-    expect(p1.ownExposures.controlRelevanceUnassessed).toBe(false)
-  })
-  it('handled Data with null sensitivity reads "unknown", never "low"', () => {
+  it('handled Data with null sensitivity stays null, never a level', () => {
     const p = computeComponentProfile('c2', doc)
     const logs = p.dataHandled.find((d) => d.id === 'd2')
-    expect(logs).toMatchObject({ sensitivity: null, sensitivityLabel: 'unknown' })
+    expect(logs).toMatchObject({ sensitivity: null })
   })
 })
 
