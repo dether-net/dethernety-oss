@@ -1,23 +1,12 @@
 <script setup lang="ts">
-  import { ref, computed, watch } from 'vue'
+  // Deletes a class its module no longer has, for good, with everything that uses it. It says what goes and what is left
+  // damaged, asks for the class name where something uses the class, and refuses more than the server takes at once.
+  import { computed, ref, useId, watch } from 'vue'
   import type { TypeCount } from '@dethernety/dt-core'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
   import { useModulesStore } from '@/stores/modulesStore'
-  import {
-    cascadeState,
-    CASCADE_CAP,
-    NEAR_CAP_THRESHOLD
-  } from '@/utils/cascadeState'
 
-  // Operator-facing dialog for hard-deleting an orphaned class. Friction
-  // is proportional to blast radius:
-  //   - no-dependents       → simple confirm
-  //   - has-deps-under-cap  → type-to-confirm + breakdown
-  //   - has-deps-near-cap   → adds a "near limit" warning
-  //   - has-deps-over-cap   → button disabled, manual cleanup required
-  // Analyses present in the breakdown adds a "user work, cannot be
-  // recovered" warning regardless of cap state.
-
-  // `class` is reserved as a prop name in Vue → we name it `targetClass`.
   interface TargetClass {
     id: string
     name: string
@@ -26,233 +15,178 @@
     incomingInstancesByType: TypeCount[]
   }
 
-  interface Props {
-    show: boolean
-    targetClass: TargetClass | null
-  }
+  const props = defineProps<{ show: boolean, targetClass: TargetClass | null }>()
+  const emit = defineEmits<{ close: [], deleted: [] }>()
 
-  const props = defineProps<Props>()
-  const emit = defineEmits<{
-    close: []
-    deleted: []
-  }>()
+  /** The most the server deletes with a class (CASCADE_HARD_LIMIT in dt-ws). */
+  const MOST_AT_ONCE = 1000
+
+  // What uses a class, by its label: for one and for several, with what else is lost. The server deletes only the
+  // elements themselves, so what hangs on them is left behind. `keep` is how to save them from it: an element has one
+  // class, which another one replaces, but a control can have several, so the class has to be taken off it.
+  interface Users { one: string, many: string, lossOfOne?: string, lossOfMany?: string, keep?: 'change' | 'remove' }
+  const USERS: Record<string, Users> = {
+    Component: {
+      one: 'component',
+      many: 'components',
+      lossOfOne: 'Its data flows stay, with one end missing.',
+      lossOfMany: 'Their data flows stay, with one end missing.',
+      keep: 'change',
+    },
+    DataFlow: { one: 'data flow', many: 'data flows', keep: 'change' },
+    SecurityBoundary: {
+      one: 'boundary',
+      many: 'boundaries',
+      lossOfOne: 'What is inside it is lost from the model too.',
+      lossOfMany: 'What is inside them is lost from the model too.',
+      keep: 'change',
+    },
+    Data: { one: 'data item', many: 'data items', keep: 'change' },
+    Control: { one: 'control', many: 'controls', keep: 'remove' },
+    Analysis: {
+      one: 'analysis',
+      many: 'analyses',
+      lossOfOne: 'Its results are lost with it.',
+      lossOfMany: 'Their results are lost with them.',
+    },
+    Issue: {
+      one: 'issue',
+      many: 'issues',
+      lossOfOne: 'Its notes and links are deleted with it.',
+      lossOfMany: 'Their notes and links are deleted with them.',
+    },
+  }
+  const UNKNOWN: Users = { one: 'thing', many: 'things' }
 
   const modulesStore = useModulesStore()
+  const titleId = useId()
 
-  const typedConfirmation = ref('')
-  const submitting = ref(false)
-
-  watch(
-    () => props.show,
-    (open) => {
-      if (open) {
-        typedConfirmation.value = ''
-        submitting.value = false
-      }
-    }
-  )
-
-  const state = computed(() =>
-    cascadeState(props.targetClass?.incomingInstanceCount ?? 0)
-  )
-
-  const requiresTypeConfirm = computed(() => state.value !== 'no-dependents')
-
-  const cascade = computed(() => state.value !== 'no-dependents')
-
-  const breakdown = computed(() => props.targetClass?.incomingInstancesByType ?? [])
-
-  const analysesCount = computed(() => {
-    return breakdown.value.find((row) => row.type === 'Analysis')?.count ?? 0
+  const typed = ref('')
+  const deleting = ref(false)
+  const error = ref('')
+  watch(() => props.show, () => {
+    typed.value = ''
+    deleting.value = false
+    error.value = ''
   })
 
-  const breakdownLine = computed(() => {
-    if (!props.targetClass) return ''
-    const parts = [`1 ${props.targetClass.kind}`]
-    for (const row of breakdown.value) {
-      parts.push(`${row.count} ${row.type}${row.count === 1 ? '' : 's'}`)
-    }
-    return parts.join(' + ')
+  const total = computed(() => props.targetClass?.incomingInstanceCount ?? 0)
+  const users = computed(() => {
+    const types = props.targetClass?.incomingInstancesByType ?? []
+    return (types.length === 1 && USERS[types[0].type]) || UNKNOWN
   })
-
-  // Type-to-confirm: case-sensitive, whitespace-stripped match.
-  const confirmMatches = computed(() => {
-    if (!requiresTypeConfirm.value) return true
-    if (!props.targetClass) return false
-    return typedConfirmation.value.trim() === props.targetClass.name
+  const usersText = computed(() => `${total.value.toLocaleString('en')} ${total.value === 1 ? users.value.one : users.value.many}`)
+  const loss = computed(() => (total.value === 1 ? users.value.lossOfOne : users.value.lossOfMany))
+  const keepText = computed(() => {
+    const { one, many, keep } = users.value
+    if (!keep) return ''
+    const [thing, them] = total.value === 1 ? [one, 'it'] : [many, 'them']
+    return `To keep the ${thing}, ${keep === 'change' ? `give ${them} another class` : `remove this class from ${them}`} first.`
   })
-
-  const canSubmit = computed(() => {
-    if (state.value === 'has-dependents-over-cap') return false
-    if (submitting.value) return false
-    return confirmMatches.value
+  const tooMany = computed(() => total.value > MOST_AT_ONCE)
+  const lessText = computed(() => {
+    if (!users.value.keep) return 'Delete some of them first.'
+    return `${users.value.keep === 'change' ? 'Give some of them another class' : 'Remove the class from some of them'} first, or delete them.`
   })
+  const confirmed = computed(() => total.value === 0 || typed.value.trim() === props.targetClass?.name)
 
-  const submit = async () => {
-    if (!canSubmit.value || !props.targetClass) return
-    try {
-      submitting.value = true
-      await modulesStore.deleteOrphanedClass({
-        classId: props.targetClass.id,
-        classKind: props.targetClass.kind,
-        cascade: cascade.value
-      })
-      emit('deleted')
-      emit('close')
-    } catch {
-      // Error message surfaces via the store's error → snackBar in the parent.
-      // Keep the dialog open so the operator can retry or cancel.
-    } finally {
-      submitting.value = false
-    }
-  }
+  // The server gives no reason in production, so this names the two usual ones: something began to use the class, or
+  // stopped using it, after the dialog was opened; or an issue class goes over the limit with its issues' notes and links.
+  const NOT_DELETED = 'It could not be deleted. Its use may have changed, or it is too much at once. Refresh and look again.'
 
   const close = () => {
-    if (submitting.value) return
-    emit('close')
+    if (!deleting.value) emit('close')
   }
 
-  const showDialog = computed({
-    get: () => props.show,
-    set: (val) => {
-      if (!val) close()
+  const remove = async () => {
+    const target = props.targetClass
+    if (!target || deleting.value || tooMany.value || !confirmed.value) return
+    deleting.value = true
+    error.value = ''
+    const deleted = await modulesStore
+      .deleteOrphanedClass({ classId: target.id, classKind: target.kind, cascade: total.value > 0 })
+      .catch(() => false)
+    deleting.value = false
+    if (deleted) {
+      emit('deleted')
+      emit('close')
+    } else {
+      error.value = NOT_DELETED
     }
-  })
-
-  const handleEnter = () => {
-    if (canSubmit.value) submit()
   }
 </script>
 
 <template>
-  <v-dialog v-model="showDialog" max-width="640" persistent @keydown.esc="close">
-    <v-card v-if="targetClass">
-      <v-card-title class="d-flex align-center">
-        <v-icon class="mr-2" color="error">mdi-delete-alert</v-icon>
-        <span>Delete orphaned class — <code>{{ targetClass.name }}</code></span>
-        <v-spacer />
-        <v-btn
-          v-if="!submitting"
-          color="medium-emphasis"
-          icon="mdi-close"
-          size="small"
-          variant="text"
-          @click="close"
-        />
-      </v-card-title>
-
-      <v-card-text>
-        <!-- No-dependents: simple confirm -->
-        <v-alert
-          v-if="state === 'no-dependents'"
-          color="info"
-          density="compact"
-          icon="mdi-information-outline"
-          variant="tonal"
-        >
-          This class has no incoming :IS_INSTANCE_OF edges. It can be safely
-          deleted.
-        </v-alert>
-
-        <!-- Has-dependents (under or near cap): show breakdown + type-to-confirm -->
-        <template v-else-if="state === 'has-dependents-under-cap' || state === 'has-dependents-near-cap'">
-          <v-alert
-            class="mb-3"
-            color="warning"
-            density="compact"
-            icon="mdi-alert"
-            variant="tonal"
-          >
-            <strong>Cascade delete will permanently remove:</strong>
-            <div class="mt-1">{{ breakdownLine }}</div>
-          </v-alert>
-
-          <v-alert
-            v-if="analysesCount > 0"
-            class="mb-3"
-            color="error"
-            density="compact"
-            icon="mdi-account-alert"
-            variant="tonal"
-          >
-            <strong>{{ analysesCount }} {{ analysesCount === 1 ? 'Analysis' : 'Analyses' }} will be permanently lost.</strong>
-            Analyses represent user work and cannot be recovered.
-          </v-alert>
-
-          <v-alert
-            v-if="state === 'has-dependents-near-cap'"
-            class="mb-3"
-            color="warning"
-            density="compact"
-            icon="mdi-speedometer"
-            variant="tonal"
-          >
-            <strong>Near cascade limit
-              ({{ targetClass.incomingInstanceCount }} of {{ CASCADE_CAP }} dependent nodes).</strong>
-            Deletes near the cap are slow and may be partially rolled back if
-            the database becomes contended.
-          </v-alert>
-
-          <p class="text-body-medium mb-2 text-medium-emphasis">
-            Type the class name to confirm — case-sensitive.
+  <v-dialog
+    :aria-labelledby="titleId"
+    max-width="560"
+    :model-value="show"
+    persistent
+    @keydown.esc="close"
+  >
+    <v-card v-if="targetClass" class="pa-0 ma-0 rounded-lg overflow-hidden">
+      <DialogBanner
+        :close-disabled="deleting"
+        :close-label="tooMany ? 'Close' : 'Cancel'"
+        icon="mdi-trash-can-outline"
+        :title="`Delete class: ${targetClass.name}`"
+        :title-id="titleId"
+        @close="close"
+      />
+      <div class="class-delete px-4 py-3">
+        <p v-if="total === 0" class="text-body-large mb-0">Delete {{ targetClass.name }}? Nothing uses it. This cannot be undone.</p>
+        <template v-else-if="tooMany">
+          <p class="text-body-large mb-2">{{ targetClass.name }} cannot be deleted yet.</p>
+          <p class="text-body-medium mb-0">
+            {{ usersText }} use it, and at most {{ MOST_AT_ONCE.toLocaleString('en') }} can be deleted with a class.
+            {{ lessText }}
           </p>
+        </template>
+        <template v-else>
+          <p class="text-body-large mb-2">
+            Delete {{ targetClass.name }} and the {{ usersText }} that {{ total === 1 ? 'uses' : 'use' }} it? This cannot be undone.
+          </p>
+          <p v-if="loss" class="class-delete-loss text-body-medium mb-2">
+            <v-icon color="warning" icon="mdi-alert-outline" size="small" />
+            {{ loss }}
+          </p>
+          <p v-if="keepText" class="text-body-medium mb-0">{{ keepText }}</p>
           <v-text-field
-            v-model="typedConfirmation"
-            :placeholder="targetClass.name"
-            :color="confirmMatches ? 'success' : 'error'"
-            :disabled="submitting"
+            v-model="typed"
             autofocus
-            density="compact"
+            class="mt-4"
+            color="secondary"
+            :disabled="deleting"
             hide-details
+            label="Type the class name to confirm"
             variant="outlined"
-            @keydown.enter.prevent="handleEnter"
+            @keydown.enter.prevent="remove"
           />
         </template>
-
-        <!-- Over-cap: refuse with clear message -->
-        <v-alert
-          v-else
-          color="error"
-          density="compact"
-          icon="mdi-cancel"
-          variant="tonal"
-        >
-          <strong>Cascade limit exceeded
-            ({{ targetClass.incomingInstanceCount }} dependent nodes; cap is {{ CASCADE_CAP }}).</strong>
-          Manual cleanup is required before this class can be deleted.
-        </v-alert>
-
-        <p class="text-body-small text-medium-emphasis mt-3">
-          Threshold: {{ NEAR_CAP_THRESHOLD }} = "near limit", {{ CASCADE_CAP }} = hard cap.
-        </p>
-      </v-card-text>
-
-      <v-card-actions class="px-6 pb-4">
-        <v-spacer />
-        <v-btn variant="text" :disabled="submitting" @click="close">
-          Cancel
-        </v-btn>
-        <v-tooltip
-          :disabled="state !== 'has-dependents-over-cap'"
-          location="top"
-          text="Cascade limit exceeded — manual cleanup required"
-        >
-          <template #activator="{ props: tooltipProps }">
-            <div v-bind="tooltipProps">
-              <v-btn
-                color="error"
-                variant="elevated"
-                :disabled="!canSubmit"
-                :loading="submitting"
-                @click="submit"
-              >
-                <v-icon start>mdi-delete</v-icon>
-                {{ cascade ? 'Cascade delete' : 'Delete class' }}
-              </v-btn>
-            </div>
-          </template>
-        </v-tooltip>
-      </v-card-actions>
+      </div>
+      <DialogFoot
+        :cancel-label="tooMany ? 'Close' : 'Cancel'"
+        :error="error"
+        :hint="tooMany || confirmed ? '' : 'Needs the class name'"
+        main-color="error"
+        :main-disabled="!confirmed"
+        main-icon="mdi-trash-can-outline"
+        :main-label="tooMany ? '' : total === 0 ? 'Delete class' : 'Delete all'"
+        :saving="deleting"
+        @cancel="close"
+        @main="remove"
+      />
     </v-card>
   </v-dialog>
 </template>
+
+<style scoped>
+  .class-delete {
+    overflow-wrap: anywhere;
+  }
+  .class-delete-loss {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+</style>

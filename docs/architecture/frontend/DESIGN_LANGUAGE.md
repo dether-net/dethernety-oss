@@ -39,8 +39,7 @@ read as high severity next to the severity scale.
 
 **No green.** A green state reads as "safe" in a threat tool.
 
-> **Known gap:** `success` is still shown by the analysis question dialog, the "Create new class" dialog, the two module
-> dialogs (`Dialogs/Module/`), and the sign-in callback page.
+> **Known gap:** `success` is still shown by the sign-in callback page.
 
 ### Severity
 
@@ -280,6 +279,17 @@ main action and no Cancel (`main-label=""`, `cancel-label=""`); Close in the tit
   on a stale decision, is outlined in `warning`.
 - The hint says that nothing waits for a save: "Each decision is saved right away".
 
+### Something that runs
+
+The dialog of a running analysis (`components/Dialogs/Analysis/AnalysisFlowDialog.vue`) keeps one height. It is at most
+760px wide.
+
+- **A line under the title bar** says how the run stands, with a status mark (§1) and in words: "Working", "Paused: the
+  analysis has a question for you", or "Failed: " and the reason.
+- **A question** is in a tinted box over the messages, not in a dialog of its own. Its choices are all in view.
+- **The foot** has Close, and a hint that the run goes on without the dialog. For a question it has Answer later and Send
+  answer, after a failure Retry.
+
 ### Unsaved changes
 
 A dirty dialog is persistent. Before it closes it asks through the shared `UnsavedChangesPrompt`:
@@ -300,6 +310,9 @@ Confirmations use the shared `ConfirmDeleteDialog`: the title bar, one question 
 - **A reversible action**, such as Unlink, is filled `secondary`.
 - A dialog that needs more than a question, such as typing the model's name to delete it, keeps the same title bar and
   the same order of buttons.
+- **What goes with it** is said in the question, with its count and in the person's words, not the database's: "Delete
+  Old Server and the 12 components that use it?" A line in plain text under it, with a `warning` mark, says what else is
+  lost, and another how to avoid that.
 
 ### The settings window
 
@@ -313,12 +326,8 @@ The editor's settings window is the same frame in a panel over the canvas, not a
 - **Leaving** it for another element while it is dirty asks through the same prompt, with **Save & Continue**.
 - The panel is solid `surface`, and its height does not change with the tab.
 
-> **Known gap:** some dialogs still draw their own title bar and foot.
->
-> - With the look of the frame: the risk and issue dialogs, "Close duplicates", Data holdings and an element's holdings,
->   and the report details dialog.
-> - Not on the frame yet: "Create new class", the analysis flow and question dialogs, and the module dialogs. Some of
->   their buttons are round and icon-only.
+> **Known gap:** some dialogs have the look of the frame but still draw their own title bar and foot: the risk and issue
+> dialogs, "Close duplicates", Data holdings and an element's holdings, and the report details dialog.
 
 ## 5. Controls
 
@@ -483,8 +492,6 @@ same way.
 
 > **Known gap:** the analysis results page still times out after 5 seconds.
 
-> **Known gap:** an `info` notice is left in the "Create new class" dialog, and `info` marks in the two module dialogs.
-
 ## 8. Exceptions and judgement calls
 
 - **Add issue and Add risk** are labelled text buttons, built alike, and side by side where a place has both.
@@ -506,7 +513,7 @@ same way.
   - An empty or failed section is one line with its outlined button, not the centred block of §7: three blocks would
     fill the page.
 - **Modules' Operations tab** shows one part at a time. A segmented control with counts switches between Module health,
-  Orphaned classes, Identity events and Identity migration. The blocked-install warning stays above it.
+  Orphaned classes, Identity events and Identity migration. The warning about class ids stays above it.
 - **Home** is the one page without a shell, because it is a launch page.
   - It keeps its hero banner and may scroll.
   - Its cards take the 85% fill with a thin border, and no `opacity-*`.

@@ -1,303 +1,342 @@
 <script setup lang="ts">
-  import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  // An analysis while it runs: its state in words, the question it is paused on, and the messages its module sends.
+  // It leads to the results page when the run is over, or when the module asks in its own workspace there.
+  import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
   import { useRouter } from 'vue-router'
+  import type { Analysis } from '@dethernety/dt-core'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
+  import StateBlock from '@/components/ListPage/StateBlock.vue'
   import { useAnalysisStore } from '@/stores/analysisStore'
-  import { Analysis } from '@dethernety/dt-core'
-  import UserQuestionDialog from '@/components/Dialogs/Analysis/UserQuestionDialog.vue'
-  import { snackbarColor } from '@/utils/snackbarColor'
+  import { errorReason, phaseOf } from '@/utils/analysisPhase'
+  import { asksInWorkspace, questionOf } from '@/utils/analysisQuestion'
 
-  interface Props {
-    analysisId: string | undefined
-    show: boolean
-  }
+  const props = defineProps<{ analysisId: string | undefined, show: boolean }>()
+  const emit = defineEmits<{ close: [] }>()
 
-  const props = defineProps<Props>()
-  const emit = defineEmits(['close'])
+  const START_DELAY = 1000
+  const REFRESH_EVERY = 5000
 
   const router = useRouter()
   const analysisStore = useAnalysisStore()
-  const analysisId = ref(props.analysisId)
-  const dialog = ref(props.show)
+  const titleId = useId()
+  const questionId = useId()
+
   const analysis = ref<Analysis | null>(null)
-  const fetchAnalysisFetchTimer = ref(null)
-  const interrupts = ref<any[]>([])
-  const providedAnswers = ref<string[]>([])
-  const observable = ref<any>(null)
-  const subscription = ref<any>(null)
-  const analysisMessages = ref<string[]>([])
-  const showUserQuestionDialog = ref<boolean>(false)
-  const showUserQuestionDialogEnabled = ref<boolean>(true)
+  const messages = ref<string[]>([])
+  const newestFirst = computed(() => messages.value.toReversed())
+  const busy = ref(false)
+  const error = ref('')
 
-  watch(() => props.show, newVal => {
-    dialog.value = newVal
-  })
+  // ---- Reading the run ----------------------------------------------------
 
-  watch(() => props.analysisId, newVal => {
-    analysisId.value = newVal
-    startFetchAnalysisFetchTimer()
-  })
+  // Goes up whenever the dialog opens, closes or starts the run again: what was asked for before that is dropped.
+  let generation = 0
+  let readingFor = -1
+  let startTimer: ReturnType<typeof setTimeout> | undefined
+  let refreshTimer: ReturnType<typeof setInterval> | undefined
+  let stream: { unsubscribe: () => void } | undefined
 
-  onMounted(() => {
-    startFetchAnalysisFetchTimer()
-  })
-
-  interface SnackBar {
-    show: boolean
-    message: string
-    color: string
+  const stopReading = () => {
+    generation++
+    clearTimeout(startTimer)
+    clearInterval(refreshTimer)
+  }
+  const stop = () => {
+    stopReading()
+    stream?.unsubscribe()
+    stream = undefined
   }
 
-  const snackBar = ref<SnackBar>({ show: false, message: '', color: '' })
-
-  const fetchAnalysis = async (id: string | undefined) => {
-    if (!id) return
-    analysisStore.findAnalysis({ analysisId: id })
-      .then((a: Analysis | null) => {
-        if (!a) return
-        analysis.value = a
-        if (analysis.value) {
-          if (analysisMessages.value.length === 0) {
-            analysisStore.getAnalysisValues({ analysisId: id, valueKey: 'messages' })
-              .then((messages: any) => {
-                if (messages && messages.length > 0) {
-                  analysisMessages.value = messages?.map((message: any) => message.content) || []
-                }
-              })
-          }
-          if (analysis.value.status?.status === 'idle') {
-            // Graph run completed — navigate to results page
-            closeDialog()
-            router.push({ path: '/analysisresults', query: { id } })
-            return
-          }
-          if (analysis.value.status?.status === 'interrupted') {
-            // Populate interrupts BEFORE showing dialog to avoid accessing undefined
-            if (analysis.value.status?.interrupts && typeof analysis.value.status.interrupts === 'object') {
-              const keys = Object.keys(analysis.value.status.interrupts)
-              if (keys.length > 0) {
-                const key = keys[0]
-                const arrayValue = (analysis.value.status.interrupts as Record<string, any[]>)[key]
-                interrupts.value = Array.isArray(arrayValue) ? arrayValue : []
-              } else {
-                interrupts.value = []
-              }
-            }
-            // Structured interrupts (e.g. scope_review) are handled by the
-            // module's workspace on the results page — navigate there instead
-            // of showing the generic UserQuestionDialog.
-            const firstValue = interrupts.value[0]?.value
-            if (firstValue && typeof firstValue === 'object' && firstValue.type) {
-              closeDialog()
-              router.push({ path: '/analysisresults', query: { id } })
-              return
-            }
-            // Only show dialog if we have interrupts with valid data
-            if (showUserQuestionDialogEnabled.value && interrupts.value.length > 0 && interrupts.value[0]?.value) {
-              showUserQuestionDialog.value = true
-            }
-          }
-        }
-      })
-  }
-
-  const startFetchAnalysisFetchTimer = () => {
-    setTimeout(() => {
-      fetchAnalysis(analysisId.value).then(() => {
-        subscribeAnalysisResponse(analysisId.value)
-      })
-    }, 1000)
-    if (fetchAnalysisFetchTimer.value) {
-      clearInterval(fetchAnalysisFetchTimer.value)
-    }
-    fetchAnalysisFetchTimer.value = setInterval(() => fetchAnalysis(analysisId.value), 5000) as unknown as null
-  }
-
-  const subscribeAnalysisResponse = (sessionId: string | undefined) => {
-    if (!sessionId) return
-    if (subscription.value) {
-      subscription.value.unsubscribe()
-    }
-    observable.value = analysisStore.subscribeToStream({ sessionId })
-    subscription.value = observable.value.subscribe({
-      next: (data: any) => {
-        if (data?.data?.streamResponse?.content) {
-          const newMessage = data.data.streamResponse.content
-          if (!analysisMessages.value.includes(newMessage)) {
-            analysisMessages.value.push(newMessage)
-          }
-        }
-      },
-      error: (error: any) => {
-        snackBar.value = {
-          show: true,
-          message: 'Failed to subscribe to analysis response',
-          color: 'error',
-        }
-        console.error('error in subscribeAnalysisResponse', error)
-      }
-    })
-  }
-
-  onBeforeUnmount(() => {
-    if (fetchAnalysisFetchTimer.value) {
-      clearInterval(fetchAnalysisFetchTimer.value)
-    }
-    // Properly cleanup subscription to prevent memory leaks
-    if (subscription.value) {
-      subscription.value.unsubscribe()
-    }
-    showUserQuestionDialogEnabled.value = true
-    showUserQuestionDialog.value = false
-  })
-
-  const closeDialog = () => {
-    if (fetchAnalysisFetchTimer.value) {
-      clearInterval(fetchAnalysisFetchTimer.value)
-    }
-    if (subscription.value) {
-      subscription.value.unsubscribe()
-    }
-    analysisMessages.value = []
-    providedAnswers.value = []
-    analysis.value = null
-    analysisId.value = undefined
-    showUserQuestionDialog.value = false
-    showUserQuestionDialogEnabled.value = true
+  const close = () => {
+    stop()
     emit('close')
   }
 
-  const resumeAnalysis = (answer: string) => {
-    if (fetchAnalysisFetchTimer.value) {
-      clearInterval(fetchAnalysisFetchTimer.value)
+  const openResults = (id: string) => {
+    close()
+    router.push({ path: '/analysisresults', query: { id } })
+  }
+
+  /** The stored messages, and after them what the stream brought that is not stored yet. */
+  const readMessages = async (id: string, current: number) => {
+    const values = await analysisStore.getAnalysisValues({ analysisId: id, valueKey: 'messages' })
+    if (current !== generation || !Array.isArray(values)) return
+    const stored = values.map(message => message.content).filter(Boolean)
+    messages.value = [...stored, ...messages.value.filter(message => !stored.includes(message))]
+  }
+
+  const read = async (id: string, { early = false, stored = false } = {}) => {
+    const current = generation
+    if (readingFor === current) return
+    readingFor = current
+    try {
+      const found = await analysisStore.findAnalysis({ analysisId: id })
+      if (current !== generation || !found) return
+      analysis.value = found
+      // A run that was only just started can still read as over.
+      if ((found.status?.status === 'idle' && !early) || asksInWorkspace(found.status)) {
+        openResults(id)
+        return
+      }
+      if (stored || messages.value.length === 0) await readMessages(id, current)
+    } catch (err) {
+      // The next refresh reads again; what is on show stays.
+      console.error('Analysis progress:', err)
+    } finally {
+      if (readingFor === current) readingFor = -1
     }
-    showUserQuestionDialogEnabled.value = true
-    showUserQuestionDialog.value = false
-    if (!answer) return
-    analysisStore.resumeAnalysis({
-      analysisId: analysisId.value as string,
-      userInput: answer,
-    }).then(() => {
-      startFetchAnalysisFetchTimer()
+  }
+
+  const listen = (id: string) => {
+    stream ??= analysisStore.subscribeToStream({ sessionId: id })?.subscribe({
+      next: (data: any) => {
+        const content = data?.data?.streamResponse?.content
+        if (content && !messages.value.includes(content)) messages.value.push(content)
+      },
+      error: (err: unknown) => {
+        console.error('Analysis messages:', err)
+        stream = undefined
+        error.value = 'New messages cannot be shown now.'
+      },
     })
   }
 
-  const onUserQuestionDialogClose = () => {
-    showUserQuestionDialog.value = false
-    showUserQuestionDialogEnabled.value = false
+  /** Follows the run from a moment after it was started, or resumed. What was sent before that is read from the store. */
+  const follow = (id: string) => {
+    startTimer = setTimeout(() => {
+      listen(id)
+      read(id, { stored: true })
+      refreshTimer = setInterval(() => read(id), REFRESH_EVERY)
+    }, START_DELAY)
   }
 
+  watch(() => (props.show ? props.analysisId : undefined), id => {
+    stop()
+    analysis.value = null
+    messages.value = []
+    busy.value = false
+    error.value = ''
+    if (!id) return
+    read(id, { early: true })
+    follow(id)
+  }, { immediate: true })
+  onBeforeUnmount(stop)
+
+  // ---- State and question -------------------------------------------------
+
+  const phase = computed(() => (analysis.value ? phaseOf(analysis.value.status) : 'working'))
+  const failure = computed(() => {
+    const reason = errorReason(analysis.value?.status)
+    return reason === errorReason() ? reason : `Failed: ${reason}`
+  })
+  const title = computed(() => {
+    const name = analysis.value?.name ?? analysisStore.analyses.find(({ id }) => id === props.analysisId)?.name
+    return name ? `Analysis: ${name}` : 'Analysis'
+  })
+
+  const question = computed(() => questionOf(analysis.value?.status))
+  // Kept when the dialog is closed, and taken away only when another question comes.
+  const answer = ref('')
+  const choices = ref<string[]>([])
+  let answering = ''
+  watch(() => question.value && `${props.analysisId} ${question.value.key}`, key => {
+    if (!key || key === answering) return
+    answering = key
+    answer.value = ''
+    choices.value = []
+  })
+  // In the order of the list, not of the clicks.
+  const reply = computed(() =>
+    question.value?.answer === 'multiple'
+      ? question.value.options.filter(option => choices.value.includes(option)).join(', ')
+      : answer.value.trim(),
+  )
+
+  // ---- Answer and retry ---------------------------------------------------
+
+  /** Resumes the run, or starts it anew, then follows it. A failure leaves what is on show, with the reason in the foot. */
+  const go = async (action: (id: string) => Promise<unknown>, { anew = false } = {}) => {
+    const id = props.analysisId
+    if (!id || busy.value) return
+    // No refresh in between: it would bring back the state the action is about to change. The stream stays, so that no
+    // message is missed.
+    stopReading()
+    const current = generation
+    busy.value = true
+    error.value = ''
+    try {
+      await action(id)
+      if (current !== generation) return
+      if (analysis.value?.status) {
+        analysis.value = { ...analysis.value, status: { ...analysis.value.status, status: 'busy', interrupts: {} } }
+      }
+      answering = ''
+      if (anew) messages.value = []
+      follow(id)
+    } catch {
+      if (current !== generation) return
+      error.value = analysisStore.error
+      // A run that could not start leaves an empty session behind, which would read as one that is over.
+      if (!anew) follow(id)
+    }
+    busy.value = false
+  }
+
+  const send = () => {
+    const userInput = reply.value
+    if (userInput) go(analysisId => analysisStore.resumeAnalysis({ analysisId, userInput }))
+  }
+  const retry = () => go(analysisId => analysisStore.runAnalysis({ analysisId }), { anew: true })
+
+  const foot = computed(() => {
+    if (question.value) {
+      return {
+        cancelLabel: 'Answer later',
+        hint: reply.value ? '' : 'Answer the question to go on',
+        mainDisabled: !reply.value,
+        mainIcon: 'mdi-send-outline',
+        mainLabel: 'Send answer',
+      }
+    }
+    if (phase.value === 'failed') return { cancelLabel: 'Close', mainIcon: 'mdi-refresh', mainLabel: 'Retry' }
+    return { cancelLabel: 'Close', hint: phase.value === 'paused' ? '' : 'You can close this: the analysis goes on', mainLabel: '' }
+  })
 </script>
 
 <template>
-  <!-- eslint-disable vue/v-on-event-hyphenation -->
   <v-dialog
-    v-model="dialog"
-    class="rounded-lg"
-    height="85vh"
-    width="90vw"
-    @click:outside="closeDialog"
-    @keydown.esc="closeDialog"
-    @update:model-value="closeDialog"
+    :aria-labelledby="titleId"
+    max-width="760"
+    :model-value="show"
+    @update:model-value="open => { if (!open) close() }"
   >
-    <v-card class="pa-0 ma-0 rounded-lg">
-      <v-card-title class="pa-0">
-        <v-sheet class="pa-2 ma-0 text-body-large d-flex flex-row justify-space-between" color="primary" density="compact" variant="plain">
-          <div>
-            <v-icon
-              class="mr-2"
-              color="tertiary"
-              icon="mdi-forum-outline"
-              size="small"
-            />
-            <span class="ml-2 text-body-large">Analysis Flow</span>
-          </div>
-          <v-btn
-            color="foreground"
-            icon="mdi-close"
-            size="medium"
-            variant="text"
-            @click="closeDialog"
+    <v-card class="pa-0 ma-0 rounded-lg overflow-hidden d-flex flex-column" height="min(640px, 85vh)">
+      <DialogBanner icon="mdi-creation-outline" :title="title" :title-id="titleId" @close="close" />
+      <div class="run-state px-4 pt-3" role="status">
+        <template v-if="phase === 'paused'">
+          <v-icon color="warning" icon="mdi-pause-circle-outline" size="small" />
+          {{ question ? 'Paused: the analysis has a question for you' : 'Paused' }}
+        </template>
+        <template v-else-if="phase === 'failed'">
+          <v-icon color="error" icon="mdi-alert-circle-outline" size="small" />
+          {{ failure }}
+        </template>
+        <template v-else>
+          <v-progress-circular aria-hidden="true" color="secondary" indeterminate size="16" width="2" />
+          Working
+        </template>
+      </div>
+
+      <div v-if="question" :aria-labelledby="questionId" class="run-question" role="group">
+        <p :id="questionId" class="run-question-text text-body-large">{{ question.text }}</p>
+        <v-radio-group v-if="question.answer === 'single'" v-model="answer" color="secondary" :disabled="busy" hide-details>
+          <v-radio v-for="option in question.options" :key="option" :label="option" :value="option" />
+        </v-radio-group>
+        <template v-else-if="question.answer === 'multiple'">
+          <v-checkbox-btn
+            v-for="option in question.options"
+            :key="option"
+            v-model="choices"
+            color="secondary"
+            :disabled="busy"
+            :label="option"
+            :value="option"
           />
-        </v-sheet>
-      </v-card-title>
-      <v-card-text class="overflow-y-auto">
-        <v-container class="mt-5 pa-5 rounded-lg elevation-3 border-thin">
-          <v-row>
-            <v-col cols="12">
-              <v-card>
-                <v-card-title class="d-flex justify-space-between">
-                  <div>
-                    <v-icon
-                      class="mr-2"
-                      color="tertiary"
-                      icon="mdi-message-text-outline"
-                      size="x-large"
-                    />
-                    <span class="text-title-large">Analysis Responses</span>
-                  </div>
-                  <div class="d-flex justify-end pa-0 ma-0">
-                    <v-icon
-                      v-if="analysis?.status?.status === 'interrupted'"
-                      class="mr-2"
-                      color="amber"
-                      icon="mdi-forum-outline"
-                      @click="showUserQuestionDialog = true; showUserQuestionDialogEnabled = true"
-                    />
-                    <v-icon
-                      v-else-if="['idle'].includes(analysis?.status?.status || '')"
-                      class="mr-2"
-                      color="secondary"
-                      icon="mdi-clock-outline"
-                    />
-                    <v-progress-circular
-                      v-else-if="['busy', 'running'].includes(analysis?.status?.status || '')"
-                      class="ma-1 mt-2 run-analysis-button-progress"
-                      color="amber"
-                      indeterminate
-                      :size="30"
-                    />
-                    <v-icon
-                      v-else-if="analysis?.status?.status"
-                      class="mr-2"
-                      color="error"
-                      icon="mdi-alert-circle-outline"
-                    />
-                  </div>
-                </v-card-title>
-                <v-card-text v-if="analysisMessages.length > 0">
-                  <div v-for="(message, index) in [...analysisMessages].reverse()" :key="index" class="my-3">
-                    <v-sheet class="d-flex align-center pa-3">
-                      <v-icon
-                        v-if="index === 0"
-                        class="mr-2"
-                        color="red"
-                        icon="mdi-play"
-                        size="x-small"
-                      />
-                      <p :class="index === 0 ? 'text-white' : 'text-grey'">{{ message }}</p>
-                    </v-sheet>
-                  </div>
-                </v-card-text>
-                <v-card-text v-else>
-                  <p class="text-center">Waiting for analysis responses...</p>
-                </v-card-text>
-              </v-card>
-            </v-col>
-          </v-row>
-        </v-container>
-      </v-card-text>
+          <div class="mt-1">
+            <button class="run-link" :disabled="busy" type="button" @click="choices = [...question.options]">Select all</button>
+            <button class="run-link ml-4" :disabled="busy" type="button" @click="choices = []">Clear</button>
+          </div>
+        </template>
+        <v-textarea v-else v-model="answer" autofocus color="secondary" :disabled="busy" hide-details label="Your answer" rows="3" />
+      </div>
+
+      <DialogBody fill flush>
+        <div class="run-messages">
+          <h3 class="run-heading">Messages, newest first</h3>
+          <StateBlock
+            v-if="newestFirst.length === 0"
+            hint="Some analyses send none while they work."
+            icon="mdi-message-text-outline"
+            title="No messages yet"
+          />
+          <p v-for="(message, index) in newestFirst" :key="newestFirst.length - index" class="run-message">{{ message }}</p>
+        </div>
+      </DialogBody>
+      <DialogFoot v-bind="foot" :error="error" :saving="busy" @cancel="close" @main="question ? send() : retry()" />
     </v-card>
   </v-dialog>
-  <v-snackbar v-model="snackBar.show" :color="snackbarColor(snackBar.color)" timeout="8000" top>
-    {{ snackBar.message }}
-  </v-snackbar>
-  <UserQuestionDialog
-    v-if="showUserQuestionDialog && interrupts.length > 0 && interrupts[0]?.value"
-    :interrupts="interrupts"
-    :question="interrupts[0].value"
-    :show="showUserQuestionDialog"
-    @close="onUserQuestionDialogClose"
-    @resumeAnalysis="resumeAnalysis"
-  />
 </template>
 
+<style scoped>
+  .run-state {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.875rem;
+  }
+  /* A long question scrolls in its own box, so the messages stay in view. */
+  .run-question {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 60%;
+    margin: 12px 16px 0;
+    padding: 12px;
+    overflow-y: auto;
+    background: rgba(var(--v-theme-on-surface), 0.04);
+    border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-radius: 8px;
+  }
+  .run-question-text {
+    margin-bottom: 8px;
+    white-space: pre-wrap;
+  }
+  .run-link {
+    color: rgb(var(--dt-secondary-text, var(--v-theme-secondary)));
+    font-size: 0.8125rem;
+    text-underline-offset: 2px;
+  }
+  .run-link:hover,
+  .run-link:focus-visible {
+    text-decoration: underline;
+  }
+  .run-link:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-on-surface));
+    outline-offset: 2px;
+  }
+  .v-theme--light .run-link {
+    color: rgb(var(--v-theme-on-surface));
+    text-decoration: underline;
+  }
+  .run-messages {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .run-heading {
+    position: sticky;
+    top: 0;
+    padding: 6px 12px;
+    color: rgb(var(--v-theme-tertiary));
+    font-size: 0.71875rem;
+    font-weight: 400;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    background: rgb(var(--v-theme-surface));
+    border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  /* The newest reads at full strength, the ones before it fainter. */
+  .run-message {
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .run-message ~ .run-message {
+    color: rgba(var(--v-theme-on-surface), 0.7);
+    border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+</style>

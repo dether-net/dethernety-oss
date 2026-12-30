@@ -1,322 +1,252 @@
 <script setup lang="ts">
-  import { ref, computed, watch } from 'vue'
+  // The classes of a module whose id in the database is not the one the module gives them: an administrator picks the
+  // ones to update to the module's id. They are updated one after the other. A row that is not done keeps its tick box,
+  // so the same button does the first run, what was stopped, and what failed.
+  import { computed, ref, useId, watch } from 'vue'
   import type { Module, RebindConflictDetail } from '@dethernety/dt-core'
+  import DialogBanner from '@/components/Dialogs/General/DialogBanner.vue'
+  import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
+  import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
   import { useModulesStore } from '@/stores/modulesStore'
 
-  // Operator-facing dialog for resolving strict-mode rebind conflicts.
-  // State machine:
-  //   idle → aligning → all-success | partial-success | error
-  // Each row has its own direction (adopt module id ↔ keep DB id) and
-  // its own outcome — the loop executes them serially so failures surface
-  // individually and a cancel mid-flight only stops the next call (the
-  // in-flight one always completes).
-
-  interface Props {
-    show: boolean
-    module: Module | null
-  }
-
-  const props = defineProps<Props>()
-  const emit = defineEmits<{
-    close: []
-    resolved: []
-  }>()
-
-  const modulesStore = useModulesStore()
-
-  type Direction = 'adopt-module-id' | 'keep-db-id'
-  type RowOutcome = 'pending' | 'aligning' | 'done' | 'failed'
+  const props = defineProps<{ show: boolean, module: Module | null }>()
+  const emit = defineEmits<{ close: [], resolved: [] }>()
 
   interface Row {
     detail: RebindConflictDetail
-    direction: Direction
-    outcome: RowOutcome
-    errorMessage: string | null
+    picked: boolean
+    outcome: '' | 'waiting' | 'updating' | 'done' | 'failed'
+    reason: string
   }
 
-  type DialogState = 'idle' | 'aligning' | 'all-success' | 'partial-success' | 'error'
+  const modulesStore = useModulesStore()
+  const titleId = useId()
 
-  const dialogState = ref<DialogState>('idle')
   const rows = ref<Row[]>([])
-  const cancelRequested = ref(false)
+  const running = ref(false)
+  const stopping = ref(false)
+  const ranOnce = ref(false)
 
-  // (Re)build rows whenever the dialog is opened or the module changes.
-  // Default direction is "adopt-module-id" — the recommended workflow, because
-  // the module is the source of truth for class identity.
-  const buildRows = () => {
-    const conflicts = props.module?.rebindConflicts ?? []
-    rows.value = conflicts.map((detail) => ({
-      detail,
-      direction: 'adopt-module-id',
-      outcome: 'pending',
-      errorMessage: null
-    }))
-    dialogState.value = 'idle'
-    cancelRequested.value = false
+  watch(() => props.show, open => {
+    if (!open) return
+    rows.value = (props.module?.rebindConflicts ?? []).map(detail => ({ detail, picked: true, outcome: '', reason: '' }))
+    running.value = false
+    stopping.value = false
+    ranOnce.value = false
+  }, { immediate: true })
+
+  const done = computed(() => rows.value.filter(row => row.outcome === 'done').length)
+  const failed = computed(() => rows.value.filter(row => row.outcome === 'failed').length)
+  const open = computed(() => rows.value.filter(row => row.outcome !== 'done'))
+  const picked = computed(() => open.value.filter(row => row.picked))
+
+  /** "ComponentClass" as "Component class". */
+  const kindOf = (classKind: string) => {
+    const words = classKind.replaceAll(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
+    return words.charAt(0).toUpperCase() + words.slice(1)
   }
 
-  watch(
-    () => props.show,
-    (open) => {
-      if (open) buildRows()
-    },
-    { immediate: true }
-  )
+  // The server gives no reason in production, so this names the usual one.
+  const NOT_UPDATED = 'It could not be updated. Another module may already have a class with this id.'
 
-  const totalRows = computed(() => rows.value.length)
-  const doneRows = computed(() => rows.value.filter((r) => r.outcome === 'done').length)
-  const failedRows = computed(() => rows.value.filter((r) => r.outcome === 'failed'))
-
-  const resolveBatch = async (targets: Row[]) => {
-    if (!props.module || targets.length === 0) return
-    cancelRequested.value = false
-    dialogState.value = 'aligning'
-
+  const update = async () => {
+    const moduleName = props.module?.name
+    const targets = picked.value
+    if (!moduleName || running.value || targets.length === 0) return
+    running.value = true
+    ranOnce.value = true
     for (const row of targets) {
-      if (cancelRequested.value) break
-      row.outcome = 'aligning'
-      row.errorMessage = null
-      try {
-        const newId =
-          row.direction === 'adopt-module-id'
-            ? row.detail.moduleDeclaredId
-            : row.detail.dbId
-        if (row.direction === 'keep-db-id') {
-          // No-op for the operator's mental model: the DB id is already
-          // correct from the DB's POV. Mark done without a server call.
-          row.outcome = 'done'
-          continue
-        }
-        await modulesStore.migrateClassId({
-          moduleName: props.module.name,
-          className: row.detail.className,
-          classKind: row.detail.classKind,
-          newId
-        })
-        row.outcome = 'done'
-      } catch (err) {
-        row.outcome = 'failed'
-        row.errorMessage = (err as Error).message ?? 'Unknown error'
+      row.outcome = 'waiting'
+      row.reason = ''
+    }
+    for (const row of targets) {
+      if (stopping.value) {
+        row.outcome = ''
+        continue
       }
+      row.outcome = 'updating'
+      const { className, classKind, moduleDeclaredId: newId } = row.detail
+      const updated = await modulesStore.migrateClassId({ moduleName, className, classKind, newId }).catch(() => false)
+      row.outcome = updated ? 'done' : 'failed'
+      if (!updated) row.reason = NOT_UPDATED
     }
-
-    const failed = rows.value.filter((r) => r.outcome === 'failed').length
-    const done = rows.value.filter((r) => r.outcome === 'done').length
-    if (failed === 0) dialogState.value = 'all-success'
-    else if (done > 0) dialogState.value = 'partial-success'
-    else dialogState.value = 'error'
-
-    if (failed === 0) emit('resolved')
+    running.value = false
+    stopping.value = false
+    if (done.value > 0) emit('resolved')
   }
 
-  const alignAll = () => resolveBatch(rows.value.filter((r) => r.outcome === 'pending'))
-  const retryFailed = () => {
-    failedRows.value.forEach((r) => {
-      r.outcome = 'pending'
-      r.errorMessage = null
-    })
-    resolveBatch(failedRows.value)
-  }
-
+  /** While it runs, the class being updated is finished and the rest is left. */
   const cancel = () => {
-    if (dialogState.value === 'aligning') {
-      // Soft cancel — current in-flight call completes; the loop stops
-      // before issuing the next mutation. Already-aligned rows stay aligned.
-      cancelRequested.value = true
-      return
-    }
-    emit('close')
+    if (running.value) stopping.value = true
+    else emit('close')
   }
 
-  const close = () => emit('close')
-
-  const showDialog = computed({
-    get: () => props.show,
-    set: (val) => {
-      if (!val) emit('close')
-    }
+  const summary = computed(() => {
+    if (open.value.length === 0) return 'All ids are updated. Restart the platform, so that the module can update the classes.'
+    return [
+      done.value === 0 ? 'No id is updated.' : `${done.value} of ${rows.value.length} ids are updated.`,
+      failed.value > 0 && `${failed.value} failed.`,
+      done.value > 0 && 'Restart the platform, so that the module can update those classes.',
+    ].filter(Boolean).join(' ')
   })
-
-  const directionOptions: Array<{ value: Direction; label: string; subtitle: string }> = [
-    {
-      value: 'adopt-module-id',
-      label: 'Adopt module id',
-      subtitle: 'Recommended — align DB to what the module declares.'
-    },
-    {
-      value: 'keep-db-id',
-      label: 'Keep DB id',
-      subtitle: 'Skip — keeps the DB id as-is (module install will keep failing for this class).'
-    }
-  ]
+  const hint = computed(() => {
+    if (stopping.value) return 'Stopping after this class'
+    if (running.value) return `${done.value} of ${rows.value.length} done`
+    if (open.value.length === 0) return ''
+    if (picked.value.length === 0) return 'Select a class'
+    return picked.value.length < open.value.length ? 'The others stay as they are' : ''
+  })
+  const cancelLabel = computed(() => {
+    if (running.value) return stopping.value ? '' : 'Stop'
+    return ranOnce.value ? 'Close' : 'Cancel'
+  })
+  const mainLabel = computed(() => {
+    if (rows.value.length > 0 && open.value.length === 0) return ''
+    if (!running.value && picked.value.length > 0 && picked.value.every(row => row.outcome === 'failed')) return 'Try again'
+    return `Update ${picked.value.length} ${picked.value.length === 1 ? 'class' : 'classes'}`
+  })
 </script>
 
 <template>
-  <v-dialog v-model="showDialog" max-width="780" persistent>
-    <v-card v-if="module">
-      <v-card-title class="d-flex align-center">
-        <v-icon class="mr-2" color="warning">mdi-alert-decagram-outline</v-icon>
-        <span>Resolve rebind conflicts — {{ module.name }}</span>
-        <v-spacer />
-        <v-btn
-          v-if="dialogState !== 'aligning'"
-          color="medium-emphasis"
-          icon="mdi-close"
+  <v-dialog
+    :aria-labelledby="titleId"
+    max-width="860"
+    :model-value="show"
+    :persistent="running"
+    @update:model-value="value => { if (!value && !running) emit('close') }"
+  >
+    <v-card v-if="module" class="pa-0 ma-0 rounded-lg overflow-hidden">
+      <DialogBanner
+        :close-disabled="running"
+        icon="mdi-identifier"
+        :title="`Class ids of ${module.name}`"
+        :title-id="titleId"
+        @close="emit('close')"
+      />
+      <p v-if="ranOnce && !running" class="ids-text px-4 pt-3 mb-0 text-body-medium" role="status">
+        <v-icon
+          class="mr-1"
+          :color="failed > 0 ? 'warning' : undefined"
+          :icon="failed > 0 ? 'mdi-alert-outline' : done > 0 ? 'mdi-check' : 'mdi-information-outline'"
           size="small"
-          variant="text"
-          @click="close"
         />
-      </v-card-title>
-
-      <v-card-subtitle>
-        Each row was blocked by strict-mode rebind during install. Pick a
-        direction per row and click <strong>Align all</strong>.
-      </v-card-subtitle>
-
-      <v-card-text>
-        <v-alert
-          v-if="dialogState === 'all-success' || (dialogState === 'partial-success' && doneRows > 0)"
-          class="mb-4"
-          color="success"
-          density="compact"
-          icon="mdi-restart-alert"
-          variant="tonal"
-        >
-          <strong>Restart <code>dt-ws</code> to apply the alignments and re-attempt the install.</strong>
-          Modules load at startup — re-install is not currently triggerable from the UI.
-        </v-alert>
-
-        <v-alert
-          v-if="dialogState === 'partial-success'"
-          class="mb-4"
-          color="warning"
-          density="compact"
-          icon="mdi-alert"
-          variant="tonal"
-        >
-          {{ failedRows.length }} of {{ totalRows }} rows failed. Click
-          <strong>Retry {{ failedRows.length }} failed</strong> below to re-attempt.
-        </v-alert>
-
-        <v-alert
-          v-if="dialogState === 'error'"
-          class="mb-4"
-          color="error"
-          density="compact"
-          icon="mdi-close-circle"
-          variant="tonal"
-        >
-          All {{ totalRows }} rows failed. See per-row messages.
-        </v-alert>
-
-        <div v-if="totalRows === 0" class="text-center text-disabled py-6">
-          No conflicts to resolve.
-        </div>
-
-        <v-list v-else density="compact" lines="three">
-          <v-list-item
-            v-for="(row, idx) in rows"
-            :key="idx"
-            :class="{
-              'bg-grey-lighten-4': row.outcome === 'pending',
-              'bg-blue-lighten-5': row.outcome === 'aligning',
-              'bg-green-lighten-5': row.outcome === 'done',
-              'bg-red-lighten-5': row.outcome === 'failed'
-            }"
-          >
-            <v-list-item-title>
-              <v-chip
-                :color="row.outcome === 'failed' ? 'error' : row.outcome === 'done' ? 'success' : 'default'"
-                class="mr-2"
-                size="x-small"
-                variant="tonal"
-              >
-                {{ row.detail.classKind }}
-              </v-chip>
-              <code>{{ row.detail.className }}</code>
-              <v-chip v-if="row.outcome === 'aligning'" class="ml-2" color="info" size="x-small" variant="tonal">
-                aligning…
-              </v-chip>
-              <v-chip v-else-if="row.outcome === 'done'" class="ml-2" color="success" size="x-small" variant="tonal">
-                ✓ done
-              </v-chip>
-              <v-chip v-else-if="row.outcome === 'failed'" class="ml-2" color="error" size="x-small" variant="tonal">
-                ✗ failed
-              </v-chip>
-            </v-list-item-title>
-            <v-list-item-subtitle>
-              <span class="text-medium-emphasis">DB:</span> <code>{{ row.detail.dbId }}</code>
-              &nbsp;→&nbsp;
-              <span class="text-medium-emphasis">Module:</span> <code>{{ row.detail.moduleDeclaredId }}</code>
-              <div v-if="row.errorMessage" class="text-body-small text-error mt-1">
-                {{ row.errorMessage }}
-              </div>
-            </v-list-item-subtitle>
-            <template #append>
-              <v-radio-group
-                v-model="row.direction"
-                :disabled="dialogState === 'aligning' || row.outcome === 'done'"
-                density="compact"
-                hide-details
-                inline
-              >
-                <v-radio
-                  v-for="opt in directionOptions"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :title="opt.subtitle"
-                  :value="opt.value"
+        {{ summary }}
+      </p>
+      <p v-else class="ids-text px-4 pt-3 mb-0 text-body-medium">
+        The module now gives these classes another id than the database has, so they were left as they were when it was
+        installed. Update them to the module's id. Your models keep their classes.
+      </p>
+      <DialogBody flush>
+        <table class="ids-table">
+          <caption class="d-sr-only">Classes with two ids</caption>
+          <thead>
+            <tr>
+              <th v-if="open.length > 0" class="ids-pick" scope="col"><span class="d-sr-only">Update</span></th>
+              <th scope="col">Class</th>
+              <th scope="col">Id in the database</th>
+              <th scope="col">Id in the module</th>
+              <th v-if="ranOnce" scope="col">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="`${row.detail.classKind} ${row.detail.className}`" class="ids-row">
+              <td v-if="open.length > 0" class="ids-pick">
+                <v-checkbox-btn
+                  v-if="row.outcome !== 'done'"
+                  v-model="row.picked"
+                  :aria-label="`Update ${row.detail.className}`"
+                  color="secondary"
+                  :disabled="running"
                 />
-              </v-radio-group>
-            </template>
-          </v-list-item>
-        </v-list>
-      </v-card-text>
-
-      <v-card-actions class="px-6 pb-4">
-        <span class="text-body-small text-medium-emphasis">
-          {{ doneRows }} done · {{ failedRows.length }} failed · {{ totalRows }} total
-        </span>
-        <v-spacer />
-        <v-btn
-          v-if="dialogState === 'aligning'"
-          variant="text"
-          @click="cancel"
-        >
-          Cancel
-        </v-btn>
-        <v-btn
-          v-else-if="dialogState === 'all-success'"
-          color="secondary"
-          variant="elevated"
-          @click="close"
-        >
-          Close
-        </v-btn>
-        <template v-else>
-          <v-btn variant="text" @click="cancel">
-            {{ dialogState === 'partial-success' || dialogState === 'error' ? 'Close' : 'Cancel' }}
-          </v-btn>
-          <v-btn
-            v-if="dialogState === 'partial-success' || dialogState === 'error'"
-            color="warning"
-            variant="elevated"
-            :disabled="failedRows.length === 0"
-            @click="retryFailed"
-          >
-            Retry {{ failedRows.length }} failed
-          </v-btn>
-          <v-btn
-            v-else
-            color="secondary"
-            variant="elevated"
-            :disabled="totalRows === 0"
-            @click="alignAll"
-          >
-            Align {{ totalRows }} {{ totalRows === 1 ? 'class' : 'classes' }}
-          </v-btn>
-        </template>
-      </v-card-actions>
+              </td>
+              <td class="ids-class">
+                <div class="ids-name">{{ row.detail.className }}</div>
+                <div class="ids-faint">{{ kindOf(row.detail.classKind) }}</div>
+                <div v-if="row.reason" class="ids-reason">{{ row.reason }}</div>
+              </td>
+              <td class="ids-id"><span class="text-truncate" :title="row.detail.dbId">{{ row.detail.dbId }}</span></td>
+              <td class="ids-id"><span class="text-truncate" :title="row.detail.moduleDeclaredId">{{ row.detail.moduleDeclaredId }}</span></td>
+              <td v-if="ranOnce" class="ids-result">
+                <template v-if="row.outcome === 'done'"><v-icon icon="mdi-check" size="small" /> Updated</template>
+                <template v-else-if="row.outcome === 'failed'"><v-icon color="error" icon="mdi-alert-circle-outline" size="small" /> Failed</template>
+                <template v-else-if="row.outcome === 'updating'">
+                  <v-progress-circular aria-hidden="true" color="secondary" indeterminate size="14" width="2" /> Updating
+                </template>
+                <span v-else class="ids-faint">{{ row.outcome === 'waiting' ? 'Waiting' : 'Not updated' }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </DialogBody>
+      <DialogFoot
+        :cancel-label="cancelLabel"
+        :hint="hint"
+        :main-disabled="running || picked.length === 0"
+        :main-label="mainLabel"
+        @cancel="cancel"
+        @main="update"
+      />
     </v-card>
   </v-dialog>
 </template>
+
+<style scoped>
+  .ids-text {
+    flex: none;
+  }
+  .ids-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+  .ids-table th,
+  .ids-table td {
+    padding: 6px 12px;
+    text-align: left;
+    vertical-align: middle;
+  }
+  /* The rows scroll under it. */
+  .ids-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-weight: 500;
+    white-space: nowrap;
+    background: rgb(var(--v-theme-surface));
+    border-bottom: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  .ids-row + .ids-row > td {
+    border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+  }
+  .ids-table .ids-pick {
+    width: 1px;
+    padding-right: 0;
+  }
+  .ids-class {
+    overflow-wrap: anywhere;
+  }
+  .ids-name {
+    font-weight: 500;
+  }
+  .ids-faint {
+    font-size: 0.8125rem;
+    opacity: 0.7;
+  }
+  .ids-reason {
+    color: rgb(var(--v-theme-error));
+    font-size: 0.8125rem;
+  }
+  /* The start of an id tells it from the other one; the whole of it is its tooltip. */
+  .ids-id {
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+  .ids-id span {
+    display: inline-block;
+    max-width: 24ch;
+    vertical-align: bottom;
+  }
+  .ids-result {
+    white-space: nowrap;
+  }
+</style>
