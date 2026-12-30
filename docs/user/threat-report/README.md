@@ -1,6 +1,6 @@
 ---
 title: 'Threat Report'
-description: 'See where to look first in a threat model, decide on its exposures, and share the result'
+description: 'What the Threat Report tells you about a threat model, what it does not, and which guide to read'
 category: 'documentation'
 position: 1
 navigation: true
@@ -9,11 +9,13 @@ tags: ['threat-report', 'reporting', 'index', 'overview']
 
 # Threat Report
 
-The **Threat Report** shows what your threat model says about your system: where to look first, which exposures are open, which routes lead to your crown jewels, which data flows break your zone rules, and which attack techniques stand behind the exposures. You make it from a model's **Analyses** dialog, read it on five tabs, and export it to print or share.
+You have a threat model with many exposures. Where do you start? The **Threat Report** shows the places to look at first, and helps you decide what to do there.
 
-The report reads the model as it is drawn at that moment and stores the result. Making it scans nothing and changes nothing in the model. Only the decisions you make in the report are written to the model.
+![The Threat Report of the model OrderDesk, on the Start here tab. Four lines at the top say where the model stands. Below them is the list "Places to look at first", with Webhook receiver, Edge gateway and Ops bastion. Beside it, a map shows the selected place, Webhook receiver, and its data flows.](../images/threat-report/start-here.webp)
 
-New to the report? Start with **[Getting Started](./GETTING_STARTED.md)**.
+The report reads the model as it is drawn at that moment, and stores the result. Making it scans nothing and changes nothing in the model. Only what you do in the report yourself is saved: your decisions, issues and risks.
+
+New to the report? [Make your first one](./GETTING_STARTED.md), then follow [a first review, step by step](./FIRST_REVIEW.md).
 
 ---
 
@@ -27,46 +29,36 @@ New to the report? Start with **[Getting Started](./GETTING_STARTED.md)**.
 | **Zone rules** | Which data flows break the rules of my trust zones, and what mends each? |
 | **Techniques** | Which attack techniques could make use of the open exposures, and what helps against them? |
 
-Click the name of an element to open a window with all that the report knows about it.
-
 ## What it does NOT tell you
 
-- **No total score and no coverage percentage.** The report shows counts and lists. The score of an exposure sorts a list; it does not rate a risk.
+- **No total score and no coverage percentage.** The report shows counts and lists.
 - **No proof that a control works.** A control linked to a technique says what the control is meant to do.
 - **No attack paths.** A route is a chain of drawn data flows, not an attack. Its number of steps says how near something is, not how easy it is to get there.
 - **No proof of a separation.** "No drawn route" is what the drawing shows. The data flow may only be missing from the model.
 - **Not the running system.** What is not drawn is not in the report.
 
-An exposure that was set aside is never dropped. It stays listed, with the decision and its reason.
-
 ---
 
-## Documentation map
+## Which guide do you need?
 
-| Guide | What it covers |
+| You want to | Guide |
 |---|---|
-| [Getting Started](./GETTING_STARTED.md) | Make the first report, keep it up to date, and export it. **Start here.** |
-| [Reading the Report](./READING_THE_REPORT.md) | The **Start here** and **Zone rules** tabs, the element window, the maps, severity, and who runs an element. |
-| [Working with Exposures](./WORKING_WITH_FINDINGS.md) | The **Exposures** tab: find, filter, read and decide. |
-| [Following the Routes](./REACHABILITY.md) | The **Routes** tab, and what a route does and does not say. |
-| [Attack Techniques and What Helps](./UNDERSTANDING_COVERAGE.md) | The **Techniques** tab: gaps, linked controls, and what ATT&CK suggests. |
-
----
-
-## Suggested reading order
-
-1. **[Getting Started](./GETTING_STARTED.md)**: make your first report.
-2. **[Reading the Report](./READING_THE_REPORT.md)**: learn the first tab and how to move around.
-3. Then the guide for your task:
-   - Decide on exposures → **[Working with Exposures](./WORKING_WITH_FINDINGS.md)**
-   - Check how a crown jewel can be reached → **[Following the Routes](./REACHABILITY.md)**
-   - Find techniques without a control → **[Attack Techniques and What Helps](./UNDERSTANDING_COVERAGE.md)**
+| Make the report, open it, keep it up to date | [Getting Started](./GETTING_STARTED.md) |
+| See how a team works with it, from the first look to a decision | [A First Review, Step by Step](./FIRST_REVIEW.md) |
+| Know where you stand and what to look at first | [Where to Look First](./START_HERE.md) |
+| Find an exposure, read it and decide on it | [Working with Exposures](./EXPOSURES.md) |
+| See how a crown jewel can be reached, or how far a problem can spread | [Following the Routes](./ROUTES.md) |
+| Look up the zone rules, or mend a data flow that breaks one | [Checking the Zone Rules](./ZONE_RULES.md) |
+| Find techniques without a control, and what helps against them | [Attack Techniques and What Helps](./TECHNIQUES.md) |
+| See all that the report knows about one element, or use the maps | [Elements and Maps](./ELEMENTS_AND_MAPS.md) |
+| Print the report, share it, or read it with a script | [Export and Share the Report](./EXPORT_AND_SHARE.md) |
+| Look up a limit, a message or a severity | [Threat Report Reference](./REFERENCE.md) |
 
 ---
 
 ## Prerequisites
 
-- **A threat model with elements.** An empty model gives an empty report. A very large model cannot be reported on; see [If the model is too large](./GETTING_STARTED.md#if-the-model-is-too-large-for-the-report).
+- **A threat model with elements.** An empty model gives an empty report. A very large one is over the [size limits](./REFERENCE.md#size-limits).
 - **Permission to run an analysis**, to make or recreate the report. To decide on exposures, you need permission to change the model.
 - **The Coverage Tools module**, for the **Techniques** tab. Without it, that tab says what is missing. The other tabs work, but no exposure names a technique there.
 

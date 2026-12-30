@@ -221,7 +221,7 @@ The report opens on its **Start here** tab. The first line says how many exposur
 
 Below it, **Places to look at first** lists the components to begin with, and says why.
 
-The severity of an exposure comes from its score; [Severity](threat-report/READING_THE_REPORT.md#severity) gives the ranges.
+The severity of an exposure comes from its score; [Severity](threat-report/REFERENCE.md#severity) gives the ranges.
 
 ---
 
@@ -238,9 +238,9 @@ Open the **Exposures** tab and type `Injection (SQLi` in the search field. One e
 | *Lies between the outside and Orders DB* | The Orders API is on the way to your crown jewel. |
 | *No control is recorded on it* | The model has no security control on the Orders API. |
 
-![The Exposures tab of the Threat Report, for another model. Search and filters are at the top. The table lists the exposures, the most severe first, each with its severity, its score and the elements it is on. Beside the table, the details of the selected exposure say what it is, where it is, which attack techniques it opens the way for and which other elements it is on. The buttons Add issue, Add risk, Customize, Dispose and Affirm are at the bottom.](images/threat-report/exposures.webp)
+![The Exposures tab of the Threat Report, for another model, OrderDesk. Search and filters are at the top. The list is limited to the component Webhook receiver. The first exposure, Injection, critical with score 9.8, is selected. Its details say that the component lies between the outside and Orders database, that no control is recorded on it, what the exposure is, and which two attack techniques it opens the way for. The buttons Add issue, Add risk, Customize, Dispose and Affirm are at the bottom.](images/threat-report/review-6-exposures.webp)
 
-The picture shows another model.
+The picture shows the same exposure in another model.
 
 Further down, **Techniques it opens the way for** names two MITRE ATT&CK techniques: *T1059 Command and Scripting Interpreter* and *T1190 Exploit Public-Facing Application*. Click one to read what it is.
 
@@ -270,11 +270,11 @@ Click **All routes between the two**, at the end of the details, to see both rou
 - The shortest route is **Customer → Orders API → Orders DB**.
 - The second route also goes through **Web app**.
 
-![The Routes tab of the Threat Report, for another model, on "To a crown jewel". A line at the top says from how many external entities the crown jewel can be reached, and in how many steps. The table lists where the routes start, their steps and the components that every route passes. Beside it, the selected route is drawn on the map, with what every route passes and the shortest route step by step.](images/threat-report/routes.webp)
+![The Routes tab of the Threat Report, for another model, OrderDesk, on "To a crown jewel". The line at the top says "Orders database, your crown jewel, can be reached from 3 of 5 external entities, the nearest in 2 steps." The table lists On-call engineer, Payment vendor and Customer, with their steps and the components that every route passes. On-call engineer is selected. Beside the table, its route is drawn on the map, with what every route passes and the shortest route step by step.](images/threat-report/routes.webp)
 
 The picture shows another model.
 
-A route is a chain of the data flows you drew, not an attack. [Following the Routes](threat-report/REACHABILITY.md) explains how to read it.
+A route is a chain of the data flows you drew, not an attack. [Following the Routes](threat-report/ROUTES.md) explains how to read it.
 
 ---
 
@@ -315,8 +315,8 @@ Later starts take well under a minute.
 ## Next steps
 
 - **[Building Your First Model](BUILDING_YOUR_FIRST_MODEL.md)**: a fuller model, with trust zones and issues.
-- **[Threat Report guide](threat-report/README.md)** and **[Reading the Report](threat-report/READING_THE_REPORT.md)**: every tab of the report.
-- **[Following the Routes](threat-report/REACHABILITY.md)**: routes to your crown jewels.
+- **[Threat Report guide](threat-report/README.md)** and **[A First Review, Step by Step](threat-report/FIRST_REVIEW.md)**: what each tab tells you, and how a team works with the report.
+- **[Following the Routes](threat-report/ROUTES.md)**: routes to your crown jewels.
 - **[Managing Findings](MANAGING_FINDINGS.md)**: affirm the findings that are real and dispose of the ones that aren't.
 - **[Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md)**: answer attributes and classify the data your components handle.
 - **[Installing the BYODt Deployment](byodt/INSTALLATION.md)**: every install option.

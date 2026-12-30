@@ -499,7 +499,7 @@ A hidden-edge class is never the class of an ordinary element: class matching ne
 
 After the push, the platform evaluates each accepted edge like any flow, and its class gives it its own findings: one in category **Inferred Path** per technique of the path. The threat report and the platform's coverage tools treat them apart:
 
-- **Routes** keeps the inferred edges as routes and marks each one as an *accepted inferred path*, with its tier and the privilege it grants. It says when a crown jewel can be reached only that way, and when an inferred path goes around a component that every drawn route passes. See [Following the Routes](../threat-report/REACHABILITY.md).
+- **Routes** keeps the inferred edges as routes and marks each one as an *accepted inferred path*, with its tier and the privilege it grants. It says when a crown jewel can be reached only that way, and when an inferred path goes around a component that every drawn route passes. See [Accepted inferred paths](../threat-report/ROUTES.md#accepted-inferred-paths).
 - **Totals.** An Inferred Path finding on a hidden edge is in no total and no coverage count. The report says how many there are, apart from the others. The same category on any other element counts as usual.
 - **Zone rules** leaves hidden edges out, and names them: an inferred path is never a crossing.
 

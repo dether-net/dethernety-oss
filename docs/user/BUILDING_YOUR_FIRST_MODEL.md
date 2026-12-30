@@ -317,7 +317,7 @@ The animation below shows these steps.
 
 The report opens on its **Start here** tab. The header says when the model was read, and **Up to date**.
 
-![The Start here tab of the Threat Report, for another model. Four lines at the top say how many exposures are open, how the crown jewel can be reached from outside, how many data flows break the zone rules, and how many elements have a control recorded. Below them is the list "Places to look at first", in groups. Each place says why it is in the list, which exposures it has and what to do next. On the right, a map of the model shows the selected place and its flows, with Add issue and Add risk under it.](images/threat-report/start-here.webp)
+![The Start here tab of the Threat Report, for another model, OrderDesk. Four lines at the top say how many exposures are open, how the crown jewel can be reached from outside, how many data flows break the zone rules, and how many elements have a control recorded. Below them is the list "Places to look at first", with Webhook receiver, Edge gateway and Ops bastion in the first group. Each place says why it is in the list, which critical and high exposures it has, which zone rule is broken and what to do next. On the right, a map shows Webhook receiver and its flows, with Add issue and Add risk under it.](images/threat-report/start-here.webp)
 
 The pictures in this section show another model. For yours, expect a hundred or more open exposures. The number depends on the module versions on your deployment.
 
@@ -329,11 +329,11 @@ The pictures in this section show another model. For yours, expect a hundred or 
 | **Zone rules** | Which flows break the rules of your trust zones, and what mends each. |
 | **Techniques** | The attack techniques behind the exposures, and what helps against them. |
 
-Open **Exposures** and select an exposure in the table. The details beside it say what it is, where it is, and what usually helps. At the bottom are four buttons: **Add issue**, **Customize**, **Dispose**, and **Affirm**.
+Open **Exposures** and select an exposure in the table. The details beside it say what it is, where it is, and what usually helps. At the bottom are five buttons: **Add issue**, **Add risk**, **Customize**, **Dispose**, and **Affirm**.
 
-![The Exposures tab of the Threat Report, for another model. Search and filters are at the top. The table lists the exposures, the most severe first, each with its severity, its score and the elements it is on. Beside the table, the details of the selected exposure say what it is, where it is, which attack techniques it opens the way for and which other elements it is on. The buttons Add issue, Add risk, Customize, Dispose and Affirm are at the bottom.](images/threat-report/exposures.webp)
+![The Exposures tab of the Threat Report, for another model, OrderDesk. Search and filters are at the top. The table lists the exposures, the most severe first. The first one, HTTP request smuggling, is open and lists the 5 data flows it is on. Beside the table, the details of the selected one say where it is, that no control is recorded on it, what it is, which attack technique it opens the way for and which other data flows it is on. The buttons Add issue, Add risk, Customize, Dispose and Affirm are at the bottom.](images/threat-report/exposures.webp)
 
-The report is a snapshot. If you change the model afterwards, the header says **The model changed since**. Click **Recreate** to bring the report up to date. **Export** saves the report to share. [Getting Started with the Threat Report](threat-report/GETTING_STARTED.md) covers all of this in depth, and the [Threat Report guide](threat-report/README.md) covers every tab.
+The report is a snapshot. If you change the model afterwards, the header says **The model changed since**. Click **Recreate** to bring the report up to date. **Export** saves the report to share. [Getting Started with the Threat Report](threat-report/GETTING_STARTED.md) and [Export and Share the Report](threat-report/EXPORT_AND_SHARE.md) cover this in depth, and the [Threat Report guide](threat-report/README.md) covers every tab.
 
 ---
 
@@ -439,7 +439,7 @@ You built a complete threat model and worked it through to a tracked issue. Alon
 - **[Finding a Control or Model](WORKING_WITH_SECURITY_CONTROLS.md#finding-a-control-or-model)**: find your model again by name from the search field in the Browser's header, whatever folder it is in.
 - **[Boundary Trust Zones](BOUNDARY_TRUST_ZONES.md)**: declare which boundaries may talk to each other with approved channels, then see the result on the report's **Zone rules** tab.
 - **[Managing Findings](MANAGING_FINDINGS.md)**: affirm the risks that are real and dispose of the ones that aren't.
-- **[Working with Exposures](threat-report/WORKING_WITH_FINDINGS.md)**: decide on the exposures in the Threat Report.
+- **[Working with Exposures](threat-report/EXPOSURES.md)**: decide on the exposures in the Threat Report.
 - **[Working with Security Controls](WORKING_WITH_SECURITY_CONTROLS.md)**: add the controls that counter your exposures.
 - **[Component Configuration Guide](COMPONENT_CONFIGURATION_GUIDE.md)**: fill in class attributes and classify the data your components handle.
 - **[Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md)**: how analyses run, and what other analysis types can offer.

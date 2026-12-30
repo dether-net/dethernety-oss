@@ -189,28 +189,35 @@ A channel belongs to both its boundaries. It counts in both rows, and an unsaved
 
 ## Worked example: a three-tier web application
 
-Suppose your model has an edge, an application tier, and a data tier, nested like this:
+Suppose your model has an edge, and behind it a web tier, an application tier, and a data tier, nested like this:
 
 ```
-Edge Network                Internet-facing   (declared)
-└── Application Tier        Internal          (declared)
-    └── Data Tier           Restricted        (declared)
-        └── Backup Store    Restricted        (inherited from Data Tier)
+Edge Network                    Internet-facing               (declared)
+└── Web Tier                    Behind the front door (DMZ)   (declared)
+    └── Application Tier        Internal                      (declared)
+        └── Data Tier           Restricted                    (declared)
+            └── Backup Store    Restricted                    (inherited from Data Tier)
 ```
 
 To build this out:
 
 1. **Edge Network** — open its **Zoning** tab and set **Trust zone** to **Internet-facing**. It faces the public internet.
-2. **Application Tier** — set **Trust zone** to **Internal**. It is reachable only from trusted zones, never directly from the internet.
-3. **Data Tier** — set **Trust zone** to **Restricted**. It holds regulated data, so it is stricter than its **Internal** parent. Setting it explicitly is what keeps the data tier from silently inheriting the coarser **Internal** zone.
-4. **Backup Store** (nested in Data Tier) — leave its zone unset. It **inherits Restricted** from the Data Tier, which is correct, so there is nothing to declare.
+2. **Web Tier** — set **Trust zone** to **Behind the front door (DMZ)**. The internet reaches it only through the edge.
+3. **Application Tier** — set **Trust zone** to **Internal**. It is reachable only from trusted zones, never directly from the internet.
+4. **Data Tier** — set **Trust zone** to **Restricted**. It holds regulated data, so it is stricter than its **Internal** parent. Setting it explicitly is what keeps the data tier from silently inheriting the coarser **Internal** zone.
+5. **Backup Store** (nested in Data Tier) — leave its zone unset. It **inherits Restricted** from the Data Tier, which is correct, so there is nothing to declare.
+
+**Draw the data flows one step at a time:** from the edge to the web tier, from there to the application tier, and from there to the data tier. The [zone rules](threat-report/ZONE_RULES.md#all-the-rules) of the Threat Report allow one step inwards. A flow straight from **Edge Network** to **Application Tier** skips the DMZ. That breaks a rule, and no approved channel allows it.
 
 Then declare the channels you intend:
 
+- On **Edge Network**, approve *Edge Network → Web Tier*, with the reason *edge forwards requests to the web servers*.
+- On **Web Tier**, approve *Web Tier → Application Tier*, with the reason *web servers call the application*.
 - On **Application Tier**, approve *Application Tier → Data Tier*, with the reason *application reads/writes regulated records*.
-- On **Edge Network**, approve *Edge Network → Application Tier*, with the reason *front-end forwards requests to the app tier*.
 
-You can do all of this in the **Zoning overview** too. Open it to check the result. Under **Set by**, the first three boundaries read *This boundary* and **Backup Store** reads *Inherited from Data Tier*. The **Not set** count at the top is 0.
+The rules do not ask for these three channels, because each is one step inwards and no boundary names a business function. They are still useful: they record why the tiers talk to each other, and the Threat Report tells you when no drawn data flow uses one.
+
+You can do all of this in the **Zoning overview** too. Open it to check the result. Under **Set by**, the first four boundaries read *This boundary* and **Backup Store** reads *Inherited from Data Tier*. The **Not set** count at the top is 0.
 
 ## What zoning does and does not do
 
@@ -226,7 +233,7 @@ You can do all of this in the **Zoning overview** too. Open it to check the resu
 - Declaring an approved channel does **not** confirm that the channel exists, nor does the absence of a channel prevent a flow from being modeled or analyzed.
 - The nesting warning **advises**; it never blocks an action.
 
-That judgement — whether the real or modeled flows match your declared intent — is the job of **security analysis**, which reads your zoning as the baseline of how things are *meant* to be. Keep your zones honest: an over-broad parent zone inherited by a sensitive child can understate risk in later analysis.
+That judgement — whether the real or modeled flows match your declared intent — is the job of **security analysis**, which reads your zoning as the baseline of how things are *meant* to be. The Threat Report compares the data flows you drew with your zones; [All the rules](threat-report/ZONE_RULES.md#all-the-rules) lists what it judges, and what mends each. Keep your zones honest: an over-broad parent zone inherited by a sensitive child can understate risk in later analysis.
 
 ## Best practices
 

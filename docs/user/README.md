@@ -64,11 +64,16 @@ Where to look first in a model, its exposures, routes, zone rules and attack tec
 | Guide | Description |
 |-------|-------------|
 | [Threat Report Overview](threat-report/README.md) | What the report is, what it does and does not tell you, and where to start |
-| [Getting Started](threat-report/GETTING_STARTED.md) | Make, open, recreate and export a report |
-| [Reading the Report](threat-report/READING_THE_REPORT.md) | The Start here and Zone rules tabs, the element window, and the maps |
-| [Working with Exposures](threat-report/WORKING_WITH_FINDINGS.md) | The Exposures tab: find, read and decide |
-| [Following the Routes](threat-report/REACHABILITY.md) | The Routes tab: to a crown jewel, between two components, and from one |
-| [Attack Techniques and What Helps](threat-report/UNDERSTANDING_COVERAGE.md) | The Techniques tab: gaps, linked controls, and what ATT&CK suggests |
+| [Getting Started](threat-report/GETTING_STARTED.md) | Make a report, open it, and keep it up to date |
+| [A First Review, Step by Step](threat-report/FIRST_REVIEW.md) | One real case, from the first look to a decision |
+| [Where to Look First](threat-report/START_HERE.md) | The Start here tab: where the model stands, and the places to look at first |
+| [Working with Exposures](threat-report/EXPOSURES.md) | The Exposures tab: find, read and decide |
+| [Following the Routes](threat-report/ROUTES.md) | The Routes tab: to a crown jewel, between two components, and from one |
+| [Checking the Zone Rules](threat-report/ZONE_RULES.md) | The Zone rules tab: what breaks a rule, what mends it, approved channels and zone settings |
+| [Attack Techniques and What Helps](threat-report/TECHNIQUES.md) | The Techniques tab: gaps, linked controls, and what ATT&CK suggests |
+| [Elements and Maps](threat-report/ELEMENTS_AND_MAPS.md) | The window of an element, and the maps |
+| [Export and Share the Report](threat-report/EXPORT_AND_SHARE.md) | The printed report, PDF, data for scripts, and what to say to the people who get it |
+| [Threat Report Reference](threat-report/REFERENCE.md) | Severity, size limits, messages and what to do, and who runs an element |
 
 ## AI and Automation — Dethereal (Plugin for Claude Code, Codex and OpenCode)
 

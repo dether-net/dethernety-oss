@@ -173,7 +173,7 @@ Open the platform in your browser (`http://127.0.0.1:3000`, or your platform URL
 
 Open the model, then run the **Threat Report**: click **Analyses** (the sparkle icon), **New analysis**, **Threat Report**, **Run**, then **View results**.
 
-For the details, see the platform [Quick Start — Run the Threat Report](../QUICK_START.md#run-the-threat-report) and [Reading the Report](../threat-report/READING_THE_REPORT.md).
+For the details, see the platform [Quick Start — Run the Threat Report](../QUICK_START.md#run-the-threat-report) and [Where to Look First](../threat-report/START_HERE.md).
 
 ---
 

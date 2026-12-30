@@ -158,7 +158,7 @@ Four further relations cover the rest of the defensive lifecycle: **deceives** (
 ### Where the relations surface
 
 - **In the control dialog**: both kinds, in the **Technique** column and in the expanded view.
-- **In the Threat Report**: the **Techniques** tab reads the relations to ATT&CK techniques. For each technique, it names the controls linked to it, and says whether each is meant to prevent or to notice it. A link through a mitigation of ATT&CK counts too. A link that is only inferred through MITRE D3FEND is shown as a loose link. See [Attack Techniques and What Helps](threat-report/UNDERSTANDING_COVERAGE.md).
+- **In the Threat Report**: the **Techniques** tab reads the relations to ATT&CK techniques. For each technique, it names the controls linked to it, and says whether each is meant to prevent or to notice it. A link through a mitigation of ATT&CK counts too. A link that is only inferred through MITRE D3FEND is shown as a loose link. See [Attack Techniques and What Helps](threat-report/TECHNIQUES.md).
 - **In gap analysis**: for each exposure, the platform walks from the exposure's attack techniques to the ATT&CK mitigations that defend against them, then asks whether any control covering that element provides a countermeasure implementing one of those mitigations. If none does, the exposure is reported as a gap — and controls that *would* address it are recommended.
 
 A generated countermeasure takes these relations from the module's policy, so you get them without hand-mapping anything. What you *do* control is whether they apply: a class whose attributes you never configured emits no countermeasures, and therefore contributes no coverage.
@@ -260,7 +260,7 @@ Countermeasures are not listed on the element — they belong to the control. Op
 
 ### Across the model
 
-Element-by-element inspection tells you what is assigned, not what is covered. For the whole model, use the **Techniques** tab of the Threat Report. It lists the attack techniques behind your open exposures, the largest gap first, with the controls linked to each. It reads the MITRE relations described above, and gives no percentage. See [Attack Techniques and What Helps](threat-report/UNDERSTANDING_COVERAGE.md).
+Element-by-element inspection tells you what is assigned, not what is covered. For the whole model, use the **Techniques** tab of the Threat Report. It lists the attack techniques behind your open exposures, the largest gap first, with the controls linked to each. It reads the MITRE relations described above, and gives no percentage. See [Attack Techniques and What Helps](threat-report/TECHNIQUES.md).
 
 ## Finding a Control or Model
 
@@ -343,6 +343,6 @@ Move a control between folders with **Move** in the title bar of its dialog, and
 **Next Steps:**
 - **[Security Analysis Workflow](SECURITY_ANALYSIS_WORKFLOW.md)**: Run analysis to identify where controls are needed
 - **[Managing Findings](MANAGING_FINDINGS.md)**: Affirm, dispose, and customize the countermeasures your controls generate
-- **[Attack Techniques and What Helps](threat-report/UNDERSTANDING_COVERAGE.md)**: See which attack techniques your controls are linked to, across the model
+- **[Attack Techniques and What Helps](threat-report/TECHNIQUES.md)**: See which attack techniques your controls are linked to, across the model
 - **[Issue Management Guide](ISSUE_MANAGEMENT_GUIDE.md)**: Track control implementation as security improvements
 - **[Building Your First Model](BUILDING_YOUR_FIRST_MODEL.md)**: Practical model creation with control assignment

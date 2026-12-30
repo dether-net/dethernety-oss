@@ -218,7 +218,7 @@ The category is missing where the class's attributes are not split into categori
 
 **Exposures on a vendor-run element stay listed as pending.** An exposure nobody has reviewed stays [**Pending**](MANAGING_FINDINGS.md#the-finding-lifecycle) on the **Exposures** tab, and in the tab's count. Declaring who runs an element does not judge whose exposure it is.
 
-A threat report freezes who runs each element when it is generated: see [Reading the Report](threat-report/READING_THE_REPORT.md#who-runs-an-element).
+A threat report freezes who runs each element when it is generated: see [Who runs an element](threat-report/REFERENCE.md#who-runs-an-element).
 
 ### Operated by
 
@@ -895,7 +895,7 @@ These policies read only the attributes of the data item they belong to, and the
 
 ### Where Data Items Show Up in Analysis
 
-Attaching data items records which elements handle which data. The [Threat Report](threat-report/README.md) reads this: the window of an element lists the data it holds, with each item's sensitivity and its own exposure count. See [Working with Exposures](threat-report/WORKING_WITH_FINDINGS.md). Keep attachments accurate so that view reflects how your system actually handles its data.
+Attaching data items records which elements handle which data. The [Threat Report](threat-report/README.md) reads this: the window of an element lists the data it holds, with each item's sensitivity and its own exposure count. See [The element window](threat-report/ELEMENTS_AND_MAPS.md#the-element-window). Keep attachments accurate so that view reflects how your system actually handles its data.
 
 ### Best Practices for Data Item Management
 
