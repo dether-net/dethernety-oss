@@ -16,12 +16,15 @@ export function plainMitreText(text: string | null | undefined): string {
 /**
  * A MITRE description as paragraphs and bullet lists, a list as an array of its items. The data has its line breaks as
  * spaces: a paragraph's end as two or more, the end of a list's item as one before the next one's asterisk or dash. A
- * list starts a block, or follows a colon in one. Marks of headings and emphasis are left out.
+ * list starts a block, or follows a colon in one. Marks of headings and emphasis are left out. Some breaks stand in the
+ * middle of a sentence: after a comma, or before a small letter where nothing ended. They are no paragraph's end.
  */
 export function mitreBlocks(text: string | null | undefined): (string | string[])[] {
   return plainMitreText(text)
     .replaceAll('**', '')
     .replace(/(^|\s)\*([A-Z][^*]*)\*(?=[\s:.,]|$)/g, '$1$2')
+    .replace(/,\s{2,}/g, ', ')
+    .replace(/([^\s.:!?])\s{2,}(?=[a-z(])/g, '$1 ')
     .split(/\s{2,}/)
     .map(block => block.replace(/^#+ /, ''))
     .filter(Boolean)

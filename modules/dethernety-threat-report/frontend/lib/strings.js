@@ -188,7 +188,7 @@ export const ZONES = Object.freeze({
   channelNoReason: 'No reason is given',
   noteKinds: {
     unclassified: ['No zone is set', 'No zone is set here or on a boundary around it, so it is read as Internal.'],
-    'under-protected': ['Something valuable in an outer zone', 'It holds a crown jewel or sensitive data, but its zone can be reached more easily than that asks for.'],
+    'under-protected': ['Something valuable in an outer zone', 'It holds a crown jewel or sensitive data, and by the data flows drawn, outside gets closer to it than that asks for.'],
     'mgmt-plane': ['Management in an outer zone', 'Management runs here, in a zone that can be reached from outside.'],
     'cross-tier-domain': ['One business function over several zones', 'It shares a business function with a boundary in another zone.'],
   },

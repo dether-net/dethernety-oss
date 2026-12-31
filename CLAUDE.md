@@ -49,7 +49,7 @@ pnpm docker:run           # Run Docker container
 - `modules/dethernety-general` — Component, boundary, data flow, control, data, and issue classes + the Rego policies behind exposures and countermeasures; the class catalogue for modelled elements
 - `modules/mitre-frameworks` — MITRE ATT&CK, ATLAS and D3FEND data pack + ingestion scripts (dt-ui shows an entry of any of the three in the MITRE dialog, and the exposure and countermeasure dialogs offer ATLAS entries too); no `main`, no `DTModule` class, contributes no classes
 - `modules/dethernety-threat-report` — The "Threat Report" analysis type and the report UI it renders; no classes, no policies, no AI
-- `modules/dethernety-coverage-tools` — Backend-only; the graded MITRE coverage facts the Threat Report's Coverage & Gaps matrix reads
+- `modules/dethernety-coverage-tools` — Backend-only; the graded MITRE coverage facts the Threat Report's Techniques tab reads
 - `modules/dethernety-hidden-edges` — Proposes inferred attack paths ("hidden edges") from a model's exposures as one read-only query (`hiddenEdgeCandidates`), and ships the four `Hidden Edge` data flow classes an accepted one is recorded with
 - `modules/dethernety-graph-tools` — Backend-only; read-only graph queries over a model (`graphReach`, `graphRoutes`, `graphChokePoints`, `graphToolsInfo`) on dt-core's graph-routes engine and shared model read
 

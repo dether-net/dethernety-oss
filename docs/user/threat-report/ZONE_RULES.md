@@ -149,7 +149,7 @@ Above the table, two more lists can stand beside **Data flows**: **Approved chan
 | Heading | Why it is listed |
 |---|---|
 | **No zone is set** | No zone is set here or on a boundary around it, so it is read as Internal. |
-| **Something valuable in an outer zone** | It holds a crown jewel or sensitive data, but its zone can be reached more easily than that asks for. In the picture, **Private DB subnet** holds the crown jewel, and a data flow comes straight to it from **Operations subnet**, which is Public. |
+| **Something valuable in an outer zone** | It holds a crown jewel or sensitive data, and by the data flows drawn, outside gets closer to it than that asks for. In the picture, **Private DB subnet** holds the crown jewel, and a data flow comes straight to it from **Operations subnet**, which is Public. |
 | **Management in an outer zone** | Management runs here, in a zone that can be reached from outside. |
 | **One business function over several zones** | It shares a business function with a boundary in another zone. |
 

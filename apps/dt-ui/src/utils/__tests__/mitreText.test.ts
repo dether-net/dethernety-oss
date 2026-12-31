@@ -37,6 +37,11 @@ describe('a MITRE description in blocks', () => {
       .toEqual(['Backups', ['Keep them.', 'Test them.'], 'Restore:', ['Use Case: Fast.', 'Tools: Any'], 'Tools:'])
   })
 
+  it('does not end a paragraph in the middle of a sentence', () => {
+    expect(mitreBlocks('Files for `diantz` or  makecab, Empire,  PoshC2 and the profile  (profile.ps1) are used.  They run:  cmd /c x'))
+      .toEqual(['Files for diantz or makecab, Empire, PoshC2 and the profile (profile.ps1) are used.', 'They run:', 'cmd /c x'])
+  })
+
   it('keeps an asterisk and a dash within a paragraph', () => {
     expect(mitreBlocks('Runs 2 * 3 - or *.exe, *.dll.')).toEqual(['Runs 2 * 3 - or *.exe, *.dll.'])
   })
