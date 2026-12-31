@@ -383,9 +383,9 @@ _secure_enrollment_recovery_and_mfa_event_auditing_def := {
         {
             "label": "MitreAttackTechnique",
             "property": "attack_id",
-            "value": "T1098",
+            "value": "T1098.005",
             "attributes": {
-                "justification": "Identity-proofed enrollment and logged factor registrations counter Account Manipulation that persists access by adding attacker-controlled authenticators."
+                "justification": "Identity-proofed enrollment and logged factor registrations counter Account Manipulation that persists access by adding attacker-controlled authenticators. It does not cover joining a device to a directory or enrolling it in device management."
             }
         }
     ],
