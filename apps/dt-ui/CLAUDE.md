@@ -16,9 +16,9 @@ The Vite dev server proxies `/graphql`, `/module-bundles`, `/config` and `/brand
 
 ## Key Directories
 
-- `src/stores/` — 19 Pinia stores (`index.ts` creates the Pinia instance):
+- `src/stores/` — 20 Pinia stores (`index.ts` creates the Pinia instance):
   - data: analysisStore, authStore, classIdentityStore, classSuggestionsStore, controlsStore, flowAnswersStore, flowStore, folderStore, issuesStore, linkValuesStore, modelsStore, modulesStore, reportDetailsStore, riskRegisterStore (the platform risk register), techniqueSuggestionsStore
-  - app-level dialogs any page or module view can open: classifyDataItemStore, dispositionDialogStore, issueEditorStore (the issue dialog), riskDialogStore (the risk dialog); the issue and risk dialogs are mounted once in `layouts/default.vue`
+  - app-level dialogs any page or module view can open: classifyDataItemStore, dispositionDialogStore, issueEditorStore (the issue dialog), mitreDialogStore (the MITRE dialog), riskDialogStore (the risk dialog); the issue, MITRE and risk dialogs are mounted once in `layouts/default.vue`
 - `src/pages/` + `src/router/index.ts` — pages and their routes: `/` (home), `/browser`, `/dataflow`, `/analysisresults`, `/issues`, `/risks` (the risk register), `/modules`; `/login` and `/auth/*` outside the default layout
 - `src/components/DataFlow/` — Vue Flow diagram editor (drag-and-drop threat modeling); `/dataflow?id=<model>&element=<id>&tab=<name>` deep links resolve in `src/utils/editorLink.ts`
 - `src/components/ListPage/` — the parts a list page is built from: the shell, the notes row, the empty/failed block, and a filter bar's search, multi-select and toggle chip
