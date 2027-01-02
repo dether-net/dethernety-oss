@@ -8,6 +8,7 @@
    * and disposition are shown as facts beside the form, never as a value of it.
    */
   import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { useRouter } from 'vue-router'
   import type { ContentIndexEntry, RiskFields, RiskImpact, RiskLikelihood, RiskTreatment } from '@dethernety/dt-core'
   import { RISK_CAPS, RISK_IMPACTS, RISK_LIKELIHOODS, RISK_TREATMENTS } from '@dethernety/dt-core/risk-register'
@@ -323,6 +324,8 @@
   const onModel = (id: string | null) => {
     form.value = { ...form.value, modelId: id }
   }
+
+  useUnloadWarning(() => dialog.show && dirty.value)
 </script>
 
 <template>

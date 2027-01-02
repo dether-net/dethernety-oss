@@ -7,6 +7,7 @@
   import { useFlowStore } from '@/stores/flowStore'
   import type { UISchemaElement } from '@jsonforms/core'
   import { useAttributeCategories, type AttributeCategory } from '@/composables/useAttributeCategories'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { controlOfScope, FOCUSABLE_CONTROL } from '@/utils/focusable'
   import type { IssueSubject } from '@/utils/issues/issueForm'
   import { classGuideEntry, flowEndGuideEntry, guideLayer, type FlowEnd, type GuideEntry } from '@/utils/guide'
@@ -63,6 +64,7 @@
   const pendingAttributes = ref<object>({})
   const attributesDirty = computed(() =>
     JSON.stringify(pendingAttributes.value) !== JSON.stringify(lastLoadedAttributesInternal.value))
+  useUnloadWarning(() => showAttributesDialog.value && attributesDirty.value)
   const canSave = computed(() => attributesDirty.value || props.unsaved)
   const data = computed(() => pendingAttributes.value as Record<string, unknown>)
 

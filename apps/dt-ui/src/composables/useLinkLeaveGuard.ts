@@ -1,5 +1,6 @@
 import { inject, onBeforeUnmount, onUnmounted, provide, type InjectionKey, type Ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter, type RouteLocationNormalized, type Router } from 'vue-router'
+import { useUnloadWarning } from '@/composables/useUnloadWarning'
 import type { BackLink } from '@/utils/editorLink'
 
 /** The page before this one in the browser's history, as the router recorded it, without its hash. */
@@ -101,4 +102,6 @@ export function useLinkLeaveCheck(state: LinkLeaveState): void {
     return true
   })
   onBeforeUnmount(remove)
+  // The router is not asked when the whole page goes.
+  useUnloadWarning(() => state.saving.value || state.dirty.value)
 }

@@ -125,6 +125,28 @@ describe('leaving while the edit is being saved', () => {
   })
 })
 
+describe('Revert', () => {
+  it('takes the edit back and saves nothing: pressing it does not leave the field', async () => {
+    await rename('Portal')
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    w.find('.settings-revert').element.dispatchEvent(press)
+    // what a browser moves the focus by: with it, the field would be left, and saved, before the click
+    expect(press.defaultPrevented).toBe(true)
+    await w.find('.settings-revert').trigger('click')
+    await flushPromises()
+    expect(general().props('formData').name).toBe('Web')
+    expect(flow.updateNode).not.toHaveBeenCalled()
+  })
+
+  it('leaves nothing to save when the field is left after it', async () => {
+    await rename('Portal')
+    await w.find('.settings-revert').trigger('click')
+    blur()
+    await flushPromises()
+    expect(flow.updateNode).not.toHaveBeenCalled()
+  })
+})
+
 describe('leaving with an edit nothing is saving', () => {
   beforeEach(async () => {
     await rename('Portal')

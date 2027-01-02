@@ -104,6 +104,24 @@ describe('the return after sign-in', () => {
     expect(sessionStorage.getItem(RETURN_PATH_KEY)).toBeNull()
   })
 
+  it('no unsaved change holds up the way to the sign-in once the session is cleared', async () => {
+    const store = await load()
+    // the store's own instances of both, which the load above has made anew
+    const { useUnloadWarning } = await import('@/composables/useUnloadWarning')
+    const { effectScope } = await import('vue')
+    const asks = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const scope = effectScope()
+    scope.run(() => useUnloadWarning(() => true))
+    expect(asks()).toBe(true)
+    store.clearState()
+    expect(asks()).toBe(false)
+    scope.stop()
+  })
+
   it('carries the base, as /app/ in the cloud', async () => {
     const store = await load('/app/')
     const { rememberReturnPath } = await import('@/router/returnPath')

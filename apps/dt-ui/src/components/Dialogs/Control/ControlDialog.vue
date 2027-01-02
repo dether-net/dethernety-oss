@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed, nextTick, onMounted, ref, watch } from 'vue'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { useControlsStore } from '@/stores/controlsStore'
   import { useClassSuggestionsStore } from '@/stores/classSuggestionsStore'
   import type { Class, Control, Countermeasure } from '@dethernety/dt-core'
@@ -610,6 +611,7 @@
     saveAttributes, onAttributesSaveAndClose, initialState,
   })
 
+  useUnloadWarning(() => showControlDialog.value && isDirty.value)
 </script>
 
 <template>

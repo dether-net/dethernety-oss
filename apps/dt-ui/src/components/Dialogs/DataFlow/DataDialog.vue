@@ -2,6 +2,7 @@
   import { useFlowStore } from '@/stores/flowStore'
   import DataItemHolders from '@/components/Dialogs/DataFlow/DataItemHolders.vue'
   import { computed, onMounted, onUnmounted, ref, shallowRef, useId, watch, nextTick } from 'vue'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import type { UISchemaElement } from '@jsonforms/core'
   import { flattenProperties, unflattenProperties, withClearedAttributes } from '@/utils/dataFlowUtils'
   import { Exposure, ORIGIN_LEVELS, RECOMMENDED_REGULATORY_FLAGS } from '@dethernety/dt-core'
@@ -947,6 +948,7 @@
     onRemoveControlConfirmed, onRemoveControlCanceled,
   })
 
+  useUnloadWarning(() => showDialog.value && isDirty.value)
 </script>
 
 <template>

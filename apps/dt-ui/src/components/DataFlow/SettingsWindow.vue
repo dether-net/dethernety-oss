@@ -1675,7 +1675,16 @@
           <AddRiskButton v-if="riskSubject" :subject="riskSubject" />
         </template>
         <template #end>
-          <v-btn v-if="isDirty" class="settings-revert" color="secondary" prepend-icon="mdi-undo" variant="text" @click="revertPending">Revert</v-btn>
+          <!-- The press keeps the focus in the field: leaving the name or the description saves it, before the click. -->
+          <v-btn
+            v-if="isDirty"
+            class="settings-revert"
+            color="secondary"
+            prepend-icon="mdi-undo"
+            variant="text"
+            @click="revertPending"
+            @mousedown.prevent
+          >Revert</v-btn>
         </template>
       </DialogFoot>
     </v-form>

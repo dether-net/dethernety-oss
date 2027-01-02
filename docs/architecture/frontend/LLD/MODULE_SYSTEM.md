@@ -362,7 +362,8 @@ export function useHostContext() {
     // Links into the editor, as route locations (see "Editor links")
     editorLinks: {
       linkValues: (options) => linkValuesLocation(options, to => router.resolve(to)),
-      dataItem: (options) => dataItemLocation(options, to => router.resolve(to))
+      dataItem: (options) => dataItemLocation(options, to => router.resolve(to)),
+      openWindow: (to) => openEditorWindow(router.resolve(to).href)   // for a location of the editor only
     },
 
     // Pinia stores: analysisStore only. This is an API-surface / coupling
@@ -558,9 +559,9 @@ if (services.classifyDataItem) {
 
 ### Editor links
 
-**Source:** `useHostContext.ts` (`editorLinks`), `utils/editorLink.ts` (`linkValuesLocation`, `dataItemLocation`, `resolveItemLink`), applied in `components/DataFlow/DataFlow.vue`
+**Source:** `useHostContext.ts` (`editorLinks`), `utils/editorLink.ts` (`linkValuesLocation`, `dataItemLocation`, `resolveItemLink`), applied in `components/DataFlow/DataFlow.vue`; `utils/editorWindow.ts` (`openEditorWindow`), `composables/useUnloadWarning.ts`
 
-`editorLinks` has two members, `linkValues` and `dataItem`. Each returns a route location into the data flow editor, `{ path: '/dataflow', query }`, or `null`. A module resolves it with `router.resolve(location).href` or navigates with `router.push(location)`; it builds no editor URL of its own.
+`editorLinks` has three members. `openWindow` opens a location; `linkValues` and `dataItem` make one. Each of these two returns a route location into the data flow editor, `{ path: '/dataflow', query }`, or `null`. A module resolves it with `router.resolve(location).href` or navigates with `router.push(location)`; it builds no editor URL of its own.
 
 #### `linkValues`
 
@@ -595,11 +596,30 @@ The location carries ids only. Once the model has loaded, the editor opens the i
 - **A holder's name** in the dialog's holders line closes the dialog (asking first about unsaved changes), selects that holder on the canvas and opens its **Data** tab, on its own data items, at the item's page. A holder the model no longer has shows *The linked element is not in this model.*, and focus goes back to the editor.
 - **Focus.** When the dialog closes, or its item is deleted, focus goes back to the editor.
 
-#### Both members
+#### `openWindow`
+
+`editorLinks.openWindow(location)` opens a location of the editor in a window of its own beside the current page, and returns whether it did. Use it on a page that leads to many elements one after the other: the first call opens the window, and each later call brings the same one to the front on the new location.
+
+```typescript
+openWindow(to: RouteLocationRaw): boolean
+```
+
+- **The editor only.** It returns `false` for any location other than `/dataflow`, and when the browser lets no window open. Call it in the click itself, and open a new tab when it returns `false`.
+- **Nothing unsaved is lost unasked.** While the editor, or one of the platform's dialogs in it, holds unsaved changes, the browser asks before the window goes to the new location. This holds as long as the session in that window lasts: once it has ended nothing can be saved there, and the browser no longer asks. If the person has gone on to another page of the platform in that window, it is left alone and a new one opens.
+- **It signs in by itself.** A new window does not take over the session of the tab that opened it, so it goes through the sign-in as any new tab does. If a person has to sign in by hand there and the identity provider's page isolates its window (`Cross-Origin-Opener-Policy: same-origin`), the browser drops the window's name, and the next call opens one more window.
+- **No way back is needed.** The module's page stays open beside the editor. To show what was changed there, read again when the page gets the focus back.
+
+```javascript
+const location = { path: '/dataflow', query: { id: modelId, element: elementId, tab: 'attributes' } }
+const href = router.resolve(location).href
+if (!editorLinks?.openWindow?.(location)) window.open(href, '_blank', 'noopener,noreferrer')
+```
+
+#### All members
 
 - **The way back.** `back` is the path of the page the module view is on; pass your own route's full path. It is kept only when the router resolves it to the analysis results or modules route; anything else is left out. The editor shows it as a **Back to Analysis Results** or **Back to Modules** control.
 - **Navigate with `router.push(location)` on a plain click,** so the editor's Back returns through history to the module view with its state. Keep the `href` for a middle-click or a new tab.
-- **Feature-detect each member.** `editorLinks` is an optional member of the host context, and so is each of its members: they only add to the shape, so they need no new `HOST_API_VERSION`, and a module that uses them declares `hostApi` `{ "min": 2, "max": 2 }` like any other frontend for today's host. A host can have `linkValues` without `dataItem`, so check the member you call, `editorLinks?.linkValues` or `editorLinks?.dataItem`, before using it. Keep your own links when it is missing, as for `reporting`.
+- **Feature-detect each member.** `editorLinks` is an optional member of the host context, and so is each of its members: they only add to the shape, so they need no new `HOST_API_VERSION`, and a module that uses them declares `hostApi` `{ "min": 2, "max": 2 }` like any other frontend for today's host. A host can have one member without another, so check the one you call, such as `editorLinks?.dataItem`, before using it. Keep your own links when it is missing, as for `reporting`.
 
 ```javascript
 const { router, route, editorLinks } = useHostContext()

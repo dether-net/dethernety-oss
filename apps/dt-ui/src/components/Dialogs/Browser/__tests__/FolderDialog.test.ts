@@ -53,6 +53,22 @@ const submit = async () => {
   await flushPromises()
 }
 
+describe('FolderDialog, leaving the page', () => {
+  it('has the browser ask while something is not saved, and only then', async () => {
+    const asks = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    open('edit', RETAIL)
+    expect(asks()).toBe(false)
+    await type('Name', 'Retail EU')
+    expect(asks()).toBe(true)
+    await type('Name', 'Retail')
+    expect(asks()).toBe(false)
+  })
+})
+
 describe('FolderDialog, new folder', () => {
   it('says where the folder goes and what it still needs', () => {
     open('create', RETAIL)

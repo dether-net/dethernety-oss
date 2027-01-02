@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed, onMounted, ref, useId, watch } from 'vue'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { useIssuesStore } from '@/stores/issuesStore'
   import { useModelsStore } from '@/stores/modelsStore'
   import { useRouter } from 'vue-router'
@@ -309,6 +310,8 @@
     selectedControlIds.value = [...seed.value.controls]
     controls.value = model.value?.controls ?? []
   }
+
+  useUnloadWarning(() => showModelDialog.value && isDirty.value)
 </script>
 
 <template>

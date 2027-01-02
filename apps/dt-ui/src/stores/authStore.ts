@@ -4,6 +4,7 @@ import { jwtDecode } from 'jwt-decode'
 import { AuthConfig, AuthStoreConfig, User, UserInfo, TokenResponse } from '@dethernety/dt-core'
 import { getConfig, type OidcEndpoints } from '@/config/environment'
 import { userDisplayName } from '@/utils/userDisplayName'
+import { askNoMoreBeforeUnload } from '@/composables/useUnloadWarning'
 import { forgetReturnPath, takeReturnPath } from '@/router/returnPath'
 
 // Extended AuthConfig with OIDC endpoints
@@ -639,6 +640,8 @@ const createAuthStore = (config: AuthStoreConfig = {}) => {
     
     // a signed-out tab's return address goes with the session
     forgetReturnPath()
+    // what is not saved cannot be saved any more, so no question holds the way to the sign-in up
+    askNoMoreBeforeUnload()
 
     debugLog(authConfig, 'Auth state cleared')
   }

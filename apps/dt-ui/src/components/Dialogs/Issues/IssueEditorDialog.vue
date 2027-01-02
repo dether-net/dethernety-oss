@@ -8,6 +8,7 @@
    * The severity is a person's judgement: an exposure's score is stated as a fact, never as a value of it.
    */
   import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { useRouter } from 'vue-router'
   import { ISSUE_CAPS, ISSUE_SEVERITIES } from '@dethernety/dt-core'
   import type { IssueLinkTarget, IssueRecord } from '@dethernety/dt-core'
@@ -516,6 +517,8 @@
   const saveLabel = computed(() => (mode.value === 'link' ? ISSUE_COPY.addToIssue : action.value))
 
   watch(() => dialog.openCount, seed, { immediate: true })
+
+  useUnloadWarning(() => dialog.show && dirty.value)
 </script>
 
 <template>
