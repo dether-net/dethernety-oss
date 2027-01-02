@@ -274,4 +274,18 @@ describe('useHostContext editor links', () => {
     })
     expect(editorLinks.dataItem({ modelId: 'm1', dataItemId: '' })).toBeNull()
   })
+
+  it('opens a location of the editor in its window, and no other page', () => {
+    const target = { location: { href: 'about:blank' }, sessionStorage: { clear: vi.fn() }, focus: vi.fn() }
+    vi.stubGlobal('window', { name: '', location: { href: 'http://localhost/analysisresults' }, open: vi.fn(() => target) })
+    try {
+      const { editorLinks } = useHostContext()
+      expect(editorLinks.openWindow({ path: '/modules' })).toBe(false)
+      expect(window.open).not.toHaveBeenCalled()
+      expect(editorLinks.openWindow({ path: '/dataflow', query: { id: 'm1' } })).toBe(true)
+      expect(window.open).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

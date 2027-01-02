@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { ref, computed, watch } from 'vue'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { useFlowStore } from '@/stores/flowStore'
   import { useTechniqueSuggestionsStore } from '@/stores/techniqueSuggestionsStore'
   import type { Exposure, MitreKind } from '@dethernety/dt-core'
@@ -249,6 +250,8 @@
   defineExpose({
     saveExposure, isDirty, exposure, selectedTechniqueMitreIds, selectedAtlasMitreIds, snapshotInitialState, initialState,
   })
+
+  useUnloadWarning(() => showDialog.value && isDirty.value)
 </script>
 
 <template>

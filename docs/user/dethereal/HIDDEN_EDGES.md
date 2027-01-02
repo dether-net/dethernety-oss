@@ -260,7 +260,7 @@ The run ends with:
 
 ## Publishing to the Hidden Edges Workspace
 
-When the platform has the `dethermine-review` module, its **Hidden edges workspace** is where a person decides a model's candidate edges in the browser. Instead of deciding a review here, you can publish it there: the edges go with the analyst's arguments, and a person accepts or rejects each one in the workspace. **A publish writes nothing here**: no flow, no decision, no affirmation. It stores the edges on the model's Hidden edges analysis, under your name.
+When the platform has the `dethermine-review` module, its **Hidden edges workspace** is where a person decides a model's candidate edges in the browser. Instead of deciding a review here, you can publish it there: the edges go with the analyst's arguments, and a person adds each one to the model or rejects it there. An edge can be added once somebody has decided, in Triage, on a finding it rests on. **A publish writes nothing here**: no flow, no decision, no affirmation. It stores the edges on the model's Hidden edges analysis, under your name.
 
 ### The Workspace Line
 
@@ -333,7 +333,7 @@ For each edge, the workspace gets:
 - the analyst's **locators**, places only: `source:<file>:<line>`, `attributes:<file>#<key>`, `platform:<id>` and `kg:<id>`;
 - the edge's **fingerprint**, the platform's digest of the facts it was judged on.
 
-The publish also carries the **review id**. The workspace derives what it shows from the stance: `for` proposes accepting the edge, `against` proposes rejecting it, and `unclear` leaves it to a person.
+The publish also carries the **review id**. The workspace derives what it shows from the stance: `for` proposes adding the edge to the model, `against` proposes rejecting it, and `unclear` leaves it to a person.
 
 **Never sent:** Dethereal sends no file content, and no text it has not shown you. A locator names a place; it never quotes it. A locator to a secret file, or to a source file discovery did not read, is left out, and the plan counts it. A reason that holds this session's credentials is never stored, so it cannot be sent.
 
@@ -400,7 +400,7 @@ A later publish by another person shows as `(replaced by a later publish by <nam
 
 ### An Edge Accepted in the Workspace
 
-An edge a person accepts in the workspace is a new flow on the platform, of the kind's hidden-edge class, that your local files do not have yet:
+An edge that a person adds to the model in the workspace (accepts, in Dethereal's words) is a new flow on the platform, of the kind's hidden-edge class, that your local files do not have yet:
 
 - **The next hidden-edges run is refused** with `pull_first` until you pull (see [Before You Start](#before-you-start)).
 - **Pull it** (`/dethereal:sync pull`): the flow comes into `dataflows.json`, with its attribute file. The fields its hidden-edge class declares count as declared, so the next push's lint passes with no attribute-stubs step. Only the fields shared by every hidden-edge class and those of the flow's own kind count, and each only with a value its class allows: `technique_ids` holds ATT&CK ids only, the rationale holds no technique id, and a kind's fields hold one of their listed values. A field out of shape is checked like any other. Where this machine has the class templates cached, the cache decides whether the flow's class is a hidden-edges one; with none cached, as after a pull, the module named in the files does. After the pull it is an ordinary flow here: a flow counts as a hidden edge only with an accept verified on this machine, so every check includes it (see [Hidden Edges in the Checks](#hidden-edges-in-the-checks)).

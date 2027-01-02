@@ -307,7 +307,7 @@ The run ends with:
 
 ## Publishing to the Triage Workspace
 
-When the platform has the `dethermine-review` module, its **Triage workspace** is where a person decides a model's findings in the browser. Instead of deciding a review here, you can publish its proposals there: a person accepts, edits or rejects each one in the workspace, and the platform writes the decision. **A publish writes no disposition.** It stores the proposals on the model's Triage analysis, under your name.
+When the platform has the `dethermine-review` module, its **Triage workspace** is where a person decides a model's findings in the browser. Instead of deciding a review here, you can publish its proposals there: a person decides on each one in the workspace, as proposed or differently, or dismisses the proposal, and the platform writes the decision. **A publish writes no disposition.** It stores the proposals on the model's Triage analysis, under your name.
 
 ### The Workspace Line
 
@@ -365,7 +365,7 @@ Every text is in double quotes, with a `"` or `\` inside it escaped; a long name
 
 For each group, the workspace gets:
 
-- the proposal: a dispose's kind and its **reason as drafted** (the triage marker is not part of it; the workspace adds it when a person accepts), or a supersede's edits (the changed fields, and the techniques added and removed), or a reaffirm or clear with no kind or reason;
+- the proposal: a dispose's kind and its **reason as drafted** (the triage marker is not part of it; the workspace adds it when a person decides from the proposal), or a supersede's edits (the changed fields, and the techniques added and removed), or a reaffirm or clear with no kind or reason;
 - the analyst's **confidence**;
 - a second reviewer's **objection**, and the **ambiguity**, what a person must weigh. For every group that is evidence of an open risk, held or not, the ambiguity begins `evidence of open risk "<ref>"`. When the register was not read whole, a group with no such risk that goes one finding at a time begins `risks could not be checked` instead;
 - the **citations**, as locators only: `platform:<field>`, `kg:<id>`, `attributes:<path>` and `source:<path>:<line>[-<line>]`;
@@ -433,7 +433,7 @@ Ask triage what became of the proposals. It shows the counts, then, for each fin
 
 | Status | What triage says |
 |--------|------------------|
-| `rejected` | Rejected by the person, the date, and their note |
+| `rejected` | A person dismissed the proposal in the workspace: `Rejected by` the person, the date, and their note |
 | `unconfirmed_analysis` | The analysis it went to is no longer this model's Triage analysis |
 | `decided_otherwise` | Decided differently, and what it is now |
 | `stale` | Waiting, but the finding changed since publish: run triage again to propose on it as it is now |

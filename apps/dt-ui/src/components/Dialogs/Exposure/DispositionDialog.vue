@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { ref, computed, watch, nextTick } from 'vue'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { useFlowStore } from '@/stores/flowStore'
   import { useControlsStore } from '@/stores/controlsStore'
   import type { DispositionKind, DispositionMutationResult } from '@dethernety/dt-core'
@@ -260,6 +261,8 @@
       return iso
     }
   }
+
+  useUnloadWarning(() => props.showDialog && hasUnsavedChanges.value)
 </script>
 
 <template>

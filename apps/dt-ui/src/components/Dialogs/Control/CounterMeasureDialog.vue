@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { ref, computed, watch } from 'vue'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { useControlsStore } from '@/stores/controlsStore'
   import { useFlowStore } from '@/stores/flowStore'
   import { useTechniqueSuggestionsStore } from '@/stores/techniqueSuggestionsStore'
@@ -322,6 +323,8 @@
   }
 
   loadCountermeasure()
+
+  useUnloadWarning(() => showDialog.value && isDirty.value)
 </script>
 
 <template>

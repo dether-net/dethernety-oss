@@ -6,6 +6,7 @@
   import DialogBody from '@/components/Dialogs/General/DialogBody.vue'
   import DialogFoot from '@/components/Dialogs/General/DialogFoot.vue'
   import UnsavedChangesPrompt from '@/components/Dialogs/General/UnsavedChangesPrompt.vue'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { useFolderStore } from '@/stores/folderStore'
 
   const props = defineProps<{
@@ -29,6 +30,7 @@
   const isDirty = computed(() =>
     name.value !== (original?.name ?? '') || description.value !== (original?.description ?? ''),
   )
+  useUnloadWarning(() => props.show && isDirty.value)
 
   const edited = computed<Folder>(() => ({
     id: original?.id,

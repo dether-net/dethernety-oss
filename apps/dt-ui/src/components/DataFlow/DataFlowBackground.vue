@@ -4,6 +4,7 @@
   import type { CanvasEdge as Edge, CanvasNode as Node } from '@/utils/canvasModel'
   import { useFlowStore } from '@/stores/flowStore'
   import { useAnalysisStore } from '@/stores/analysisStore'
+  import { useUnloadWarning } from '@/composables/useUnloadWarning'
   import { badgePhaseForElement, PHASE_COLOR } from '@/utils/analysisPhase'
   import { nodeTypes } from '@/utils/dataFlowUtils'
   import { BACK_FOCUS, type DataLinkRequest, type SettingsTab } from '@/utils/editorLink'
@@ -29,6 +30,7 @@
 
   const itemName = ref('Select an item')
   const settingsDirty = ref(false)
+  useUnloadWarning(() => settingsDirty.value)
   const flowStore = useFlowStore()
   const showZoningOverview = ref(false)
   const showAnalyses = ref(false)

@@ -1,5 +1,5 @@
 // src/composables/useHostContext.ts
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter, useRoute, type RouteLocationRaw } from 'vue-router'
 import { useAnalysisStore } from '@/stores/analysisStore'
 import { useFlowStore } from '@/stores/flowStore'
 import { useDispositionDialogStore, type OpenDispositionArgs } from '@/stores/dispositionDialogStore'
@@ -17,6 +17,7 @@ import { getPageDisplayName } from '@/utils/dataFlowUtils'
 import { focusOpener } from '@/utils/focusable'
 import type { SuggestedClass } from '@/utils/issues/issueForm'
 import { dataItemLocation, linkValuesLocation, type DataItemLinkOptions, type LinkValuesLinkOptions } from '@/utils/editorLink'
+import { openEditorWindow } from '@/utils/editorWindow'
 import { DtUtils, DtModel, DtClass, DtMitreAttack, DtGraphTools, type DispositionMutationResult } from '@dethernety/dt-core'
 import apolloClient from '@/plugins/apolloClient'
 import { getReportingKit } from '@/reporting'
@@ -98,6 +99,13 @@ export function useHostContext() {
       // A data item's Data dialog in its model (on General, where its secrecy is recorded), with a way back to the
       // module's view. Ids only. Null without a model or an item. A module checks `editorLinks?.dataItem` first.
       dataItem: (options: DataItemLinkOptions) => dataItemLocation(options, to => router.resolve(to)),
+      // Opens a location of the editor in its own window beside this page, the same one each time; the editor asks
+      // first when something in it is not saved. False for any other page, or when the browser lets no window open. A
+      // module checks `editorLinks?.openWindow` first, and keeps its link to a new tab where it is missing.
+      openWindow: (to: RouteLocationRaw): boolean => {
+        const target = router.resolve(to)
+        return target.path === '/dataflow' && openEditorWindow(target.href)
+      },
     },
     stores: {
       analysisStore
